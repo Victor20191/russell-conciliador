@@ -27,6 +27,8 @@ export type VersionCandidata = {
   primeraFilaDatos: number;
   encabezado: readonly unknown[];
   spec: SpecModulo;
+  /** Nota del administrador (versión del ERP, informe del que sale): ayuda a elegir entre versiones. */
+  nota?: string | null;
 };
 
 export type UbicacionPatron = {
@@ -128,4 +130,37 @@ export function mejorVersion(
     }
   }
   return mejor;
+}
+
+/**
+ * Cada versión con su mejor ubicación en el archivo, de la que se propone a la última: el mismo
+ * orden de `mejorVersion`, así que la primera es la que ella elegiría. Sirve para mostrar entre
+ * qué versiones se puede elegir cuando el archivo coincide con varias.
+ */
+export function coincidenciasPorVersion(
+  descriptor: DescriptorModulo,
+  hojas: readonly GridHoja[],
+  versiones: readonly VersionCandidata[],
+  opciones: Opciones = {},
+): UbicacionPatron[] {
+  const propuesta = opciones.hojaPropuesta ?? null;
+  const porVersion = versiones.flatMap((version) => {
+    const ubicacion = mejorVersion(descriptor, hojas, [version], opciones);
+    return ubicacion ? [ubicacion] : [];
+  });
+  return porVersion.sort((a, b) => (mejorQue(a, b, propuesta) ? -1 : mejorQue(b, a, propuesta) ? 1 : 0));
+}
+
+/**
+ * Por qué se propone `a` antes que `b`, en palabras del modal: el primer criterio de `mejorQue`
+ * en que se diferencian.
+ */
+export function motivoPropuesta(a: UbicacionPatron, b: UbicacionPatron): string {
+  if (pesoReconocido(a) !== pesoReconocido(b)) return "reconoce más columnas del archivo";
+  if (a.coincidencia.porcentaje !== b.coincidencia.porcentaje) return "tiene mayor coincidencia";
+  if (a.version.estado !== b.version.estado) {
+    return a.version.estado === "validada_cliente" ? "es la versión de este cliente" : "está aprobada";
+  }
+  if (a.hoja !== b.hoja) return "está en la hoja propuesta para el archivo";
+  return "es la más reciente";
 }

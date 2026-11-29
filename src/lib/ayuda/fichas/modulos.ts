@@ -76,6 +76,17 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             fuente: { archivo: ACCIONES_MODULOS, funcion: "leerDatosModulo" },
           },
           {
+            nombre: "Versión del patrón",
+            queHace:
+              "Si el archivo coincide con más de una versión del patrón del aplicativo, la carga las muestra todas con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato y la nota de la versión. Propone una, la marca como «propuesta» y dice por qué; se puede escoger otra y el archivo se revisa de nuevo con ella. La auditoría del cargue anota cuando se leyó con una versión distinta de la propuesta.",
+            regla: REGLAS.cargarModulo,
+            condiciones: [
+              "Solo se ofrecen las versiones con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias.",
+              "Al cambiar de versión, la pregunta del total se responde de nuevo; las demás respuestas se conservan.",
+            ],
+            aplica: noInv,
+          },
+          {
             nombre: "Preparar borrador",
             queHace:
               "La asistencia de lectura prepara el borrador del inventario. Si el formato cambió, muestra lo que entendió y pregunta solo lo que no está claro; también se puede enseñar con el «Diseñador de formato».",

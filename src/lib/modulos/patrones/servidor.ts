@@ -211,7 +211,7 @@ export async function versionesPatronCandidatas(
     },
     select: {
       id: true, version: true, estado: true, clienteOrigenId: true, hoja: true,
-      filaEncabezado: true, primeraFilaDatos: true, encabezadoJson: true, specJson: true,
+      filaEncabezado: true, primeraFilaDatos: true, encabezadoJson: true, specJson: true, nota: true,
     },
     orderBy: { version: "desc" },
   });
@@ -229,6 +229,7 @@ export async function versionesPatronCandidatas(
       primeraFilaDatos: fila.primeraFilaDatos,
       encabezado: fila.encabezadoJson as unknown[],
       spec: normalizarSpecModulo(descriptor, spec.data),
+      nota: fila.nota,
     }];
   });
   return { versiones, total: aplicables.length };

@@ -33,6 +33,7 @@ import {
   type CorreccionLecturaModulo,
 } from "@/app/actions/modulos-datos";
 import { esAgruparPor } from "@/lib/modulos/nomina/agrupar-por";
+import type { VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
 import { esContenidoArchivo, esSignoNotasCredito, esSignoVentas } from "@/lib/modulos/ingresos/contenido-archivo";
 import { esContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
 import { PruebaMapeoPatron } from "./patrones/prueba-mapeo-patron";
@@ -632,6 +633,72 @@ export function AgregarArchivoButton(props: PropsCarga & { anexo: AnexoModulo; c
 }
 
 /**
+ * El archivo coincide con varias versiones del patrón: se muestran todas con su coincidencia, la
+ * propuesta marcada y por qué, y se puede leer con otra. El servidor vuelve a comprobarla al leer.
+ */
+function ElegirVersionPatron({
+  opciones,
+  elegida,
+  ocupado,
+  onElegir,
+}: {
+  opciones: NonNullable<AnalisisModulo["versionesCoincidentes"]>;
+  elegida: number;
+  ocupado: boolean;
+  onElegir: (version: VersionCoincidente) => void;
+}) {
+  const propuesta = opciones.versiones.find((v) => v.propuesta);
+  const variasHojas = new Set(opciones.versiones.map((v) => v.hoja)).size > 1;
+  return (
+    <fieldset disabled={ocupado} className="flex flex-col gap-1.5 rounded-md border border-blue-300 bg-blue-50 px-3 py-2.5">
+      <legend className="sr-only">Versión del patrón con que se lee el archivo</legend>
+      <p className="text-[11.5px] leading-relaxed text-blue-800">
+        Este archivo coincide con <b>{opciones.versiones.length} versiones</b> del patrón.
+        {propuesta && <> Te proponemos la <b>versión {propuesta.version}</b>{opciones.motivo ? `: ${opciones.motivo}` : ""}.</>}
+        {" "}Puedes leerlo con otra.
+      </p>
+      <ul className="flex flex-col gap-1">
+        {opciones.versiones.map((v) => (
+          <li key={v.versionId}>
+            <label
+              className={`flex cursor-pointer items-start gap-2 rounded-md border bg-white px-2.5 py-1.5 text-[12px] ${
+                v.versionId === elegida ? "border-blue-400 ring-1 ring-blue-200" : "border-ink-150 hover:border-blue-200"
+              }`}
+            >
+              <input
+                type="radio"
+                name="version-patron"
+                checked={v.versionId === elegida}
+                onChange={() => onElegir(v)}
+                className="mt-0.5 shrink-0 accent-navy-700"
+              />
+              <span className="min-w-0 flex-1 leading-snug">
+                <span className="font-semibold text-ink-800">Versión {v.version}</span>
+                <span className="text-ink-600">
+                  {" "}· {v.porcentaje} % de coincidencia · reconoce {v.columnasReconocidas} columna{v.columnasReconocidas === 1 ? "" : "s"}
+                  {v.formato ? ` · ${v.formato.toLowerCase()}` : ""}
+                  {variasHojas ? ` · hoja «${v.hoja}»` : ""}
+                  {v.estado !== "aprobada" ? " · solo para este cliente, pendiente de aprobación" : ""}
+                </span>
+                {v.nota && <span className="block break-words text-[11px] text-ink-500">{v.nota}</span>}
+              </span>
+              {v.propuesta && (
+                <span className="shrink-0 rounded bg-ok-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-ok-700">
+                  propuesta
+                </span>
+              )}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[11px] leading-snug text-blue-700">
+        Al cambiar de versión se vuelve a revisar el archivo con ella: la pregunta del total se responde de nuevo; las demás respuestas se conservan.
+      </p>
+    </fieldset>
+  );
+}
+
+/**
  * «Corregir lectura» de un borrador (Cartera, CxP, Ingresos, Activos fijos, Nómina): abre la carga
  * como quedó el borrador —el mismo original, cliente, período y aplicativo, sus respuestas y, sin
  * patrón, su mapeo— para cambiar lo que estaba mal. Al leer de nuevo, el borrador se reemplaza.
@@ -943,7 +1010,16 @@ function CargarModal({
     return nuevo;
   };
 
-  const analizar = (hojaArg?: string, opciones: { sinFormato?: boolean } = {}) => {
+  const analizar = (
+    hojaArg?: string,
+    opciones: {
+      sinFormato?: boolean;
+      /** La versión del patrón que escogió el usuario (o con que se leyó el borrador que se corrige). */
+      patronVersionId?: number | null;
+      /** Al cambiar de versión: las respuestas que no dependen de las columnas se conservan. */
+      conservarRespuestas?: boolean;
+    } = {},
+  ) => {
     if (!archivoRef.current && !correccion) { notifyError("Adjunta el archivo."); return; }
     const sinFormato = opciones.sinFormato ?? sinFormatoManual;
     if (clienteId == null) { notifyError("Selecciona el cliente."); return; }
@@ -965,6 +1041,7 @@ function CargarModal({
         // Solo para ubicar el cargue vigente del período (oferta de agregar un archivo de notas crédito).
         if (!anexo && /^\d{4}-\d{2}$/.test(mes)) fd.set("periodo", mes);
         if (aplicativo.manual && sinFormato) fd.set("formatoManual", "ninguno");
+        if (opciones.patronVersionId) fd.set("patronVersionId", String(opciones.patronVersionId));
         // Corregir lectura: el original del borrador, sin subirlo otra vez.
         if (archivoRef.current) fd.set("archivo", archivoRef.current);
         else if (correccion) fd.set("corrigeLoteId", correccion.loteId);
@@ -1030,13 +1107,15 @@ function CargarModal({
         setClasificadorPatron({ columna: r.spec.columnas[clasificadorRol] ?? 0, modo: modoClasificadorSpec(r.spec) });
         setClasificadorConfirmado(false);
         setTotalArchivo(null);
-        setSepararCentro(null);
-        setAgruparElegido(null);
-        setContenido(null);
-        setSignoNotasCredito(null);
-        setSignoVentas(null);
-        setContenidoActivos(null);
-        setDestinoCarga(null);
+        if (!opciones.conservarRespuestas) {
+          setSepararCentro(null);
+          setAgruparElegido(null);
+          setContenido(null);
+          setSignoNotasCredito(null);
+          setSignoVentas(null);
+          setContenidoActivos(null);
+          setDestinoCarga(null);
+        }
         setFase(r.modo === "patron" ? "patron" : "mapeo");
         if (r.modo === "patron" && configurando) notifySuccess(`Esta hoja coincide con un patrón de ${r.aplicativo?.nombre ?? "el aplicativo"}: se leerá con él.`);
         if (restaurar) restaurarRespuestas(correccion.respuestas, sinCoordenadaDeArchivo(r.spec), r, r.modo === "patron");
@@ -1362,7 +1441,7 @@ function CargarModal({
   useEffect(() => {
     if (!correccion || correccionAnalizadaRef.current || aplicativos == null) return;
     correccionAnalizadaRef.current = true;
-    analizar(correccion.hoja ?? undefined);
+    analizar(correccion.hoja ?? undefined, { patronVersionId: correccion.patronVersionId });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una sola vez, al conocer los aplicativos
   }, [aplicativos]);
 
@@ -1718,6 +1797,16 @@ function CargarModal({
               {analisis.coincidencia.estado === "pendiente" || analisis.coincidencia.estado === "validada_cliente" ? " Es una versión pendiente de aprobación: por ahora solo sirve para este cliente." : ""}
             </p>
           </div>
+          {analisis.versionesCoincidentes && (
+            <ElegirVersionPatron
+              opciones={analisis.versionesCoincidentes}
+              elegida={analisis.coincidencia.versionId}
+              ocupado={analizando || leyendo}
+              onElegir={(v) => {
+                if (v.versionId !== analisis.coincidencia?.versionId) analizar(undefined, { patronVersionId: v.versionId, conservarRespuestas: true });
+              }}
+            />
+          )}
           {correccion && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-ink-200 bg-white px-3 py-2 text-[11.5px] leading-relaxed text-ink-600">
               <span className="min-w-0 flex-1">

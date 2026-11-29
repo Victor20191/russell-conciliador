@@ -77,7 +77,8 @@ import {
   type ContenidoArchivoCargue,
   type VigentePeriodoModulo,
 } from "@/lib/modulos/ingresos/contenido-archivo";
-import { mejorVersion } from "@/lib/modulos/patrones/mejor-version";
+import { coincidenciasPorVersion, mejorVersion } from "@/lib/modulos/patrones/mejor-version";
+import { versionesCoincidentes, type VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
 import { FILAS_MAXIMAS_PRUEBA, MENSAJE_TIPO_FORMATO, revisarMapeoMuestra } from "@/lib/modulos/patrones/revision-mapeo";
 import { vistaPruebaMapeo, type ResultadoPruebaMapeo } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
 import { encabezadoParaGuardar } from "@/lib/modulos/patrones/rotulos";
@@ -400,6 +401,11 @@ export type AnalisisModulo = {
     estado: "aprobada" | "pendiente" | "validada_cliente";
     advertencias: string[];
   };
+  /**
+   * El archivo coincide con más de una versión del patrón: todas, la propuesta primero, y por qué
+   * se propone. La carga deja escoger otra (se vuelve a analizar con `patronVersionId`).
+   */
+  versionesCoincidentes?: { versiones: VersionCoincidente[]; motivo: string | null };
   sinPatron?: {
     totalVersiones: number;
     mejor: { version: number; porcentaje: number; hoja: string; faltantes: string[]; faltantesRequeridos: string[] } | null;
@@ -882,12 +888,19 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
     // columnas obligatorias faltantes) el archivo se lee sin mapear; si no, la carga se detiene
     // hasta que un administrador cree el patrón.
     const { versiones, total } = await versionesPatronCandidatas(descriptor, aplicativo.id, clienteId);
-    const ubicacion = mejorVersion(descriptor, ingesta.hojas, versiones, {
+    // Todas las versiones contra el archivo, de la que se propone a la última. Si coinciden varias,
+    // la carga las muestra y deja escoger otra: llega como `patronVersionId` y se usa si coincide.
+    const coincidencias = coincidenciasPorVersion(descriptor, ingesta.hojas, versiones, {
       hojaElegida: hojaElegida || null,
       hojaPropuesta: hoja.nombre,
     });
+    const elegidaPorUsuario = Number(formData.get("patronVersionId"));
+    const ubicacion = coincidencias.find((u) => u.version.id === elegidaPorUsuario && u.coincidencia.elegible)
+      ?? coincidencias[0]
+      ?? null;
     const hojaPatron = ubicacion ? ingesta.hojas.find((h) => h.nombre === ubicacion.hoja) : undefined;
     if (ubicacion && hojaPatron && ubicacion.coincidencia.elegible) {
+      const alternativas = versionesCoincidentes(descriptor, coincidencias);
       // Un valor de «total» ya no saca al archivo de su patrón: el administrador confirmó al
       // crearlo que excluye el IVA (la firma viaja en el spec) y la carga solo lo informa.
       const aplicado = aplicarPatronASpec(descriptor, ubicacion, hojaPatron);
@@ -913,6 +926,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
           estado: ubicacion.version.estado,
           advertencias: aplicado.advertencias,
         },
+        ...(alternativas.versiones.length > 1 ? { versionesCoincidentes: alternativas } : {}),
       };
     }
 
@@ -1522,7 +1536,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       hoja: GridHoja;
       spec: SpecModulo;
       origen: "manual" | "perfil" | "ia" | "patron";
-      patron: { versionId: number; version: number; porcentaje: number } | null;
+      patron: { versionId: number; version: number; porcentaje: number; versionPropuesta?: number | null } | null;
       /** Lectura configurada en la carga: el formato que se podrá guardar como patrón al confirmar. */
       propuesta?: PropuestaPatronLote | null;
       /** …o por qué no se podrá (el cargue sigue igual). */
@@ -1634,13 +1648,22 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       }
       const hoja = ingesta.hojas.find((h) => h.nombre === ubicacion.hoja);
       if (!hoja) return "El archivo no tiene hojas legibles.";
+      // Si en la carga se escogió otra versión que la propuesta, la auditoría lo dice.
+      const { versiones: todas } = await versionesPatronCandidatas(descriptor, aplicativo.id, clienteId);
+      const propuesta = coincidenciasPorVersion(descriptor, ingesta.hojas, todas, { hojaElegida: hojaElegida || null })
+        .find((u) => u.coincidencia.elegible);
       // Las respuestas de ESTE cargue (fecha de corte, TRM, clasificador, total…) se aplican abajo,
       // en `mapeoDeCarga`, igual para las tres lecturas y para las pruebas del mapeo.
       return {
         hoja,
         spec: normalizarSpecModuloArchivo(descriptor, aplicarPatronASpec(descriptor, ubicacion, hoja).spec),
         origen: "patron",
-        patron: { versionId: ubicacion.version.id, version: ubicacion.version.version, porcentaje: ubicacion.coincidencia.porcentaje },
+        patron: {
+          versionId: ubicacion.version.id,
+          version: ubicacion.version.version,
+          porcentaje: ubicacion.coincidencia.porcentaje,
+          versionPropuesta: propuesta && propuesta.version.id !== ubicacion.version.id ? propuesta.version.version : null,
+        },
       };
     };
 
@@ -1813,7 +1836,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       : "";
     const detalleCentro = sinCentro ? " · sin separar por centro de costo (solo este cargue)" : "";
     const detallePatron = (patron
-      ? ` · patrón ${aplicativo.name} v${patron.version} (${patron.porcentaje} %)${clasificadorDelCargue}${patron.totalDelCargue ? ` · ${patron.totalDelCargue}` : ""}`
+      ? ` · patrón ${aplicativo.name} v${patron.version} (${patron.porcentaje} %)${patron.versionPropuesta != null ? `, escogida en la carga (se proponía la v${patron.versionPropuesta})` : ""}${clasificadorDelCargue}${patron.totalDelCargue ? ` · ${patron.totalDelCargue}` : ""}`
       : configurarEnCarga
         ? ` · ${aplicativo.name} sin patrón · lectura configurada en la carga`
         : ` · ${aplicativo.name}${detalleFormatoManual}`) + detalleCentro + detalleAuditoriaAgruparPor(mapeo.agruparPor);
@@ -2908,6 +2931,8 @@ export type CorreccionLecturaModulo = {
   sinFormatoManual: boolean;
   /** Se leyó con una versión de patrón. */
   conPatron: boolean;
+  /** La versión con que se leyó: al corregir se vuelve a usar si el archivo coincide con ella. */
+  patronVersionId: number | null;
   /** El mapeo con que se leyó, si no fue con patrón. */
   spec: SpecModulo | null;
   respuestas: RespuestasCarga;
@@ -3009,6 +3034,7 @@ export async function prepararCorreccionLecturaModulo(
         configurada: datos.configurada,
         sinFormatoManual: datos.sinFormatoManual,
         conPatron: lote.patronVersionId != null,
+        patronVersionId: lote.patronVersionId,
         spec: datos.spec,
         respuestas: datos.respuestas,
         parcial: datos.parcial,

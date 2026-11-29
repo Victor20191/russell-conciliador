@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GridHoja } from "@/lib/balance/extraccion/ingesta";
 import { descriptorModulo } from "../descriptores";
-import { mejorVersion, versionesAplicables, type VersionCandidata } from "./mejor-version";
+import { coincidenciasPorVersion, mejorVersion, motivoPropuesta, versionesAplicables, type VersionCandidata } from "./mejor-version";
+import { versionesCoincidentes } from "./versiones-coincidentes";
 
 const INV = descriptorModulo("INV")!;
 const columnas = (mapa: Record<string, number>) => Object.fromEntries(INV.columnas.map((rol) => [rol.nombre, mapa[rol.nombre] ?? 0]));
@@ -136,6 +137,41 @@ describe("mejorVersion · Cartera con un formato por edades y otro por documento
     expect(soloDocumento?.coincidencia.elegible).toBe(false);
     expect(soloDocumento?.coincidencia.faltantesRequeridos).toContain("Documento / factura");
     expect(mejorVersion(CAR, libro, [porDocumento, porEdades])?.version.id).toBe(20);
+  });
+
+  it("con varias que sirven, la carga las ve todas: la propuesta primero, con su motivo", () => {
+    const libro = [hoja("Cartera", [ENC_DOCUMENTO, ["900", "ACME", "F-1", "2025-11-01", "2025-12-01", 0, 10, 0, 10]])];
+    for (const orden of [[porEdades, porDocumento], [porDocumento, porEdades]]) {
+      const todas = coincidenciasPorVersion(CAR, libro, orden);
+      // La primera es siempre la que elegiría `mejorVersion`.
+      expect(todas.map((u) => u.version.id)).toEqual([10, 20]);
+      expect(todas[0].version.id).toBe(mejorVersion(CAR, libro, orden)?.version.id);
+    }
+    const { versiones, motivo } = versionesCoincidentes(CAR, coincidenciasPorVersion(CAR, libro, [porEdades, { ...porDocumento, nota: " SIESA 8.5 · auxiliar por documento " }]));
+    expect(versiones).toMatchObject([
+      { versionId: 10, version: 1, porcentaje: 100, propuesta: true, formato: "Por documento y edades", nota: "SIESA 8.5 · auxiliar por documento" },
+      { versionId: 20, version: 2, porcentaje: 100, propuesta: false, formato: "Por edades", nota: null },
+    ]);
+    expect(versiones[0].columnasReconocidas).toBeGreaterThan(versiones[1].columnasReconocidas);
+    expect(motivo).toBe("reconoce más columnas del archivo");
+  });
+
+  it("solo se ofrecen las versiones con que se puede leer el archivo", () => {
+    const libro = [hoja("Cartera", [ENC_EDADES, ["900", "ACME", 0, 10, 0, 10]])];
+    const { versiones, motivo } = versionesCoincidentes(CAR, coincidenciasPorVersion(CAR, libro, [porDocumento, porEdades]));
+    expect(versiones.map((v) => v.versionId)).toEqual([20]);
+    expect(motivo).toBeNull();
+  });
+});
+
+describe("motivoPropuesta", () => {
+  const libro = [hoja("Inventario", [["Tipo", "Referencia", "Cantidad", "Valor total"]])];
+  it("en empate de columnas y coincidencia, dice si es la del cliente, la aprobada o la más reciente", () => {
+    const delCliente = coincidenciasPorVersion(INV, libro, [version({ id: 2, estado: "validada_cliente", clienteOrigenId: 5 }), version({ id: 1, version: 10 })]);
+    expect(motivoPropuesta(delCliente[0], delCliente[1])).toBe("es la versión de este cliente");
+    const nuevas = coincidenciasPorVersion(INV, libro, [version({ id: 1, version: 1 }), version({ id: 3, version: 2 })]);
+    expect(nuevas[0].version.id).toBe(3);
+    expect(motivoPropuesta(nuevas[0], nuevas[1])).toBe("es la más reciente");
   });
 });
 
