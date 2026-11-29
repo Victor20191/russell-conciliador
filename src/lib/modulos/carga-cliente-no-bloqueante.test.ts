@@ -20,7 +20,11 @@ describe("selección no bloqueante de archivos de módulos", () => {
   });
 
   it("envía el mismo File al servidor y conserva el cambio de hoja tras el análisis", () => {
-    expect(modal.match(/fd\.set\("archivo", archivoRef\.current!\)/g)).toHaveLength(2);
+    // Analizar y leer mandan el File tal cual; «Corregir lectura» no tiene File y manda el borrador
+    // cuyo original ya está conservado.
+    expect(modal.match(/fd\.set\("archivo", archivoRef\.current!?\)/g)).toHaveLength(2);
+    expect(modal).toContain('fd.set("corrigeLoteId", correccion.loteId)');
+    expect(modal).toContain('fd.set("reemplazaLoteId", correccion.loteId)');
     // Con patrón, el cambio de hoja se ofrece en la confirmación; con archivo manual, en el editor.
     expect(modal).toContain("(analisis.hojas?.length ?? 0) > 1");
     expect(modal).toContain("onChange={(e) => analizar(e.target.value)}");

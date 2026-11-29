@@ -2,7 +2,7 @@
 
 import { hayReporteConErrores, motivoReporteConErrores, type ReporteConErrores } from "@/lib/modulos/cartera/reporte-con-errores";
 import type { CedulaConVariosNombres } from "@/lib/modulos/nomina/validaciones-nomina";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Card, Chip } from "@/components/ui";
@@ -33,6 +33,7 @@ import { NombreAgrupador, type GrupoSinNombreVm } from "./nombre-agrupador";
 import { avisosContenido, INFO_CONTENIDO_ARCHIVO, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
 import type { ContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
 import { CorregirLecturaInventario } from "../../corregir-lectura-inventario";
+import { CorregirLecturaButton } from "../../cargar-modulo-modal";
 import type { RolModulo } from "../../editor-mapeo-modulo";
 import type { EstadoAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
 import { mesActualColombia, motivoPeriodoFuturo, nombrePeriodo, rangoDelPeriodo } from "@/lib/fecha-cargue";
@@ -162,6 +163,7 @@ export default function BorradorModuloClient({
   asistenciaInventario,
   propuestaPatron = null,
   formatoManual = null,
+  correccionLectura = null,
 }: {
   moduloCodigo: string;
   loteId: string;
@@ -216,6 +218,8 @@ export default function BorradorModuloClient({
   propuestaPatron?: { aplicativo: string | null; motivo: string | null } | null;
   /** «Formato propio»: qué pasa con el formato propio del cliente al confirmar. `null` = no aplica. */
   formatoManual?: FormatoManualBorrador | null;
+  /** «Corregir lectura» (todos menos Inventarios): lo que la carga del módulo necesita. */
+  correccionLectura?: Omit<ComponentProps<typeof CorregirLecturaButton>, "loteId" | "bloqueado"> | null;
 }) {
   const router = useRouter();
   // «Guardar este formato como patrón del aplicativo», marcada por defecto.
@@ -712,6 +716,7 @@ export default function BorradorModuloClient({
         <span className="flex flex-wrap items-center gap-2">
           {hayCambios && <span className="text-[11.5px] font-medium text-warn-700">Tienes cambios sin guardar.</span>}
           {rolesAsistenciaInventario && <CorregirLecturaInventario loteId={loteId} periodo={periodo} roles={rolesAsistenciaInventario} bloqueado={hayCambios || cargando || guardando || descartando} />}
+          {correccionLectura && <CorregirLecturaButton {...correccionLectura} loteId={loteId} bloqueado={hayCambios || cargando || guardando || descartando} />}
           {version && <Chip label={`Borrador v${version}`} tone="blue" />}
           {hermanos.length > 1 && <MenuVersionesBorradorModulo moduloCodigo={moduloCodigo} loteId={loteId} hermanos={hermanos} />}
         </span>

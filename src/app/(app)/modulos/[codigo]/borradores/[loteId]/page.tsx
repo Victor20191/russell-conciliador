@@ -25,6 +25,7 @@ import { leerPropuestaPatronDeLote } from "@/lib/modulos/patrones/propuesta-lote
 import { leerPropuestaFormatoManualDeLote } from "@/lib/modulos/formatos-manuales";
 import { formatoManualDelBorrador } from "@/lib/modulos/formatos-manuales-servidor";
 import BorradorModuloClient from "./borrador-detail-client";
+import { propsCargaDeModulo } from "../../props-carga";
 
 export default async function BorradorModuloPage({ params }: { params: Promise<{ codigo: string; loteId: string }> }) {
   await requirePermiso("modulos_datos:crear");
@@ -53,7 +54,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
   const filas = await filasDelLote(loteId, { roles: rolesDatos, agruparPor });
   if (filas.length === 0) notFound();
 
-  const [comentariosGrp, cliente, ajustesCarga, lotesHermanos, originalInventario] = await Promise.all([
+  const [comentariosGrp, cliente, ajustesCarga, lotesHermanos, originalInventario, puedeAdministrarPatrones] = await Promise.all([
     // Conteo de comentarios por renglón del borrador (ancla `fila:<n>`, anclados al lote).
     prisma.comment.groupBy({ by: ["anchor"], where: { entityType: "modulos_borrador", entityId: lote.id }, _count: { _all: true } }),
     prisma.client.findUnique({ where: { id: lote.clienteId }, select: { name: true } }),
@@ -84,6 +85,8 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
     moduloCodigo === "INV"
       ? prisma.archivoOriginalModulo.findUnique({ where: { loteId }, select: { disponible: true, revisionAsistencia: true, asistenciaJson: true } })
       : Promise.resolve(null),
+    // «Corregir lectura» muestra «Crear patrón» a quien administra patrones, como la carga.
+    authorizePermiso("perfiles_carga:administrar"),
   ]);
   const comentariosPorAncla: Record<string, number> = {};
   for (const g of comentariosGrp) if (g.anchor) comentariosPorAncla[g.anchor] = g._count._all;
@@ -305,6 +308,12 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
           archivoNombre: hermano.archivoNombre,
           fecha: hermano.creadoEn ? fmtDateTime(hermano.creadoEn) : "—",
         }))}
+        // «Corregir lectura» abre la carga del módulo como quedó este borrador (Inventarios tiene
+        // la suya, con la asistencia de lectura).
+        correccionLectura={moduloCodigo === "INV" ? null : {
+          ...propsCargaDeModulo(descriptor),
+          puedeAdministrarPatrones: puedeAdministrarPatrones.ok,
+        }}
       />
     </div>
   );

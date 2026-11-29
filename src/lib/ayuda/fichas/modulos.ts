@@ -308,6 +308,18 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             aplica: esInv,
           },
           {
+            nombre: "Corregir lectura",
+            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó sin patrón o con formato propio, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia solo para ese cargue; al confirmarlo, ese mapeo se puede guardar como patrón del cliente hasta que un administrador lo apruebe.",
+            regla: REGLAS.cargarModulo,
+            condiciones: [
+              "Sin cambios sin guardar.",
+              "Los cambios hechos a mano en el borrador y sus comentarios se pierden al leer de nuevo; el modal dice cuántos hay.",
+              "No con la conciliación del período en firme.",
+            ],
+            aplica: noInv,
+            fuente: { archivo: ACCIONES_MODULOS, funcion: "prepararCorreccionLecturaModulo" },
+          },
+          {
             nombre: "Diseñador de formato",
             queHace: "Armas uno o dos productos de ejemplo sobre el archivo original para enseñar al sistema a leerlo. Se abre solo cuando la lectura automática no entiende el archivo o la asistencia tiene dudas; un ajuste de filas o columnas que falla no lo abre.",
             regla: REGLAS.cargarModulo,

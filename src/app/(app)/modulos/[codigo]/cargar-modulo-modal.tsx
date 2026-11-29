@@ -26,10 +26,15 @@ import {
   leerDatosModulo,
   analizarArchivoModulo,
   preferenciasCargaModulo,
+  prepararCorreccionLecturaModulo,
   probarMapeoCarga,
   ubicarCeldaArchivoModulo,
   type AnalisisModulo,
+  type CorreccionLecturaModulo,
 } from "@/app/actions/modulos-datos";
+import { esAgruparPor } from "@/lib/modulos/nomina/agrupar-por";
+import { esContenidoArchivo, esSignoNotasCredito, esSignoVentas } from "@/lib/modulos/ingresos/contenido-archivo";
+import { esContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
 import { PruebaMapeoPatron } from "./patrones/prueba-mapeo-patron";
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { tieneValorFormula, validarValorFormula } from "@/lib/modulos/extraccion/valor-formula";
@@ -626,6 +631,50 @@ export function AgregarArchivoButton(props: PropsCarga & { anexo: AnexoModulo; c
   );
 }
 
+/**
+ * «Corregir lectura» de un borrador (Cartera, CxP, Ingresos, Activos fijos, Nómina): abre la carga
+ * como quedó el borrador —el mismo original, cliente, período y aplicativo, sus respuestas y, sin
+ * patrón, su mapeo— para cambiar lo que estaba mal. Al leer de nuevo, el borrador se reemplaza.
+ */
+export function CorregirLecturaButton(props: Omit<PropsCarga, "clientes"> & { loteId: string; bloqueado: boolean }) {
+  const { loteId, bloqueado, ...carga } = props;
+  const [correccion, setCorreccion] = useState<CorreccionLecturaModulo | null>(null);
+  const [abriendo, startAbrir] = useTransition();
+  const abrir = () => startAbrir(async () => {
+    try {
+      const r = await prepararCorreccionLecturaModulo(loteId);
+      if (!r.ok) { notifyError(r.message); return; }
+      setCorreccion(r.correccion);
+    } catch {
+      notifyError("No se pudo abrir la corrección. Verifica la conexión e intenta nuevamente.");
+    }
+  });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={abrir}
+        disabled={bloqueado || abriendo}
+        title={bloqueado ? "Guarda o descarta tus cambios antes de corregir la lectura." : "Volver a leer el mismo archivo cambiando el mapeo o las respuestas de la carga, sin empezar de cero."}
+        className="rounded-md border border-navy-200 bg-white px-3 py-1.5 text-[11.5px] font-semibold text-navy-700 hover:bg-blue-50 disabled:opacity-60"
+      >
+        {abriendo ? "Abriendo…" : "Corregir lectura"}
+      </button>
+      {correccion && (
+        <CargarModal
+          {...carga}
+          clientes={[{ id: correccion.clienteId, name: correccion.clienteNombre, nit: correccion.clienteNit }]}
+          correccion={correccion}
+          anexo={correccion.anexo
+            ? { encabezadoId: correccion.anexo.encabezadoId, clienteId: correccion.clienteId, clienteNombre: correccion.clienteNombre, periodo: correccion.anexo.periodo }
+            : undefined}
+          onClose={() => setCorreccion(null)}
+        />
+      )}
+    </>
+  );
+}
+
 /** Botón «Cargar <módulo>» + su modal. */
 export function CargarModuloButton(props: PropsCarga) {
   const [abierto, setAbierto] = useState(false);
@@ -669,16 +718,23 @@ function CargarModal({
   confirmarContenidoActivos,
   opcionesAgruparPor = null,
   anexo,
+  correccion,
   onClose,
-}: PropsCarga & { anexo?: AnexoModulo; onClose: () => void }) {
+}: PropsCarga & {
+  anexo?: AnexoModulo;
+  /** «Corregir lectura»: la carga se abre como quedó ese borrador y, al leer, lo reemplaza. */
+  correccion?: CorreccionLecturaModulo;
+  onClose: () => void;
+}) {
   const router = useRouter();
   // El archivo se conserva como File sin leer ni descomprimir en el navegador.
   // ExcelJS puede bloquear el hilo principal incluso con XLSX pequeños pero muy
   // comprimibles; la inspección completa pertenece al Server Action.
+  // Al corregir una lectura no hay File: se usa el original que conservó el borrador.
   const archivoRef = useRef<File | null>(null);
-  const [tieneArchivo, setTieneArchivo] = useState(false);
-  const [nombreArchivo, setNombreArchivo] = useState("");
-  const [clienteId, setClienteId] = useState<number | null>(anexo?.clienteId ?? (moduloCodigo === "INV" && clientes.length === 1 ? clientes[0].id : null));
+  const [tieneArchivo, setTieneArchivo] = useState(correccion != null);
+  const [nombreArchivo, setNombreArchivo] = useState(correccion?.nombreArchivo ?? "");
+  const [clienteId, setClienteId] = useState<number | null>(anexo?.clienteId ?? correccion?.clienteId ?? (moduloCodigo === "INV" && clientes.length === 1 ? clientes[0].id : null));
   const [fase, setFase] = useState<Fase>("archivo");
   // Inventarios: el ejemplo sobre la grilla del original necesita ancho mientras está abierto.
   const [asistenciaAmplia, setAsistenciaAmplia] = useState(false);
@@ -686,17 +742,18 @@ function CargarModal({
   const [recepcionLoteId, setRecepcionLoteId] = useState<string | null>(null);
   const [spec, setSpec] = useState<SpecModulo | null>(null);
   const [asistencia, setAsistencia] = useState<ResultadoAsistenciaVista | null>(null);
-  const [mes, setMes] = useState(anexo?.periodo ?? "");
+  const [mes, setMes] = useState(anexo?.periodo ?? correccion?.periodo ?? "");
   // El período y la fecha de corte se confirman al elegirlos: se guarda QUÉ valor se confirmó,
-  // así que cambiar la fecha vuelve a pedir la confirmación. En un anexo el período viene fijo.
-  const [mesConfirmado, setMesConfirmado] = useState<string | null>(anexo?.periodo ?? null);
+  // así que cambiar la fecha vuelve a pedir la confirmación. En un anexo el período viene fijo; al
+  // corregir una lectura viene el del borrador, que ya se confirmó al cargarlo.
+  const [mesConfirmado, setMesConfirmado] = useState<string | null>(anexo?.periodo ?? correccion?.periodo ?? null);
   const [corteConfirmado, setCorteConfirmado] = useState<string | null>(null);
   const [analizando, startAnalizar] = useTransition();
   const [leyendo, startLeer] = useTransition();
   const [ubicandoCelda, startUbicarCelda] = useTransition();
   // Aplicativo del archivo: el analista lo confirma entre los del cliente o elige otro.
   const [aplicativos, setAplicativos] = useState<AplicativosCliente | null>(null);
-  const [eleccion, setEleccion] = useState("");
+  const [eleccion, setEleccion] = useState(correccion ? String(correccion.erpId) : "");
   const [otroElegido, setOtroElegido] = useState("");
   const [nombreNuevo, setNombreNuevo] = useState("");
   // La fila solo sirve para resolver una coordenada de ESTE archivo (p. ej. M1347).
@@ -743,11 +800,19 @@ function CargarModal({
   // que tiene su asistencia). Al confirmar el borrador podrá guardar el formato como patrón.
   const [configurando, setConfigurando] = useState(false);
   // «Formato propio»: «No usar este formato» del cliente (21/Oct/2026). Se respeta al cambiar de hoja y al leer.
-  const [sinFormatoManual, setSinFormatoManual] = useState(false);
+  const [sinFormatoManual, setSinFormatoManual] = useState(correccion?.sinFormatoManual ?? false);
   const etiquetaClasificador = roles.find((rol) => rol.nombre === clasificadorRol)?.etiqueta ?? "Clasificador";
   // Preferencias de carga del cliente (Configuración › Perfiles de carga): se muestran las notas.
   const [prefs, setPrefs] = useState<PrefsCarga | null>(null);
   const solicitudClienteRef = useRef(0);
+
+  // Corregir lectura: el original se analiza una vez, al conocer los aplicativos del cliente, y las
+  // respuestas del borrador se restauran en ese primer análisis (después manda lo que se cambie).
+  const correccionAnalizadaRef = useRef(false);
+  const correccionRestauradaRef = useRef(false);
+  // Se lee con el patrón tal cual. Al corregir una lectura se pueden ajustar sus columnas: entonces
+  // la lectura se configura en la carga, aunque el archivo coincida con el patrón.
+  const leePorPatron = analisis?.modo === "patron" && analisis.coincidencia != null && !configurando;
 
   const reiniciarMarcaTotales = () => {
     solicitudCeldaRef.current += 1;
@@ -810,7 +875,7 @@ function CargarModal({
   };
 
   // Cliente fijado por un anexo o único cliente disponible: sus datos se piden al abrir.
-  const clienteAnexo = anexo?.clienteId ?? (moduloCodigo === "INV" && clientes.length === 1 ? clientes[0].id : null);
+  const clienteAnexo = anexo?.clienteId ?? correccion?.clienteId ?? (moduloCodigo === "INV" && clientes.length === 1 ? clientes[0].id : null);
   useEffect(() => {
     if (clienteAnexo != null) pedirDatosCliente(clienteAnexo);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir el modal
@@ -879,7 +944,7 @@ function CargarModal({
   };
 
   const analizar = (hojaArg?: string, opciones: { sinFormato?: boolean } = {}) => {
-    if (!archivoRef.current) { notifyError("Adjunta el archivo."); return; }
+    if (!archivoRef.current && !correccion) { notifyError("Adjunta el archivo."); return; }
     const sinFormato = opciones.sinFormato ?? sinFormatoManual;
     if (clienteId == null) { notifyError("Selecciona el cliente."); return; }
     if (!anexo && !mesValido) { notifyError("Selecciona el período del archivo."); return; }
@@ -895,16 +960,35 @@ function CargarModal({
         fd.set("clienteId", String(clienteId));
         fd.set("erpId", String(aplicativo.id));
         if (hojaArg) fd.set("hoja", hojaArg);
-        if (recepcionLoteId) fd.set("recepcionLoteId", recepcionLoteId);
+        if (recepcionLoteId && !correccion) fd.set("recepcionLoteId", recepcionLoteId);
         fd.set("softwareOrigen", aplicativo.nombre);
         // Solo para ubicar el cargue vigente del período (oferta de agregar un archivo de notas crédito).
         if (!anexo && /^\d{4}-\d{2}$/.test(mes)) fd.set("periodo", mes);
         if (aplicativo.manual && sinFormato) fd.set("formatoManual", "ninguno");
-        fd.set("archivo", archivoRef.current!);
+        // Corregir lectura: el original del borrador, sin subirlo otra vez.
+        if (archivoRef.current) fd.set("archivo", archivoRef.current);
+        else if (correccion) fd.set("corrigeLoteId", correccion.loteId);
         const r = await analizarArchivoModulo(fd);
         if (r.recepcionLoteId) setRecepcionLoteId(r.recepcionLoteId);
         if (!r.ok) {
           notifyError(r.message ?? "No se pudo analizar el archivo.");
+          return;
+        }
+        // Corregir lectura, primer análisis: la carga queda como se leyó el borrador.
+        const restaurar = correccion != null && !correccionRestauradaRef.current;
+        if (restaurar) correccionRestauradaRef.current = true;
+        if (restaurar && correccion.spec && r.spec && (r.modo !== "patron" || correccion.configurada)) {
+          setSinFormatoManual(aplicativo.manual && sinFormato);
+          reiniciarMarcaTotales();
+          setAnalisis(r);
+          setSpec(correccion.spec);
+          setClasificadorPatron(null);
+          setClasificadorConfirmado(false);
+          setTotalArchivo(null);
+          // Sin patrón o con las columnas del patrón ajustadas, se sigue configurando la lectura.
+          setConfigurando(r.modo !== "manual");
+          setFase("mapeo");
+          restaurarRespuestas(correccion.respuestas, correccion.spec, r, false);
           return;
         }
         setSinFormatoManual(aplicativo.manual && sinFormato);
@@ -955,6 +1039,7 @@ function CargarModal({
         setDestinoCarga(null);
         setFase(r.modo === "patron" ? "patron" : "mapeo");
         if (r.modo === "patron" && configurando) notifySuccess(`Esta hoja coincide con un patrón de ${r.aplicativo?.nombre ?? "el aplicativo"}: se leerá con él.`);
+        if (restaurar) restaurarRespuestas(correccion.respuestas, sinCoordenadaDeArchivo(r.spec), r, r.modo === "patron");
         // El formato propio que coincidió se ve en el recuadro de la fase de mapeo.
       } catch {
         notifyError("No se pudo enviar el archivo al servidor. Verifica la conexión e intenta nuevamente.");
@@ -967,8 +1052,7 @@ function CargarModal({
   const camposRespuestasCarga = (): Record<string, string> => {
     const campos: Record<string, string> = {};
     if (!spec || !analisis) return campos;
-    const porPatron = analisis.modo === "patron" && analisis.coincidencia != null;
-    if (porPatron) {
+    if (leePorPatron) {
       campos.fechaCorte = spec.fechaCorte ?? fechaCorteSugerida;
       if (spec.trmCierre) campos.trmCierre = String(spec.trmCierre);
       if (confirmarTotal != null) {
@@ -999,7 +1083,7 @@ function CargarModal({
 
   const leer = () => {
     const aplicativo = analisis?.aplicativo;
-    if (!archivoRef.current || !spec || !analisis || !aplicativo) { notifyError("Falta analizar el archivo."); return; }
+    if ((!archivoRef.current && !correccion) || !spec || !analisis || !aplicativo) { notifyError("Falta analizar el archivo."); return; }
     if (clienteId == null) { notifyError("Selecciona el cliente."); return; }
     if (!mesValido) { notifyError("Selecciona el período del archivo."); return; }
     if (errorMes) { notifyError(errorMes); return; }
@@ -1013,7 +1097,7 @@ function CargarModal({
         return;
       }
     }
-    const porPatron = analisis.modo === "patron" && analisis.coincidencia != null;
+    const porPatron = leePorPatron;
     const pedirClasificador = porPatron && confirmarClasificador;
     const modoClasificadorCargue = modoClasificadorSpec(spec);
     if (pedirClasificador) {
@@ -1094,14 +1178,21 @@ function CargarModal({
       // signos: los mismos campos que manda la prueba del mapeo.
       for (const [clave, valor] of Object.entries(camposRespuestasCarga())) fd.set(clave, valor);
       fd.set("softwareOrigen", aplicativo.nombre);
-      if (recepcionLoteId) fd.set("recepcionLoteId", recepcionLoteId);
       if (anexo) fd.set("anexoEncabezadoId", String(anexo.encabezadoId));
       else if ((oferta.ofrecer || ofertaActivos.ofrecer) && destinoCarga === "agregar" && vigentePeriodo) fd.set("anexoEncabezadoId", String(vigentePeriodo.encabezadoId));
-      fd.set("archivo", archivoRef.current!);
+      if (correccion) {
+        // Corregir lectura: el servidor vuelve a leer el original del borrador y lo reemplaza.
+        fd.set("reemplazaLoteId", correccion.loteId);
+        if (configurando && analisis.modo === "patron") fd.set("ajustarColumnasPatron", "1");
+      } else {
+        if (recepcionLoteId) fd.set("recepcionLoteId", recepcionLoteId);
+        fd.set("archivo", archivoRef.current!);
+      }
       try {
         const r = await leerDatosModulo(undefined, fd);
         if (r.ok && r.loteId) {
-          notifySuccess("Borrador guardado", "El archivo quedó guardado como borrador. Revisa y confirma la carga para finalizar.");
+          if (correccion) notifySuccess("Lectura corregida", "El borrador anterior se reemplazó por este. Revisa y confirma la carga para finalizar.");
+          else notifySuccess("Borrador guardado", "El archivo quedó guardado como borrador. Revisa y confirma la carga para finalizar.");
           router.push(`/modulos/${moduloCodigo.toLowerCase()}/borradores/${r.loteId}`);
         } else {
           notifyError(r.message ?? "No se pudo leer el archivo.");
@@ -1179,26 +1270,20 @@ function CargarModal({
     reiniciarMarcaTotales();
     setSpec((s) => (s ? { ...s, subtotalesColumna: columna >= 1 ? columna : undefined, subtotalesFila: undefined } : s));
   };
-  const ubicarMarcaTotales = () => {
-    const columna = spec?.subtotalesColumna ?? 0;
-    const fila = Number(filaMarcaTotales);
-    if (columna < 1) { notifyError("Selecciona la columna donde está el dato."); return; }
-    if (!Number.isInteger(fila) || fila < 1) { notifyError("Escribe un número de fila válido."); return; }
-    if (!analisis?.hoja || !recepcionLoteId || clienteId == null) {
-      notifyError("No se puede ubicar la celda sin volver a analizar el archivo.");
-      return;
-    }
+  /** Lee la celda del total en el original y la deja como la fila del total de este cargue. */
+  const ubicarCeldaTotal = (p: { columna: number; fila: number; hoja: string; recepcion: string; columnaInicial: number; conPatron: boolean }) => {
+    if (clienteId == null) return;
     const solicitud = ++solicitudCeldaRef.current;
     startUbicarCelda(async () => {
       try {
         const resultado = await ubicarCeldaArchivoModulo({
           moduloCodigo,
           clienteId,
-          recepcionLoteId,
-          hoja: analisis.hoja!,
-          columna,
-          columnaInicial: analisis.columnaInicial ?? 0,
-          fila,
+          recepcionLoteId: p.recepcion,
+          hoja: p.hoja,
+          columna: p.columna,
+          columnaInicial: p.columnaInicial,
+          fila: p.fila,
         });
         if (solicitud !== solicitudCeldaRef.current) return;
         if (!resultado.ok || resultado.valor == null || !resultado.direccion) {
@@ -1209,10 +1294,11 @@ function CargarModal({
         // Con patrón el texto del marcador es del formato: la celda solo confirma la fila.
         setSpec((s) => (s ? {
           ...s,
-          subtotalesColumna: columna,
-          subtotalesFila: fila,
-          subtotalesTexto: analisis.modo === "patron" ? s.subtotalesTexto : texto,
+          subtotalesColumna: p.columna,
+          subtotalesFila: p.fila,
+          subtotalesTexto: p.conPatron ? s.subtotalesTexto : texto,
         } : s));
+        setFilaMarcaTotales(String(p.fila));
         setDireccionMarcaTotales(resultado.direccion);
         setValorMarcaTotalesVisible(resultado.valor);
         setMarcaManualLista(true);
@@ -1220,6 +1306,77 @@ function CargarModal({
         if (solicitud === solicitudCeldaRef.current) notifyError("No se pudo ubicar la celda. Verifica la conexión e intenta nuevamente.");
       }
     });
+  };
+  const ubicarMarcaTotales = () => {
+    const columna = spec?.subtotalesColumna ?? 0;
+    const fila = Number(filaMarcaTotales);
+    if (columna < 1) { notifyError("Selecciona la columna donde está el dato."); return; }
+    if (!Number.isInteger(fila) || fila < 1) { notifyError("Escribe un número de fila válido."); return; }
+    if (!analisis?.hoja || !recepcionLoteId || clienteId == null) {
+      notifyError("No se puede ubicar la celda sin volver a analizar el archivo.");
+      return;
+    }
+    ubicarCeldaTotal({ columna, fila, hoja: analisis.hoja, recepcion: recepcionLoteId, columnaInicial: analisis.columnaInicial ?? 0, conPatron: leePorPatron });
+  };
+
+  /**
+   * Corregir lectura: las respuestas con que se leyó el borrador, sobre el mapeo recién analizado.
+   * Lo que ya no aplica (un centro de costo que el mapeo ya no lee) se vuelve a preguntar.
+   */
+  const restaurarRespuestas = (respuestas: CorreccionLecturaModulo["respuestas"], base: SpecModulo, r: AnalisisModulo, conPatron: boolean) => {
+    let s = base;
+    // Con patrón la fecha de corte y la TRM son respuestas; sin patrón ya vienen en el mapeo.
+    if (conPatron && respuestas.fechaCorte) s = { ...s, fechaCorte: respuestas.fechaCorte };
+    if (conPatron && respuestas.trmCierre) s = { ...s, trmCierre: respuestas.trmCierre };
+    if (s.fechaCorte) setCorteConfirmado(s.fechaCorte);
+    let celda: { columna: number; fila: number } | null = null;
+    const total = respuestas.total;
+    if (conPatron && confirmarTotal != null && total) {
+      if (total.trae === false) setTotalArchivo("no");
+      else if (total.trae === true && (total.columna ?? 0) >= 1 && (total.fila ?? 0) >= 1) {
+        setTotalArchivo("si");
+        s = { ...s, subtotalesColumna: total.columna, subtotalesFila: undefined };
+        celda = { columna: total.columna!, fila: total.fila! };
+      }
+    } else if (!conPatron && s.subtotales === "manual" && (s.subtotalesColumna ?? 0) >= 1 && (s.subtotalesFila ?? 0) >= 1) {
+      celda = { columna: s.subtotalesColumna!, fila: s.subtotalesFila! };
+    }
+    setSpec(s);
+    const centro = s.columnas[ROL_CENTRO] ?? 0;
+    if (respuestas.separarAgrupador != null && centro >= 1) {
+      setSepararCentro(respuestas.separarAgrupador ? "si" : "no");
+      setColumnaCentroRespondida(centro);
+    }
+    if (esAgruparPor(respuestas.agruparPor)) setAgruparElegido(respuestas.agruparPor);
+    if (esContenidoArchivo(respuestas.contenidoArchivo)) setContenido(respuestas.contenidoArchivo);
+    if (esSignoVentas(respuestas.signoVentas)) setSignoVentas(respuestas.signoVentas);
+    if (esSignoNotasCredito(respuestas.signoNotasCredito)) setSignoNotasCredito(respuestas.signoNotasCredito);
+    if (esContenidoActivos(respuestas.contenidoActivos)) setContenidoActivos(respuestas.contenidoActivos);
+    // La celda del total se vuelve a ubicar en el original: así queda confirmada como al leer.
+    if (celda && r.hoja && r.recepcionLoteId) {
+      ubicarCeldaTotal({ ...celda, hoja: r.hoja, recepcion: r.recepcionLoteId, columnaInicial: r.columnaInicial ?? 0, conPatron });
+    }
+  };
+
+  // Corregir lectura: en cuanto se conocen los aplicativos del cliente, se analiza el original.
+  useEffect(() => {
+    if (!correccion || correccionAnalizadaRef.current || aplicativos == null) return;
+    correccionAnalizadaRef.current = true;
+    analizar(correccion.hoja ?? undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una sola vez, al conocer los aplicativos
+  }, [aplicativos]);
+
+  /** Corregir lectura con patrón: sus columnas no sirven para este archivo; se ajustan para este cargue. */
+  const ajustarColumnasPatron = () => {
+    if (!spec || !analisis?.spec) return;
+    reiniciarMarcaTotales();
+    setTotalArchivo(null);
+    // El mapeo del patrón tal cual, con su forma de reconocer los totales (la respuesta sobre el
+    // total de la carga no aplica: en el editor el total se declara con «Indicarlas yo»), y con la
+    // fecha de corte y la TRM que ya se respondieron.
+    setSpec({ ...sinCoordenadaDeArchivo(analisis.spec), fechaCorte: spec.fechaCorte, trmCierre: spec.trmCierre });
+    setConfigurando(true);
+    setFase("mapeo");
   };
 
   const colSubtotales = spec?.subtotalesColumna ?? 0;
@@ -1312,22 +1469,54 @@ function CargarModal({
     <>
       <button type="button" onClick={() => { setConfigurando(false); setFase("archivo"); }} className={botonSecundario}>Atrás</button>
       <button type="button" disabled={leyendo || analizando} onClick={leer} className={botonPrimario}>
-        {leyendo ? "Leyendo…" : fase === "patron" ? "Crear borrador" : "Leer y crear borrador"}
+        {leyendo
+          ? "Leyendo…"
+          : correccion ? "Leer de nuevo y reemplazar el borrador" : fase === "patron" ? "Crear borrador" : "Leer y crear borrador"}
       </button>
     </>
   );
+
+  // Corregir lectura: qué se pierde del borrador al leer de nuevo.
+  const perdidas = correccion
+    ? [
+        correccion.ajustesManuales > 0 ? `${correccion.ajustesManuales} cambio${correccion.ajustesManuales === 1 ? "" : "s"} hecho${correccion.ajustesManuales === 1 ? "" : "s"} a mano` : null,
+        correccion.comentarios > 0 ? `${correccion.comentarios} comentario${correccion.comentarios === 1 ? "" : "s"}` : null,
+      ].filter((x): x is string => x != null)
+    : [];
 
   return (
     <Modal
       open
       onClose={() => { if (!analizando) { if (fase === "asistencia") router.refresh(); onClose(); } }}
-      title={anexo ? `Agregar archivo · ${moduloLabel.toLowerCase()} ${anexo.periodo}` : `Cargar ${moduloLabel.toLowerCase()}`}
+      title={correccion
+        ? `Corregir lectura · ${moduloLabel.toLowerCase()}`
+        : anexo ? `Agregar archivo · ${moduloLabel.toLowerCase()} ${anexo.periodo}` : `Cargar ${moduloLabel.toLowerCase()}`}
       size={fase === "asistencia" && asistenciaAmplia ? "4xl" : fase === "mapeo" || fase === "asistencia" ? "2xl" : "lg"}
       footer={footer}
     >
+      {correccion && (
+        <div className="mb-3 flex flex-col gap-1 rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-[11.5px] leading-relaxed text-blue-800">
+          <p>
+            Corriges la lectura de <b className="break-words">{correccion.nombreArchivo}</b> con el original que conservó el borrador, sin volver a subirlo.
+            Cambia lo que estaba mal y lee de nuevo: el borrador nuevo <b>reemplaza</b> al anterior.
+          </p>
+          {perdidas.length > 0 && (
+            <p className="font-medium text-warn-700">
+              <IconoEnTexto name="warn" />El borrador actual tiene {perdidas.join(" y ")}: se pierden al leer de nuevo.
+            </p>
+          )}
+          {correccion.parcial && (
+            <p className="text-blue-700">Este borrador se leyó antes de que existiera esta opción: revisa las respuestas de la carga, algunas hay que darlas otra vez.</p>
+          )}
+        </div>
+      )}
       {fase === "archivo" && (
         <fieldset disabled={analizando} className="flex min-w-0 flex-col gap-3.5 text-[12.5px]">
-          {anexo ? (
+          {correccion && !anexo ? (
+            <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-2 text-[11.5px] text-ink-600">
+              Cliente: <b>{correccion.clienteNombre}</b>. {analizando ? "Analizando el original…" : ""}
+            </p>
+          ) : anexo ? (
             <div className="rounded-md border border-navy-600 bg-blue-50 px-3 py-2 text-[11.5px] leading-relaxed text-navy-800">
               <span className="font-semibold">Este archivo se AGREGARÁ al cargue existente.</span>
               <span className="ml-1">
@@ -1400,12 +1589,16 @@ function CargarModal({
             </fieldset>
           )}
 
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-ink-600">Archivo (Excel/CSV)</span>
-            <span className="text-[11px] text-ink-500">Selecciónalo con el botón o arrástralo y suéltalo sobre este campo.</span>
-            <input type="file" accept=".xlsx,.xlsm,.xls,.xlsb,.csv,.txt" onChange={onArchivo} className="min-w-0 max-w-full text-[12px] text-ink-600 file:mr-3 file:rounded-md file:border-0 file:bg-ink-100 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-ink-700 hover:file:bg-ink-200" />
-            {tieneArchivo && <span className="break-words text-[11px] text-ok-700">Listo: {nombreArchivo}</span>}
-          </label>
+          {correccion ? (
+            <p className="break-words text-[11.5px] text-ink-600">Archivo: <b>{nombreArchivo}</b> (el original del borrador).</p>
+          ) : (
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-ink-600">Archivo (Excel/CSV)</span>
+              <span className="text-[11px] text-ink-500">Selecciónalo con el botón o arrástralo y suéltalo sobre este campo.</span>
+              <input type="file" accept=".xlsx,.xlsm,.xls,.xlsb,.csv,.txt" onChange={onArchivo} className="min-w-0 max-w-full text-[12px] text-ink-600 file:mr-3 file:rounded-md file:border-0 file:bg-ink-100 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-ink-700 hover:file:bg-ink-200" />
+              {tieneArchivo && <span className="break-words text-[11px] text-ok-700">Listo: {nombreArchivo}</span>}
+            </label>
+          )}
 
           {!anexo && (
             <div className="flex w-full max-w-md flex-col gap-1.5">
@@ -1525,6 +1718,17 @@ function CargarModal({
               {analisis.coincidencia.estado === "pendiente" || analisis.coincidencia.estado === "validada_cliente" ? " Es una versión pendiente de aprobación: por ahora solo sirve para este cliente." : ""}
             </p>
           </div>
+          {correccion && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-ink-200 bg-white px-3 py-2 text-[11.5px] leading-relaxed text-ink-600">
+              <span className="min-w-0 flex-1">
+                ¿Las columnas del patrón están mal para este archivo? Ajústalas solo para este cargue. Al confirmarlo podrás guardar el
+                mapeo como patrón: se usará solo para {nombreCliente} hasta que un administrador lo apruebe.
+              </span>
+              <button type="button" onClick={ajustarColumnasPatron} className="shrink-0 rounded-md border border-navy-200 bg-white px-3 py-1.5 text-[11.5px] font-semibold text-navy-700 hover:bg-blue-50">
+                Ajustar las columnas
+              </button>
+            </div>
+          )}
           {analisis.coincidencia.advertencias.length > 0 && (
             <ul className="list-disc rounded-md border border-warn-500 bg-warn-100 py-2 pl-7 pr-3 text-[11.5px] leading-relaxed text-warn-700">
               {analisis.coincidencia.advertencias.map((a) => <li key={a}>{a}</li>)}
@@ -1680,8 +1884,10 @@ function CargarModal({
           {prefs?.observaciones && <NotasCargaModulo notas={prefs.observaciones} />}
           {configurando ? (
             <p className="rounded-md border border-blue-300 bg-blue-50 px-3 py-1.5 text-[11.5px] leading-relaxed text-blue-800">
-              {aplicativoAnalizado?.nombre ?? "El aplicativo"} no tiene patrón para este formato: indica qué es cada columna y prueba el mapeo.
-              Al confirmar el cargue podrás guardarlo como patrón de {aplicativoAnalizado?.nombre ?? "ese aplicativo"}; se usará solo
+              {analisis.modo === "patron" && analisis.coincidencia
+                ? `Ajustas las columnas del patrón ${aplicativoAnalizado?.nombre ?? ""} v${analisis.coincidencia.version} solo para este cargue: indica qué es cada columna y prueba el mapeo.`
+                : `${aplicativoAnalizado?.nombre ?? "El aplicativo"} no tiene patrón para este formato: indica qué es cada columna y prueba el mapeo.`}
+              {" "}Al confirmar el cargue podrás guardarlo como patrón de {aplicativoAnalizado?.nombre ?? "ese aplicativo"}; se usará solo
               para {nombreCliente} hasta que un administrador lo apruebe.
             </p>
           ) : (
@@ -1730,7 +1936,7 @@ function CargarModal({
             />
           )}
           {preguntaAgruparPor}
-          {configurando && (
+          {(configurando || correccion) && (
             <PruebaMapeoPatron
               key={`${recepcionLoteId ?? ""}:${spec.hoja}`}
               moduloCodigo={moduloCodigo}

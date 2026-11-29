@@ -4,7 +4,7 @@ import { authorizePermiso, requirePermiso } from "@/lib/rbac";
 import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { PageHeader } from "@/components/ui";
 import { descriptorModulo } from "@/lib/modulos/descriptores";
-import { sumaDelRol } from "@/lib/modulos/columna-doble";
+import { propsCargaDeModulo } from "./props-carga";
 import { fmtDate, fmtDateTime, fmtHora12 } from "@/lib/format";
 import { ESTADO_CIERRE_FIRME } from "@/lib/conciliacion/cuentas-bloqueo";
 import { agruparCargasModuloPorCliente } from "@/lib/modulos/versiones";
@@ -177,26 +177,13 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
         puedeVerBorradores={autorizacionCrear.ok}
       />
       <ModulosDatosClient
+        {...propsCargaDeModulo(descriptor)}
         moduloCodigo={moduloCodigo}
-        moduloLabel={descriptor.label}
-        roles={descriptor.columnas.map((c) => ({ nombre: c.nombre, etiqueta: c.etiqueta, tipo: c.tipo, requerido: c.requerido, ...(c.nombre === descriptor.valor ? { derivaDe: descriptor.valorAlterno ?? [] } : {}), ...sumaDelRol(descriptor, c.nombre) }))}
-        clasificadorRol={descriptor.clasificador}
-        conNivelCartera={descriptor.crucePorTercero.detalleTercero === true}
         clientes={clientes.map((c) => ({ ...c, periodosEnFirme: cierresEnFirme.filter((x) => x.clienteId === c.id).map((x) => x.periodo) }))}
         gruposCargados={filasCargados}
         puedeCrear={autorizacionCrear.ok}
         puedeEliminar={autorizacionEliminar.ok}
         puedeAdministrarPatrones={autorizacionPatrones.ok}
-        confirmarClasificador={descriptor.confirmarClasificadorEnCarga === true}
-        confirmarTotal={descriptor.confirmarTotalEnCarga ? { rolValor: descriptor.valor } : null}
-        confirmarAgrupador={descriptor.confirmarAgrupadorEnCarga === true}
-        avisaCuentaArchivo={descriptor.nomina != null}
-        rolValor={descriptor.valor}
-        confirmarValorSinImpuestos={descriptor.confirmarValorSinImpuestos === true}
-        cuentaEnClasificador={descriptor.cuentaDesdeClasificador === true}
-        confirmarContenido={descriptor.confirmarContenidoEnCarga === true}
-        confirmarContenidoActivos={descriptor.confirmarContenidoActivosEnCarga === true}
-        opcionesAgruparPor={descriptor.consolidado?.agruparPor ?? null}
       />
     </div>
   );

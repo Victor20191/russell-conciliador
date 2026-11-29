@@ -50,7 +50,8 @@ import { sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
 import { confirmarAprendizajeInventario } from "@/lib/modulos/asistencia-inventario-confirmacion";
 import { proponerPatronDesdeCarga } from "@/lib/modulos/patrones/proponer-desde-carga";
 import { guardarMuestraRecortada } from "@/lib/modulos/patrones/muestra-recortada-servidor";
-import { debeGuardarPatron, motivoNoProponible, type PropuestaPatronLote } from "@/lib/modulos/patrones/propuesta-lote";
+import { debeGuardarPatron, leerPropuestaPatronDeLote, motivoNoProponible, type PropuestaPatronLote } from "@/lib/modulos/patrones/propuesta-lote";
+import { procesoErpDeModulo } from "@/lib/erp-procesos";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
 import { confirmacionValor, detalleAuditoriaValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { textoValorFormula, tieneValorFormula } from "@/lib/modulos/extraccion/valor-formula";
@@ -59,7 +60,8 @@ import { CLASIFICADOR_GLOBAL, transformarModulo, resultadoAReconciliacion } from
 import { ETIQUETA_GRUPO_SIN_NOMBRE, esGrupoSinNombre, normalizarNombreClasificador, type GrupoSinNombre } from "@/lib/modulos/nombre-clasificador";
 import { aCeldaMuestra, textoCeldaMuestra, vistaAnalisisHoja, type CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { aplicarPatronASpec, MENSAJE_SIGNO_NOTAS_CREDITO, MENSAJE_SIGNO_VENTAS } from "@/lib/modulos/patrones/aplicar";
-import { mapeoDeCarga, respuestasCargaDeFormulario } from "@/lib/modulos/mapeo-de-carga";
+import { mapeoDeCarga, respuestasCargaDeFormulario, type RespuestasCarga } from "@/lib/modulos/mapeo-de-carga";
+import { datosCorreccionDeLote, lecturaParaCorregir } from "@/lib/modulos/correccion-lectura";
 import { esContenidoActivos, INFO_CONTENIDO_ACTIVOS } from "@/lib/modulos/activos/contenido-archivo";
 import {
   agregarContenidoArchivo,
@@ -615,8 +617,12 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
   if (!Number.isInteger(clienteId) || clienteId <= 0) return { ok: false, message: "Selecciona el cliente." };
   const scope = await authorizePermiso("modulos_datos:crear", { clientId: clienteId });
   if (!scope.ok) return { ok: false, message: scope.message };
-  const archivo = formData.get("archivo");
-  if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, message: "Adjunta el archivo del módulo." };
+  const archivoCrudo = formData.get("archivo");
+  const archivo = archivoCrudo instanceof File && archivoCrudo.size > 0 ? archivoCrudo : null;
+  // «Corregir lectura» de un borrador: se analiza el original que ese borrador ya conservó, sin
+  // registrar otra recepción. La nueva nace al leer de nuevo (`leerDatosModulo` con `reemplazaLoteId`).
+  const corrigeLoteId = archivo ? "" : String(formData.get("corrigeLoteId") ?? "").trim();
+  if (!archivo && !corrigeLoteId) return { ok: false, message: "Adjunta el archivo del módulo." };
   const documentacion = documentacionDesdeFormulario(formData);
   if (!documentacion.success) {
     return { ok: false, message: documentacion.error.issues[0]?.message ?? "La documentación del archivo no es válida." };
@@ -651,130 +657,143 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
     const aplicativo = aplicativoValidado.aplicativo;
 
     let contenidoOriginal: Uint8Array;
-    try {
-      contenidoOriginal = new Uint8Array(await archivo.arrayBuffer()).slice();
-    } catch (e) {
-      return { ok: false, message: mensajeErrorLecturaArchivoModulo("analizarArchivoModulo.leerBytes", e) };
-    }
-    const huellaOriginal = huellaSha256Archivo(contenidoOriginal);
-    const recepcionPedida = String(formData.get("recepcionLoteId") ?? "").trim();
-    const existente = recepcionPedida
-      ? await prisma.archivoOriginalModulo.findUnique({
-          where: { loteId: recepcionPedida },
-          select: {
-            loteId: true,
-            clienteId: true,
-            moduloCodigo: true,
-            nombreArchivo: true,
-            tamanoBytes: true,
-            huellaSha256: true,
-            claveObjeto: true,
-            disponible: true,
-            estado: true,
-          },
-        })
-      : null;
-
-    if (recepcionPedida && (
-      !existente
-      || existente.clienteId !== clienteId
-      || existente.moduloCodigo !== moduloCodigo
-      || existente.nombreArchivo !== archivo.name
-      || existente.tamanoBytes !== contenidoOriginal.byteLength
-      || existente.huellaSha256 !== huellaOriginal
-      || !existente.claveObjeto
-      || !["recibido", "no_procesable"].includes(existente.estado)
-    )) {
-      return { ok: false, message: "La recepción previa no corresponde a este archivo, cliente o módulo. Selecciona nuevamente el archivo." };
-    }
-
-    const loteId = existente?.loteId ?? randomUUID();
-    const claveObjeto = existente?.claveObjeto ?? claveArchivoOriginalModulo({
-      moduloCodigo,
-      clienteId,
-      loteId,
-      nombreArchivo: archivo.name,
-    });
-    const tipoContenido = tipoContenidoArchivo(archivo.name, archivo.type);
-    recepcionLoteId = loteId;
-    recepcionOriginalDisponible = existente?.disponible === true;
-    if (existente) {
-      const recepcionActualizada = await prisma.archivoOriginalModulo.updateMany({
-        where: { loteId, estado: { in: ["recibido", "no_procesable"] } },
-        data: {
-          estado: "recibido",
-          ...cambiosDocumentacionPresentes(formData, documentacion.data),
-          // El software de origen es el aplicativo que el analista confirmó.
-          softwareOrigen: aplicativo.name,
-        },
-      });
-      if (recepcionActualizada.count !== 1) {
-        return {
-          ok: false,
-          message: "La recepción ya fue convertida en borrador o cambió mientras se analizaba. Selecciona nuevamente el archivo.",
-        };
-      }
+    let nombreArchivo: string;
+    let loteId: string;
+    if (!archivo) {
+      // Corregir lectura: el original del borrador, ya conservado y verificado. No se registra nada.
+      const delBorrador = await originalDeBorrador({ loteId: corrigeLoteId, clienteId, moduloCodigo, contexto: "analizarArchivoModulo" });
+      if (!delBorrador.ok) return { ok: false, message: delBorrador.message };
+      contenidoOriginal = delBorrador.bytes;
+      nombreArchivo = delBorrador.nombreArchivo;
+      loteId = corrigeLoteId;
     } else {
-      await prisma.archivoOriginalModulo.create({
-        data: {
-          loteId,
-          clienteId,
-          nombreCliente: cliente.name,
-          nitCliente: cliente.nit,
-          moduloCodigo,
-          periodo: null,
-          nombreArchivo: archivo.name,
-          tipoContenido,
-          tamanoBytes: contenidoOriginal.byteLength,
-          huellaSha256: huellaOriginal,
-          claveObjeto,
-          ubicacionCarpeta: carpetaArchivoOriginalModulo({
-            moduloLabel: descriptor.label,
-            clienteId,
-            nitCliente: cliente.nit,
-          }),
-          softwareOrigen: aplicativo.name,
-          ubicacionOrigen: documentacion.data.ubicacionOrigen,
-          reflejoContableEsperado: documentacion.data.reflejoContableEsperado,
-          ...datosArchivoOriginalRecibido(),
-          esAnexo: false,
-          cargadoPor: user?.name ?? null,
-          cargadoPorId: user?.id ?? null,
-        },
-      });
-    }
-    if (!existente?.disponible) {
-      let objetoConservado = false;
       try {
-        await subirObjeto({ key: claveObjeto, cuerpo: contenidoOriginal, contentType: tipoContenido });
-        objetoConservado = true;
-        recepcionOriginalDisponible = true;
-        const disponibleActualizado = await prisma.archivoOriginalModulo.updateMany({
+        contenidoOriginal = new Uint8Array(await archivo.arrayBuffer()).slice();
+      } catch (e) {
+        return { ok: false, message: mensajeErrorLecturaArchivoModulo("analizarArchivoModulo.leerBytes", e) };
+      }
+      nombreArchivo = archivo.name;
+      const huellaOriginal = huellaSha256Archivo(contenidoOriginal);
+      const recepcionPedida = String(formData.get("recepcionLoteId") ?? "").trim();
+      const existente = recepcionPedida
+        ? await prisma.archivoOriginalModulo.findUnique({
+            where: { loteId: recepcionPedida },
+            select: {
+              loteId: true,
+              clienteId: true,
+              moduloCodigo: true,
+              nombreArchivo: true,
+              tamanoBytes: true,
+              huellaSha256: true,
+              claveObjeto: true,
+              disponible: true,
+              estado: true,
+            },
+          })
+        : null;
+
+      if (recepcionPedida && (
+        !existente
+        || existente.clienteId !== clienteId
+        || existente.moduloCodigo !== moduloCodigo
+        || existente.nombreArchivo !== archivo.name
+        || existente.tamanoBytes !== contenidoOriginal.byteLength
+        || existente.huellaSha256 !== huellaOriginal
+        || !existente.claveObjeto
+        || !["recibido", "no_procesable"].includes(existente.estado)
+      )) {
+        return { ok: false, message: "La recepción previa no corresponde a este archivo, cliente o módulo. Selecciona nuevamente el archivo." };
+      }
+
+      loteId = existente?.loteId ?? randomUUID();
+      const claveObjeto = existente?.claveObjeto ?? claveArchivoOriginalModulo({
+        moduloCodigo,
+        clienteId,
+        loteId,
+        nombreArchivo: archivo.name,
+      });
+      const tipoContenido = tipoContenidoArchivo(archivo.name, archivo.type);
+      recepcionLoteId = loteId;
+      recepcionOriginalDisponible = existente?.disponible === true;
+      if (existente) {
+        const recepcionActualizada = await prisma.archivoOriginalModulo.updateMany({
           where: { loteId, estado: { in: ["recibido", "no_procesable"] } },
-          data: datosArchivoOriginalConservado(),
+          data: {
+            estado: "recibido",
+            ...cambiosDocumentacionPresentes(formData, documentacion.data),
+            // El software de origen es el aplicativo que el analista confirmó.
+            softwareOrigen: aplicativo.name,
+          },
         });
-        if (disponibleActualizado.count !== 1) {
+        if (recepcionActualizada.count !== 1) {
+          return {
+            ok: false,
+            message: "La recepción ya fue convertida en borrador o cambió mientras se analizaba. Selecciona nuevamente el archivo.",
+          };
+        }
+      } else {
+        await prisma.archivoOriginalModulo.create({
+          data: {
+            loteId,
+            clienteId,
+            nombreCliente: cliente.name,
+            nitCliente: cliente.nit,
+            moduloCodigo,
+            periodo: null,
+            nombreArchivo: archivo.name,
+            tipoContenido,
+            tamanoBytes: contenidoOriginal.byteLength,
+            huellaSha256: huellaOriginal,
+            claveObjeto,
+            ubicacionCarpeta: carpetaArchivoOriginalModulo({
+              moduloLabel: descriptor.label,
+              clienteId,
+              nitCliente: cliente.nit,
+            }),
+            softwareOrigen: aplicativo.name,
+            ubicacionOrigen: documentacion.data.ubicacionOrigen,
+            reflejoContableEsperado: documentacion.data.reflejoContableEsperado,
+            ...datosArchivoOriginalRecibido(),
+            esAnexo: false,
+            cargadoPor: user?.name ?? null,
+            cargadoPorId: user?.id ?? null,
+          },
+        });
+      }
+      if (!existente?.disponible) {
+        let objetoConservado = false;
+        try {
+          await subirObjeto({ key: claveObjeto, cuerpo: contenidoOriginal, contentType: tipoContenido });
+          objetoConservado = true;
+          recepcionOriginalDisponible = true;
+          const disponibleActualizado = await prisma.archivoOriginalModulo.updateMany({
+            where: { loteId, estado: { in: ["recibido", "no_procesable"] } },
+            data: datosArchivoOriginalConservado(),
+          });
+          if (disponibleActualizado.count !== 1) {
+            return {
+              ok: false,
+              recepcionLoteId: loteId,
+              message: "La recepción cambió mientras se conservaba el original. Selecciona nuevamente el archivo.",
+            };
+          }
+        } catch (e) {
+          registrarError("analizarArchivoModulo.conservarOriginal", e);
+          await prisma.archivoOriginalModulo.updateMany({
+            where: { loteId, estado: { in: ["recibido", "no_procesable"] } },
+            data: datosArchivoOriginalNoProcesable(objetoConservado),
+          }).catch((errorEstado) => registrarError("analizarArchivoModulo.marcarNoProcesable", errorEstado));
           return {
             ok: false,
             recepcionLoteId: loteId,
-            message: "La recepción cambió mientras se conservaba el original. Selecciona nuevamente el archivo.",
+            message: "No se pudo conservar el archivo original. No se analizará hasta que el almacenamiento esté disponible.",
           };
         }
-      } catch (e) {
-        registrarError("analizarArchivoModulo.conservarOriginal", e);
-        await prisma.archivoOriginalModulo.updateMany({
-          where: { loteId, estado: { in: ["recibido", "no_procesable"] } },
-          data: datosArchivoOriginalNoProcesable(objetoConservado),
-        }).catch((errorEstado) => registrarError("analizarArchivoModulo.marcarNoProcesable", errorEstado));
-        return {
-          ok: false,
-          recepcionLoteId: loteId,
-          message: "No se pudo conservar el archivo original. No se analizará hasta que el almacenamiento esté disponible.",
-        };
       }
     }
-
     const noProcesable = async (message: string): Promise<AnalisisModulo> => {
+      // Corregir lectura: el original es del borrador, que sigue intacto; no se marca nada.
+      if (!archivo) return { ok: false, recepcionLoteId: loteId, message };
       await prisma.archivoOriginalModulo.updateMany({
         where: { loteId, estado: { in: ["recibido", "no_procesable"] } },
         data: datosArchivoOriginalNoProcesable(recepcionOriginalDisponible),
@@ -789,7 +808,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
 
     let ingesta: Awaited<ReturnType<typeof ingerir>>;
     try {
-      ingesta = await ingerir(contenidoOriginal.slice().buffer as ArrayBuffer, archivo.name);
+      ingesta = await ingerir(contenidoOriginal.slice().buffer as ArrayBuffer, nombreArchivo);
     } catch (e) {
       return noProcesable(mensajeErrorLecturaArchivoModulo("analizarArchivoModulo.ingerir", e));
     }
@@ -990,7 +1009,7 @@ async function originalRecibidoVerificado(entrada: {
   contexto: string;
   /** «ubicar la celda», «probar el mapeo»: completa el mensaje de no disponible. */
   para: string;
-}): Promise<{ ok: true; bytes: Uint8Array; nombreArchivo: string } | { ok: false; message: string }> {
+}): Promise<{ ok: true; bytes: Uint8Array; nombreArchivo: string; tipoContenido: string | null } | { ok: false; message: string }> {
   const noDisponible = { ok: false as const, message: `El archivo original ya no está disponible para ${entrada.para}.` };
   const original = await prisma.archivoOriginalModulo.findUnique({
     where: { loteId: entrada.recepcionLoteId },
@@ -998,6 +1017,7 @@ async function originalRecibidoVerificado(entrada: {
       clienteId: true,
       moduloCodigo: true,
       nombreArchivo: true,
+      tipoContenido: true,
       tamanoBytes: true,
       huellaSha256: true,
       claveObjeto: true,
@@ -1029,7 +1049,40 @@ async function originalRecibidoVerificado(entrada: {
     );
     return { ok: false, message: "El archivo original no supera la verificación de integridad." };
   }
-  return { ok: true, bytes: objeto.cuerpo, nombreArchivo: original.nombreArchivo };
+  return { ok: true, bytes: objeto.cuerpo, nombreArchivo: original.nombreArchivo, tipoContenido: original.tipoContenido };
+}
+
+/**
+ * «Corregir lectura»: el original que conservó un borrador de este cliente y módulo, para volver a
+ * leerlo sin subirlo otra vez. El borrador debe seguir existiendo (ni confirmado ni descartado).
+ * Quien llama ya verificó el permiso y el alcance sobre el cliente.
+ */
+async function originalDeBorrador(entrada: {
+  loteId: string;
+  clienteId: number;
+  moduloCodigo: string;
+  contexto: string;
+}): Promise<
+  | { ok: true; bytes: Uint8Array; nombreArchivo: string; tipoContenido: string | null; loteDbId: number }
+  | { ok: false; message: string }
+> {
+  const lote = await prisma.moduloImportacionLote.findUnique({
+    where: { loteId: entrada.loteId },
+    select: { id: true, clienteId: true, moduloCodigo: true },
+  });
+  if (!lote || lote.clienteId !== entrada.clienteId || lote.moduloCodigo !== entrada.moduloCodigo) {
+    return { ok: false, message: "El borrador que ibas a corregir ya no existe: se confirmó o se descartó." };
+  }
+  const original = await originalRecibidoVerificado({
+    recepcionLoteId: entrada.loteId,
+    clienteId: entrada.clienteId,
+    moduloCodigo: entrada.moduloCodigo,
+    estados: ["borrador"],
+    contexto: `${entrada.contexto}.correccion`,
+    para: "corregir la lectura",
+  });
+  if (!original.ok) return original;
+  return { ...original, loteDbId: lote.id };
 }
 
 /**
@@ -1060,7 +1113,8 @@ export async function probarMapeoCarga(formData: FormData): Promise<ResultadoPru
   try {
     const original = await originalRecibidoVerificado({
       recepcionLoteId, clienteId, moduloCodigo: descriptor.codigo,
-      estados: ["recibido", "no_procesable"], contexto: "probarMapeoCarga", para: "probar el mapeo",
+      // «borrador»: en «Corregir lectura» se prueba sobre el original del borrador que se corrige.
+      estados: ["recibido", "no_procesable", "borrador"], contexto: "probarMapeoCarga", para: "probar el mapeo",
     });
     if (!original.ok) return { ok: false, message: original.message };
     let ingesta: Awaited<ReturnType<typeof ingerir>>;
@@ -1120,7 +1174,8 @@ export async function ubicarCeldaArchivoModulo(
   try {
     const original = await originalRecibidoVerificado({
       recepcionLoteId: datos.recepcionLoteId, clienteId: datos.clienteId, moduloCodigo: datos.moduloCodigo,
-      estados: ["recibido"], contexto: "ubicarCeldaArchivoModulo", para: "ubicar la celda",
+      // «borrador»: en «Corregir lectura» la celda se ubica en el original del borrador que se corrige.
+      estados: ["recibido", "borrador"], contexto: "ubicarCeldaArchivoModulo", para: "ubicar la celda",
     });
     if (!original.ok) return { ok: false, message: original.message };
 
@@ -1174,8 +1229,12 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
   const scope = await authorizePermiso("modulos_datos:crear", { clientId: clienteId });
   if (!scope.ok) return { ok: false, message: scope.message };
 
-  const archivo = formData.get("archivo");
-  if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, message: "Adjunta el archivo del módulo." };
+  const archivoCrudo = formData.get("archivo");
+  const archivo = archivoCrudo instanceof File && archivoCrudo.size > 0 ? archivoCrudo : null;
+  // «Corregir lectura»: se vuelve a leer el original de un borrador, sin subirlo otra vez, y el
+  // borrador nuevo reemplaza a ese en la misma transacción que lo crea.
+  const reemplazaLoteId = archivo ? "" : String(formData.get("reemplazaLoteId") ?? "").trim();
+  if (!archivo && !reemplazaLoteId) return { ok: false, message: "Adjunta el archivo del módulo." };
   const documentacion = documentacionDesdeFormulario(formData);
   if (!documentacion.success) {
     return { ok: false, message: documentacion.error.issues[0]?.message ?? "La documentación del archivo no es válida." };
@@ -1270,12 +1329,28 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     }
 
     let contenidoOriginal: Uint8Array;
-    try {
-      // Copia independiente y huella ANTES del parser. El analizador recibe otra
-      // copia, por lo que nunca puede mutar la evidencia que se conserva.
-      contenidoOriginal = new Uint8Array(await archivo.arrayBuffer()).slice();
-    } catch (e) {
-      return { ok: false, message: mensajeErrorLecturaArchivoModulo("leerDatosModulo.leerBytes", e) };
+    let nombreArchivo: string;
+    let tipoArchivo: string;
+    // El borrador que se corrige: se retira en la misma transacción que crea el nuevo.
+    let reemplazo: { loteId: string; loteDbId: number } | null = null;
+    if (!archivo) {
+      const delBorrador = await originalDeBorrador({ loteId: reemplazaLoteId, clienteId, moduloCodigo, contexto: "leerDatosModulo" });
+      if (!delBorrador.ok) return { ok: false, message: delBorrador.message };
+      // Copia independiente: el borrador nuevo conserva su propio original.
+      contenidoOriginal = delBorrador.bytes.slice();
+      nombreArchivo = delBorrador.nombreArchivo;
+      tipoArchivo = delBorrador.tipoContenido ?? "";
+      reemplazo = { loteId: reemplazaLoteId, loteDbId: delBorrador.loteDbId };
+    } else {
+      try {
+        // Copia independiente y huella ANTES del parser. El analizador recibe otra
+        // copia, por lo que nunca puede mutar la evidencia que se conserva.
+        contenidoOriginal = new Uint8Array(await archivo.arrayBuffer()).slice();
+      } catch (e) {
+        return { ok: false, message: mensajeErrorLecturaArchivoModulo("leerDatosModulo.leerBytes", e) };
+      }
+      nombreArchivo = archivo.name;
+      tipoArchivo = archivo.type;
     }
 
     const user = await getCurrentUser();
@@ -1293,7 +1368,9 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     const cargaCerrada = await bloqueoCargaPorCierre({ clienteId, moduloCodigo, periodo: periodoArchivo, anexoEncabezadoId });
     if (cargaCerrada) return { ok: false, message: cargaCerrada };
     const huellaOriginal = huellaSha256Archivo(contenidoOriginal);
-    const recepcionPedida = String(formData.get("recepcionLoteId") ?? "").trim();
+    // Al corregir una lectura nace siempre una recepción nueva: la del borrador que se reemplaza
+    // queda como «descartado» con su propio objeto.
+    const recepcionPedida = reemplazo ? "" : String(formData.get("recepcionLoteId") ?? "").trim();
     const originalRecibido = recepcionPedida
       ? await prisma.archivoOriginalModulo.findUnique({
           where: { loteId: recepcionPedida },
@@ -1314,7 +1391,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       !originalRecibido
       || originalRecibido.clienteId !== clienteId
       || originalRecibido.moduloCodigo !== moduloCodigo
-      || originalRecibido.nombreArchivo !== archivo.name
+      || originalRecibido.nombreArchivo !== nombreArchivo
       || originalRecibido.tamanoBytes !== contenidoOriginal.byteLength
       || originalRecibido.huellaSha256 !== huellaOriginal
       || !originalRecibido.claveObjeto
@@ -1335,9 +1412,9 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       moduloCodigo,
       clienteId,
       loteId,
-      nombreArchivo: archivo.name,
+      nombreArchivo,
     });
-    const tipoContenido = tipoContenidoArchivo(archivo.name, archivo.type);
+    const tipoContenido = tipoContenidoArchivo(nombreArchivo, tipoArchivo);
 
     // La fila durable nace ANTES de tocar S3 o interpretar el archivo. De ese modo,
     // cualquier objeto que alcance el proveedor siempre tiene una clave y una huella
@@ -1369,7 +1446,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
           nitCliente: cliente.nit,
           moduloCodigo,
           periodo: periodoArchivo,
-          nombreArchivo: archivo.name,
+          nombreArchivo,
           tipoContenido,
           tamanoBytes: contenidoOriginal.byteLength,
           huellaSha256: huellaOriginal,
@@ -1431,7 +1508,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
 
     let ingesta: Awaited<ReturnType<typeof ingerir>>;
     try {
-      ingesta = await ingerir(contenidoOriginal.slice().buffer as ArrayBuffer, archivo.name);
+      ingesta = await ingerir(contenidoOriginal.slice().buffer as ArrayBuffer, nombreArchivo);
     } catch (e) {
       return marcarNoProcesable(
         mensajeErrorLecturaArchivoModulo("leerDatosModulo.ingerir", e),
@@ -1521,10 +1598,14 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       const hoja = ingesta.hojas.find((h) => h.nombre === (hojaElegida || editado.hoja));
       if (!hoja) return { rechazo: `El archivo no tiene la hoja «${hojaElegida || editado.hoja}».` };
       // Si mientras tanto aprobaron (o ya había) un patrón que reconoce el archivo, manda el patrón:
-      // un mapeo hecho en la carga nunca lo reemplaza.
+      // un mapeo hecho en la carga nunca lo reemplaza. La única excepción es «Corregir lectura»
+      // cuando quien corrige dice que las columnas del patrón están mal para ESTE archivo: el mapeo
+      // vale solo para este cargue y, si al confirmar lo guarda, queda como versión del cliente
+      // hasta que un administrador la apruebe.
+      const ajustaPatron = reemplazo != null && formData.get("ajustarColumnasPatron") === "1";
       const { versiones } = await versionesPatronCandidatas(descriptor, aplicativo.id, clienteId);
       const ubicacion = mejorVersion(descriptor, ingesta.hojas, versiones, { hojaElegida: hoja.nombre });
-      if (ubicacion?.coincidencia.elegible) {
+      if (ubicacion?.coincidencia.elegible && !ajustaPatron) {
         return { rechazo: `El archivo ya coincide con el patrón ${aplicativo.name} v${ubicacion.version.version}: vuelve a analizarlo para leerlo con ese patrón.` };
       }
       const specReutilizable = normalizarSpecModulo(descriptor, editado);
@@ -1707,6 +1788,16 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       ...(configurarEnCarga && lectura.sinPropuesta ? { propuestaPatronMotivo: lectura.sinPropuesta } : {}),
       // Archivo manual: el formato propio que se guarda (o cuyo uso se cuenta) al confirmar.
       ...(propuestaFormatoManual ? { propuestaFormatoManual } : {}),
+      // «Corregir lectura»: con qué se leyó, para abrir la carga como quedó (`correccion-lectura.ts`).
+      correccion: lecturaParaCorregir({
+        erpId: aplicativo.id,
+        hoja: hoja.nombre,
+        configurada: configurarEnCarga,
+        sinFormatoManual: String(formData.get("formatoManual") ?? "") === "ninguno",
+        // El mapeo del modal (sin patrón o formato propio), antes de las respuestas de la carga.
+        spec: origen === "patron" ? null : lectura.spec,
+        respuestas: respuestasCargaDeFormulario(formData),
+      }),
     };
     const detalleFormatoManual = propuestaFormatoManual?.formatoUsadoId != null
       ? ` · formato propio del cliente (${propuestaFormatoManual.porcentaje ?? 100} %)${origen === "perfil" ? "" : ", con el mapeo ajustado"}`
@@ -1747,7 +1838,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
         }
         await tx.moduloImportacionLote.create({
           data: {
-            moduloCodigo, loteId, clienteId, archivoNombre: archivo.name, archivoTam: tamArchivo(archivo.size),
+            moduloCodigo, loteId, clienteId, archivoNombre: nombreArchivo, archivoTam: tamArchivo(contenidoOriginal.byteLength),
             periodoInicial, periodoFinal,
             anexoEncabezadoId,
             filasLeidas: resultado.filasLeidas, filasExcluidas: resultado.filasExcluidas,
@@ -1773,22 +1864,33 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
         }
         // El formato propio del cliente ya NO se guarda al leer (21/Oct/2026): un borrador que se
         // descarta no debe tocar la memoria. Queda en el spec del lote y se guarda al confirmar.
+        // «Corregir lectura»: el borrador corregido se retira aquí, o no se crea el nuevo.
+        if (reemplazo) await retirarBorradorEnTx(tx, reemplazo.loteId, reemplazo.loteDbId);
       }, {
         maxWait: 5_000,
         timeout: TIMEOUT_TRANSACCION_MODULO_MS,
       });
     } catch (e) {
       return marcarNoProcesable(
-        mensajeErrorBD("leerDatosModulo.crearBorrador", e),
+        e instanceof BorradorYaRetirado ? e.message : mensajeErrorBD("leerDatosModulo.crearBorrador", e),
       );
     }
     loteOriginalRecibido = null;
+    if (reemplazo) {
+      await logAudit({
+        user: user?.name ?? "Sistema",
+        action: `CORRIGIÓ la lectura de ${descriptor.label}`,
+        entity: cliente.name,
+        detail: `${nombreArchivo} · el borrador ${reemplazo.loteId} se reemplazó por ${loteId}${detallePatron}`,
+        clientId: clienteId,
+      });
+    }
 
     await logAudit({
       user: user?.name ?? "Sistema",
       action: `LEYÓ archivo de ${descriptor.label}`,
       entity: cliente.name,
-      detail: `${resultado.filas.length} filas · ${archivo.name}${detallePatron}${detalleAuditoriaContenido(signoContenido)}${mapeo.contenidoActivos ? ` · contenido: ${INFO_CONTENIDO_ACTIVOS[mapeo.contenidoActivos].rotulo}` : ""}${detalleValor}${edadesNoSumadas.length > 0 ? ` · sin sumar (repiten otro rango): ${edadesNoSumadas.join(", ")}` : ""} · original conservado · SHA-256 ${huellaOriginal.slice(0, 12)}…`,
+      detail: `${resultado.filas.length} filas · ${nombreArchivo}${detallePatron}${detalleAuditoriaContenido(signoContenido)}${mapeo.contenidoActivos ? ` · contenido: ${INFO_CONTENIDO_ACTIVOS[mapeo.contenidoActivos].rotulo}` : ""}${detalleValor}${edadesNoSumadas.length > 0 ? ` · sin sumar (repiten otro rango): ${edadesNoSumadas.join(", ")}` : ""} · original conservado · SHA-256 ${huellaOriginal.slice(0, 12)}…`,
       clientId: clienteId,
     });
     revalidarListadosModulo(moduloCodigo);
@@ -2780,28 +2882,169 @@ export async function descartarBorradorModulo(loteId: string): Promise<ActionSta
       const scope = await authorizePermiso("modulos_datos:crear", { clientId: lote.clienteId });
       if (!scope.ok) return { ok: false, message: scope.message };
     }
-    await prisma.$transaction(async (tx) => {
-      // Primero se exige la bitácora durable. Si falta, toda la transacción revierte
-      // y el borrador permanece intacto para no perder su única referencia al original.
-      const originalActualizado = await tx.archivoOriginalModulo.updateMany({
-        where: { loteId: id },
-        data: datosArchivoOriginalDescartado(),
-      });
-      if (originalActualizado.count !== 1) {
-        throw new Error("No se encontró la bitácora del archivo original; el descarte fue revertido.");
-      }
-
-      await tx.comment.deleteMany({ where: { entityType: "modulos_borrador", entityId: lote.id } });
-      await tx.moduloImportacionStaging.deleteMany({ where: { loteId: id } });
-      const loteEliminado = await tx.moduloImportacionLote.deleteMany({ where: { loteId: id } });
-      if (loteEliminado.count !== 1) {
-        throw new Error("No se pudo retirar el borrador; el descarte fue revertido.");
-      }
-    });
+    await prisma.$transaction((tx) => retirarBorradorEnTx(tx, id, lote.id));
     revalidarListadosModulo(lote.moduloCodigo);
     return { ok: true, message: "Borrador descartado." };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("descartarBorradorModulo", e) };
+  }
+}
+
+/** Lo que la carga necesita para abrirse como quedó un borrador, en «Corregir lectura». */
+export type CorreccionLecturaModulo = {
+  loteId: string;
+  clienteId: number;
+  clienteNombre: string;
+  clienteNit: string;
+  /** «AAAA-MM». */
+  periodo: string;
+  erpId: number;
+  nombreArchivo: string;
+  hoja: string | null;
+  /** El borrador se agrega a un cargue existente: la corrección también. */
+  anexo: { encabezadoId: number; periodo: string } | null;
+  /** Lectura configurada en la carga (sin patrón, o con las columnas del patrón ajustadas). */
+  configurada: boolean;
+  sinFormatoManual: boolean;
+  /** Se leyó con una versión de patrón. */
+  conPatron: boolean;
+  /** El mapeo con que se leyó, si no fue con patrón. */
+  spec: SpecModulo | null;
+  respuestas: RespuestasCarga;
+  /** Borrador anterior a «Corregir lectura»: algunas respuestas hay que darlas otra vez. */
+  parcial: boolean;
+  /** Cambios hechos a mano en el borrador y comentarios: se pierden al leer de nuevo. */
+  ajustesManuales: number;
+  comentarios: number;
+};
+
+/**
+ * «Corregir lectura» (Cartera, CxP, Ingresos, Activos fijos, Nómina): todo lo que hace falta para
+ * abrir la carga como quedó el borrador, sin volver a subir el archivo. Solo lee; el borrador se
+ * reemplaza cuando se lee de nuevo (`leerDatosModulo` con `reemplazaLoteId`). Inventarios tiene su
+ * propia corrección, con la asistencia de lectura.
+ */
+export async function prepararCorreccionLecturaModulo(
+  loteIdCrudo: string,
+): Promise<{ ok: true; correccion: CorreccionLecturaModulo } | { ok: false; message: string }> {
+  const authz = await authorizePermiso("modulos_datos:crear");
+  if (!authz.ok) return { ok: false, message: authz.message };
+  const loteId = String(loteIdCrudo ?? "").trim();
+  if (!loteId) return { ok: false, message: "Borrador inválido." };
+  try {
+    const lote = await prisma.moduloImportacionLote.findUnique({
+      where: { loteId },
+      select: {
+        id: true, clienteId: true, moduloCodigo: true, periodoInicial: true, periodoFinal: true,
+        anexoEncabezadoId: true, specJson: true, patronVersionId: true, correccionesAplicadas: true,
+      },
+    });
+    if (!lote || lote.clienteId == null) return { ok: false, message: "El borrador ya no existe: se confirmó o se descartó." };
+    const clienteId = lote.clienteId;
+    const descriptor = descriptorModulo(lote.moduloCodigo);
+    if (!descriptor) return { ok: false, message: "Módulo no soportado." };
+    if (descriptor.codigo === "INV") return { ok: false, message: "En Inventarios la lectura se corrige con la asistencia de lectura del borrador." };
+    const scope = await authorizePermiso("modulos_datos:crear", { clientId: clienteId });
+    if (!scope.ok) return { ok: false, message: scope.message };
+
+    const fechaPeriodo = lote.periodoFinal ?? lote.periodoInicial;
+    const periodo = fechaPeriodo ? fechaPeriodo.toISOString().slice(0, 7) : "";
+    const cargaCerrada = await bloqueoCargaPorCierre({ clienteId, moduloCodigo: descriptor.codigo, periodo, anexoEncabezadoId: lote.anexoEncabezadoId });
+    if (cargaCerrada) return { ok: false, message: cargaCerrada };
+
+    const [original, cliente, anexo, comentarios] = await Promise.all([
+      prisma.archivoOriginalModulo.findUnique({
+        where: { loteId },
+        select: { disponible: true, estado: true, nombreArchivo: true, softwareOrigen: true },
+      }),
+      prisma.client.findUnique({ where: { id: clienteId }, select: { name: true, nit: true } }),
+      lote.anexoEncabezadoId != null
+        ? prisma.moduloDatoEncabezado.findUnique({ where: { id: lote.anexoEncabezadoId }, select: { id: true, periodo: true } })
+        : Promise.resolve(null),
+      prisma.comment.count({ where: { entityType: "modulos_borrador", entityId: lote.id } }),
+    ]);
+    if (!cliente) return { ok: false, message: "El cliente del borrador ya no existe." };
+    if (!original || !original.disponible || original.estado !== "borrador") {
+      return { ok: false, message: "El archivo original de este borrador ya no está disponible: descártalo y cárgalo de nuevo." };
+    }
+    if (lote.anexoEncabezadoId != null && !anexo) {
+      return { ok: false, message: "El cargue al que se agregaba este archivo ya no existe: descarta el borrador y cárgalo de nuevo." };
+    }
+
+    const datos = datosCorreccionDeLote(lote.specJson, lote.patronVersionId != null);
+    // El aplicativo: el que guardó la lectura o, en un borrador anterior, el de su versión de
+    // patrón, el de su propuesta o el que tiene el nombre que quedó en la bitácora del original.
+    let erpId = datos.erpId;
+    if (erpId == null && lote.patronVersionId != null) {
+      erpId = (await prisma.versionPatronArchivoModulo.findUnique({ where: { id: lote.patronVersionId }, select: { erpId: true } }))?.erpId ?? null;
+    }
+    erpId ??= leerPropuestaPatronDeLote(lote.specJson)?.erpId ?? null;
+    if (erpId == null && original.softwareOrigen) {
+      const proceso = procesoErpDeModulo(descriptor.codigo);
+      const asignacion = proceso
+        ? await prisma.clientErpProcess.findFirst({
+            where: { clientId: clienteId, process: { code: proceso }, erp: { name: original.softwareOrigen } },
+            select: { erpId: true },
+          })
+        : null;
+      erpId = asignacion?.erpId ?? null;
+    }
+    const aplicativo = erpId != null ? await aplicativoConfirmadoDeCarga(clienteId, descriptor.codigo, erpId) : null;
+    if (!aplicativo?.ok) {
+      return { ok: false, message: "El aplicativo con que se leyó este archivo ya no está registrado para el cliente: descarta el borrador y cárgalo de nuevo." };
+    }
+
+    return {
+      ok: true,
+      correccion: {
+        loteId,
+        clienteId,
+        clienteNombre: cliente.name,
+        clienteNit: cliente.nit,
+        periodo: anexo?.periodo ?? periodo,
+        erpId: aplicativo.aplicativo.id,
+        nombreArchivo: original.nombreArchivo,
+        hoja: datos.hoja,
+        anexo: anexo ? { encabezadoId: anexo.id, periodo: anexo.periodo } : null,
+        configurada: datos.configurada,
+        sinFormatoManual: datos.sinFormatoManual,
+        conPatron: lote.patronVersionId != null,
+        spec: datos.spec,
+        respuestas: datos.respuestas,
+        parcial: datos.parcial,
+        ajustesManuales: lote.correccionesAplicadas,
+        comentarios,
+      },
+    };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("prepararCorreccionLecturaModulo", e) };
+  }
+}
+
+/** El borrador ya no estaba: otro usuario lo confirmó o lo descartó mientras se corregía. */
+class BorradorYaRetirado extends Error {}
+
+/**
+ * Retira un borrador dentro de una transacción: su original pasa a «descartado» y se borran sus
+ * comentarios, sus filas y el lote. Lo usan «Descartar borrador» y «Corregir lectura», que lo
+ * reemplaza por el nuevo en la misma transacción. Si algo falta, lanza y todo revierte.
+ */
+async function retirarBorradorEnTx(tx: Prisma.TransactionClient, loteId: string, loteDbId: number): Promise<void> {
+  // Primero se exige la bitácora durable. Si falta, toda la transacción revierte
+  // y el borrador permanece intacto para no perder su única referencia al original.
+  const originalActualizado = await tx.archivoOriginalModulo.updateMany({
+    where: { loteId },
+    data: datosArchivoOriginalDescartado(),
+  });
+  if (originalActualizado.count !== 1) {
+    throw new BorradorYaRetirado("El borrador ya no está disponible: se confirmó o se descartó. No se hizo ningún cambio.");
+  }
+
+  await tx.comment.deleteMany({ where: { entityType: "modulos_borrador", entityId: loteDbId } });
+  await tx.moduloImportacionStaging.deleteMany({ where: { loteId } });
+  const loteEliminado = await tx.moduloImportacionLote.deleteMany({ where: { loteId } });
+  if (loteEliminado.count !== 1) {
+    throw new BorradorYaRetirado("El borrador ya no está disponible: se confirmó o se descartó. No se hizo ningún cambio.");
   }
 }
 
