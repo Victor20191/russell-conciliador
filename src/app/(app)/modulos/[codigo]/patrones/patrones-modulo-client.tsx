@@ -14,6 +14,7 @@ import { asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoV
 import { Modal } from "@/components/modal";
 import { CampoClienteMuestra, type ClienteMuestra } from "./campo-cliente-muestra";
 import { ResumenLecturaEstructurada } from "../resumen-lectura-estructurada";
+import { UsoVersionPatron } from "./uso-version-patron";
 import { esTipoFormatoDeclarable, INFO_TIPO_FORMATO, nivelDeTipoFormato, TIPOS_FORMATO_DECLARABLES, type TipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
 
 const TONO_ESTADO = { aprobada: "ok", pendiente: "warn", validada_cliente: "blue", inactiva: "ink" } as const;
@@ -83,14 +84,14 @@ export default function PatronesModuloClient({
         </Card>
       ) : (
         visibles.map((patron) => (
-          <GrupoAplicativo key={patron.erp.id} patron={patron} ruta={ruta} puedeAdministrar={puedeAdministrar} clientes={clientes} />
+          <GrupoAplicativo key={patron.erp.id} patron={patron} ruta={ruta} puedeAdministrar={puedeAdministrar} clientes={clientes} moduloLabel={moduloLabel} />
         ))
       )}
     </div>
   );
 }
 
-function GrupoAplicativo({ patron, ruta, puedeAdministrar, clientes }: { patron: PatronAplicativoVm; ruta: string; puedeAdministrar: boolean; clientes: ClienteMuestra[] }) {
+function GrupoAplicativo({ patron, ruta, puedeAdministrar, clientes, moduloLabel }: { patron: PatronAplicativoVm; ruta: string; puedeAdministrar: boolean; clientes: ClienteMuestra[]; moduloLabel: string }) {
   const [abierta, setAbierta] = useState<number | null>(null);
   const aprobadas = patron.versiones.filter((v) => v.estado === "aprobada").length;
   return (
@@ -157,6 +158,7 @@ function GrupoAplicativo({ patron, ruta, puedeAdministrar, clientes }: { patron:
                       {version.nota && <div className="mt-1 whitespace-pre-line"><b>Nota:</b> {version.nota}</div>}
                       {version.aprobadoPor && <div className="mt-1">Aprobada por {version.aprobadoPor} el {fmtDateTime(version.aprobadoEn)}.</div>}
                       {version.ultimoUsoEn && <div className="mt-1">Último uso: {fmtDateTime(version.ultimoUsoEn)}.</div>}
+                      <UsoVersionPatron versionId={version.id} moduloLabel={moduloLabel} vecesUsado={version.vecesUsado} />
                     </td>
                   </tr>
                 )}
@@ -459,7 +461,14 @@ function FilaVersion({
           <Chip label="Sin muestra" tone="warn" />
         )}
       </td>
-      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-600">{version.vecesUsado}</td>
+      <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-600">
+        {/* El número abre el detalle, donde se ve quién la usa. */}
+        {version.vecesUsado > 0 ? (
+          <button type="button" onClick={onAlternar} aria-expanded={abierta} title="Ver quién la usa" className="font-semibold text-blue-700 hover:underline">
+            {version.vecesUsado}
+          </button>
+        ) : 0}
+      </td>
       <td className="px-3 py-2.5 text-ink-500">
         <div>{fmtDate(version.creadoEn)}</div>
         <div className="text-[10.5px]">{version.creadoPor ?? "—"}</div>

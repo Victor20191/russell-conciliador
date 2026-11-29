@@ -9,6 +9,8 @@ import * as z from "zod";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { authorizePermiso } from "@/lib/rbac";
+import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
+import { usoDeVersion, type UsoVersionVm } from "@/lib/modulos/patrones/uso-version";
 import { getCurrentUser } from "@/lib/dal";
 import { logAudit } from "@/lib/audit";
 import { mensajeErrorBD, registrarError } from "@/lib/errores";
@@ -1013,5 +1015,60 @@ export async function borrarVersionPatron(input: z.input<typeof BorrarSchema>): 
     return { ok: true, message: `Versión ${version.version} borrada.` };
   } catch (e) {
     return respuestaError("borrarVersionPatron", e);
+  }
+}
+
+/**
+ * Quién usa una versión: los clientes cuyo último cargue del módulo se leyó con ella («la usan
+ * hoy»), los que la usaron antes y los borradores en curso. Lo ve quien ve la lista de patrones;
+ * los clientes fuera de su cartera solo se cuentan.
+ */
+export async function usoVersionPatron(versionId: number): Promise<{ ok: true; uso: UsoVersionVm } | { ok: false; message: string }> {
+  const permiso = await authorizePermiso("modulos_datos:crear");
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  if (!Number.isInteger(versionId) || versionId <= 0) return { ok: false, message: "Versión inválida." };
+  try {
+    const version = await prisma.versionPatronArchivoModulo.findUnique({ where: { id: versionId }, select: { id: true, erpId: true, moduloCodigo: true } });
+    if (!version) return { ok: false, message: "La versión ya no existe." };
+    const [conEsta, borradores, versiones, alcance] = await Promise.all([
+      prisma.moduloDatoEncabezado.findMany({ where: { patronVersionId: version.id }, select: { clienteId: true }, distinct: ["clienteId"] }),
+      prisma.moduloImportacionLote.findMany({
+        where: { patronVersionId: version.id },
+        select: { clienteId: true, archivoNombre: true, creadoEn: true },
+      }),
+      prisma.versionPatronArchivoModulo.findMany({ where: { moduloCodigo: version.moduloCodigo }, select: { id: true, version: true, erpId: true } }),
+      alcanceLecturaUsuario(),
+    ]);
+    // Todos los cargues del módulo de esos clientes: para saber si su último cargue la usó.
+    const clientes = conEsta.map((c) => c.clienteId);
+    const cargues = clientes.length
+      ? await prisma.moduloDatoEncabezado.findMany({
+          where: { moduloCodigo: version.moduloCodigo, clienteId: { in: clientes } },
+          select: { clienteId: true, nombreCliente: true, periodo: true, patronVersionId: true, creadoEn: true, cargadoPor: true },
+        })
+      : [];
+    const idsBorrador = [...new Set(borradores.flatMap((b) => (b.clienteId == null ? [] : [b.clienteId])))];
+    const nombres = idsBorrador.length
+      ? new Map((await prisma.client.findMany({ where: { id: { in: idsBorrador } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]))
+      : new Map<number, string>();
+    const enCartera = (clienteId: number) => alcance.todos || alcance.clientIds.includes(clienteId);
+    return {
+      ok: true,
+      uso: usoDeVersion({
+        versionId: version.id,
+        erpId: version.erpId,
+        cargues,
+        borradores: borradores.flatMap((b) => (b.clienteId == null ? [] : [{
+          clienteId: b.clienteId,
+          nombreCliente: nombres.get(b.clienteId) ?? `Cliente ${b.clienteId}`,
+          archivoNombre: b.archivoNombre,
+          creadoEn: b.creadoEn,
+        }])),
+        versiones: new Map(versiones.map((v) => [v.id, { version: v.version, erpId: v.erpId }])),
+        enCartera,
+      }),
+    };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("usoVersionPatron", e) };
   }
 }

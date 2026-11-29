@@ -454,6 +454,12 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             queHace: "Despliega la versión: rótulos, totales, evidencia, diferencias, nota, aprobación y último uso.",
             regla: REGLAS.verPatrones,
           },
+          {
+            nombre: "Usos · Quién la usa",
+            queHace: "El número de usos abre el detalle de la versión, donde «Quién la usa» lista los clientes que la usan hoy (su último cargue del módulo se leyó con ella), los que la usaron antes y con qué cargan ahora, y los borradores sin confirmar que se leyeron con ella. De cada cliente dice cuántos cargues, el último período, la fecha y quién cargó.",
+            regla: REGLAS.verPatrones,
+            condiciones: ["Los clientes fuera de tu cartera no se nombran: solo se cuentan."],
+          },
           { nombre: "Nombre de la muestra", queHace: "Descarga el archivo de muestra de la versión.", regla: REGLAS.verPatrones },
         ],
       },

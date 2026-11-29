@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/rbac", () => ({ authorizePermiso: mocks.permiso }));
+// «Quién la usa» consulta la cartera de quien mira; estas pruebas no la necesitan.
+vi.mock("@/lib/rbac/contexto", () => ({ alcanceLecturaUsuario: vi.fn(async () => ({ todos: true })) }));
 vi.mock("@/lib/dal", () => ({ getCurrentUser: mocks.usuario }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 vi.mock("@/lib/errores", () => ({ mensajeErrorBD: (_c: string, e: unknown) => String(e), registrarError: vi.fn() }));

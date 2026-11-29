@@ -2351,6 +2351,10 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
           archivoNombre: true,
           archivoTam: true,
           origenExtraccion: true,
+          // La versión de patrón con que se leyó queda en el cargue: «Quién la usa» en Patrones y
+          // la agrupación que el cliente usó la última vez con ese patrón la leen de ahí.
+          patronVersionId: true,
+          patronCoincidencia: true,
           // El spec dice qué representa una fila de ESTE archivo (por tercero o por
           // documento) y de dónde viene la cartera; ambos se persisten en el cargue.
           specJson: true,
@@ -2732,6 +2736,8 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
           archivoTam: loteActual.archivoTam,
           hoja: hojaLote,
           origenExtraccion: loteActual.origenExtraccion,
+          patronVersionId: loteActual.patronVersionId,
+          patronCoincidencia: loteActual.patronCoincidencia,
           observaciones,
           verificaciones: verificaciones as Prisma.InputJsonValue,
           ...(cartera
