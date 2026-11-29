@@ -39,6 +39,7 @@ import { agruparPorDeEncabezado, etiquetaAgruparPor, etiquetaAgruparPorPlural } 
 import type { ClaseNomina } from "@/lib/modulos/nomina/homologacion";
 import { cuentasClientePorClasificador, motivoPropuestaClasificador, proponerCuentaDeClasificador, type PropuestaCuentaClasificador } from "@/lib/modulos/cuenta-clasificador";
 import { leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
+import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
 
 export default async function DatoModuloPage({
   params,
@@ -622,12 +623,14 @@ export default async function DatoModuloPage({
   }));
   const vigente = hermanos.find((hermano) => hermano.esOficial) ?? hermanos[0] ?? null;
 
+  // «Leído con patrón SIESA v3 (100 %)»: con qué se leyó el archivo de esta versión.
+  const leidoCon = await lecturaUsada({ origen: encabezado.origenExtraccion, patronVersionId: encabezado.patronVersionId, patronCoincidencia: encabezado.patronCoincidencia });
   return (
     <div>
       <div className="mb-3"><BackLink href={`/modulos/${codigo.toLowerCase()}`} label={`Volver a ${descriptor.label}`} /></div>
       <PageHeader
         title={`${descriptor.label} · ${encabezado.nombreCliente}`}
-        subtitle={`Período ${encabezado.periodo} · v${encabezado.version}${encabezado.esOficial ? " vigente" : " histórica"} · ${encabezado.filas} filas`}
+        subtitle={`Período ${encabezado.periodo} · v${encabezado.version}${encabezado.esOficial ? " vigente" : " histórica"} · ${encabezado.filas} filas${leidoCon ? ` · leído con ${leidoCon}` : ""}`}
       />
       {descriptor.crucePorTercero.detalleTercero && !descriptor.crucePorTercero.habilitado && (
         <div className="mb-4 flex items-start gap-2.5 rounded-md border border-warn-300 border-l-4 border-l-warn-500 bg-warn-50 p-3">

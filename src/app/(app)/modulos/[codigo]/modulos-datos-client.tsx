@@ -35,6 +35,7 @@ import {
   FiltroEstadoListado,
   type OnConversar,
 } from "./listado-compartido";
+import { capitalizarLectura } from "@/lib/modulos/lectura-usada";
 
 /** Un período del cliente, con los datos de la versión que lo representa. */
 export type PeriodoModuloRow = {
@@ -58,6 +59,8 @@ export type PeriodoModuloRow = {
   /** Qué trae cada archivo del cargue (Ingresos); null en cargues anteriores o en otros módulos. */
   contenidoArchivos: ContenidoArchivoCargue[] | null;
   origen: string | null;
+  /** «patrón SIESA v3 (100 %)»: con qué se leyó; sin él, el tipo de origen. */
+  leidoCon?: string | null;
   cargadoPor: string | null;
   fecha: string;
   hora: string | null;
@@ -468,7 +471,7 @@ function CargadosPorCliente({
                           {anexo.contenido && <RotuloContenido contenido={anexo.contenido} invertido={anexo.signoInvertido} />}
                         </span>
                       ))}
-                      <span className="block text-[10.5px] text-ink-400">{etiquetaOrigen(p.origen)}</span>
+                      <span className="block text-[10.5px] text-ink-400">{p.leidoCon ? capitalizarLectura(p.leidoCon) : etiquetaOrigen(p.origen)}</span>
                       {p.cargadoPor && (
                         <span className="block text-[10.5px] text-ink-400">por {p.cargadoPor}</span>
                       )}

@@ -27,6 +27,7 @@ import {
   useListadoModulo,
   type OnConversar,
 } from "../listado-compartido";
+import { capitalizarLectura } from "@/lib/modulos/lectura-usada";
 
 export type BorradorModuloRow = FilaListadoModulo & {
   loteId: string;
@@ -39,6 +40,8 @@ export type BorradorModuloRow = FilaListadoModulo & {
   /** Filas de movimiento omitidas a mano en el borrador. */
   omitidas: number;
   origen: string | null;
+  /** «patrón SIESA v3 (100 %)»: con qué se leyó; sin él, el tipo de origen. */
+  leidoCon?: string | null;
   cargadoPor: string | null;
   fecha: string;
   hora: string | null;
@@ -185,7 +188,7 @@ function TablaBorradores({
                       </button>
                     )}
                   </span>
-                  <span className="block text-[10.5px] text-ink-400">{etiquetaOrigen(r.origen)}</span>
+                  <span className="block text-[10.5px] text-ink-400">{r.leidoCon ? capitalizarLectura(r.leidoCon) : etiquetaOrigen(r.origen)}</span>
                   {r.cargadoPor && <span className="block text-[10.5px] text-ink-400">por {r.cargadoPor}</span>}
                 </td>
                 <td className="px-3 py-2 text-ink-700">

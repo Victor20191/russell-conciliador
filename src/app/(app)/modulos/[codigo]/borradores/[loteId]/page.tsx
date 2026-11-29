@@ -26,6 +26,7 @@ import { leerPropuestaFormatoManualDeLote } from "@/lib/modulos/formatos-manuale
 import { formatoManualDelBorrador } from "@/lib/modulos/formatos-manuales-servidor";
 import BorradorModuloClient from "./borrador-detail-client";
 import { propsCargaDeModulo } from "../../props-carga";
+import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
 
 export default async function BorradorModuloPage({ params }: { params: Promise<{ codigo: string; loteId: string }> }) {
   await requirePermiso("modulos_datos:crear");
@@ -54,7 +55,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
   const filas = await filasDelLote(loteId, { roles: rolesDatos, agruparPor });
   if (filas.length === 0) notFound();
 
-  const [comentariosGrp, cliente, ajustesCarga, lotesHermanos, originalInventario, puedeAdministrarPatrones] = await Promise.all([
+  const [comentariosGrp, cliente, ajustesCarga, lotesHermanos, originalInventario, puedeAdministrarPatrones, leidoCon] = await Promise.all([
     // Conteo de comentarios por renglón del borrador (ancla `fila:<n>`, anclados al lote).
     prisma.comment.groupBy({ by: ["anchor"], where: { entityType: "modulos_borrador", entityId: lote.id }, _count: { _all: true } }),
     prisma.client.findUnique({ where: { id: lote.clienteId }, select: { name: true } }),
@@ -87,6 +88,8 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
       : Promise.resolve(null),
     // «Corregir lectura» muestra «Crear patrón» a quien administra patrones, como la carga.
     authorizePermiso("perfiles_carga:administrar"),
+    // «Leído con patrón SIESA v3 (100 %)», «formato propio del cliente · ejemplo …».
+    lecturaUsada({ origen: lote.origenExtraccion, patronVersionId: lote.patronVersionId, patronCoincidencia: lote.patronCoincidencia, specLote: lote.specJson }),
   ]);
   const comentariosPorAncla: Record<string, number> = {};
   for (const g of comentariosGrp) if (g.anchor) comentariosPorAncla[g.anchor] = g._count._all;
@@ -264,7 +267,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
       <div className="mb-3"><BackLink href={`/modulos/${codigo.toLowerCase()}/borradores`} label="Volver a Borradores" /></div>
       <PageHeader
         title={`Borrador · ${descriptor.label}`}
-        subtitle={`${versionActual ? `v${versionActual} · ` : ""}${lote.archivoNombre}${lote.archivoTam ? ` · ${lote.archivoTam}` : ""}. Revisa el mapeo y confirma la carga.`}
+        subtitle={`${versionActual ? `v${versionActual} · ` : ""}${lote.archivoNombre}${lote.archivoTam ? ` · ${lote.archivoTam}` : ""}.${leidoCon ? ` Leído con ${leidoCon}.` : ""} Revisa el mapeo y confirma la carga.`}
       />
       <BorradorModuloClient
         // Cambiar «Agrupar por» cambia las claves de los grupos: la pantalla se remonta.

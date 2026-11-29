@@ -5,6 +5,7 @@ import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { PageHeader } from "@/components/ui";
 import { descriptorModulo } from "@/lib/modulos/descriptores";
 import { propsCargaDeModulo } from "./props-carga";
+import { lecturasUsadas } from "@/lib/modulos/lectura-usada-servidor";
 import { fmtDate, fmtDateTime, fmtHora12 } from "@/lib/format";
 import { ESTADO_CIERRE_FIRME } from "@/lib/conciliacion/cuentas-bloqueo";
 import { agruparCargasModuloPorCliente } from "@/lib/modulos/versiones";
@@ -49,6 +50,9 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
         hoja: true,
         observaciones: true,
         origenExtraccion: true,
+        // «Leído con patrón SIESA v3 (100 %)» en cada período.
+        patronVersionId: true,
+        patronCoincidencia: true,
         ultimaCarga: true,
         cargadoPor: true,
         loteId: true,
@@ -122,6 +126,9 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
     })),
   );
 
+  const leidos = await lecturasUsadas(cargados.map((c) => ({ origen: c.origenExtraccion, patronVersionId: c.patronVersionId, patronCoincidencia: c.patronCoincidencia })));
+  const leidoPorEncabezado = new Map(cargados.map((c, i) => [c.id, leidos[i]]));
+
   const filasCargados: GrupoClienteRow[] = gruposCargados.map((grupo) => ({
     clienteId: grupo.clienteId,
     clienteNombre: grupo.clienteNombre,
@@ -147,6 +154,7 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
       loteId: contenidoPorEncabezado.get(p.id)?.loteId ?? null,
       contenidoArchivos: contenidoPorEncabezado.get(p.id)?.contenidos ?? null,
       origen: p.origen,
+      leidoCon: leidoPorEncabezado.get(p.id) ?? null,
       cargadoPor: p.cargadoPor,
       fecha: p.ultimaCarga ? fmtDate(p.ultimaCarga) : "—",
       hora: p.ultimaCarga ? fmtHora12(p.ultimaCarga) : null,
