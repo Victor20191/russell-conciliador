@@ -26,7 +26,6 @@ import {
   nivelCarteraDeSpec,
   nivelDeTipoFormato,
   tipoFormatoSugerido,
-  TIPOS_FORMATO_DECLARABLES,
 } from "@/lib/modulos/cartera/tipo-formato";
 import { sugerirTrmCierre, type AnalisisModulo } from "@/app/actions/modulos-datos";
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
@@ -53,6 +52,8 @@ import { IconoEnTexto } from "@/components/icons";
 import { avisosColumnaDoble, type AvisoColumnaDoble, type SumaDelRol } from "@/lib/modulos/columna-doble";
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
 import { conModoTercero, modoTerceroDe, muestraPareceCabecera, type ModoTercero } from "@/lib/modulos/cartera/modo-tercero";
+import { familiaDibujo, muestraPareceSeccion } from "@/lib/modulos/dibujos-formato";
+import { MuestraDeColumnas, PreguntaModoClasificador, PreguntaModoTercero, PreguntaTipoFormato, PreguntaTotales } from "./dibujos-formato";
 
 export type RolModulo = {
   nombre: string;
@@ -431,6 +432,14 @@ export function EditorMapeoModulo({
     return vals.filter((v) => !v).length / vals.length >= 0.3;
   })();
   const clasificadorEtiqueta = roles.find((rol) => rol.nombre === clasificadorRol)?.etiqueta ?? "clasificador";
+  // Los dibujos de las preguntas sobre la forma del archivo usan los encabezados de este módulo.
+  const familia = familiaDibujo(roles, clasificadorRol);
+  const modoRecomendado = muestraPareceSeccion(analisis.muestraFilas ?? [], spec.columnas, clasificadorRol, rolValor)
+    ? "seccion"
+    : clasifEsparso ? "arrastrar" : null;
+  // Los primeros valores de unas columnas del archivo, para compararlos con los dibujos.
+  const letraDe = (col: number) => columnaLetra(col - 1 + (analisis.columnaInicial ?? 0));
+  const muestraDe = (cols: number[]) => (analisis.muestraFilas ?? []).slice(0, 6).map((f) => cols.map((c) => celdaTxt(f[c - 1] ?? null)));
   // Cartera y CxP: ¿el NIT viene en cada fila o en una fila del cliente con sus documentos debajo?
   const modoTercero = modoTerceroDe(spec);
   const terceroPareceCabecera = conNivelCartera && muestraPareceCabecera(analisis.muestraFilas ?? [], spec.columnas);
@@ -573,41 +582,42 @@ export function EditorMapeoModulo({
 
       {conNivelCartera && (
         <div className="flex flex-col gap-2 rounded-md border border-ink-150 bg-ink-50 px-3 py-2.5">
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className={`text-[11px] font-medium ${tipoFormatoConError ? "text-err-700" : "text-ink-600"}`}>
-              Tipo de formato{tipoObligatorio && <span className="text-err-600"> *</span>}
-            </span>
-            <select
-              id={idCampoMapeo(uid, campoTipoFormato)}
-              aria-label="Tipo de formato"
-              aria-invalid={tipoFormatoConError || undefined}
-              aria-describedby={tipoFormatoConError ? idMensajeCampoMapeo(uid, campoTipoFormato) : undefined}
-              value={spec.tipoFormato ?? ""}
-              onChange={(e) => setTipoFormato(e.target.value)}
-              className={tipoFormatoConError ? claseCampoInvalido : claseCampo}
-            >
-              {!spec.tipoFormato && (
-                <option value="">
-                  {tipoObligatorio ? "— elige el tipo —" : "Sin declarar"} (sugerido: {INFO_TIPO_FORMATO[tipoSugerido].etiqueta.toLowerCase()})
-                </option>
-              )}
-              {TIPOS_FORMATO_DECLARABLES.map((t) => (
-                <option key={t} value={t}>{INFO_TIPO_FORMATO[t].etiqueta} — {INFO_TIPO_FORMATO[t].fila.toLowerCase()}</option>
-              ))}
-            </select>
-            <span className="text-[11px] leading-snug text-ink-500">
-              {spec.tipoFormato
-                ? `Se valida: ${INFO_TIPO_FORMATO[spec.tipoFormato].controles.join("; ").toLowerCase()}.`
-                : `Cada fila se toma como ${nivelCartera === "documento" ? "un documento" : "un tercero"}.`}
-              {" "}Un período suma por UN solo nivel: si además cargas el otro, entra como control y se compara tercero por tercero.
-            </span>
-            {faltanTipo.length > 0 && <span className="text-[11px] font-medium leading-snug text-err-700">{faltanTipo.join(" ")}</span>}
-            {tipoFormatoConError && (
-              <span id={idMensajeCampoMapeo(uid, campoTipoFormato)} className="text-[11px] font-medium leading-snug text-err-700">
-                {mensajeError}
-              </span>
-            )}
-          </label>
+          {/* El foco de un error del servidor cae en el contenedor de las tarjetas. */}
+          <div
+            id={idCampoMapeo(uid, campoTipoFormato)}
+            tabIndex={-1}
+            aria-invalid={tipoFormatoConError || undefined}
+            aria-describedby={tipoFormatoConError ? idMensajeCampoMapeo(uid, campoTipoFormato) : undefined}
+            className={`rounded-md outline-none ${tipoFormatoConError ? "p-1.5 ring-1 ring-err-700" : ""}`}
+          >
+            <PreguntaTipoFormato
+              familia={familia}
+              etiqueta={
+                <span className={tipoFormatoConError ? "text-err-700" : undefined}>
+                  Tipo de formato{tipoObligatorio && <span className="text-err-600"> *</span>}
+                </span>
+              }
+              valor={spec.tipoFormato ?? ""}
+              onCambiar={setTipoFormato}
+              recomendado={spec.tipoFormato ? null : tipoSugerido}
+              pie={
+                <>
+                  <span className="text-[11px] leading-snug text-ink-500">
+                    {spec.tipoFormato
+                      ? `Se valida: ${INFO_TIPO_FORMATO[spec.tipoFormato].controles.join("; ").toLowerCase()}.`
+                      : `${tipoObligatorio ? "Elige el tipo." : "Sin declarar:"} Cada fila se toma como ${nivelCartera === "documento" ? "un documento" : "un tercero"}.`}
+                    {" "}Un período suma por UN solo nivel: si además cargas el otro, entra como control y se compara tercero por tercero.
+                  </span>
+                  {faltanTipo.length > 0 && <span className="text-[11px] font-medium leading-snug text-err-700">{faltanTipo.join(" ")}</span>}
+                  {tipoFormatoConError && (
+                    <span id={idMensajeCampoMapeo(uid, campoTipoFormato)} className="text-[11px] font-medium leading-snug text-err-700">
+                      {mensajeError}
+                    </span>
+                  )}
+                </>
+              }
+            />
+          </div>
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-[11px] font-medium text-ink-600">¿De dónde es esta cartera?</span>
             <select value={origenCartera} onChange={(e) => setSpec((s) => (s ? { ...s, origenCartera: e.target.value as "nacional" | "exterior" | "mixta" } : s))} className={claseCampo}>
@@ -657,28 +667,37 @@ export function EditorMapeoModulo({
         {modo === "global" ? (
           <span className="text-[11.5px] leading-snug text-ink-600"><b>Clasificador global</b>: todo el archivo se carga bajo un único valor de {clasificadorEtiqueta.toLowerCase()}. En el consolidado le asignas una cuenta.</span>
         ) : (
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-[11px] font-medium text-ink-600">¿Cómo viene «{clasificadorEtiqueta}» en el archivo?</span>
-            <select value={modo} onChange={(e) => setModo(e.target.value as ModoClasificador)} className={claseCampo}>
-              <option value="columna">En su propia columna, en cada fila</option>
-              <option value="arrastrar">Agrupado en su columna (una vez por bloque; se arrastra){clasifEsparso ? " · recomendado" : ""}</option>
-              <option value="seccion">En renglones de sección (encabezados de grupo) intercalados con los ítems</option>
-            </select>
-          </label>
+          <PreguntaModoClasificador
+            familia={familia}
+            etiqueta={clasificadorEtiqueta}
+            valor={modo}
+            onCambiar={setModo}
+            recomendado={modoRecomendado}
+            pie={(spec.columnas[clasificadorRol] ?? 0) >= 1 && (
+              <MuestraDeColumnas
+                titulo={`En tu archivo, columna ${letraDe(spec.columnas[clasificadorRol] ?? 0)}:`}
+                filas={muestraDe([spec.columnas[clasificadorRol] ?? 0])}
+              />
+            )}
+          />
         )}
         {conNivelCartera && (
-          <label className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
-            <span className="text-[11px] font-medium text-ink-600">¿Cómo viene «{etiquetaNit}» en el archivo?</span>
-            <select
-              value={modoTercero}
-              onChange={(e) => setSpec((s) => (s ? conModoTercero(s, e.target.value as ModoTercero) : s))}
-              className={claseCampo}
-            >
-              <option value="columna">En cada fila</option>
-              <option value="cabecera">
-                En una fila del cliente, con sus documentos debajo{terceroPareceCabecera ? " · recomendado" : ""}
-              </option>
-            </select>
+          <div className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
+            <PreguntaModoTercero
+              familia={familia}
+              etiqueta={etiquetaNit}
+              valor={modoTercero}
+              onCambiar={(m: ModoTercero) => setSpec((s) => (s ? conModoTercero(s, m) : s))}
+              recomendado={terceroPareceCabecera ? "cabecera" : null}
+              pie={(spec.columnas.nit ?? 0) >= 1 && (
+                <MuestraDeColumnas
+                  titulo={(spec.columnas.documento ?? 0) >= 1
+                    ? `En tu archivo, NIT (${letraDe(spec.columnas.nit ?? 0)}) | documento (${letraDe(spec.columnas.documento ?? 0)}):`
+                    : `En tu archivo, NIT (${letraDe(spec.columnas.nit ?? 0)}):`}
+                  filas={muestraDe([spec.columnas.nit ?? 0, ...((spec.columnas.documento ?? 0) >= 1 ? [spec.columnas.documento ?? 0] : [])])}
+                />
+              )}
+            />
             {modoTercero === "cabecera" ? (
               (spec.columnas.documento ?? 0) < 1 ? (
                 <span className="text-[11px] font-semibold leading-snug text-err-700">
@@ -701,7 +720,7 @@ export function EditorMapeoModulo({
                 <IconoEnTexto name="warn" />En la muestra, «{etiquetaNit}» viene en filas sin documento y los documentos vienen sin él: parece una fila del cliente con sus documentos debajo. Así, los documentos quedarían sin tercero.
               </span>
             ) : null}
-          </label>
+          </div>
         )}
         {/* Activos fijos: el grupo trae pegada la cuenta del cliente. Lo que sobra al inicio es del
             FORMATO, así que se declara aquí y viaja con el patrón; la lectura la extrae y el
@@ -766,19 +785,20 @@ export function EditorMapeoModulo({
             })()}
           </label>
         )}
-        <label className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
-          <span className="text-[11px] font-medium text-ink-600">¿El archivo trae filas de TOTAL (al pie, o por {clasificadorEtiqueta.toLowerCase()})?</span>
-          <select value={modoSubtotales} onChange={(e) => setModoSubtotales(e.target.value as ModoSubtotales)} className={claseCampo}>
-            <option value="auto">Detectarlas automáticamente (rótulo «Total», cuadro de cierre al pie, o suma del bloque + fila sin detalle / en negrita)</option>
-            <option value="rotulo">Solo las que digan «Total» / «Subtotal»</option>
-            <option value="nunca">No trae totales: no detectar ninguna</option>
-            <option value="manual">Indicarlas yo: señalo la celda del archivo que las marca</option>
-          </select>
-          <span className="text-[11px] leading-snug text-ink-500">
-            Las filas de total NO se cargan: el borrador las compara con la suma de los movimientos y avisa si no cuadran.
-            {esCarga ? " El perfil recuerda el modo y la columna; la fila exacta se ubica de nuevo en cada archivo." : " El patrón recuerda el modo y la columna; la fila exacta se pide en cada carga."}
-          </span>
-        </label>
+        <div className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
+          <PreguntaTotales
+            familia={familia}
+            etiqueta={<>¿El archivo trae filas de TOTAL (al pie, o por {clasificadorEtiqueta.toLowerCase()})?</>}
+            valor={modoSubtotales}
+            onCambiar={setModoSubtotales}
+            pie={
+              <span className="text-[11px] leading-snug text-ink-500">
+                Las filas de total NO se cargan: el borrador las compara con la suma de los movimientos y avisa si no cuadran.
+                {esCarga ? " El perfil recuerda el modo y la columna; la fila exacta se ubica de nuevo en cada archivo." : " El patrón recuerda el modo y la columna; la fila exacta se pide en cada carga."}
+              </span>
+            }
+          />
+        </div>
         {modoSubtotales === "manual" && (
           <div className="flex flex-col gap-2 rounded-md border border-ink-200 bg-white px-3 py-2.5">
             <label className="flex min-w-0 flex-col gap-1">

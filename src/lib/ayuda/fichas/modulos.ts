@@ -17,6 +17,11 @@ const porTercero: AplicaModulo = (d) => d.crucePorTercero.habilitado;
 const conDetalleTercero: AplicaModulo = (d) => d.crucePorTercero.detalleTercero === true;
 const conVerificaciones: AplicaModulo = (d) => (d.verificaciones?.length ?? 0) > 0;
 
+/** Cómo se llama en pantalla el campo que agrupa (cuenta, grupo, tipo, concepto, código). */
+function etiquetaClasificador(d: DescriptorModulo): string {
+  return d.columnas.find((c) => c.nombre === d.clasificador)?.etiqueta ?? "clasificador";
+}
+
 function requisitoBalance(d: DescriptorModulo): string {
   return porTercero(d)
     ? "Para cruzar contra la contabilidad hace falta un balance «Por terceros» cerrado que termine exactamente en la fecha de corte del cargue, con el prevalidador aprobado. Si el cliente tiene la excepción «No maneja balance por terceros», sirve un balance «Por cuenta» y no hay cruce por tercero. Si sirven varios, se escoge cuál en «Cruce contable»."
@@ -438,8 +443,24 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.administrarPatrones,
           },
           {
+            nombre: `¿Cómo viene «${etiquetaClasificador(d)}» en el archivo?`,
+            queHace: "Se elige con una tarjeta: «En cada fila», «Una vez por bloque» (los renglones de abajo vienen en blanco y heredan el de arriba) o «En un renglón de título» (un renglón propio, sin valores, encima de los que agrupa). Cada tarjeta trae un dibujo de cómo se ve ese caso y, debajo, los primeros valores de esa columna en el archivo para compararlos. Va marcada como recomendada la que la muestra parece.",
+            regla: REGLAS.administrarPatrones,
+          },
+          {
+            nombre: "¿El archivo trae filas de TOTAL?",
+            queHace: "Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Las filas de total no se cargan: el borrador las compara con la suma de los renglones y avisa si no cuadran.",
+            regla: REGLAS.administrarPatrones,
+          },
+          {
+            nombre: "Tipo de formato",
+            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo.",
+            regla: REGLAS.administrarPatrones,
+            aplica: conDetalleTercero,
+          },
+          {
             nombre: "¿Cómo viene «NIT / cédula del tercero» en el archivo?",
-            queHace: "«En cada fila» o «En una fila del cliente, con sus documentos debajo»; esta última va marcada como recomendada cuando la muestra lo parece. Con la segunda, los documentos heredan el NIT y el nombre de la fila del cliente, que no suma; si el nombre comparte columna con otro campo, como la fecha, en los documentos se toma el de esa fila.",
+            queHace: "Se elige con una tarjeta con dibujo: «En cada fila» o «En una fila del cliente, con sus documentos debajo»; esta última va marcada como recomendada cuando la muestra lo parece, y debajo se ven el NIT y el documento de las primeras filas del archivo. Con la segunda, los documentos heredan el NIT y el nombre de la fila del cliente, que no suma; si el nombre comparte columna con otro campo, como la fecha, en los documentos se toma el de esa fila.",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
           },

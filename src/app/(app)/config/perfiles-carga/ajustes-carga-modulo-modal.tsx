@@ -20,10 +20,7 @@ import { fmtDate } from "@/lib/format";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { confirmarDeMarca } from "@/components/controles-marca";
 import {
-  MODOS_CLASIFICADOR,
-  MODOS_SUBTOTALES,
   descripcionModoClasificador,
-  descripcionModoSubtotales,
   descripcionSubtotalesModulo,
   letraColumnaModulo,
   modoClasificadorDe,
@@ -33,6 +30,8 @@ import {
 import { conModoTercero, modoTerceroDe, type ModoTercero } from "@/lib/modulos/cartera/modo-tercero";
 import { avisosColumnaDoble } from "@/lib/modulos/columna-doble";
 import { AvisosColumnaDoble } from "@/app/(app)/modulos/[codigo]/avisos-columna-doble";
+import { PreguntaModoClasificador, PreguntaModoTercero, PreguntaTotales } from "@/app/(app)/modulos/[codigo]/dibujos-formato";
+import { familiaDibujo } from "@/lib/modulos/dibujos-formato";
 
 const TIPO_LEGIBLE: Record<string, string> = {
   texto: "Texto",
@@ -391,6 +390,8 @@ function PerfilCargaModuloDetalle({
 
   const rolClasificador = roles.find((r) => r.nombre === clasificadorRol);
   const etiquetaClasificador = rolClasificador?.etiqueta ?? "clasificador";
+  // Los dibujos de las preguntas sobre la forma del archivo usan los encabezados de este módulo.
+  const familia = familiaDibujo(roles, clasificadorRol);
   // Nómina (el único módulo con devengo) no admite un clasificador único para todo el archivo.
   const esNomina = roles.some((r) => r.nombre === "devengo");
   const modo = modoClasificadorDe(estructura);
@@ -681,23 +682,15 @@ function PerfilCargaModuloDetalle({
 
           <fieldset className="grid grid-cols-1 gap-3 border-t border-ink-100 pt-3 sm:grid-cols-2">
             <legend className="mb-2 pr-2 text-[12px] font-semibold text-ink-800">3. Cómo viene el {etiquetaClasificador.toLowerCase()}</legend>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-ink-600">Modo del {etiquetaClasificador.toLowerCase()}</span>
-              <select
-                value={modo}
-                onChange={(evento) => cambiarModo(evento.target.value as ModoClasificador)}
-                className={CLASE_INPUT}
-              >
-                {MODOS_CLASIFICADOR.filter((m) => m !== "global" || !esNomina).map((m) => (
-                  <option key={m} value={m}>
-                    {m === "columna" && "En su propia columna, en cada fila"}
-                    {m === "arrastrar" && "Agrupado en su columna (una vez por bloque; se arrastra)"}
-                    {m === "seccion" && "En renglones de sección (encabezados de grupo) intercalados con los ítems"}
-                    {m === "global" && "Sin columna: todo el archivo es un único grupo global"}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="sm:col-span-2">
+              <PreguntaModoClasificador
+                familia={familia}
+                etiqueta={etiquetaClasificador}
+                valor={modo}
+                onCambiar={cambiarModo}
+                conGlobal={!esNomina}
+              />
+            </div>
             {modo === "seccion" && (
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] font-medium text-ink-600">El renglón de sección se reconoce porque está vacía la columna:</span>
@@ -716,40 +709,37 @@ function PerfilCargaModuloDetalle({
               </label>
             )}
             {conTercero && (
-              <label className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-ink-600">¿Cómo viene «{etiquetaNit}» en el archivo?</span>
-                <select
-                  value={modoTercero}
-                  onChange={(evento) => setEstructura((actual) => conModoTercero(actual, evento.target.value as ModoTercero))}
-                  className={CLASE_INPUT}
-                >
-                  <option value="columna">En cada fila</option>
-                  <option value="cabecera">En una fila del cliente, con sus documentos debajo</option>
-                </select>
-                <span className={`text-[10.5px] leading-relaxed ${seccionTapaCabecera ? "font-medium text-err-600" : "text-ink-400"}`}>
-                  {seccionTapaCabecera
-                    ? `El ${etiquetaClasificador.toLowerCase()} está en la misma columna, en renglones de sección: la fila del cliente se toma como sección y los documentos quedan sin «${etiquetaNit}». Usa otro modo para el ${etiquetaClasificador.toLowerCase()}.`
-                    : modoTercero === "cabecera"
-                      ? "Los documentos heredan el NIT y el nombre de la fila del cliente, que no suma. Si el nombre comparte columna con otro campo (por ejemplo la fecha), en los documentos se toma el de esa fila."
-                      : "Cada fila de documento trae su propio NIT."}
-                </span>
-              </label>
+              <div className="sm:col-span-2">
+                <PreguntaModoTercero
+                  familia={familia}
+                  etiqueta={etiquetaNit}
+                  valor={modoTercero}
+                  onCambiar={(m) => setEstructura((actual) => conModoTercero(actual, m))}
+                  pie={
+                    <span className={`text-[10.5px] leading-relaxed ${seccionTapaCabecera ? "font-medium text-err-600" : "text-ink-400"}`}>
+                      {seccionTapaCabecera
+                        ? `El ${etiquetaClasificador.toLowerCase()} está en la misma columna, en renglones de sección: la fila del cliente se toma como sección y los documentos quedan sin «${etiquetaNit}». Usa otro modo para el ${etiquetaClasificador.toLowerCase()}.`
+                        : modoTercero === "cabecera"
+                          ? "Los documentos heredan el NIT y el nombre de la fila del cliente, que no suma. Si el nombre comparte columna con otro campo (por ejemplo la fecha), en los documentos se toma el de esa fila."
+                          : "Cada fila de documento trae su propio NIT."}
+                    </span>
+                  }
+                />
+              </div>
             )}
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-ink-600">Totales del archivo</span>
-              <select
-                value={modoSubtotales}
-                onChange={(evento) => cambiarModoSubtotales(evento.target.value as ModoSubtotales)}
-                className={CLASE_INPUT}
-              >
-                {MODOS_SUBTOTALES.map((m) => (
-                  <option key={m} value={m}>{descripcionModoSubtotales(m)}</option>
-                ))}
-              </select>
-              <span className="text-[10.5px] leading-relaxed text-ink-400">
-                Las filas de total no se cargan: el borrador las compara con la suma de los movimientos y avisa si no cuadran.
-              </span>
-            </label>
+            <div className="sm:col-span-2">
+              <PreguntaTotales
+                familia={familia}
+                etiqueta="Totales del archivo"
+                valor={modoSubtotales}
+                onCambiar={cambiarModoSubtotales}
+                pie={
+                  <span className="text-[10.5px] leading-relaxed text-ink-400">
+                    Las filas de total no se cargan: el borrador las compara con la suma de los movimientos y avisa si no cuadran.
+                  </span>
+                }
+              />
+            </div>
             {modoSubtotales === "manual" && (
               <>
                 <label className="flex flex-col gap-1">
