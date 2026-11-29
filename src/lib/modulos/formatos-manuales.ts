@@ -17,11 +17,11 @@ import type { GridHoja } from "@/lib/balance/extraccion/ingesta";
 import type { DescriptorModulo } from "./descriptores";
 import { SpecModuloSchema, type SpecModulo } from "./extraccion/esquema";
 import { normalizarSpecModulo } from "./perfil-modulo";
-import { mejorVersion, type UbicacionPatron, type VersionCandidata } from "./patrones/mejor-version";
+import { coincidenciasPorVersion, motivoPropuesta, type UbicacionPatron, type VersionCandidata } from "./patrones/mejor-version";
 import { aplicarPatronASpec } from "./patrones/aplicar";
 import { clavesEncabezado } from "./patrones/rotulos";
 import { TOKEN_FAMILIA } from "./huella-modulo";
-import { tipoFormatoCartera } from "./cartera/tipo-formato";
+import { INFO_TIPO_FORMATO, tipoFormatoCartera } from "./cartera/tipo-formato";
 import { monedaPorNombreHoja } from "./cartera/moneda";
 
 /** Prefijo de las huellas por títulos: no chocan con las anteriores, que llevan la hoja. */
@@ -131,12 +131,18 @@ export function elegirFormatoManual(
   descriptor: DescriptorModulo,
   hojas: readonly GridHoja[],
   formatos: readonly FormatoManualGuardado[],
-  opciones: { hojaElegida?: string | null; hojaPropuesta?: string | null } = {},
+  opciones: {
+    hojaElegida?: string | null;
+    hojaPropuesta?: string | null;
+    /** El que escogió el usuario entre los que coinciden: se usa si coincide. */
+    preferidoId?: number | null;
+  } = {},
 ): FormatoManualElegido | null {
   const { candidatas, specGuardado } = candidatosFormatoManual(descriptor, formatos);
   if (candidatas.length === 0) return null;
-  const mejor = mejorVersion(descriptor, hojas, candidatas, opciones);
-  if (!mejor?.coincidencia.elegible) return null;
+  const elegibles = coincidenciasPorVersion(descriptor, hojas, candidatas, opciones).filter((u) => u.coincidencia.elegible);
+  const mejor = elegibles.find((u) => u.version.id === opciones.preferidoId) ?? elegibles[0];
+  if (!mejor) return null;
   const formato = formatos.find((f) => f.id === mejor.version.id);
   const guardado = specGuardado.get(mejor.version.id);
   if (!formato || !guardado) return null;
@@ -149,6 +155,59 @@ export function elegirFormatoManual(
     spec: aplicado.spec,
     porcentaje: mejor.coincidencia.porcentaje,
     advertencias: [...aplicado.advertencias, ...avisoMoneda(aplicado.spec, mejor.hoja)],
+  };
+}
+
+/** Un formato propio con que se puede leer el archivo, para escoger entre varios en la carga. */
+export type FormatoCoincidente = {
+  id: number;
+  porcentaje: number;
+  /** Columnas del archivo que el formato reconoce por su rótulo. */
+  columnasReconocidas: number;
+  archivoEjemplo: string | null;
+  guardadoEn: string;
+  guardadoPor: string | null;
+  vecesUsado: number;
+  /** Cartera y CxP: el tipo de formato («Por documento», «Por edades»…). */
+  tipoFormato: string | null;
+  /** El que se propone (el que se usaría sin escoger). */
+  propuesto: boolean;
+};
+
+/**
+ * Los formatos propios del cliente con que se puede leer el archivo (80 % o más y las columnas
+ * obligatorias), del propuesto al último, y por qué se propone el primero. Vacío si coincide uno
+ * solo o ninguno: entonces no hay nada que escoger.
+ */
+export function formatosManualesCoincidentes(
+  descriptor: DescriptorModulo,
+  hojas: readonly GridHoja[],
+  formatos: readonly FormatoManualGuardado[],
+  opciones: { hojaElegida?: string | null; hojaPropuesta?: string | null } = {},
+): { formatos: FormatoCoincidente[]; motivo: string | null } {
+  const { candidatas } = candidatosFormatoManual(descriptor, formatos);
+  const elegibles = coincidenciasPorVersion(descriptor, hojas, candidatas, opciones).filter((u) => u.coincidencia.elegible);
+  if (elegibles.length < 2) return { formatos: [], motivo: null };
+  const conFormato = descriptor.crucePorTercero.detalleTercero === true;
+  const motivo = motivoPropuesta(elegibles[0], elegibles[1]);
+  return {
+    formatos: elegibles.flatMap((u, i) => {
+      const f = formatos.find((x) => x.id === u.version.id);
+      if (!f) return [];
+      return [{
+        id: f.id,
+        porcentaje: u.coincidencia.porcentaje,
+        columnasReconocidas: u.coincidencia.encontradas.length,
+        archivoEjemplo: f.archivoEjemplo,
+        guardadoEn: (f.guardadoEn ?? f.creadoEn).toISOString(),
+        guardadoPor: f.guardadoPor ?? f.creadoPor,
+        vecesUsado: f.vecesUsado,
+        tipoFormato: conFormato ? INFO_TIPO_FORMATO[tipoFormatoCartera(u.version.spec).tipo].etiqueta : null,
+        propuesto: i === 0,
+      }];
+    }),
+    // Entre formatos del mismo cliente, «la más reciente» es el que se usó más recientemente.
+    motivo: motivo === "es la más reciente" ? "es el que se usó más recientemente" : motivo,
   };
 }
 

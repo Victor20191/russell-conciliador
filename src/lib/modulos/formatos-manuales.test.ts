@@ -5,6 +5,7 @@ import type { SpecModulo } from "./extraccion/esquema";
 import {
   debeGuardarFormatoManual,
   elegirFormatoManual,
+  formatosManualesCoincidentes,
   huellaFormatoManual,
   mismoFormatoManual,
   motivoNoGuardable,
@@ -97,6 +98,31 @@ describe("elegirFormatoManual", () => {
     const reciente = formato({ id: 2, ultimoUsoEn: fecha(9) });
     expect(elegirFormatoManual(INV, libro("x"), [reciente, viejo])?.formato.id).toBe(2);
     expect(elegirFormatoManual(INV, libro("x"), [viejo, reciente])?.formato.id).toBe(2);
+  });
+
+  it("con varios que coinciden, usa el que escogió el usuario; si el escogido no coincide, el propuesto", () => {
+    const viejo = formato({ id: 1, ultimoUsoEn: fecha(2) });
+    const reciente = formato({ id: 2, ultimoUsoEn: fecha(9) });
+    const ajeno = formato({ id: 3, encabezado: ["Código", "Nombre", "Existencia", "Costo"], specJson: { ...SPEC_INV } });
+    expect(elegirFormatoManual(INV, libro("x"), [reciente, viejo], { preferidoId: 1 })?.formato.id).toBe(1);
+    expect(elegirFormatoManual(INV, libro("x"), [reciente, viejo, ajeno], { preferidoId: 3 })?.formato.id).toBe(2);
+  });
+});
+
+describe("formatosManualesCoincidentes", () => {
+  it("lista los que coinciden, el propuesto primero y por qué", () => {
+    const viejo = formato({ id: 1, ultimoUsoEn: fecha(2), vecesUsado: 4, archivoEjemplo: "kardex viejo.xlsx" });
+    const reciente = formato({ id: 2, ultimoUsoEn: fecha(9) });
+    const ajeno = formato({ id: 3, encabezado: ["Código", "Nombre", "Existencia", "Costo"] });
+    const r = formatosManualesCoincidentes(INV, libro("x"), [viejo, ajeno, reciente]);
+    expect(r.formatos.map((f) => [f.id, f.propuesto, f.porcentaje])).toEqual([[2, true, 100], [1, false, 100]]);
+    expect(r.formatos[1]).toMatchObject({ vecesUsado: 4, archivoEjemplo: "kardex viejo.xlsx", tipoFormato: null });
+    expect(r.motivo).toBe("es el que se usó más recientemente");
+  });
+
+  it("con uno solo o ninguno no hay nada que escoger", () => {
+    expect(formatosManualesCoincidentes(INV, libro("x"), [formato({ id: 7 })]).formatos).toEqual([]);
+    expect(formatosManualesCoincidentes(INV, libro("x"), []).formatos).toEqual([]);
   });
 
   it("un perfil anterior (sin títulos) no participa: se reconoce solo por su huella exacta", () => {

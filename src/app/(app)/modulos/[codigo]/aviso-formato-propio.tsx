@@ -4,7 +4,7 @@
 // se aplica al mapeo y el usuario lo revisa; puede no usarlo (vuelve la sugerencia automática) y
 // volver a usarlo. Al confirmar el cargue se guarda o se cuenta su uso (casilla del borrador).
 import { fmtDate } from "@/lib/format";
-import type { FormatoManualAnalisis } from "@/lib/modulos/formatos-manuales";
+import type { FormatoCoincidente, FormatoManualAnalisis } from "@/lib/modulos/formatos-manuales";
 
 const boton = "rounded-md border px-2.5 py-1 text-[11.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-60";
 
@@ -64,5 +64,75 @@ export function AvisoFormatoPropio({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Coinciden varios formatos propios del cliente con el archivo: se muestran todos con su
+ * coincidencia, el propuesto marcado y por qué, y se puede leer con otro. Al confirmar se cuenta el
+ * uso del escogido (no se reescribe el propuesto).
+ */
+export function ElegirFormatoPropio({
+  opciones,
+  elegido,
+  cliente,
+  ocupado,
+  onElegir,
+}: {
+  opciones: { formatos: FormatoCoincidente[]; motivo: string | null };
+  elegido: number | null;
+  cliente: string;
+  ocupado: boolean;
+  onElegir: (formato: FormatoCoincidente) => void;
+}) {
+  const propuesto = opciones.formatos.findIndex((f) => f.propuesto);
+  return (
+    <fieldset disabled={ocupado} className="flex flex-col gap-1.5 rounded-md border border-blue-300 bg-blue-50 px-3 py-2.5 text-[11.5px]">
+      <legend className="sr-only">Formato propio con que se lee el archivo</legend>
+      <p className="leading-relaxed text-blue-800">
+        Este archivo coincide con <b>{opciones.formatos.length} formatos propios</b> de {cliente}{cliente.endsWith(".") ? "" : "."}
+        {propuesto >= 0 && <> Te proponemos el <b>formato {propuesto + 1}</b>{opciones.motivo ? `: ${opciones.motivo}` : ""}.</>}
+        {" "}Puedes leerlo con otro.
+      </p>
+      <ul className="flex flex-col gap-1">
+        {opciones.formatos.map((f, i) => (
+          <li key={f.id}>
+            <label
+              className={`flex cursor-pointer items-start gap-2 rounded-md border bg-white px-2.5 py-1.5 text-[12px] ${
+                f.id === elegido ? "border-blue-400 ring-1 ring-blue-200" : "border-ink-150 hover:border-blue-200"
+              }`}
+            >
+              <input
+                type="radio"
+                name="formato-propio"
+                checked={f.id === elegido}
+                onChange={() => onElegir(f)}
+                className="mt-0.5 shrink-0 accent-navy-700"
+              />
+              <span className="min-w-0 flex-1 leading-snug">
+                <span className="font-semibold text-ink-800">Formato {i + 1}</span>
+                <span className="text-ink-600">
+                  {" "}· {f.porcentaje} % de coincidencia · reconoce {f.columnasReconocidas} columna{f.columnasReconocidas === 1 ? "" : "s"}
+                  {f.tipoFormato ? ` · ${f.tipoFormato.toLowerCase()}` : ""}
+                  {" "}· usado {f.vecesUsado === 1 ? "1 vez" : `${f.vecesUsado} veces`}
+                </span>
+                <span className="block break-words text-[11px] text-ink-500">
+                  Guardado el {fmtDate(f.guardadoEn)}{f.guardadoPor ? ` por ${f.guardadoPor}` : ""}
+                  {f.archivoEjemplo ? ` · ejemplo «${f.archivoEjemplo}»` : ""}
+                </span>
+              </span>
+              {f.propuesto && (
+                <span className="shrink-0 rounded bg-ok-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-ok-700">
+                  propuesto
+                </span>
+              )}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="leading-snug text-blue-700">
+        Al cambiar de formato se aplica su mapeo; las respuestas de la carga que no dependen de él se conservan.
+      </p>
+    </fieldset>
   );
 }

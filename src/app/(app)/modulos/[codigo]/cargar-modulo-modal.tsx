@@ -65,7 +65,7 @@ import {
   type AplicativoOpcion,
 } from "@/app/actions/aplicativos-cliente";
 import { NotasCargaModulo } from "./notas-carga-modulo";
-import { AvisoFormatoPropio } from "./aviso-formato-propio";
+import { AvisoFormatoPropio, ElegirFormatoPropio } from "./aviso-formato-propio";
 import { ConfirmacionFecha } from "@/components/confirmacion-fecha";
 import { CamposCargueCartera, EditorMapeoModulo, avisosColumnaDobleAnalisis, celdaTxt, opcionesColumnaAnalisis, rolDerivado, type RolModulo } from "./editor-mapeo-modulo";
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
@@ -1018,6 +1018,8 @@ function CargarModal({
       patronVersionId?: number | null;
       /** Al cambiar de versión: las respuestas que no dependen de las columnas se conservan. */
       conservarRespuestas?: boolean;
+      /** El formato propio que escogió el usuario (o con que se leyó el borrador que se corrige). */
+      formatoManualId?: number | null;
     } = {},
   ) => {
     if (!archivoRef.current && !correccion) { notifyError("Adjunta el archivo."); return; }
@@ -1042,6 +1044,7 @@ function CargarModal({
         if (!anexo && /^\d{4}-\d{2}$/.test(mes)) fd.set("periodo", mes);
         if (aplicativo.manual && sinFormato) fd.set("formatoManual", "ninguno");
         if (opciones.patronVersionId) fd.set("patronVersionId", String(opciones.patronVersionId));
+        if (opciones.formatoManualId) fd.set("formatoManualId", String(opciones.formatoManualId));
         // Corregir lectura: el original del borrador, sin subirlo otra vez.
         if (archivoRef.current) fd.set("archivo", archivoRef.current);
         else if (correccion) fd.set("corrigeLoteId", correccion.loteId);
@@ -1252,6 +1255,8 @@ function CargarModal({
         if (configurando) fd.set("configurarEnCarga", "1");
         // «No usar este formato» propio: el servidor no lo vuelve a aplicar ni lo anota en el lote.
         if (sinFormatoManual) fd.set("formatoManual", "ninguno");
+        // El formato propio que se aplicó (el escogido, si coincidían varios): al confirmar se cuenta su uso.
+        else if (analisis.formatoManual) fd.set("formatoManualId", String(analisis.formatoManual.id));
       }
       // Fecha de corte, TRM, total, clasificador, centro de costo, agrupación, período, contenido y
       // signos: los mismos campos que manda la prueba del mapeo.
@@ -1441,7 +1446,7 @@ function CargarModal({
   useEffect(() => {
     if (!correccion || correccionAnalizadaRef.current || aplicativos == null) return;
     correccionAnalizadaRef.current = true;
-    analizar(correccion.hoja ?? undefined, { patronVersionId: correccion.patronVersionId });
+    analizar(correccion.hoja ?? undefined, { patronVersionId: correccion.patronVersionId, formatoManualId: correccion.formatoManualId });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- una sola vez, al conocer los aplicativos
   }, [aplicativos]);
 
@@ -1980,14 +1985,27 @@ function CargarModal({
               para {nombreCliente} hasta que un administrador lo apruebe.
             </p>
           ) : (
-            <AvisoFormatoPropio
-              formato={analisis.formatoManual ?? null}
-              cliente={nombreCliente}
-              sinFormato={sinFormatoManual}
-              ocupado={analizando}
-              onNoUsar={() => analizar(spec.hoja, { sinFormato: true })}
-              onUsar={() => analizar(undefined, { sinFormato: false })}
-            />
+            <>
+              <AvisoFormatoPropio
+                formato={analisis.formatoManual ?? null}
+                cliente={nombreCliente}
+                sinFormato={sinFormatoManual}
+                ocupado={analizando}
+                onNoUsar={() => analizar(spec.hoja, { sinFormato: true })}
+                onUsar={() => analizar(undefined, { sinFormato: false })}
+              />
+              {analisis.formatosCoincidentes && !sinFormatoManual && (
+                <ElegirFormatoPropio
+                  opciones={analisis.formatosCoincidentes}
+                  elegido={analisis.formatoManual?.id ?? null}
+                  cliente={nombreCliente}
+                  ocupado={analizando || leyendo}
+                  onElegir={(f) => {
+                    if (f.id !== analisis.formatoManual?.id) analizar(undefined, { sinFormato: false, formatoManualId: f.id, conservarRespuestas: true });
+                  }}
+                />
+              )}
+            </>
           )}
           {preguntaContenido}
           {preguntaContenidoActivos}

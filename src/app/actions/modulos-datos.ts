@@ -84,10 +84,12 @@ import { vistaPruebaMapeo, type ResultadoPruebaMapeo } from "@/lib/modulos/extra
 import { encabezadoParaGuardar } from "@/lib/modulos/patrones/rotulos";
 import {
   elegirFormatoManual,
+  formatosManualesCoincidentes,
   leerPropuestaFormatoManualDeLote,
   mismoFormatoManual,
   perfilAnteriorExacto,
   vistaFormatoManual,
+  type FormatoCoincidente,
   type FormatoManualAnalisis,
   type PropuestaFormatoManual,
 } from "@/lib/modulos/formatos-manuales";
@@ -416,6 +418,8 @@ export type AnalisisModulo = {
    * es la sugerencia automática.
    */
   formatoManual?: FormatoManualAnalisis;
+  /** Coinciden varios formatos propios del cliente: todos, el propuesto primero, y por qué se propone. */
+  formatosCoincidentes?: { formatos: FormatoCoincidente[]; motivo: string | null };
   /** Cartera y CxP: el archivo no trae documento ni edades, así que no sirve para conciliar. */
   advertenciaFormato?: string;
   /**
@@ -856,7 +860,11 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
       const formatos = sinFormato ? [] : await formatosManualesDelCliente(clienteId, descriptor.codigo);
       // El patrón se aplica tal cual: si su valor es una columna de «total», la confirmación del IVA
       // viaja en el propio mapeo (`valorSinImpuestosConfirmado`) y, si no la trae, el editor la pide.
-      const elegido = elegirFormatoManual(descriptor, ingesta.hojas, formatos, { hojaElegida: hojaElegida || null, hojaPropuesta: hoja.nombre });
+      // Si coinciden varios formatos del cliente, la carga los muestra y deja escoger otro: llega
+      // como `formatoManualId` y se usa si coincide.
+      const opcionesFormato = { hojaElegida: hojaElegida || null, hojaPropuesta: hoja.nombre };
+      const elegido = elegirFormatoManual(descriptor, ingesta.hojas, formatos, { ...opcionesFormato, preferidoId: Number(formData.get("formatoManualId")) || null });
+      const formatosCoincidentes = formatosManualesCoincidentes(descriptor, ingesta.hojas, formatos, opcionesFormato);
       const anterior = elegido ? null : perfilAnteriorExacto(descriptor, formatos, huellasCandidatas([hoja]).map((c) => c.huella));
       // Un patrón puede reconocerse en otra hoja del libro: la vista y el mapeo son de esa hoja.
       const hojaLectura = (elegido && ingesta.hojas.find((h) => h.nombre === elegido.ubicacion.hoja)) || hoja;
@@ -879,6 +887,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
         spec,
         origen,
         ...(formatoManual ? { formatoManual } : {}),
+        ...(formatosCoincidentes.formatos.length > 1 ? { formatosCoincidentes } : {}),
         ...(vigentePeriodo ? { vigentePeriodo } : {}),
         ...(agruparPorUltimo ? { agruparPorUltimo } : {}),
       };
@@ -1576,7 +1585,9 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       // El navegador no lo dice: se vuelve a calcular aquí, sobre la misma hoja.
       const sinFormato = String(formData.get("formatoManual") ?? "") === "ninguno";
       const formatos = sinFormato ? [] : await formatosManualesDelCliente(clienteId, descriptor.codigo);
-      const elegido = elegirFormatoManual(descriptor, ingesta.hojas, formatos, { hojaElegida: hoja.nombre });
+      // El formato que se escogió en la carga: así, al confirmar, se cuenta el uso de ESE formato y
+      // no se reescribe el que se proponía con su mapeo.
+      const elegido = elegirFormatoManual(descriptor, ingesta.hojas, formatos, { hojaElegida: hoja.nombre, preferidoId: Number(formData.get("formatoManualId")) || null });
       const anterior = elegido ? null : perfilAnteriorExacto(descriptor, formatos, huellasCandidatas([hoja]).map((c) => c.huella));
       const delFormato = elegido ? normalizarSpecModulo(descriptor, elegido.spec) : anterior?.spec ?? null;
       const formatoManual = elegido
@@ -2939,6 +2950,8 @@ export type CorreccionLecturaModulo = {
   conPatron: boolean;
   /** La versión con que se leyó: al corregir se vuelve a usar si el archivo coincide con ella. */
   patronVersionId: number | null;
+  /** Igual con el formato propio del cliente con que se leyó. */
+  formatoManualId: number | null;
   /** El mapeo con que se leyó, si no fue con patrón. */
   spec: SpecModulo | null;
   respuestas: RespuestasCarga;
@@ -3041,6 +3054,7 @@ export async function prepararCorreccionLecturaModulo(
         sinFormatoManual: datos.sinFormatoManual,
         conPatron: lote.patronVersionId != null,
         patronVersionId: lote.patronVersionId,
+        formatoManualId: leerPropuestaFormatoManualDeLote(lote.specJson)?.formatoUsadoId ?? null,
         spec: datos.spec,
         respuestas: datos.respuestas,
         parcial: datos.parcial,

@@ -87,6 +87,14 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             aplica: noInv,
           },
           {
+            nombre: "Formato propio del cliente",
+            queHace:
+              "Con «Formato propio», si el archivo coincide con más de un formato propio del cliente, la carga los muestra todos con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato, sus usos y el archivo de ejemplo. Propone uno, lo marca como «propuesto» y dice por qué; se puede escoger otro y se aplica su mapeo. Al confirmar se cuenta el uso del escogido.",
+            regla: REGLAS.cargarModulo,
+            condiciones: ["Solo se ofrecen los formatos con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias."],
+            aplica: noInv,
+          },
+          {
             nombre: "Preparar borrador",
             queHace:
               "La asistencia de lectura prepara el borrador del inventario. Si el formato cambió, muestra lo que entendió y pregunta solo lo que no está claro; también se puede enseñar con el «Diseñador de formato».",
