@@ -300,8 +300,13 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
         titulo: "Revisar la lectura",
         acciones: [
           {
+            nombre: "Novedades de la carga: bloquean o no",
+            queHace: "Cada aviso dice al inicio qué hace con la carga. «Bloquea la carga»: «Confirmar carga» no deja seguir hasta resolverlo (un reporte con documentos repetidos entre terceros, verificaciones sin responder o una lectura pendiente). «Informativa · no bloquea la carga»: se puede cargar igual; es para revisar. «No bloquea la carga · se atiende al cerrar»: se puede cargar, pero para cerrar la conciliación se pide un comentario o una aprobación en Novedades.",
+            regla: REGLAS.cargarModulo,
+          },
+          {
             nombre: "Validación del archivo",
-            queHace: "Compara la suma de las filas con el total del archivo: «Cuadra», «No cuadra», «Sin total en el archivo» o «No validado».",
+            queHace: "Compara la suma de las filas con el total del archivo: «Cuadra», «No cuadra», «Sin total en el archivo» o «No validado». Es informativa: ninguno de sus controles bloquea la carga.",
             regla: REGLAS.cargarModulo,
           },
           {

@@ -134,6 +134,11 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
       titulo: "Revisar que cuadre",
       acciones: [
         {
+          nombre: "Avisos del borrador: bloquean o no",
+          queHace: "Cada aviso dice qué hace con la carga. «Bloquea la carga»: «Cargar balance» no deja seguir (reubicaciones entre clases pendientes, falta el cliente, cambios sin guardar o una versión cerrada del mismo corte). «Bloquea la carga hasta comentarlo»: un borrador descuadrado o la advertencia del archivo fuente; con el comentario pasa a «Comentado · ya no bloquea la carga». «Informativa · no bloquea la carga»: cuentas repetidas entre partes. «No bloquea la carga · se atiende al cerrar»: diferencias con otro balance del mismo corte, que dejan el corte sin cerrar hasta resolverlas.",
+          regla: REGLAS.verBorradoresBalance,
+        },
+        {
           nombre: "Validación del balance (i)",
           queHace: "Explica cómo leer las barras de partida doble, ecuación y clases.",
           regla: REGLAS.verBorradoresBalance,
@@ -188,7 +193,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
     {
       etiqueta: "Cuadra · Diferencia informativa · No cuadra",
       significado:
-        "Estado de la partida doble y de la ecuación: diferencia cero, por debajo del umbral de descuadre, o desde el umbral (pide comentario para cargar).",
+        "Estado de la partida doble y de la ecuación: diferencia cero; por debajo del umbral de descuadre, informativa (no bloquea la carga); o desde el umbral, alerta (bloquea la carga hasta comentarla).",
     },
     { etiqueta: "Omitida · no cuenta", significado: "Fila que quedó fuera del cálculo." },
     { etiqueta: "Clase cruzada", significado: "Cuenta reubicada a otra clase contable; necesita justificación." },

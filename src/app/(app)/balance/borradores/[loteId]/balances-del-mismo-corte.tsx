@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Chip } from "@/components/ui";
+import { EfectoCarga } from "@/components/efecto-carga";
 import { fmt } from "@/lib/format";
 import type { ComparacionBorradorCorte } from "@/app/actions/balance";
 import { DiferenciasCorte } from "@/app/(app)/balance/[id]/corte-panel";
@@ -35,6 +36,7 @@ export function BalancesDelMismoCorte({ resultado, cargando }: { resultado: Comp
       </p>
       {resultado.bloqueo && (
         <p role="alert" className="mt-2 rounded-md border border-err-200 bg-err-50 px-3 py-2 text-[12px] font-medium text-err-700">
+          <EfectoCarga efecto="bloquea" />
           {resultado.bloqueo.mensaje}{" "}
           <Link href={`/balance/${resultado.bloqueo.balanceId}`} className="underline">Abrir esa versión</Link>
         </p>
@@ -64,6 +66,7 @@ export function BalancesDelMismoCorte({ resultado, cargando }: { resultado: Comp
       </div>
       {difieren.length > 0 && (
         <p className="mt-2 text-[11.5px] font-medium text-warn-700">
+          <EfectoCarga efecto="cierre" />
           Se puede cargar igual: el balance quedará inconsistente con {difieren.map((b) => `${b.nombre} ${b.version}`).join(", ")} hasta que elimines uno de los dos, y el corte no se podrá cerrar mientras tanto.
         </p>
       )}

@@ -107,6 +107,7 @@ import {
 } from "@/lib/balance/reubicacion-repetida";
 import { ReubicacionesAprobadasPanel } from "@/components/reubicaciones-aprobadas";
 import { AdvertenciaArchivoFuenteDetalle } from "@/components/advertencia-archivo-fuente";
+import { EfectoCarga } from "@/components/efecto-carga";
 import { notifyActionState, notifySuccess, notifyError, notifyInfo } from "@/lib/client-notifications";
 import {
   esFalloTransporteCarga,
@@ -1827,6 +1828,7 @@ export default function BorradorDetailClient({
           </div>
           {clienteSelId == null && (
             <span className="inline-flex flex-wrap items-center gap-2 text-[11px] text-warn-700">
+              <EfectoCarga efecto="bloquea" alineacion="self-center" />
               {nitDetectado ? <>NIT detectado <span className="tabular-nums">{nitDetectado}</span> sin cliente coincidente.</> : <>No se detectó el cliente.</>}
               <button type="button" onClick={() => setGateAbierto(true)} className="rounded border border-warn-300 bg-warn-50 px-2 py-0.5 font-semibold text-warn-700 hover:bg-warn-200">
                 Elegir cliente y período
@@ -1834,9 +1836,10 @@ export default function BorradorDetailClient({
             </span>
           )}
           {cargarState?.message && !cargarState.ok && <p className="text-[12px] font-medium text-err-700">{cargarState.message}</p>}
-          {hayCambios && <p className="text-[11.5px] font-medium text-warn-700">Tienes cambios sin guardar: guárdalos o descártalos antes de cargar (el balance se carga desde lo guardado).</p>}
+          {hayCambios && <p className="text-[11.5px] font-medium text-warn-700"><EfectoCarga efecto="bloquea" />Tienes cambios sin guardar: guárdalos o descártalos antes de cargar (el balance se carga desde lo guardado).</p>}
           {faltaComentarioPromocion ? (
             <p className="text-[11.5px] font-medium text-warn-700">
+              <EfectoCarga efecto="comentario" />
               {faltaSoloArchivoFuente
                 ? "Escribe el comentario obligatorio en la advertencia del archivo fuente para continuar."
                 : comentariosFaltantes.length === 1
@@ -1846,6 +1849,7 @@ export default function BorradorDetailClient({
           ) : null}
           {manipulacionesPendientes.length > 0 ? (
             <p className="text-[11.5px] font-medium text-err-700">
+              <EfectoCarga efecto="bloquea" />
               Revisa y justifica {manipulacionesPendientes.length} reubicación(es) entre clases contables antes de cargar.
             </p>
           ) : null}
@@ -1941,8 +1945,8 @@ const TONO_NIVEL: Record<NivelDiferencia, string> = {
 function ColaNivel({ nivel, umbrales }: { nivel: NivelDiferencia; umbrales: UmbralesAlertas }) {
   if (nivel === "cero") return null;
   return nivel === "informativa"
-    ? <span> · menor a {fmt(umbrales.descuadre)}, no cuenta como alerta</span>
-    : <span> · desde {fmt(umbrales.descuadre)} es alerta y pide comentario para cargar</span>;
+    ? <span> · menor a {fmt(umbrales.descuadre)}: informativa, no bloquea la carga</span>
+    : <span> · desde {fmt(umbrales.descuadre)} es alerta: bloquea la carga hasta comentarla en «Borrador descuadrado»</span>;
 }
 
 // ---- Modal explicativo: qué verifica cada bloque de esta pantalla ----
@@ -2032,6 +2036,7 @@ function AdvertenciaArchivoFuente({
       <AdvertenciaArchivoFuenteDetalle
         diferencia={diferencia}
         resumida
+        etiqueta={<EfectoCarga efecto={comentarioListo ? "comentado" : "comentario"} alineacion="self-center" />}
         accion={
           <button
             type="button"
@@ -2244,9 +2249,7 @@ function ManipulacionesRiesgosasPanel({
             Estas cuentas conservan su código, pero fueron movidas manualmente a una masa contable distinta.
           </p>
         </div>
-        <span className="rounded-full border border-err-200 bg-white px-2 py-1 text-[10px] font-semibold text-err-700">
-          Bloquea la carga
-        </span>
+        <EfectoCarga efecto="bloquea" />
       </div>
       <div className="border-t border-ink-150 bg-white">
         {riesgos.map((riesgo) => {

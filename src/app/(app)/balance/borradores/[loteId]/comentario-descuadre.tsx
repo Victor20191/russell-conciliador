@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EfectoCarga } from "@/components/efecto-carga";
 import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { MAX_COMENTARIO_PROMOCION } from "@/lib/balance/advertencia-archivo-fuente";
@@ -79,9 +80,12 @@ export function ComentarioDescuadre({
           <Icon name="warn" size={18} stroke={2} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="borrador-descuadrado" className="text-[11px] font-semibold uppercase tracking-wider text-warn-700">
-            Borrador descuadrado
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="borrador-descuadrado" className="text-[11px] font-semibold uppercase tracking-wider text-warn-700">
+              Borrador descuadrado
+            </h2>
+            <EfectoCarga efecto={todosListos ? "comentado" : "comentario"} alineacion="self-center" />
+          </div>
           <p className="mt-1 text-[12px] text-ink-600">
             {lineas.length === 1
               ? "No cumple esta condición; escribe su comentario para cargarlo:"

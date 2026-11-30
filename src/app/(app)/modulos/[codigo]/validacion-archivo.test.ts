@@ -21,6 +21,8 @@ describe("ValidacionArchivo", () => {
     expect(html).toContain("1.200.978.578,51");
     expect(html).toContain("fila 1347");
     expect(html).toContain("1.343 ítems se cargarán");
+    // En el borrador se dice que el panel no impide confirmar la carga.
+    expect(html).toContain("Informativa · no bloquea la carga");
     // La barra es lo ÚNICO que informa el cuadre: ni tarjetas ni contadores lo repiten.
     expect(html).not.toContain("TOTAL DECLARADO POR EL ARCHIVO");
     expect(html).not.toContain("agrupadores distintos");
@@ -75,6 +77,8 @@ describe("ValidacionArchivo", () => {
       onVerFilas: () => {},
     }));
     expect(html).toContain("2 subtotales de grupo no cuadran");
+    // El panel y el aviso de subtotales lo dicen: 2 etiquetas.
+    expect(html.match(/Informativa · no bloquea la carga/g)).toHaveLength(2);
     expect(html).toMatch(/1500 — <button[^>]*title="Ver esta fila en el detalle, con las filas que se le sumaron"[^>]*>fila 376<\/button>, archivo/);
     expect(html).toMatch(/<button[^>]*>fila 801<\/button>/);
     expect(html).toMatch(/<button[^>]*>Ver las 2 filas en el detalle<\/button>/);
@@ -97,6 +101,8 @@ describe("ValidacionArchivo · modo «cargado»", () => {
     expect(html).toContain("1.343 ítems cargados");
     expect(html).not.toContain("se cargarán");
     expect(html).toContain("fila 1345 del archivo");
+    // Ya cargado no hay carga que bloquear: sin la etiqueta.
+    expect(html).not.toContain("no bloquea la carga");
   });
 
   it("con varios archivos no señala una fila: dice de dónde salió el total", () => {

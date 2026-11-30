@@ -7,6 +7,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { EfectoCarga } from "@/components/efecto-carga";
 import { Modal } from "@/components/modal";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { agregarParteBorrador } from "@/app/actions/balance";
@@ -201,6 +202,7 @@ export function CuentasRepetidasPartesAviso({
       <div className="flex items-start gap-2">
         <Icon name="warn" size={14} />
         <span>
+          <EfectoCarga efecto="informativa" />
           <span className="font-semibold">{repetidas.length} cuenta(s) de movimiento aparecen en más de una parte.</span>{" "}
           {duplicadas.length > 0 && (
             <>{duplicadas.length} con importes idénticos (probable duplicado: omite una para no contarla dos veces). </>

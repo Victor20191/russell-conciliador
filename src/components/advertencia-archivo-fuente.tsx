@@ -20,6 +20,7 @@ export function AdvertenciaArchivoFuenteDetalle({
   resumida = false,
   className = "",
   tituloId = "advertencia-archivo-fuente",
+  etiqueta,
 }: {
   diferencia: number;
   accion?: ReactNode;
@@ -27,6 +28,8 @@ export function AdvertenciaArchivoFuenteDetalle({
   resumida?: boolean;
   className?: string;
   tituloId?: string;
+  /** Junto al título: en el borrador, si la advertencia bloquea la carga hasta comentarla. */
+  etiqueta?: ReactNode;
 }) {
   return (
     <section
@@ -38,7 +41,7 @@ export function AdvertenciaArchivoFuenteDetalle({
           <Icon name="warn" size={18} stroke={2} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className={resumida ? "" : "mb-1 flex flex-wrap items-center gap-2"}>
+          <div className={resumida && !etiqueta ? "" : "mb-1 flex flex-wrap items-center gap-2"}>
             <h2
               id={tituloId}
               className="text-[11px] font-semibold uppercase tracking-wider text-warn-700"
@@ -50,6 +53,7 @@ export function AdvertenciaArchivoFuenteDetalle({
                 No es un error del sistema
               </span>
             )}
+            {etiqueta}
           </div>
           {resumida ? (
             <p className="mt-1 text-[12px] text-ink-600">

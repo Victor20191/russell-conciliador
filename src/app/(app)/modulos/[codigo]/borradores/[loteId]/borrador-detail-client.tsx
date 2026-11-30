@@ -29,6 +29,7 @@ import { aplicarCambiosBorradorModulo, cambiarAgruparPorBorrador, cargarBorrador
 import { NotasCargaModulo } from "../../notas-carga-modulo";
 import { ValidacionArchivo } from "../../validacion-archivo";
 import type { EnfoqueFilas } from "@/lib/modulos/enfoque-filas";
+import { EfectoCarga } from "@/components/efecto-carga";
 import type { OpcionNombreClasificador } from "@/lib/modulos/nombre-clasificador";
 import { NombreAgrupador, type GrupoSinNombreVm } from "./nombre-agrupador";
 import { avisosContenido, INFO_CONTENIDO_ARCHIVO, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
@@ -129,7 +130,7 @@ function MenuVersionesBorradorModulo({
   );
 }
 
-/** Las alertas de Inventarios no bloquean la carga, pero el comentario se exige al cerrar. */
+/** Las alertas de Inventarios y de Activos fijos no bloquean la carga, pero el comentario se exige al cerrar. */
 const AVISO_COMENTARIO_CIERRE = "Al cerrar la conciliación se pedirá un comentario sobre esta alerta (en Novedades del cargue).";
 
 export default function BorradorModuloClient({
@@ -427,6 +428,9 @@ export default function BorradorModuloClient({
   const { negativos, descuadres, totalizadoras } = resumen;
   const alertasCosto = (resumen.alertasCosto ?? []).filter((a) => a.referencias > 0);
   const resumenValidacion = { items: totalItems, sumaMovimientos: total };
+  // Los negativos piden comentario al cerrar: «Valores negativos» en Inventarios, «Activos con costo o
+  // neto negativo» en Activos fijos (un costo negativo del borrador lo dispara en el cargue).
+  const negativosPidenComentario = alertasConComentario.includes("valores_negativos") || alertasConComentario.includes("activos_negativos");
   const filasConNovedad = useMemo(() => new Set(resumen.novedades), [resumen.novedades]);
   // Las que deja ver el botón «Ver solo novedades»: las del grupo elegido en los chips, o todas.
   const novedadesDelFiltro = filtro === null ? filasConNovedad.size : resumen.grupos.find((g) => g.clasificador === filtro)?.novedades ?? 0;
@@ -755,7 +759,7 @@ export default function BorradorModuloClient({
       </div>
 
       {notasCliente && <NotasCargaModulo notas={notasCliente} />}
-      {asistenciaSinResolver && <p role="status" className="rounded-md border border-warn-300 bg-warn-100 px-3 py-2.5 text-[12px] leading-relaxed text-warn-700">Hay una lectura pendiente de resolver. El borrador actual se conserva; abre «Corregir lectura» para revisar y aplicar la propuesta antes de confirmar la carga.</p>}
+      {asistenciaSinResolver && <p role="status" className="rounded-md border border-warn-300 bg-warn-100 px-3 py-2.5 text-[12px] leading-relaxed text-warn-700"><EfectoCarga efecto="bloquea" />Hay una lectura pendiente de resolver. El borrador actual se conserva; abre «Corregir lectura» para revisar y aplicar la propuesta antes de confirmar la carga.</p>}
 
       {/* Novedades: validación automática + checklist de verificación (arriba para que se vea siempre) */}
       <Card className="flex flex-col gap-3 p-4">
@@ -763,6 +767,7 @@ export default function BorradorModuloClient({
 
         {reconciliacion && reconciliacion.filasOmitidasArriba > 0 && (
           <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+            <EfectoCarga efecto="informativa" />
             <span className="font-semibold"><IconoEnTexto name="warn" />{reconciliacion.filasOmitidasArriba} fila(s) con valor se excluyeron al leer (posible fila de datos por encima del inicio detectado).</span>
             {reconciliacion.muestra.length > 0 && (
               <span className="ml-1">Filas: {reconciliacion.muestra.map((f) => `${f.filaNum} (${fmtContable(f.valor)})`).join(", ")}{reconciliacion.filasOmitidasArriba > reconciliacion.muestra.length ? "…" : ""}.</span>
@@ -790,6 +795,7 @@ export default function BorradorModuloClient({
               </span>
             ) : anexo.repetidos.length > 0 ? (
               <span className="ml-1">
+                <EfectoCarga efecto="informativa" />
                 <IconoEnTexto name="warn" />{anexo.repetidos.length} ítem(s) del archivo YA están en esa versión y quedarían duplicados:{" "}
                 {anexo.repetidos.slice(0, 6).map((k) => k.trim() || "(sin referencia)").join(", ")}
                 {anexo.repetidos.length > 6 ? "…" : ""}. Si el archivo es una re-subida y no una adición, descarta este
@@ -814,12 +820,16 @@ export default function BorradorModuloClient({
               {contenido.declarado ? ` · notas crédito en ${contenido.declarado}` : ""}.
             </span>
             {avisosContenido(contenido).map((a) => (
-              <span key={a.texto} className={a.tono === "aviso" ? "font-medium text-warn-700" : undefined}>{a.texto}</span>
+              <span key={a.texto} className={a.tono === "aviso" ? "font-medium text-warn-700" : undefined}>
+                {a.tono === "aviso" && <EfectoCarga efecto="informativa" />}
+                {a.texto}
+              </span>
             ))}
           </div>
         )}
         {totalizadoras.length > 0 && (
           <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+            <EfectoCarga efecto="informativa" />
             <span className="font-semibold">
               <IconoEnTexto name="warn" />{totalizadoras.length === 1 ? "Hay 1 fila que parece el TOTAL del archivo" : `Hay ${totalizadoras.length} filas que parecen el TOTAL del archivo`}, no un ítem.
             </span>
@@ -838,20 +848,23 @@ export default function BorradorModuloClient({
         )}
         {negativos.length > 0 && (
           <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+            <EfectoCarga efecto={negativosPidenComentario ? "cierre" : "informativa"} />
             <span className="font-semibold"><IconoEnTexto name="warn" />{resumen.negativosFilas} ítem(s) con existencias o costos negativos.</span>
             <span className="ml-1">Filas: {[...new Set(negativos.slice(0, 8).map((n) => `${n.filaNum} (${n.etiqueta})`))].join(", ")}{resumen.negativosFilas > 8 ? "…" : ""}.</span>
-            {alertasConComentario.includes("valores_negativos") && <span className="ml-1">{AVISO_COMENTARIO_CIERRE}</span>}
+            {negativosPidenComentario && <span className="ml-1">{AVISO_COMENTARIO_CIERRE}</span>}
           </div>
         )}
         {/* Solo el aviso: los ítems se ven, se ordenan y se filtran en el detalle (columna Diferencia). */}
         {descuadres.length > 0 && (
           <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+            <EfectoCarga efecto="informativa" />
             <span className="font-semibold"><IconoEnTexto name="warn" />{resumen.descuadresFilas} ítem(s) donde el valor total no cuadra con cantidad × valor unitario.</span>
             <span className="ml-1">Se ven en el detalle con «Ver solo novedades»; la columna Diferencia los ordena.</span>
           </div>
         )}
         {alertasCosto.map((a) => (
           <div key={a.tipo} className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
+            <EfectoCarga efecto={alertasConComentario.includes(a.tipo) ? "cierre" : "informativa"} />
             <span className="font-semibold">
               <IconoEnTexto name="warn" />{a.referencias} {a.referencias === 1 ? "referencia" : "referencias"} · {a.etiqueta.toLowerCase()}
               {a.valorTotal !== 0 ? ` (valor total ${fmtContable(a.valorTotal)})` : ""}.
@@ -928,7 +941,8 @@ export default function BorradorModuloClient({
             className="rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12.5px] text-ink-700 outline-none focus:border-blue-400" />
         </label>
         {!verifCompletas && verificaciones.length > 0 && (
-          <div className="flex items-start gap-2 rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] font-medium text-warn-700 sm:items-center">
+          <div className="flex flex-wrap items-start gap-2 rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] font-medium text-warn-700 sm:items-center">
+            <EfectoCarga efecto="bloquea" />
             <span className="shrink-0"><Icon name="warn" size={14} /></span>
             Responde todas las verificaciones (Sí / No / No aplica) para poder confirmar la carga.
           </div>
@@ -1405,6 +1419,7 @@ export default function BorradorModuloClient({
 function CedulasVariosNombresAviso({ cedulas }: { cedulas: CedulaConVariosNombres[] }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
+      <EfectoCarga efecto="cierre" />
       <span className="font-semibold"><IconoEnTexto name="warn" />{cedulas.length} cédula(s) con más de un nombre de empleado. Puedes aprobar el borrador; para cerrar la conciliación habrá que explicarlas con un comentario en Novedades.</span>
       <ul className="ml-4 list-disc">
         {cedulas.slice(0, 8).map((c) => (
@@ -1422,6 +1437,7 @@ function ReporteConErroresAviso({ reporte }: { reporte: ReporteConErrores }) {
   const d = reporte.documentosRepetidos;
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+      <EfectoCarga efecto="bloquea" />
       <span className="font-semibold"><IconoEnTexto name="warn" />El reporte tiene errores: este borrador no se puede aprobar. Corrige el archivo en el ERP y vuelve a cargarlo.</span>
       {d.cantidad > 0 && (
         <div>
@@ -1449,6 +1465,7 @@ function ReporteConErroresAviso({ reporte }: { reporte: ReporteConErrores }) {
 function VencimientosImposiblesAviso({ v }: { v: ReporteConErrores["vencimientosImposibles"] }) {
   return (
     <div className="flex flex-col gap-1 rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
+      <EfectoCarga efecto="cierre" />
       <span className="font-semibold">
         <IconoEnTexto name="warn" />
         {v.cantidad.toLocaleString("es-CO")} {v.cantidad === 1 ? "documento tiene" : "documentos tienen"} un vencimiento imposible (antes de 1990 o más de 30 años después del corte)

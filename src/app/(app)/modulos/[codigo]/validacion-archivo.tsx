@@ -26,6 +26,7 @@ import { fmtContable, fmtNum } from "@/lib/format";
 import { TOLERANCIA_CONTROL, type ControlSubtotales } from "@/lib/modulos/subtotales";
 import type { OrigenTotalDeclarado } from "@/lib/modulos/validacion-cargue";
 import { ControlesFormato } from "./controles-formato";
+import { EfectoCarga } from "@/components/efecto-carga";
 
 /** Lo que el borrador va a cargar, para contrastarlo con lo que declara el archivo. */
 export type ResumenValidacionArchivo = {
@@ -162,7 +163,11 @@ export function ValidacionArchivo({
             <Icon name="info" size={13} />
           </button>
         </div>
-        <Chip label={chip.label} tone={chip.tone} />
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {/* En el borrador se dice de entrada: nada de este panel impide confirmar la carga. */}
+          {modo === "borrador" && <EfectoCarga efecto="informativa" alineacion="self-center" />}
+          <Chip label={chip.label} tone={chip.tone} />
+        </div>
       </div>
 
       <div className={`rounded-md border px-3 py-2 text-[12px] ${TONO[estado]}`}>
@@ -207,6 +212,7 @@ export function ValidacionArchivo({
 
       {gruposDescuadrados.length > 0 && (
         <div className="rounded-md border border-err-200 bg-err-50 px-3 py-2 text-[11.5px] text-err-700">
+          {modo === "borrador" && <EfectoCarga efecto="informativa" />}
           <span className="font-semibold">
             {gruposDescuadrados.length} subtotal{gruposDescuadrados.length === 1 ? "" : "es"} de grupo no cuadra
             {gruposDescuadrados.length === 1 ? "" : "n"} con la suma de su bloque:
