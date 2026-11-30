@@ -72,6 +72,12 @@ export const FICHA_BALANCE_LISTADO: FichaAyuda = {
             "Deja solo los cortes cuyos balances no coinciden entre sí, los que aún no se han comparado o los que tienen cuentas sin mapear.",
           regla: REGLAS.verBalance,
         },
+        {
+          nombre: "Tipo · Año · Corte",
+          queHace:
+            "Deja solo los balances por cuenta o por terceros, los de un año o los de una fecha de corte. Se combinan entre sí y con los filtros de estado; «Quitar filtros» los limpia.",
+          regla: REGLAS.verBalance,
+        },
         { nombre: "Ver ›", queHace: "Abre el detalle del balance.", regla: REGLAS.verBalance },
         { nombre: "Número de versiones («Vers.»)", queHace: "Abre las versiones de ese período.", regla: REGLAS.verBalance },
         {

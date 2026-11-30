@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import BalanceIndexClient, { filtrarClientesPorCorte, type ClientGroup, type CorteGroup, type CorteRow } from "./balance-index-client";
+import BalanceIndexClient, { filtrarClientesPorCorte, filtrarClientesPorDatos, opcionesFiltroDatos, SIN_FILTRO_DATOS, type ClientGroup, type CorteGroup, type CorteRow } from "./balance-index-client";
 // El modal de carga arrastra Server Actions y el lector de archivos: no es parte de lo
 // que se prueba acá y se renderiza solo con permiso de carga (`canUpload: false`).
 vi.mock("./cargar-balance-modal", () => ({ CargarBalanceButton: () => null }));
@@ -167,5 +167,38 @@ describe("listado de balances · balance partido en varios archivos", () => {
   it("un balance de un solo archivo no muestra el indicador", () => {
     expect(render([partido(undefined)])).not.toContain("archivos<");
     expect(render([partido(["uno.xlsx"])])).not.toContain("archivos<");
+  });
+});
+
+describe("filtros por tipo, año y corte", () => {
+  // CLIENTE: corte 31/12/2025 con dos balances por terceros y corte 31/03/2026 con uno por cuenta.
+  it("sin filtros devuelve el listado tal cual", () => {
+    expect(filtrarClientesPorDatos([CLIENTE], SIN_FILTRO_DATOS)).toEqual([CLIENTE]);
+  });
+
+  it("por tipo deja solo los balances de ese tipo y quita los cortes que quedan vacíos", () => {
+    expect(filtrarClientesPorDatos([CLIENTE], { ...SIN_FILTRO_DATOS, tipo: "cuenta" })).toEqual([{ ...CLIENTE, cortes: [CORTE_MAR] }]);
+    expect(filtrarClientesPorDatos([CLIENTE], { ...SIN_FILTRO_DATOS, tipo: "tercero" })).toEqual([{ ...CLIENTE, cortes: [CORTE_DIC] }]);
+  });
+
+  it("por año y por fecha de corte", () => {
+    expect(filtrarClientesPorDatos([CLIENTE], { ...SIN_FILTRO_DATOS, anio: "2026" })).toEqual([{ ...CLIENTE, cortes: [CORTE_MAR] }]);
+    expect(filtrarClientesPorDatos([CLIENTE], { ...SIN_FILTRO_DATOS, corte: "31/12/2025" })).toEqual([{ ...CLIENTE, cortes: [CORTE_DIC] }]);
+    expect(filtrarClientesPorDatos([CLIENTE], { tipo: "cuenta", anio: "2025", corte: null })).toEqual([]);
+  });
+
+  it("ofrece los años y cortes que existen, del más reciente al más antiguo", () => {
+    expect(opcionesFiltroDatos([CLIENTE], null)).toEqual({
+      anios: ["2026", "2025"],
+      cortes: [{ valor: "31/03/2026", etiqueta: "31 Marzo 2026" }, { valor: "31/12/2025", etiqueta: "31 Diciembre 2025" }],
+    });
+    expect(opcionesFiltroDatos([CLIENTE], "2025").cortes).toEqual([{ valor: "31/12/2025", etiqueta: "31 Diciembre 2025" }]);
+  });
+
+  it("los tres selectores aparecen en el listado", () => {
+    const html = render([CLIENTE]);
+    expect(html).toContain(">Tipo: todos<");
+    expect(html).toContain(">Año: todos<");
+    expect(html).toContain(">Corte: todos<");
   });
 });

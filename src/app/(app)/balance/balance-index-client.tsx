@@ -13,6 +13,7 @@ import { Card, Chip } from "@/components/ui";
 import { etiquetaApertura, parsearApertura } from "@/lib/balance/apertura-balance";
 import { tonoEstadoBalance } from "@/lib/balance/estado-balance";
 import { etiquetaEstadoCorte, type EstadoCorte } from "@/lib/balance/corte";
+import { fechaLargaPeriodo } from "@/lib/balance/periodo";
 import { CargarBalanceButton, type ClienteOpcion } from "./cargar-balance-modal";
 import type { ConfiguracionIABalanceUI } from "@/lib/ia/proveedor-balance";
 
@@ -121,6 +122,47 @@ export function filtrarClientesPorCorte(clients: ClientGroup[], filtro: FiltroCo
   });
 }
 
+/**
+ * Filtros por DATO del balance, que se suman al de estado: tipo (por cuenta / por terceros), año
+ * del corte y fecha de corte exacta. `null` = sin filtrar por ese dato.
+ */
+export type FiltroDatos = { tipo: "cuenta" | "tercero" | null; anio: string | null; corte: string | null };
+export const SIN_FILTRO_DATOS: FiltroDatos = { tipo: null, anio: null, corte: null };
+
+/** «30/09/2026» → «2026-09-30», para ordenar y escribir la fecha larga. */
+const isoDeFechaCorte = (fechaCorte: string): string => fechaCorte.split("/").reverse().join("-");
+const anioDeFechaCorte = (fechaCorte: string): string => fechaCorte.slice(-4);
+
+/**
+ * Deja los cortes del año y la fecha pedidos y, de cada uno, los balances del tipo pedido. Un
+ * corte sin balances que cumplan desaparece, y un cliente sin cortes también.
+ */
+export function filtrarClientesPorDatos(clients: ClientGroup[], f: FiltroDatos): ClientGroup[] {
+  if (!f.tipo && !f.anio && !f.corte) return clients;
+  return clients.flatMap((cliente) => {
+    const cortes = cliente.cortes.flatMap((corte) => {
+      if (f.anio && anioDeFechaCorte(corte.fechaCorte) !== f.anio) return [];
+      if (f.corte && corte.fechaCorte !== f.corte) return [];
+      if (!f.tipo) return [corte];
+      const rows = corte.rows.filter((row) => parsearApertura(row.apertura) === f.tipo);
+      return rows.length > 0 ? [{ ...corte, rows }] : [];
+    });
+    return cortes.length > 0 ? [{ ...cliente, cortes }] : [];
+  });
+}
+
+/** Años y fechas de corte que existen en el listado, del más reciente al más antiguo. */
+export function opcionesFiltroDatos(clients: ClientGroup[], anio: string | null): { anios: string[]; cortes: { valor: string; etiqueta: string }[] } {
+  const fechas = [...new Set(clients.flatMap((c) => c.cortes.map((g) => g.fechaCorte)))]
+    .sort((a, b) => isoDeFechaCorte(b).localeCompare(isoDeFechaCorte(a)));
+  return {
+    anios: [...new Set(fechas.map(anioDeFechaCorte))],
+    cortes: fechas
+      .filter((fecha) => !anio || anioDeFechaCorte(fecha) === anio)
+      .map((fecha) => ({ valor: fecha, etiqueta: fechaLargaPeriodo(isoDeFechaCorte(fecha)) })),
+  };
+}
+
 const plural = (n: number, singular: string, varios: string) => `${n} ${n === 1 ? singular : varios}`;
 
 export default function BalanceIndexClient({
@@ -178,15 +220,30 @@ function ClientsTab({ clients }: { clients: ClientGroup[] }) {
         || (nitBuscado.length > 0 && nitNumerico.includes(nitBuscado));
     });
   }, [busqueda, clients]);
-  const clientesFiltrados = useMemo(() => filtrarClientesPorCorte(clientesBuscados, filtro), [clientesBuscados, filtro]);
+  // Tipo, año y corte se aplican antes que el estado: los conteos de las pastillas los respetan.
+  const [datos, setDatos] = useState<FiltroDatos>(SIN_FILTRO_DATOS);
+  const hayFiltroDatos = datos.tipo !== null || datos.anio !== null || datos.corte !== null;
+  const opciones = useMemo(() => opcionesFiltroDatos(clients, datos.anio), [clients, datos.anio]);
+  const clientesPorDatos = useMemo(() => filtrarClientesPorDatos(clientesBuscados, datos), [clientesBuscados, datos]);
+  const clientesFiltrados = useMemo(() => filtrarClientesPorCorte(clientesPorDatos, filtro), [clientesPorDatos, filtro]);
   const conteos = useMemo(
-    () => Object.fromEntries(FILTROS.map((f) => [f.valor, filtrarClientesPorCorte(clientesBuscados, f.valor).length])) as Record<FiltroCorte, number>,
-    [clientesBuscados],
+    () => Object.fromEntries(FILTROS.map((f) => [f.valor, filtrarClientesPorCorte(clientesPorDatos, f.valor).length])) as Record<FiltroCorte, number>,
+    [clientesPorDatos],
   );
 
   const pg = usePagination(clientesFiltrados, 50);
+  const cambiarDatos = (cambio: Partial<FiltroDatos>) => {
+    setDatos((actual) => {
+      const nuevo = { ...actual, ...cambio };
+      // Al cambiar de año, un corte de otro año deja de aplicar.
+      return nuevo.corte && nuevo.anio && anioDeFechaCorte(nuevo.corte) !== nuevo.anio ? { ...nuevo, corte: null } : nuevo;
+    });
+    pg.resetToFirstPage();
+  };
   const filtroActivo = FILTROS.find((f) => f.valor === filtro) ?? FILTROS[0];
   const avisoFiltro = filtroActivo.aviso;
+  const claseSelector = (activo: boolean) =>
+    `rounded-md border bg-white px-2 py-1.5 text-[12px] font-medium shadow-sm outline-none focus:border-blue-400 ${activo ? "border-navy-700 text-navy-800" : "border-ink-200 text-ink-600"}`;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
@@ -238,6 +295,46 @@ function ClientsTab({ clients }: { clients: ClientGroup[] }) {
               </button>
             ))}
           </div>
+          <div role="group" aria-label="Filtrar por tipo de balance, año y fecha de corte" className="ml-auto flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrar por tipo de balance"
+              value={datos.tipo ?? ""}
+              onChange={(event) => cambiarDatos({ tipo: (event.target.value || null) as FiltroDatos["tipo"] })}
+              className={claseSelector(datos.tipo !== null)}
+            >
+              <option value="">Tipo: todos</option>
+              <option value="cuenta">Por cuenta</option>
+              <option value="tercero">Por terceros</option>
+            </select>
+            <select
+              aria-label="Filtrar por año del corte"
+              value={datos.anio ?? ""}
+              onChange={(event) => cambiarDatos({ anio: event.target.value || null })}
+              className={claseSelector(datos.anio !== null)}
+            >
+              <option value="">Año: todos</option>
+              {opciones.anios.map((anio) => <option key={anio} value={anio}>{anio}</option>)}
+            </select>
+            <select
+              aria-label="Filtrar por fecha de corte"
+              value={datos.corte ?? ""}
+              onChange={(event) => cambiarDatos({ corte: event.target.value || null })}
+              className={claseSelector(datos.corte !== null)}
+            >
+              <option value="">Corte: todos</option>
+              {opciones.cortes.map((corte) => <option key={corte.valor} value={corte.valor}>{corte.etiqueta}</option>)}
+            </select>
+            {hayFiltroDatos && (
+              <button
+                type="button"
+                onClick={() => cambiarDatos(SIN_FILTRO_DATOS)}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] font-medium text-blue-600 hover:underline"
+              >
+                <Icon name="x" size={12} />
+                Quitar filtros
+              </button>
+            )}
+          </div>
         </div>
         {avisoFiltro && <p className="text-[11.5px] text-ink-500">{avisoFiltro}</p>}
       </div>
@@ -245,7 +342,7 @@ function ClientsTab({ clients }: { clients: ClientGroup[] }) {
       {clientesFiltrados.length === 0 && (
         <Card>
           <div className="px-4 py-10 text-center text-[12.5px] text-ink-400">
-            {filtroActivo.vacio}
+            {hayFiltroDatos ? "Ningún balance cumple los filtros de tipo, año y corte." : filtroActivo.vacio}
           </div>
         </Card>
       )}
