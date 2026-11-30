@@ -490,7 +490,8 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: `¿Cómo viene «${etiquetaClasificador(d)}» en el archivo?`,
-            queHace: "El agrupador no tiene que ser una columna con ese título: sirve cualquiera que agrupe los renglones. Se elige con una tarjeta: «En cada fila», «Una vez por bloque» (los renglones de abajo vienen en blanco y heredan el de arriba) o «En un renglón de título» (un renglón propio, sin valores, encima de los que agrupa). Cada tarjeta trae un dibujo de cómo se ve ese caso y, debajo, los primeros valores de esa columna en el archivo para compararlos. Va marcada como recomendada la que la muestra parece.",
+            queHace: "El agrupador no tiene que ser una columna con ese título: sirve cualquiera que agrupe los renglones. Se elige con una tarjeta: «En cada fila», «Una vez por bloque» (los renglones de abajo vienen en blanco y heredan el de arriba) o «En un renglón de título» (un renglón propio, sin valores, encima de los que agrupa). Cada tarjeta trae un dibujo de cómo se ve ese caso y, debajo, los primeros valores de esa columna en el archivo para compararlos. Va marcada como recomendada la que la muestra parece."
+              + (d.clasificadorAlterno ? "" : " Si el campo queda sin mapear, no se pregunta: el editor avisa que todo quedaría en «(sin clasificar)» y que, si el archivo no lo trae, se escoge «Un único clasificador para todo el archivo» en ese campo."),
             regla: REGLAS.administrarPatrones,
           },
           {

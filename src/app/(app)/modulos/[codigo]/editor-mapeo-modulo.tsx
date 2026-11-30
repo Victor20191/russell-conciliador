@@ -665,6 +665,12 @@ export function EditorMapeoModulo({
       <div className="flex flex-col gap-2 rounded-md border border-ink-150 bg-ink-50 px-3 py-2.5">
         {modo === "global" ? (
           <span className="text-[11.5px] leading-snug text-ink-600"><b>Clasificador global</b>: todo el archivo se carga bajo un único valor de {clasificadorEtiqueta.toLowerCase()}. En el consolidado le asignas una cuenta.</span>
+        ) : !esNomina && (spec.columnas[clasificadorRol] ?? 0) < 1 ? (
+          // Sin columna no hay nada que preguntar: cualquier modo deja todo en «(sin clasificar)».
+          // Nómina no entra aquí: sin código del concepto agrupa por el concepto, y el modo cuenta.
+          <span className="text-[11.5px] leading-snug text-ink-600">
+            <IconoEnTexto name="warn" />«{etiquetaAgrupador(clasificadorEtiqueta)}» está sin mapear: todo el archivo quedaría en un solo grupo «(sin clasificar)». Si el archivo no lo trae, escoge «Un único clasificador para todo el archivo» en ese campo; si lo trae, escoge su columna y aquí se pregunta cómo viene.
+          </span>
         ) : (
           <PreguntaModoClasificador
             familia={familia}
