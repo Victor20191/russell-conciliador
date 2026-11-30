@@ -253,6 +253,7 @@ const PREFIJOS_MODULOS = [
   "QUITÓ SUBGRUPO DE CONCILIACIÓN",
   "QUITÓ PAREJA DE DEPRECIACIÓN",
   "ELIMINÓ concepto de nómina",
+  "EDITÓ concepto de nómina",
   // Editar y exportar el borrador o el cargue de un módulo.
   "GUARDÓ cambios en borrador de módulo",
   "EXPORTÓ EXCEL DEL MÓDULO",

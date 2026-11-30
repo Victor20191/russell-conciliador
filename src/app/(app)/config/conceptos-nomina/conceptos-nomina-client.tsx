@@ -10,6 +10,7 @@ import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmtDate } from "@/lib/format";
 import { eliminarConceptoNomina } from "@/app/actions/import-conceptos-nomina";
 import { ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
+import { EditarConceptoModal } from "./editar-concepto-modal";
 import type { AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 
 /** Chip de la llave cuando no es el código: lo guardado agrupando por nombre o por cuenta. */
@@ -34,6 +35,8 @@ export type ConceptoRow = {
   concepto: string | null;
   /** Etiqueta del grupo de cuenta contable (RF-NOM-02), si se conoce. */
   grupo: string | null;
+  /** Id del grupo (el que se guarda), para editarlo. */
+  grupoId: string | null;
   /** carga_masiva | manual | sugerido_nombre | sugerido_balance */
   origen: string;
   cuentas: {
@@ -72,9 +75,9 @@ function normalizarBusqueda(valor: string) {
 const esControl = (cuentaCliente: string) => /^[1-4]/.test(cuentaCliente);
 
 /**
- * Tablero de los conceptos de nómina cargados, por cliente. La edición fina de un
- * concepto suelto sigue viviendo en la pestaña «Consolidado» del cargue; aquí se
- * carga en bloque, se revisa el catálogo completo y se retira lo que sobre.
+ * Tablero de los conceptos de nómina cargados, por cliente: se carga en bloque, se revisa el
+ * catálogo completo, se corrige un concepto suelto (nombre, grupo, centro y cuentas; también se
+ * puede desde el «Consolidado» del cargue) y se retira lo que sobre.
  */
 export default function ConceptosNominaClient({
   rows,
@@ -82,6 +85,7 @@ export default function ConceptosNominaClient({
   clientes,
   puedeEditar,
   editables,
+  cuentasRussell,
 }: {
   rows: ConceptoRow[];
   totalClientes: number;
@@ -90,6 +94,8 @@ export default function ConceptosNominaClient({
   puedeEditar: boolean;
   /** Clientes donde quien ve la pantalla tiene alcance de escritura (staff/senior asignados). */
   editables: "todos" | number[];
+  /** Cuentas Russell de 6 de la cédula de Nómina: las que se eligen al editar un concepto. */
+  cuentasRussell: { codigo: string; nombre: string }[];
 }) {
   const router = useRouter();
   const editablesSet = useMemo(() => (editables === "todos" ? null : new Set(editables)), [editables]);
@@ -103,6 +109,7 @@ export default function ConceptosNominaClient({
   const [cliente, setCliente] = useState<string>("");
   const [busqueda, setBusqueda] = useState("");
   const [borrando, setBorrando] = useState<ConceptoRow | null>(null);
+  const [editando, setEditando] = useState<ConceptoRow | null>(null);
   const [enProceso, iniciarBorrado] = useTransition();
 
   // Conceptos del cliente elegido (o de todos): la base de la tabla Y de las tarjetas.
@@ -141,14 +148,18 @@ export default function ConceptosNominaClient({
     [base],
   );
 
+  // Cuántos conceptos (por centro) tiene hoy cada cliente: el selector y el aviso del reemplazo.
+  const conceptosPorCliente = useMemo(() => {
+    const conteo: Record<number, number> = {};
+    for (const r of rows) conteo[r.clienteId] = (conteo[r.clienteId] ?? 0) + 1;
+    return conteo;
+  }, [rows]);
   // Clientes del selector: los que ya tienen catálogo primero, con cuántos conceptos tiene cada uno.
   const opcionesCliente = useMemo(() => {
-    const conteo = new Map<number, number>();
-    for (const r of rows) conteo.set(r.clienteId, (conteo.get(r.clienteId) ?? 0) + 1);
     return clientes
-      .map((c) => ({ id: c.id, nombre: c.name, conceptos: conteo.get(c.id) ?? 0 }))
+      .map((c) => ({ id: c.id, nombre: c.name, conceptos: conceptosPorCliente[c.id] ?? 0 }))
       .sort((a, b) => (b.conceptos > 0 ? 1 : 0) - (a.conceptos > 0 ? 1 : 0) || a.nombre.localeCompare(b.nombre, "es"));
-  }, [rows, clientes]);
+  }, [conceptosPorCliente, clientes]);
   const elegido = cliente !== "" && cliente !== TODOS ? opcionesCliente.find((c) => String(c.id) === cliente) ?? null : null;
 
   const confirmarBorrado = () => {
@@ -205,7 +216,11 @@ export default function ConceptosNominaClient({
             // se carga por cliente y ofrece solo esos.
             clientesEditables.length > 0 ? (
               <div className="flex flex-wrap items-center gap-2">
-                <ImportCatalogoErpButton clientes={clientesEditables} />
+                <ImportCatalogoErpButton
+                  clientes={clientesEditables}
+                  conceptosPorCliente={conceptosPorCliente}
+                  clienteInicial={elegido?.id ?? null}
+                />
                 <ImportConceptosNominaButton />
               </div>
             ) : undefined
@@ -348,15 +363,26 @@ export default function ConceptosNominaClient({
                   <td className="px-4 py-2.5">
                     <div className="flex items-center justify-end gap-1">
                       {puedeEditarCliente(r.clienteId) ? (
-                        <button
-                          type="button"
-                          onClick={() => setBorrando(r)}
-                          title="Eliminar este concepto y sus cuentas"
-                          aria-label={`Eliminar el concepto ${r.codigo}${r.agrupador ? ` (${r.agrupador})` : ""} de ${r.clienteNombre}`}
-                          className={`${BOTON_ACCION} border-ink-200 bg-white text-ink-600 hover:border-err-300 hover:bg-err-50 hover:text-err-700`}
-                        >
-                          <Icon name="trash" size={14} />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setEditando(r)}
+                            title="Editar nombre, grupo, centro o cuentas"
+                            aria-label={`Editar el concepto ${r.codigo}${r.agrupador ? ` (${r.agrupador})` : ""} de ${r.clienteNombre}`}
+                            className={`${BOTON_ACCION} border-ink-200 bg-white text-ink-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800`}
+                          >
+                            <Icon name="edit" size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBorrando(r)}
+                            title="Eliminar este concepto y sus cuentas"
+                            aria-label={`Eliminar el concepto ${r.codigo}${r.agrupador ? ` (${r.agrupador})` : ""} de ${r.clienteNombre}`}
+                            className={`${BOTON_ACCION} border-ink-200 bg-white text-ink-600 hover:border-err-300 hover:bg-err-50 hover:text-err-700`}
+                          >
+                            <Icon name="trash" size={14} />
+                          </button>
+                        </>
                       ) : (
                         <span className="text-ink-300" title="Solo consulta: no tienes este cliente asignado">—</span>
                       )}
@@ -375,6 +401,18 @@ export default function ConceptosNominaClient({
           onPageChange={pg.setPage}
         />
       </Card>
+
+      {editando && (
+        <EditarConceptoModal
+          concepto={editando}
+          cuentasRussell={cuentasRussell}
+          onClose={() => setEditando(null)}
+          onGuardado={() => {
+            setEditando(null);
+            router.refresh();
+          }}
+        />
+      )}
 
       {borrando && (
         <Modal

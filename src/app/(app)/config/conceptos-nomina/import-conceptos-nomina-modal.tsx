@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { Icon } from "@/components/icons";
@@ -9,6 +9,7 @@ import { SelectorClienteBuscable } from "@/components/selector-cliente-buscable"
 import { importarCatalogoConceptosErp, importarConceptosNomina } from "@/app/actions/import-conceptos-nomina";
 import { notifyActionState } from "@/lib/client-notifications";
 import type { ImportConceptosNominaState } from "@/lib/import/conceptos-nomina";
+import { CAMPO_REEMPLAZAR_CATALOGO } from "@/lib/import/conceptos-nomina-formulario";
 import type { ErrorImport } from "@/lib/import/maestros";
 
 export type ClienteOpcionConceptos = { id: number; name: string; nit: string };
@@ -28,15 +29,58 @@ export function ImportConceptosNominaButton() {
   );
 }
 
-export function ImportCatalogoErpButton({ clientes }: { clientes: ClienteOpcionConceptos[] }) {
+export function ImportCatalogoErpButton({
+  clientes,
+  conceptosPorCliente,
+  clienteInicial,
+}: {
+  clientes: ClienteOpcionConceptos[];
+  /** Conceptos que hoy tiene cada cliente (por centro), para avisar cuántos borra el reemplazo. */
+  conceptosPorCliente: Record<number, number>;
+  /** El cliente elegido en la pantalla, si es de los que se pueden cargar. */
+  clienteInicial: number | null;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button onClick={() => setOpen(true)} className={CLASE_BOTON}>
         <Icon name="doc" size={13} /> Cargar catálogo del ERP
       </button>
-      {open && <ImportCatalogoErpModal clientes={clientes} onClose={() => setOpen(false)} />}
+      {open && (
+        <ImportCatalogoErpModal
+          clientes={clientes}
+          conceptosPorCliente={conceptosPorCliente}
+          clienteInicial={clienteInicial}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * Casilla «Reemplazar el catálogo completo»: sin marcar, cada concepto del archivo reemplaza solo
+ * sus cuentas; marcada, se borra todo lo que el cliente tiene y queda solo lo del archivo.
+ */
+function OpcionReemplazarCatalogo({ activo, onChange, aviso }: { activo: boolean; onChange: (v: boolean) => void; aviso: ReactNode }) {
+  return (
+    <div className={`rounded-md border px-3 py-2.5 ${activo ? "border-warn-200 bg-warn-100" : "border-ink-150 bg-ink-50"}`}>
+      <label className="flex cursor-pointer items-start gap-2 text-[12.5px] text-ink-700">
+        <input
+          type="checkbox"
+          name={CAMPO_REEMPLAZAR_CATALOGO}
+          value="1"
+          checked={activo}
+          onChange={(e) => onChange(e.target.checked)}
+          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-navy-700"
+        />
+        <span>
+          <span className="font-semibold">Reemplazar el catálogo completo</span>: borra los conceptos que el
+          cliente ya tiene y deja solo los del archivo.
+        </span>
+      </label>
+      {activo && <p className="mt-1.5 pl-5.5 text-[12px] leading-relaxed text-warn-700">{aviso}</p>}
+    </div>
   );
 }
 
@@ -47,6 +91,7 @@ function ImportConceptosNominaModal({ onClose }: { onClose: () => void }) {
     {},
   );
   const [fileName, setFileName] = useState("");
+  const [reemplazar, setReemplazar] = useState(false);
 
   useEffect(() => {
     notifyActionState(state, {
@@ -71,7 +116,7 @@ function ImportConceptosNominaModal({ onClose }: { onClose: () => void }) {
             disabled={pending || !fileName}
             className="ml-auto rounded-md bg-navy-700 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60"
           >
-            {pending ? <EstadoProcesando>Importando</EstadoProcesando> : "Importar"}
+            {pending ? <EstadoProcesando>Importando</EstadoProcesando> : reemplazar ? "Reemplazar e importar" : "Importar"}
           </button>
         )
       }
@@ -92,7 +137,8 @@ function ImportConceptosNominaModal({ onClose }: { onClose: () => void }) {
             el del archivo de nómina). Varias
             cuentas van en la misma fila separadas con «;» o en filas repetidas del mismo concepto y
             centro. Cada concepto (y centro) reemplaza sus
-            cuentas anteriores; los que no vengan quedan intactos. No se importa nada si hay errores.
+            cuentas anteriores; los que no vengan quedan intactos, salvo que marques «Reemplazar el
+            catálogo completo». No se importa nada si hay errores.
           </p>
           <a
             href="/config/conceptos-nomina/plantilla"
@@ -112,6 +158,17 @@ function ImportConceptosNominaModal({ onClose }: { onClose: () => void }) {
               className={CLASE_ARCHIVO}
             />
           </label>
+          <OpcionReemplazarCatalogo
+            activo={reemplazar}
+            onChange={setReemplazar}
+            aviso={
+              <>
+                A <span className="font-semibold">cada cliente que aparezca en el archivo</span> se le borran todos
+                sus conceptos de nómina, también los guardados desde el Consolidado, y quedan solo los del archivo.
+                Los clientes que no aparecen no cambian. No se puede deshacer.
+              </>
+            }
+          />
           {state?.message && <p className="text-[12px] font-medium text-err-700">{state.message}</p>}
           {state?.errores && state.errores.length > 0 && <ErroresTabla errores={state.errores} />}
         </form>
@@ -125,14 +182,29 @@ function ImportConceptosNominaModal({ onClose }: { onClose: () => void }) {
  * «Equivalencias», NOMINAI «Maestro de conceptos»… El cliente se elige aquí porque el archivo no
  * lo trae; la hoja se detecta por contenido y se puede forzar por nombre.
  */
-function ImportCatalogoErpModal({ clientes, onClose }: { clientes: ClienteOpcionConceptos[]; onClose: () => void }) {
+function ImportCatalogoErpModal({
+  clientes,
+  conceptosPorCliente,
+  clienteInicial,
+  onClose,
+}: {
+  clientes: ClienteOpcionConceptos[];
+  conceptosPorCliente: Record<number, number>;
+  clienteInicial: number | null;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState<ImportConceptosNominaState, FormData>(
     importarCatalogoConceptosErp,
     {},
   );
   const [fileName, setFileName] = useState("");
-  const [clienteId, setClienteId] = useState<number | null>(clientes.length === 1 ? clientes[0].id : null);
+  const [clienteId, setClienteId] = useState<number | null>(
+    clientes.length === 1 ? clientes[0].id : clientes.some((c) => c.id === clienteInicial) ? clienteInicial : null,
+  );
+  const [reemplazar, setReemplazar] = useState(false);
+  const elegido = clienteId == null ? null : clientes.find((c) => c.id === clienteId) ?? null;
+  const actuales = clienteId == null ? 0 : conceptosPorCliente[clienteId] ?? 0;
 
   useEffect(() => {
     notifyActionState(state, {
@@ -156,7 +228,7 @@ function ImportCatalogoErpModal({ clientes, onClose }: { clientes: ClienteOpcion
             disabled={pending || !fileName || clienteId == null}
             className="ml-auto rounded-md bg-navy-700 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60"
           >
-            {pending ? <EstadoProcesando>Importando</EstadoProcesando> : "Importar"}
+            {pending ? <EstadoProcesando>Importando</EstadoProcesando> : reemplazar ? "Reemplazar e importar" : "Importar"}
           </button>
         )
       }
@@ -172,7 +244,8 @@ function ImportCatalogoErpModal({ clientes, onClose }: { clientes: ClienteOpcion
             <span className="font-semibold">cuenta contable</span>; el nombre, el tipo y el centro de
             costo se toman si vienen. La cuenta del cliente se lleva a Russell con la homologación del
             balance (o por su estructura PUC); las de clase «00» y las de deducciones se guardan por
-            su subcuenta. Cada concepto (y centro) reemplaza sus cuentas anteriores.
+            su subcuenta. Cada concepto (y centro) reemplaza sus cuentas anteriores; los que el archivo
+            no trae quedan intactos, salvo que marques «Reemplazar el catálogo completo».
           </p>
           <label className="flex flex-col gap-1.5">
             <span className="text-[11.5px] font-medium text-ink-600">Cliente</span>
@@ -198,6 +271,23 @@ function ImportCatalogoErpModal({ clientes, onClose }: { clientes: ClienteOpcion
               className="rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12.5px] text-ink-700 outline-none placeholder:text-ink-400 focus:border-blue-400"
             />
           </label>
+          <OpcionReemplazarCatalogo
+            activo={reemplazar}
+            onChange={setReemplazar}
+            aviso={
+              !elegido ? (
+                <>Se borran todos los conceptos de nómina que hoy tiene el cliente y quedan solo los del archivo. No se puede deshacer.</>
+              ) : actuales === 0 ? (
+                <>{elegido.name} no tiene conceptos de nómina todavía: no se borra nada.</>
+              ) : (
+                <>
+                  Se borran los <span className="font-semibold">{actuales} concepto(s)</span> que hoy tiene{" "}
+                  <span className="font-semibold">{elegido.name}</span>, también los guardados desde el Consolidado, y
+                  quedan solo los del archivo. No se puede deshacer.
+                </>
+              )
+            }
+          />
           {state?.message && <p className="text-[12px] font-medium text-err-700">{state.message}</p>}
           {state?.errores && state.errores.length > 0 && <ErroresTabla errores={state.errores} />}
         </form>
@@ -219,6 +309,10 @@ function ResultadoOk({ resumen, avisos }: { resumen: NonNullable<ImportConceptos
         {resumen.actualizados > 0
           ? `${resumen.actualizados} concepto(s) ya existían y quedaron con lo que traía el archivo.`
           : "Todos los conceptos del archivo eran nuevos."}
+        {resumen.eliminados != null &&
+          (resumen.eliminados > 0
+            ? ` Se reemplazó el catálogo completo: ${resumen.eliminados} concepto(s) que el archivo no traía se eliminaron.`
+            : " Se reemplazó el catálogo completo: no había conceptos fuera del archivo.")}
       </div>
       {avisos && avisos.length > 0 && (
         <ul className="flex flex-col gap-1 rounded-md border border-warn-200 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">

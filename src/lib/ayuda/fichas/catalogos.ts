@@ -242,8 +242,8 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
   proposito:
     "Qué cuenta contable del cliente —y su cuenta Russell— corresponde a cada concepto de la nómina de cada cliente. El código del concepto es la llave con la que se homologa el archivo de nómina.",
   antesDeEmpezar: [
-    "Se consultan los conceptos de todos los clientes; se cargan y eliminan en los clientes donde estás asignado como staff o senior.",
-    "Para cambiar la cuenta de un solo concepto se usa el Consolidado de un cargue de Nómina.",
+    "Se consultan los conceptos de todos los clientes; se cargan, editan y eliminan en los clientes donde estás asignado como staff o senior.",
+    "Un solo concepto se corrige con el lápiz de su fila o desde el Consolidado de un cargue de Nómina: los dos guardan en la misma memoria.",
   ],
   etapas: [
     {
@@ -267,10 +267,22 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
           regla: REGLAS.editarModulo,
           condiciones: [
             "Todo o nada: con un solo error no se importa nada.",
-            "Cada concepto y centro reemplaza sus cuentas; lo que no viene en el archivo queda igual.",
+            "Cada concepto y centro reemplaza sus cuentas; lo que no viene en el archivo queda igual, salvo con «Reemplazar el catálogo completo».",
             BLOQUEO_NOMINA_EN_FIRME,
           ],
           fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "importarConceptosNomina" },
+        },
+        {
+          nombre: "Reemplazar el catálogo completo",
+          queHace:
+            "Casilla de las dos cargas. Marcada, borra todos los conceptos de nómina de cada cliente del archivo (también los guardados desde el Consolidado y los guardados por nombre o por cuenta) y deja solo los del archivo. En el catálogo del ERP dice cuántos conceptos tiene hoy el cliente elegido.",
+          regla: REGLAS.editarModulo,
+          condiciones: [
+            "Los clientes que no vienen en el archivo no cambian.",
+            "No se puede deshacer. Los cargues de Nómina que no están en firme cruzan desde ese momento con el catálogo nuevo.",
+            BLOQUEO_NOMINA_EN_FIRME,
+          ],
+          fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "importarCatalogoConceptosErp" },
         },
         {
           nombre: "Descargar plantilla Excel",
@@ -281,14 +293,32 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
           nombre: "Cargar catálogo del ERP",
           queHace: "Importa el catálogo de conceptos tal como lo saca el ERP del cliente; la hoja se reconoce sola o se indica.",
           regla: REGLAS.editarModulo,
-          condiciones: ["Todo o nada, como la plantilla.", BLOQUEO_NOMINA_EN_FIRME],
+          condiciones: [
+            "Todo o nada, como la plantilla.",
+            "Cada concepto y centro reemplaza sus cuentas; lo que no viene en el archivo queda igual, salvo con «Reemplazar el catálogo completo».",
+            BLOQUEO_NOMINA_EN_FIRME,
+          ],
           fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "importarCatalogoConceptosErp" },
         },
       ],
     },
     {
-      titulo: "Eliminar",
+      titulo: "Editar y eliminar",
       acciones: [
+        {
+          nombre: "Editar concepto (lápiz)",
+          queHace:
+            "Cambia el nombre, el grupo, el centro de costo y las cuentas de un concepto: cada cuenta del cliente con su cuenta Russell, que se elige de las de Nómina o queda «sin asignar · automática». El código no se edita: es la llave con que se lee el archivo de nómina.",
+          regla: REGLAS.editarModulo,
+          condiciones: [
+            "Las cuentas que no cambias se guardan como están. Una cuenta nueva en «automática» se lleva a Russell como en la carga; una cuenta Russell elegida tiene que ser de Nómina.",
+            "Al menos una cuenta; para quitar el concepto se usa la papelera.",
+            "No se puede mover a un centro de costo donde el mismo concepto ya existe.",
+            "Las cuentas del concepto quedan con origen «Manual».",
+            BLOQUEO_NOMINA_EN_FIRME,
+          ],
+          fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "editarConceptoNomina" },
+        },
         {
           nombre: "Eliminar concepto (papelera)",
           queHace: "Elimina el concepto de ese centro de costo con todas sus cuentas. Los cargues ya hechos no cambian.",
@@ -312,7 +342,13 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
     },
     {
       pregunta: "¿Cómo cambio la cuenta de un solo concepto?",
-      respuesta: "En el Consolidado de un cargue de Nómina: lo que se guarda allí queda en esta misma memoria.",
+      respuesta:
+        "Con el lápiz de su fila en esta pantalla, o en el Consolidado de un cargue de Nómina: los dos guardan en esta misma memoria.",
+    },
+    {
+      pregunta: "¿Cómo reemplazo todos los conceptos que ya tiene un cliente?",
+      respuesta:
+        "Carga el catálogo nuevo (del ERP o la plantilla) con la casilla «Reemplazar el catálogo completo» marcada: se borra lo que el cliente tenía y queda solo lo del archivo. Sin la casilla, los conceptos que el archivo no trae se quedan.",
     },
   ],
   relacionadas: [{ label: "Nómina", href: "/modulos/nom", permiso: "modulos_datos:ver" }],

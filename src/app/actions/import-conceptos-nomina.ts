@@ -23,6 +23,10 @@
 //    desconocido), no se escribe nada. Lo que no impide la carga se devuelve como AVISO.
 //  - Cada (concepto, agrupador) REEMPLAZA sus cuentas anteriores; lo que el archivo no
 //    menciona queda intacto (RF-NOM-09: la memoria persiste).
+//  - Salvo con «Reemplazar el catálogo completo» (`reemplazarCatalogo` del formulario): entonces
+//    se borra TODA la memoria de Nómina de cada cliente del archivo —también lo guardado desde el
+//    Consolidado y por nombre o cuenta— y queda solo lo del archivo. Los clientes que el archivo
+//    no trae no cambian.
 //  - Alcance por cliente: se exige `modulos_datos:editar` sobre CADA cliente del archivo.
 
 import { revalidatePath } from "next/cache";
@@ -40,6 +44,7 @@ import {
   parseConceptosNominaWorkbook,
   planEscrituraConceptos,
   completarNombresConceptos,
+  conceptosFueraDelArchivo,
   HOJA_CONCEPTOS,
   MODULO_CONCEPTOS_NOMINA,
   type ConceptoCatalogoEntrada,
@@ -47,10 +52,13 @@ import {
   type ImportConceptosNominaState,
 } from "@/lib/import/conceptos-nomina";
 import { leerCatalogoConceptosErp } from "@/lib/import/conceptos-nomina-erp";
+import { CAMPO_REEMPLAZAR_CATALOGO } from "@/lib/import/conceptos-nomina-formulario";
 import { construirConfigMapeoCliente } from "@/lib/balance/mapeo-cliente-config";
 import { cedulaModulo, cuentaAsignableCedula, cuentasCedula6, prefijosCuentaModulo } from "@/lib/modulos/cuentas-modulo";
 import { descriptorVigente } from "@/lib/parametros/cuentas-conciliacion";
-import { grupoPorSubcuentaPuc, sugerirGrupoConcepto } from "@/lib/modulos/nomina/grupos-concepto";
+import { grupoConcepto, grupoPorSubcuentaPuc, sugerirGrupoConcepto } from "@/lib/modulos/nomina/grupos-concepto";
+import { planEdicionConcepto, sinFilasRepetidas, type EditarConceptoNominaInput } from "@/lib/modulos/nomina/editar-concepto";
+import { EditarConceptoNominaSchema } from "@/lib/definitions";
 import {
   claseDeCuentaCliente,
   destinoDeCuentaCliente,
@@ -74,10 +82,10 @@ type EntradaResuelta = ConceptoCatalogoEntrada & { clienteId: number; nombreClie
 type FilaAEscribir = FilaConceptoAEscribir;
 
 /**
- * Resuelve cada cuenta de cada entrada a su fila de BD y valida lo que impide la carga. La
- * memoria del balance del cliente (`cuentas_cliente`) se carga UNA vez por cliente.
+ * Cédula vigente de Nómina para homologar conceptos: qué cuentas Russell admite el módulo y cuáles
+ * existen en el plan. La usan la carga masiva y la edición a mano.
  */
-async function resolverEntradas(entradas: EntradaResuelta[]): Promise<{ filas: FilaAEscribir[]; problemas: ErrorImport[]; avisos: string[]; sinRussell: number }> {
+async function contextoCedulaNomina() {
   // Las cuentas vigentes de /config/prevalidador: la homologación del concepto vale para todos los meses.
   const descriptor = await descriptorVigente(MODULO_CONCEPTOS_NOMINA);
   const prefijos = prefijosCuentaModulo(MODULO_CONCEPTOS_NOMINA, await getCatalogoPrevalidador());
@@ -86,6 +94,23 @@ async function resolverEntradas(entradas: EntradaResuelta[]): Promise<{ filas: F
   const cuentasRussell6 = cuentasCedula6(descriptor);
   const delModulo = (cuenta: string) => cuentaAsignableCedula(cedula, cuenta);
   const listado = cuentasRussell6.length ? cuentasRussell6.join(", ") : prefijos.length ? prefijos.join(", ") : "—";
+  const codigosPlan = new Set(
+    (await prisma.standardAccount.findMany({ where: { code: { in: cuentasRussell6 } }, select: { code: true } })).map((c) => c.code),
+  );
+  return { cuentasRussell6, delModulo, listado, codigosPlan };
+}
+
+/** Grupo de una cuenta cuando el concepto no lo trae: por la subcuenta (solo gasto) o por el nombre. */
+function grupoSugerido(cuenta: string, nombre: string): string | null {
+  return grupoPorSubcuentaPuc(destinoDeCuentaCliente(cuenta) === "gasto" ? subcuentaPucDe(cuenta) : null) ?? sugerirGrupoConcepto(nombre);
+}
+
+/**
+ * Resuelve cada cuenta de cada entrada a su fila de BD y valida lo que impide la carga. La
+ * memoria del balance del cliente (`cuentas_cliente`) se carga UNA vez por cliente.
+ */
+async function resolverEntradas(entradas: EntradaResuelta[]): Promise<{ filas: FilaAEscribir[]; problemas: ErrorImport[]; avisos: string[]; sinRussell: number }> {
+  const { cuentasRussell6, delModulo, listado, codigosPlan } = await contextoCedulaNomina();
 
   const clienteIds = [...new Set(entradas.map((e) => e.clienteId))];
   const mapeoPorCliente = new Map<number, Map<string, string>>();
@@ -97,9 +122,6 @@ async function resolverEntradas(entradas: EntradaResuelta[]): Promise<{ filas: F
     const config = construirConfigMapeoCliente(filas);
     mapeoPorCliente.set(clienteId, new Map([...config.entries()].map(([k, v]) => [k, v.std])));
   }
-  const codigosPlan = new Set(
-    (await prisma.standardAccount.findMany({ where: { code: { in: cuentasRussell6 } }, select: { code: true } })).map((c) => c.code),
-  );
 
   const filas: FilaAEscribir[] = [];
   const problemas: ErrorImport[] = [];
@@ -117,7 +139,7 @@ async function resolverEntradas(entradas: EntradaResuelta[]): Promise<{ filas: F
       }
       const destino = destinoDeCuentaCliente(cuenta);
       const sub = subcuentaPucDe(cuenta);
-      const grupo = e.grupo ?? grupoPorSubcuentaPuc(destino === "gasto" ? sub : null) ?? sugerirGrupoConcepto(e.concepto);
+      const grupo = e.grupo ?? grupoSugerido(cuenta, e.concepto);
       if (!e.grupo && grupo) gruposSugeridos++;
       const base = {
         clienteId: e.clienteId,
@@ -195,11 +217,16 @@ async function clientesSinAlcance(clienteIds: number[]): Promise<Set<number>> {
 }
 
 /**
- * Escribe las filas: cada (cliente, concepto, agrupador) reemplaza su conjunto anterior. Todo en UNA
- * transacción con pocas sentencias (un borrado y una inserción por tanda): antes eran dos por
- * concepto y un catálogo de 67 conceptos pasaba del tiempo de la transacción (P2028).
+ * Escribe las filas: cada (cliente, concepto, agrupador) reemplaza su conjunto anterior o, con
+ * `reemplazarCatalogo`, el catálogo entero de cada cliente del archivo se borra antes de insertar.
+ * Todo en UNA transacción con pocas sentencias (un borrado y una inserción por tanda): antes eran
+ * dos por concepto y un catálogo de 67 conceptos pasaba del tiempo de la transacción (P2028).
  */
-async function escribirFilas(filas: FilaAEscribir[], actor: string | null): Promise<{ actualizados: number }> {
+async function escribirFilas(
+  filas: FilaAEscribir[],
+  actor: string | null,
+  reemplazarCatalogo: boolean,
+): Promise<{ actualizados: number; eliminados: number | null }> {
   const plan = planEscrituraConceptos(filas, actor);
   const { claves } = plan;
   const clienteIds = [...new Set(claves.map((c) => c.clienteId))];
@@ -212,13 +239,30 @@ async function escribirFilas(filas: FilaAEscribir[], actor: string | null): Prom
   const llave = (c: { clienteId: number; agruparPor: string; clasificador: string; agrupador: string }) => `${c.clienteId}|${c.agruparPor}|${c.clasificador}|${c.agrupador}`;
   const yaExistian = new Set(previas.map(llave));
   const actualizados = claves.filter((c) => yaExistian.has(llave(c))).length;
+  // Reemplazo: cuántos conceptos de hoy no vienen en el archivo y desaparecen (para el resumen).
+  const eliminados = reemplazarCatalogo
+    ? conceptosFueraDelArchivo(
+        await prisma.consolidacionModuloCliente.findMany({
+          where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, clienteId: { in: clienteIds } },
+          select: { clienteId: true, agruparPor: true, clasificador: true, agrupador: true },
+          distinct: ["clienteId", "agruparPor", "clasificador", "agrupador"],
+        }),
+        claves,
+      )
+    : null;
 
   await prisma.$transaction(
     async (tx) => {
-      for (let i = 0; i < claves.length; i += CLAVES_POR_BORRADO) {
+      if (reemplazarCatalogo) {
         await tx.consolidacionModuloCliente.deleteMany({
-          where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, OR: claves.slice(i, i + CLAVES_POR_BORRADO) },
+          where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, clienteId: { in: clienteIds } },
         });
+      } else {
+        for (let i = 0; i < claves.length; i += CLAVES_POR_BORRADO) {
+          await tx.consolidacionModuloCliente.deleteMany({
+            where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, OR: claves.slice(i, i + CLAVES_POR_BORRADO) },
+          });
+        }
       }
       for (let i = 0; i < data.length; i += FILAS_POR_INSERCION) {
         await tx.consolidacionModuloCliente.createMany({ data: data.slice(i, i + FILAS_POR_INSERCION) });
@@ -226,10 +270,15 @@ async function escribirFilas(filas: FilaAEscribir[], actor: string | null): Prom
     },
     { maxWait: 5_000, timeout: TIMEOUT_ESCRITURA_MS },
   );
-  return { actualizados };
+  return { actualizados, eliminados };
 }
 
-async function cargarEntradas(entradas: EntradaResuelta[], accion: string): Promise<ImportConceptosNominaState> {
+/** «Reemplazar el catálogo completo» marcado en el formulario. */
+function pideReemplazarCatalogo(formData: FormData): boolean {
+  return formData.get(CAMPO_REEMPLAZAR_CATALOGO) === "1";
+}
+
+async function cargarEntradas(entradas: EntradaResuelta[], accion: string, reemplazarCatalogo: boolean): Promise<ImportConceptosNominaState> {
   const clienteIds = [...new Set(entradas.map((e) => e.clienteId))];
   const sinAlcance = await clientesSinAlcance(clienteIds);
   const problemas: ErrorImport[] = [];
@@ -248,14 +297,16 @@ async function cargarEntradas(entradas: EntradaResuelta[], accion: string): Prom
 
   const user = await getCurrentUser();
   const actor = user?.name ?? null;
-  const { actualizados } = await escribirFilas(resuelto.filas, actor);
+  const { actualizados, eliminados } = await escribirFilas(resuelto.filas, actor, reemplazarCatalogo);
   const conceptos = new Set(entradas.map((e) => `${e.clienteId}|${e.agruparPor ?? "codigo"}|${e.codigo}|${e.agrupador}`)).size;
   const cuentas = resuelto.filas.length;
   await logAudit({
     user: actor ?? "Sistema",
     action: accion,
     entity: clienteIds.length === 1 ? entradas[0].nombreCliente : `${clienteIds.length} clientes`,
-    detail: `${conceptos} concepto(s) · ${cuentas} cuenta(s) · ${actualizados} actualizado(s) · ${resuelto.sinRussell} sin Russell`,
+    detail:
+      `${conceptos} concepto(s) · ${cuentas} cuenta(s) · ${actualizados} actualizado(s) · ${resuelto.sinRussell} sin Russell` +
+      (eliminados != null ? ` · reemplazó el catálogo completo: ${eliminados} concepto(s) eliminado(s)` : ""),
     clientId: clienteIds.length === 1 ? clienteIds[0] : undefined,
   });
   revalidatePath(PATH);
@@ -264,7 +315,14 @@ async function cargarEntradas(entradas: EntradaResuelta[], accion: string): Prom
     ok: true,
     message: `${conceptos} concepto(s) importados.`,
     avisos: resuelto.avisos,
-    resumen: { clientes: clienteIds.length, conceptos, cuentas, actualizados, sinRussell: resuelto.sinRussell },
+    resumen: {
+      clientes: clienteIds.length,
+      conceptos,
+      cuentas,
+      actualizados,
+      sinRussell: resuelto.sinRussell,
+      ...(eliminados != null ? { eliminados } : {}),
+    },
   };
 }
 
@@ -314,7 +372,7 @@ export async function importarConceptosNomina(
     if (problemas.length > 0) {
       return { ok: false, message: `${problemas.length} problema(s) encontrados. No se importó nada.`, errores: problemas };
     }
-    const resultado = await cargarEntradas(entradas, "IMPORTÓ conceptos de nómina");
+    const resultado = await cargarEntradas(entradas, "IMPORTÓ conceptos de nómina", pideReemplazarCatalogo(formData));
     return avisosLectura.length > 0 ? { ...resultado, avisos: [...avisosLectura, ...(resultado.avisos ?? [])] } : resultado;
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("importarConceptosNomina", e) };
@@ -352,7 +410,7 @@ export async function importarCatalogoConceptosErp(
     }
     if (lectura.filas.length === 0) return { ok: false, message: `La hoja «${lectura.deteccion.hoja}» no trae conceptos con cuenta contable.` };
     const entradas: EntradaResuelta[] = lectura.filas.map((f) => ({ ...f, clienteId: cliente.id, nombreCliente: cliente.name, hoja: lectura.deteccion.hoja }));
-    const resultado = await cargarEntradas(entradas, "IMPORTÓ catálogo de conceptos del ERP");
+    const resultado = await cargarEntradas(entradas, "IMPORTÓ catálogo de conceptos del ERP", pideReemplazarCatalogo(formData));
     const otras = lectura.candidatas.filter((c) => c.hoja !== lectura.deteccion.hoja).map((c) => `«${c.hoja}» (${c.entradas})`);
     const avisos = [
       `Se leyó la hoja «${lectura.deteccion.hoja}» (encabezado en la fila ${lectura.deteccion.filaEncabezado}).${otras.length ? ` Otras hojas con conceptos: ${otras.join(", ")}.` : ""}`,
@@ -362,6 +420,149 @@ export async function importarCatalogoConceptosErp(
     return { ...resultado, avisos };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("importarCatalogoConceptosErp", e) };
+  }
+}
+
+/**
+ * Edita a mano UN concepto: nombre, grupo, centro de costo y cuentas. El código y su dimensión no
+ * cambian (son la llave con que se lee el archivo de nómina). Las cuentas que el concepto ya tenía
+ * se guardan como están; las nuevas con cuenta Russell elegida se validan contra la cédula y las
+ * nuevas sin ella se resuelven como en la carga masiva. Reescribe las filas del concepto en una
+ * transacción y las deja con origen «manual».
+ */
+export async function editarConceptoNomina(input: EditarConceptoNominaInput): Promise<{ ok: boolean; message: string; avisos?: string[] }> {
+  const permiso = await authorizePermiso("modulos_datos:editar");
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  const parsed = EditarConceptoNominaSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Datos del concepto inválidos." };
+  const d = parsed.data;
+  const authz = await authorizePermiso("modulos_datos:editar", { clientId: d.clienteId });
+  if (!authz.ok) return { ok: false, message: authz.message };
+  const grupoElegido = d.grupo ? grupoConcepto(d.grupo)?.id ?? null : null;
+  if (d.grupo && !grupoElegido) return { ok: false, message: "Grupo de cuenta contable no reconocido." };
+
+  try {
+    const enFirme = await bloqueoMemoriaConceptosNomina([d.clienteId]);
+    if (enFirme) return { ok: false, message: enFirme };
+
+    const llaveActual = {
+      clienteId: d.clienteId,
+      moduloCodigo: MODULO_CONCEPTOS_NOMINA,
+      agruparPor: d.agruparPor,
+      clasificador: d.codigo,
+      agrupador: d.agrupadorActual,
+    };
+    const actuales = await prisma.consolidacionModuloCliente.findMany({
+      where: llaveActual,
+      select: { cuentaCliente: true, cuenta4: true, cuenta6: true, grupo: true, subcuentaPuc: true },
+      orderBy: { id: "asc" },
+    });
+    if (actuales.length === 0) return { ok: false, message: "El concepto ya no existe. Recarga la página." };
+    const cambiaCentro = d.agrupador !== d.agrupadorActual;
+    if (cambiaCentro && (await prisma.consolidacionModuloCliente.count({ where: { ...llaveActual, agrupador: d.agrupador } })) > 0) {
+      return {
+        ok: false,
+        message: `El concepto ${d.codigo} ya existe ${d.agrupador ? `en el centro «${d.agrupador}»` : "para todos los centros"}. Edita ese o elimínalo primero.`,
+      };
+    }
+
+    const plan = planEdicionConcepto(actuales, d.cuentas);
+    if (!plan.ok) return { ok: false, message: plan.message };
+
+    const cliente = await prisma.client.findUnique({ where: { id: d.clienteId }, select: { name: true } });
+    const nombreCliente = cliente?.name ?? `Cliente ${d.clienteId}`;
+    const descripcion = d.descripcion || null;
+    // El nombre sugiere el grupo; agrupado por nombre, la llave ES el nombre.
+    const nombre = d.descripcion || (d.agruparPor === "concepto" ? d.codigo : "");
+    type Fila = { grupo: string | null; subcuentaPuc: string | null; cuentaCliente: string; cuenta4: string; cuenta6: string };
+    const filas: Fila[] = plan.conservadas.map((f) => ({
+      grupo: grupoElegido ?? f.grupo,
+      subcuentaPuc: f.subcuentaPuc,
+      cuentaCliente: f.cuentaCliente,
+      cuenta4: f.cuenta4,
+      cuenta6: f.cuenta6,
+    }));
+
+    // Cuentas nuevas con cuenta Russell elegida: tienen que ser de la cédula de Nómina y del plan.
+    const ctx = await contextoCedulaNomina();
+    const automaticas: string[] = [];
+    for (const c of plan.nuevas) {
+      if (!c.russell) {
+        automaticas.push(c.cuentaCliente);
+        continue;
+      }
+      if (!ctx.delModulo(c.russell) || !ctx.codigosPlan.has(c.russell)) {
+        return { ok: false, message: `La cuenta Russell ${c.russell} no es una cuenta de Nómina del plan estándar. Usa una de estas: ${ctx.listado}.` };
+      }
+      const base = c.cuentaCliente || c.russell;
+      filas.push({
+        grupo: grupoElegido ?? grupoSugerido(base, nombre),
+        subcuentaPuc: subcuentaPucDe(base),
+        cuentaCliente: c.cuentaCliente,
+        cuenta4: c.russell.slice(0, 4),
+        cuenta6: c.russell,
+      });
+    }
+
+    // Cuentas nuevas en «automática»: la misma resolución que la carga masiva.
+    let avisos: string[] = [];
+    if (automaticas.length > 0) {
+      const resuelto = await resolverEntradas([
+        {
+          fila: 0,
+          codigo: d.codigo,
+          concepto: nombre,
+          grupo: grupoElegido,
+          agrupador: d.agrupador,
+          cuentas: automaticas,
+          clienteId: d.clienteId,
+          nombreCliente,
+          hoja: "Edición",
+        },
+      ]);
+      if (resuelto.problemas.length > 0) return { ok: false, message: resuelto.problemas[0].mensaje };
+      avisos = resuelto.avisos;
+      for (const f of resuelto.filas) {
+        filas.push({ grupo: f.grupo, subcuentaPuc: f.subcuentaPuc, cuentaCliente: f.cuentaCliente, cuenta4: f.cuenta4, cuenta6: f.cuenta6 });
+      }
+    }
+
+    const user = await getCurrentUser();
+    const actor = user?.name ?? null;
+    const data = sinFilasRepetidas(filas).map((f) => ({
+      ...f,
+      clienteId: d.clienteId,
+      moduloCodigo: MODULO_CONCEPTOS_NOMINA,
+      agruparPor: d.agruparPor,
+      clasificador: d.codigo,
+      agrupador: d.agrupador,
+      descripcion,
+      origen: "manual",
+      actualizadoPor: actor,
+    }));
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.consolidacionModuloCliente.deleteMany({ where: llaveActual });
+        await tx.consolidacionModuloCliente.createMany({ data });
+      },
+      { maxWait: 5_000, timeout: TIMEOUT_ESCRITURA_MS },
+    );
+
+    await logAudit({
+      user: actor ?? "Sistema",
+      action: "EDITÓ concepto de nómina",
+      entity: nombreCliente,
+      detail:
+        `${d.codigo}${d.agruparPor !== "codigo" ? ` (por ${d.agruparPor === "cuenta" ? "cuenta" : "nombre"})` : ""}` +
+        (cambiaCentro ? ` · centro «${d.agrupadorActual || "todos"}» → «${d.agrupador || "todos"}»` : d.agrupador ? ` · ${d.agrupador}` : "") +
+        ` · ${actuales.length} → ${data.length} cuenta(s)`,
+      clientId: d.clienteId,
+    });
+    revalidatePath(PATH);
+    revalidatePath(RUTA_MODULO);
+    return { ok: true, message: "Concepto actualizado.", ...(avisos.length > 0 ? { avisos } : {}) };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("editarConceptoNomina", e) };
   }
 }
 

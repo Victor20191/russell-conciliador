@@ -656,6 +656,31 @@ export const SubgrupoConciliacionSchema = z.object({
   ),
 });
 
+// Edición a mano de un concepto de nómina (/config/conceptos-nomina). La llave (cliente, código,
+// dimensión y centro de hoy) identifica el concepto; lo demás es lo que se guarda. Las reglas de
+// las cuentas (largo, comodines, pares conservados) viven en `lib/modulos/nomina/editar-concepto.ts`.
+const TextoOpcionalSchema = (max: number, mensaje: string) =>
+  z.preprocess((v) => (typeof v === "string" ? v.trim() : v ?? ""), z.string().max(max, { error: mensaje }));
+
+export const EditarConceptoNominaSchema = z.object({
+  clienteId: z.coerce.number({ error: "Cliente inválido." }).int().positive({ error: "Cliente inválido." }),
+  codigo: z.string().trim().min(1, { error: "Concepto inválido." }).max(200),
+  agruparPor: z.enum(["codigo", "concepto", "cuenta"], { error: "Concepto inválido." }),
+  agrupadorActual: TextoOpcionalSchema(120, "Centro de costo inválido."),
+  agrupador: TextoOpcionalSchema(120, "El centro de costo no puede superar 120 caracteres."),
+  descripcion: TextoOpcionalSchema(200, "El nombre no puede superar 200 caracteres."),
+  // '' = sugerir por la subcuenta o el nombre, como la carga masiva.
+  grupo: TextoOpcionalSchema(60, "Grupo inválido."),
+  cuentas: z
+    .array(
+      z.object({
+        cuentaCliente: TextoOpcionalSchema(30, "Cuenta del cliente demasiado larga."),
+        russell: TextoOpcionalSchema(10, "Cuenta Russell inválida."),
+      }),
+    )
+    .max(200, { error: "Demasiadas cuentas para un concepto." }),
+});
+
 /** Pareja activo → depreciación de la cédula de Activos fijos (4 dígitos → 6 dígitos). */
 export const ParDepreciacionSchema = z.object({
   moduloCodigo: z.string().trim().toUpperCase().min(2, { error: "Selecciona el módulo." }).max(10),

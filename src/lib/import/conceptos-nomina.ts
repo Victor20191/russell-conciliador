@@ -106,6 +106,11 @@ export type ImportConceptosNominaState = {
     cuentas: number;
     /** Conceptos que ya existían y quedaron con otras cuentas o distinto nombre. */
     actualizados: number;
+    /**
+     * Con «Reemplazar el catálogo completo»: conceptos que el cliente tenía y el archivo no trae,
+     * borrados por el reemplazo. Ausente = la carga no reemplazó el catálogo.
+     */
+    eliminados?: number;
     /** Cuentas que no llegaron a Russell (clase «00» o de control): quedan con subcuenta. */
     sinRussell: number;
   };
@@ -317,6 +322,19 @@ export function completarNombresConceptos<T extends { clienteId: number; clasifi
     if (f.descripcion?.trim() && !nombres.has(clave)) nombres.set(clave, f.descripcion);
   }
   return filas.map((f) => (f.descripcion?.trim() ? f : { ...f, descripcion: nombres.get(llave(f)) ?? null }));
+}
+
+type LlaveConcepto = { clienteId: number; agruparPor: string; clasificador: string; agrupador: string };
+const textoLlave = (c: LlaveConcepto) => `${c.clienteId}|${c.agruparPor}|${c.clasificador}|${c.agrupador}`;
+
+/**
+ * Reemplazo del catálogo completo: cuántos conceptos (cliente, llave, centro) que hay hoy en la
+ * memoria NO vienen en el archivo, es decir, cuántos desaparecen. Las filas actuales llegan una por
+ * cuenta; un concepto con varias cuentas cuenta una vez.
+ */
+export function conceptosFueraDelArchivo(actuales: readonly LlaveConcepto[], delArchivo: readonly LlaveConcepto[]): number {
+  const nuevas = new Set(delArchivo.map(textoLlave));
+  return new Set(actuales.map(textoLlave).filter((k) => !nuevas.has(k))).size;
 }
 
 /** Origen con que la carga masiva deja sus filas en la memoria del cliente. */

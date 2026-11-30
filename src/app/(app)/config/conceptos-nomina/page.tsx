@@ -70,7 +70,10 @@ export default async function ConceptosNominaPage() {
     if (previa) {
       previa.cuentas.push(cuenta);
       if (!previa.concepto && f.descripcion) previa.concepto = f.descripcion;
-      if (!previa.grupo && f.grupo) previa.grupo = grupoConcepto(f.grupo)?.etiqueta ?? f.grupo;
+      if (!previa.grupo && f.grupo) {
+        previa.grupo = grupoConcepto(f.grupo)?.etiqueta ?? f.grupo;
+        previa.grupoId = f.grupo;
+      }
       if (f.actualizadoEn.getTime() > previa.actualizadoEn) previa.actualizadoEn = f.actualizadoEn.getTime();
       continue;
     }
@@ -84,6 +87,7 @@ export default async function ConceptosNominaPage() {
       agrupador: f.agrupador,
       concepto: f.descripcion,
       grupo: f.grupo ? grupoConcepto(f.grupo)?.etiqueta ?? f.grupo : null,
+      grupoId: f.grupo,
       origen: f.origen,
       cuentas: [cuenta],
       actualizadoEn: f.actualizadoEn.getTime(),
@@ -109,6 +113,7 @@ export default async function ConceptosNominaPage() {
         clientes={clientes.map((c) => ({ id: c.id, name: c.name, nit: c.nit }))}
         puedeEditar={puedeEditar}
         editables={escritura.todos ? "todos" : escritura.clientIds}
+        cuentasRussell={[...cuentasEstandar].sort((a, b) => a.codigo.localeCompare(b.codigo))}
       />
     </div>
   );

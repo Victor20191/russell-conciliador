@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import ExcelJS from "exceljs";
-import { completarNombresConceptos, parseConceptosNominaWorkbook, partirCuentas, planEscrituraConceptos, HOJA_CONCEPTOS, type FilaConceptoAEscribir } from "./conceptos-nomina";
+import { completarNombresConceptos, conceptosFueraDelArchivo, parseConceptosNominaWorkbook, partirCuentas, planEscrituraConceptos, HOJA_CONCEPTOS, type FilaConceptoAEscribir } from "./conceptos-nomina";
 
 /** Encabezados de la plantilla RF-NOM-08 (cliente / grupo / código / nombre / cuenta del cliente + centro opcional). */
 const HEADERS = [
@@ -298,4 +298,22 @@ test("planEscrituraConceptos: una clave por (cliente, concepto, centro) y sin cu
     [7, "concepto", "1", "", "0005060000"],
   ]);
   expect(data[0]).toMatchObject({ moduloCodigo: "NOM", origen: "carga_masiva", actualizadoPor: "Victor", grupo: "sueldos", subcuentaPuc: "06" });
+});
+
+test("conceptosFueraDelArchivo: cuenta los conceptos de hoy que el reemplazo borra, uno por llave y centro", () => {
+  const llave = (clasificador: string, extra: { clienteId?: number; agruparPor?: string; agrupador?: string } = {}) => ({
+    clienteId: 7, agruparPor: "codigo", agrupador: "", clasificador, ...extra,
+  });
+  const actuales = [
+    llave("1"),
+    llave("1"), // otra cuenta del mismo concepto: un solo concepto
+    llave("1", { agrupador: "MOD" }), // otro centro: otro concepto
+    llave("4"),
+    llave("SALARIO", { agruparPor: "concepto" }), // guardado por nombre desde el Consolidado
+  ];
+  const delArchivo = [llave("1"), llave("9")];
+  expect(conceptosFueraDelArchivo(actuales, delArchivo)).toBe(3);
+  expect(conceptosFueraDelArchivo([], delArchivo)).toBe(0);
+  // El mismo código en otro cliente no cuenta como traído.
+  expect(conceptosFueraDelArchivo([llave("1", { clienteId: 8 })], delArchivo)).toBe(1);
 });
