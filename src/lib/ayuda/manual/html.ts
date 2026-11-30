@@ -129,7 +129,7 @@ function contenido(entradas: EntradaContenido[], paginas: ReadonlyMap<string, nu
 
 function comoUsar(d: DatosManual): string {
   return `<h1 class="cap" id="como-usar">Cómo usar este manual</h1>
-  <p>Este manual reúne, pantalla por pantalla, lo que se puede hacer en Russell Conciliador, quién lo puede hacer y con qué condiciones. Es el mismo contenido de la ayuda que se abre con el botón <b>«?»</b> de la barra superior, junto a la campana: allí aparece solo la ayuda de la pantalla en que estás.</p>
+  <p>Este manual reúne, pantalla por pantalla, lo que se puede hacer en Russell Conciliador, quién lo puede hacer y con qué condiciones. Es el mismo contenido de la ayuda que se abre con el botón <b>«Ayuda»</b> de la barra superior, junto a la campana: allí aparece solo la ayuda de la pantalla en que estás.</p>
   <h3>Cómo está organizada cada pantalla</h3>
   <ul class="antes-lista">
     <li><b>Para qué sirve:</b> el primer párrafo, debajo del nombre de la pantalla.</li>

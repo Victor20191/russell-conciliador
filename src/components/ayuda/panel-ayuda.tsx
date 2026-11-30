@@ -28,9 +28,9 @@ function esPantallaAngosta(): boolean {
 
 /**
  * Panel lateral de la ayuda: se superpone a la derecha del contenido, debajo de la barra superior
- * (la página no se reacomoda y el botón «?» sigue a la vista); en pantallas angostas ocupa todo el
+ * (la página no se reacomoda y el botón «Ayuda» sigue a la vista); en pantallas angostas ocupa todo el
  * ancho. No es un diálogo: no atrapa el foco ni bloquea la página. Se cierra con la X, con el mismo
- * botón «?» o con Escape mientras el foco esté dentro del panel. En Balance, sus borradores y los
+ * botón «Ayuda» o con Escape mientras el foco esté dentro del panel. En Balance, sus borradores y los
  * Módulos tiene una segunda vista, el ciclo del cliente; en las demás pantallas solo la de la
  * pantalla. Al navegar vuelve a la de la pantalla.
  */

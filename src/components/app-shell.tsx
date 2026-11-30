@@ -104,7 +104,7 @@ export default function AppShell({
             onOpenMobileNav={() => setMobileNavOpen(true)}
           />
           {/* La ayuda se superpone a la derecha del contenido, debajo de la barra superior: no
-              reacomoda la página (sus tablas se diseñan por el ancho de la ventana) y el botón «?»
+              reacomoda la página (sus tablas se diseñan por el ancho de la ventana) y el botón «Ayuda»
               sigue a la vista para cerrarla. */}
           <div className="relative flex min-h-0 flex-1">
             <main data-scroll-app className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">

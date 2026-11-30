@@ -8,7 +8,11 @@ function precargarPanel() {
   void import("./panel-ayuda");
 }
 
-/** Botón «?» de la barra superior: abre y cierra la ayuda de la pantalla actual. */
+/**
+ * Botón «Ayuda» de la barra superior: abre y cierra la ayuda de la pantalla actual. Va en azul cielo
+ * para que se vea entre los demás botones; con la ayuda abierta, en azul espacial. En pantallas
+ * angostas queda solo el ícono.
+ */
 export default function BotonAyuda() {
   const { alternar } = useAccionesAyuda();
   const { abierta } = useEstadoAyuda();
@@ -23,11 +27,12 @@ export default function BotonAyuda() {
       title="Ayuda de esta pantalla"
       aria-expanded={abierta}
       aria-controls={abierta ? ID_PANEL_AYUDA : undefined}
-      className={`rounded-md border p-2 transition ${
-        abierta ? "border-blue-400 bg-blue-50 text-navy-700" : "border-ink-200 bg-white text-ink-600 hover:bg-ink-50"
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-2 text-[12px] font-semibold leading-4 transition sm:px-3 ${
+        abierta ? "border-navy-700 bg-navy-700 text-white" : "border-blue-500 bg-blue-500 text-navy-800 hover:border-blue-300 hover:bg-blue-300"
       }`}
     >
       <Icon name="help-circle" size={16} />
+      <span className="hidden sm:inline">Ayuda</span>
     </button>
   );
 }

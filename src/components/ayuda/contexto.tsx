@@ -3,7 +3,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 /**
- * Estado de la ayuda en pantalla, compartido entre el botón «?» de la barra superior, el panel
+ * Estado de la ayuda en pantalla, compartido entre el botón «Ayuda» de la barra superior, el panel
  * lateral y las pantallas con pestañas (que anuncian la pestaña activa). Va en dos contextos —
  * acciones estables y estado— para que abrir el panel no vuelva a pintar el menú ni la página.
  * Sin proveedor (pruebas de la barra superior) todo es un no-op.
