@@ -502,7 +502,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Tipo de formato",
-            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo.",
+            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo. Con edades, «Saldo / total» es el saldo de cada documento en su mismo renglón: si en la muestra esa columna no coincide con la suma de las edades (trae días, o el total solo en las filas «Total»), el editor avisa que se deje sin mapear; el saldo sale de las edades y el total de cada cliente va en «Columna con el importe de las filas de total».",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
           },

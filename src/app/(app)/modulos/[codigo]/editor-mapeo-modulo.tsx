@@ -30,6 +30,7 @@ import {
 import { sugerirTrmCierre, type AnalisisModulo } from "@/app/actions/modulos-datos";
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { tieneValorFormula } from "@/lib/modulos/extraccion/valor-formula";
+import { saldoNoCoincideConEdades } from "@/lib/modulos/cartera/aviso-saldo-edades";
 import { retirarConfirmacionValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { ConfirmacionIvaValor, EnlaceFormula, FormulaValor } from "./campo-valor-modulo";
 import {
@@ -442,6 +443,13 @@ export function EditorMapeoModulo({
   // Los primeros valores de unas columnas del archivo, para compararlos con los dibujos.
   const letraDe = (col: number) => columnaLetra(col - 1 + (analisis.columnaInicial ?? 0));
   const muestraDe = (cols: number[]) => (analisis.muestraFilas ?? []).slice(0, 6).map((f) => cols.map((c) => celdaTxt(f[c - 1] ?? null)));
+  // Con edades, «Saldo / total» tiene que traer el saldo de CADA documento: si en la muestra no
+  // coincide con la suma de sus edades (INDAER: la M trae días en las facturas), se avisa.
+  const columnaSaldo = spec.columnas[rolValor] ?? 0;
+  const saldoContraEdades = conNivelCartera && !tieneValorFormula(spec)
+    ? saldoNoCoincideConEdades(analisis.muestraFilas ?? [], columnaSaldo, rangosDetectados.filter((r) => r.clase !== "excluir").map((r) => r.columna))
+    : null;
+  const pesos = (n: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 }).format(n);
   // Cartera y CxP: ¿el NIT viene en cada fila o en una fila del cliente con sus documentos debajo?
   const modoTercero = modoTerceroDe(spec);
   const terceroPareceCabecera = conNivelCartera && muestraPareceCabecera(analisis.muestraFilas ?? [], spec.columnas);
@@ -570,6 +578,11 @@ export function EditorMapeoModulo({
                 )}
                 {rc.nombre === rolValor && (
                   <>
+                    {saldoContraEdades && (
+                      <span className="text-[11px] leading-snug text-warn-700">
+                        <IconoEnTexto name="warn" />La columna {letraDe(columnaSaldo)} no coincide con la suma de las edades en {saldoContraEdades.distintas} de {saldoContraEdades.comparadas} filas de la muestra (por ejemplo, {pesos(saldoContraEdades.ejemplo.saldo)} contra {pesos(saldoContraEdades.ejemplo.edades)}). «{rc.etiqueta}» es el saldo de cada documento, en su mismo renglón. Si esa columna trae otra cosa, como días o el total solo en las filas «Total», déjalo sin mapear: el saldo sale de las edades, y el total de cada cliente va en «Columna con el importe de las filas de total».
+                      </span>
+                    )}
                     <EnlaceFormula spec={spec} setSpec={setSpec} rolValor={rolValor} ancho={opciones.length} />
                     {confirmarValorSinImpuestos && (
                       <ConfirmacionIvaValor spec={spec} setSpec={setSpec} rolValor={rolValor} encabezado={analisis.encabezado ?? []} />
