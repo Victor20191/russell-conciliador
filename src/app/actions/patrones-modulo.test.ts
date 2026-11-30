@@ -227,7 +227,9 @@ describe("patrones de archivo", () => {
       modo: "tabular",
       hojas: [{ nombre: "CxP", filas: [["NIT", "Nombre", "Documento", "Saldo"], ["900123456", "ACME", "F-1", 100], ["800111222", "BETA", "F-2", 50]] }],
     });
-    const specCxp = { hoja: "CxP", filaEncabezado: 1, primeraFilaDatos: 2, columnas: { nit: 1, nombre: 2, documento: 3, total: 4 } };
+    const specCxp = { hoja: "CxP", filaEncabezado: 1, primeraFilaDatos: 2, columnas: { nit: 1, nombre: 2, documento: 3, total: 4 }, clasificadorModo: "global" };
+    const sinAgrupador = formulario({ moduloCodigo: "CXP", specJson: JSON.stringify({ ...specCxp, clasificadorModo: undefined, tipoFormato: "documento" }) });
+    expect(await crearVersionPatron(sinAgrupador)).toEqual({ ok: false, message: "Falta «Cuenta contable del archivo u otro campo como agrupador»: escoge su columna o, si el archivo no lo trae, «Un único clasificador para todo el archivo»." });
     const sinTipo = formulario({ moduloCodigo: "CXP", specJson: JSON.stringify(specCxp) });
     expect(await crearVersionPatron(sinTipo)).toEqual({ ok: false, message: "Elige el tipo de formato del archivo: por documento, por edades o por documento y edades." });
 

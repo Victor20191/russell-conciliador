@@ -12,6 +12,7 @@ import { AjustesCargaModuloSchema, EditarPerfilCargaModuloSchema, type ActionSta
 import { descriptorModulo, type DescriptorModulo } from "@/lib/modulos/descriptores";
 import { SpecModuloSchema, type SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { sumaDelRol, type SumaDelRol } from "@/lib/modulos/columna-doble";
+import { agrupadorDeDescriptor, etiquetaAgrupador, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import {
   modoClasificadorDe,
   normalizarSpecModulo,
@@ -195,7 +196,12 @@ export async function actualizarPerfilCargaModulo(input: EditarPerfilCargaModulo
     // La coherencia con el descriptor depende del módulo de la fila: por eso se valida
     // aquí y no en el esquema Zod genérico.
     const estructura = normalizarSpecModulo(modulo.descriptor, parsed.data.estructura);
-    const error = validarSpecModulo(modulo.descriptor, estructura);
+    // Al guardar el formato, el agrupador es obligatorio: su columna o, en esta pantalla, «No viene
+    // en el archivo» (el «Un único clasificador para todo el archivo» del editor del mapeo).
+    const agrupador = agrupadorDeDescriptor(modulo.descriptor);
+    const error = faltaAgrupador(agrupador, estructura)
+      ? `Falta la columna de «${etiquetaAgrupador(agrupador.etiqueta)}»: escríbela o, en «Cómo viene el agrupador», escoge «No viene en el archivo».`
+      : validarSpecModulo(modulo.descriptor, estructura);
     if (error) return { ok: false, message: error };
 
     const versionEsperada = new Date(actualizadoEn);

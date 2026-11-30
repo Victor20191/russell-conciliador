@@ -52,6 +52,7 @@ import { proponerPatronDesdeCarga } from "@/lib/modulos/patrones/proponer-desde-
 import { guardarMuestraRecortada } from "@/lib/modulos/patrones/muestra-recortada-servidor";
 import { debeGuardarPatron, leerPropuestaPatronDeLote, motivoNoProponible, type PropuestaPatronLote } from "@/lib/modulos/patrones/propuesta-lote";
 import { filaExcelDe } from "@/lib/modulos/filas-excel";
+import { agrupadorDeDescriptor, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { procesoErpDeModulo } from "@/lib/erp-procesos";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
 import { confirmacionValor, detalleAuditoriaValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
@@ -1578,8 +1579,10 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       const parsed = SpecModuloSchema.safeParse(specEditado);
       if (!parsed.success) return { rechazo: "El mapeo de columnas no es válido." };
       const spec = normalizarSpecModuloArchivo(descriptor, parsed.data);
-      // El navegador ya exige las columnas obligatorias y el tipo de formato; el servidor no le cree.
-      const errorMapeo = validarSpecModulo(descriptor, spec);
+      // El navegador ya exige las columnas obligatorias, el agrupador y el tipo de formato; el
+      // servidor no le cree. El agrupador se exige solo aquí, al armar el mapeo en la carga: los
+      // patrones y formatos guardados se siguen aplicando como están.
+      const errorMapeo = faltaAgrupador(agrupadorDeDescriptor(descriptor), spec) ?? validarSpecModulo(descriptor, spec);
       return errorMapeo ? { rechazo: errorMapeo } : spec;
     };
 

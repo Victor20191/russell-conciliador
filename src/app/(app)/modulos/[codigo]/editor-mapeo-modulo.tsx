@@ -53,7 +53,7 @@ import { avisosColumnaDoble, type AvisoColumnaDoble, type SumaDelRol } from "@/l
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
 import { conModoTercero, modoTerceroDe, muestraPareceCabecera, type ModoTercero } from "@/lib/modulos/cartera/modo-tercero";
 import { familiaDibujo, muestraPareceSeccion } from "@/lib/modulos/dibujos-formato";
-import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
+import { etiquetaAgrupador, mensajeAgrupadorObligatorio } from "@/lib/modulos/etiqueta-agrupador";
 import { CampoFilaExcel } from "./campo-fila-excel";
 import { MuestraDeColumnas, PreguntaModoClasificador, PreguntaModoTercero, PreguntaTipoFormato, PreguntaTotales } from "./dibujos-formato";
 
@@ -508,7 +508,8 @@ export function EditorMapeoModulo({
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className={`text-[12px] font-medium leading-snug ${invalido ? "text-err-700" : "text-ink-700"}`}>
                     {etiquetaCampo}
-                    {rc.requerido && !rolDerivado(rc, spec.columnas) && !conFormula && <span className="text-err-700"> *</span>}
+                    {/* El agrupador es obligatorio en todos los módulos salvo Nómina: su columna o «Un único clasificador». */}
+                    {(rc.requerido || (rc.nombre === clasificadorRol && !esNomina)) && !rolDerivado(rc, spec.columnas) && !conFormula && <span className="text-err-700"> *</span>}
                   </span>
                   {conFormula && (
                     <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-blue-700">fórmula</span>
@@ -548,7 +549,9 @@ export function EditorMapeoModulo({
                     onChange={(e) => (rc.nombre === clasificadorRol ? onSelectClasificador(Number(e.target.value)) : setCol(rc.nombre, Number(e.target.value)))}
                     className={`${invalido ? claseCampoInvalido : claseCampo} flex-1`}
                   >
-                    <option value={0}>— sin mapear —</option>
+                    {rc.nombre === clasificadorRol && !esNomina
+                      ? <option value={0} disabled>— escoge su columna o «Un único clasificador» —</option>
+                      : <option value={0}>— sin mapear —</option>}
                     {/* Nómina no: su clasificador es el código del concepto (`admiteClasificadorUnico`). */}
                     {rc.nombre === clasificadorRol && !esNomina && <option value={-1}>Un único clasificador para todo el archivo</option>}
                     {opciones.map((o) => (
@@ -666,10 +669,10 @@ export function EditorMapeoModulo({
         {modo === "global" ? (
           <span className="text-[11.5px] leading-snug text-ink-600"><b>Clasificador global</b>: todo el archivo se carga bajo un único valor de {clasificadorEtiqueta.toLowerCase()}. En el consolidado le asignas una cuenta.</span>
         ) : !esNomina && (spec.columnas[clasificadorRol] ?? 0) < 1 ? (
-          // Sin columna no hay nada que preguntar: cualquier modo deja todo en «(sin clasificar)».
-          // Nómina no entra aquí: sin código del concepto agrupa por el concepto, y el modo cuenta.
-          <span className="text-[11.5px] leading-snug text-ink-600">
-            <IconoEnTexto name="warn" />«{etiquetaAgrupador(clasificadorEtiqueta)}» está sin mapear: todo el archivo quedaría en un solo grupo «(sin clasificar)». Si el archivo no lo trae, escoge «Un único clasificador para todo el archivo» en ese campo; si lo trae, escoge su columna y aquí se pregunta cómo viene.
+          // El agrupador es obligatorio: sin columna (ni «Un único clasificador») no hay nada que
+          // preguntar todavía. Nómina no entra aquí: sin código del concepto agrupa por el concepto.
+          <span className="text-[11.5px] leading-snug text-err-700">
+            <IconoEnTexto name="warn" />{mensajeAgrupadorObligatorio(clasificadorEtiqueta)} Con su columna, aquí se pregunta cómo viene.
           </span>
         ) : (
           <PreguntaModoClasificador

@@ -3,6 +3,7 @@ import { MODULOS_IMPORT, type DescriptorModulo } from "@/lib/modulos/descriptore
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { validarSpecModulo } from "@/lib/modulos/perfil-modulo";
 import { MENSAJE_SIN_FILAS, MENSAJE_TIPO_FORMATO } from "@/lib/modulos/patrones/revision-mapeo";
+import { agrupadorDeDescriptor, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import {
   campoDeErrorMapeo,
   errorMapeoVigente,
@@ -48,6 +49,12 @@ const campoTipo: CampoErrorMapeo = { tipo: "rol", rol: "tipo" };
 
 describe("campoDeErrorMapeo", () => {
   const roles = rolesDe(INV);
+
+  it("reconoce el aviso del agrupador de Cartera, que el descriptor no marca obligatorio", () => {
+    const CAR = MODULOS_IMPORT.CAR;
+    const error = faltaAgrupador(agrupadorDeDescriptor(CAR), { columnas: { nit: 2 } });
+    expect(campoDeErrorMapeo(error ?? "", rolesDe(CAR))).toEqual({ tipo: "rol", rol: "cuenta" });
+  });
 
   it("reconoce el mensaje REAL del servidor para un rol obligatorio sin mapear", () => {
     const error = validarSpecModulo(INV, specInv()); // sin «Valor total»

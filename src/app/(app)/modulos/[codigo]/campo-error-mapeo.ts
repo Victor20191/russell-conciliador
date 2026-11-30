@@ -9,6 +9,7 @@
 // el servidor vuelve a rechazar y el campo se marca otra vez.
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { tieneValorFormula, validarValorFormula } from "@/lib/modulos/extraccion/valor-formula";
+import { mensajeAgrupadorObligatorio } from "@/lib/modulos/etiqueta-agrupador";
 
 /** Lo que el editor necesita saber de un rol del descriptor (`RolModulo` lo satisface). */
 export type RolMapeo = {
@@ -49,7 +50,9 @@ export function campoDeErrorMapeo(mensaje: string, roles: readonly RolMapeo[]): 
   const texto = mensaje.trim();
   // `startsWith`: al aprobar una pendiente el servidor añade «Edita la versión antes de aprobarla.».
   if (texto.startsWith(MENSAJE_TIPO_FORMATO_EDITOR)) return { tipo: "tipoFormato" };
-  const rol = roles.find((r) => r.requerido && texto === mensajeRolObligatorio(r.etiqueta));
+  // El agrupador de Cartera y CxP no es obligatorio en el descriptor, pero sí al armar el mapeo.
+  const rol = roles.find((r) => r.requerido && texto === mensajeRolObligatorio(r.etiqueta))
+    ?? roles.find((r) => texto === mensajeAgrupadorObligatorio(r.etiqueta));
   return rol ? { tipo: "rol", rol: rol.nombre } : null;
 }
 

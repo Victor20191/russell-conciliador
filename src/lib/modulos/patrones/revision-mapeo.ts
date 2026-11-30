@@ -17,6 +17,7 @@ import { impedimentoValorSinConfirmar } from "../extraccion/valor-sin-impuestos"
 import { validarLecturaInventario } from "../asistencia/validar";
 import { encabezadoParaGuardar, normalizarRotulo } from "./rotulos";
 import { mapeoDeCarga, type RespuestasCarga } from "../mapeo-de-carga";
+import { agrupadorDeDescriptor, faltaAgrupador } from "../etiqueta-agrupador";
 
 /** Mínimo de rótulos con texto para que el encabezado sirva de huella del formato. */
 const MINIMO_ROTULOS = 2;
@@ -88,6 +89,12 @@ export function revisarMapeoMuestra(
   specEntrada: SpecModulo,
   opciones: {
     exigirTipoFormato: boolean;
+    /**
+     * El agrupador: su columna o «Un único clasificador para todo el archivo» (Cartera y CxP, que
+     * lo tienen opcional en el descriptor). Por defecto, igual que `exigirTipoFormato`: se exige al
+     * armar o probar un mapeo, no al subir la muestra de una versión ya guardada.
+     */
+    exigirAgrupador?: boolean;
     /** Tope de filas de DATOS a leer (solo la prueba lo usa; el guardado lee todo). */
     maxFilasDatos?: number;
     /**
@@ -106,6 +113,8 @@ export function revisarMapeoMuestra(
   if (opciones.exigirTipoFormato && descriptor.crucePorTercero.detalleTercero && !spec.tipoFormato) {
     return { ...vacia, impedimentos: [MENSAJE_TIPO_FORMATO] };
   }
+  const sinAgrupador = (opciones.exigirAgrupador ?? opciones.exigirTipoFormato) ? faltaAgrupador(agrupadorDeDescriptor(descriptor), spec) : null;
+  if (sinAgrupador) return { ...vacia, impedimentos: [sinAgrupador] };
   const error = validarSpecModulo(descriptor, spec);
   if (error) return { ...vacia, impedimentos: [error] };
 

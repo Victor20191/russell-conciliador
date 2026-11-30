@@ -19,7 +19,7 @@ import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { fechaCorteSugeridaDe, mesActualColombia, motivoFechaFutura, motivoPeriodoFuturo, nombrePeriodo, rangoDelPeriodo } from "@/lib/fecha-cargue";
 import { letraColumnaModulo } from "@/lib/modulos/perfil-modulo";
-import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
+import { etiquetaAgrupador, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { filaExcelDe } from "@/lib/modulos/filas-excel";
 import { textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
 import { agruparPorMapeadas, agruparPorPreseleccion, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
@@ -1204,6 +1204,10 @@ function CargarModal({
         && !(rc.nombre === rolValor && tieneValorFormula(spec))
         && (spec.columnas[rc.nombre] ?? 0) < 1);
       if (faltantes.length) { notifyError("Faltan columnas obligatorias: " + faltantes.map((f) => f.etiqueta).join(", ") + "."); return; }
+      // El agrupador: su columna o «Un único clasificador para todo el archivo» (Nómina agrupa por el concepto).
+      const rolAgrupador = roles.find((rc) => rc.nombre === clasificadorRol);
+      const sinAgrupador = rolAgrupador ? faltaAgrupador({ rol: clasificadorRol, etiqueta: rolAgrupador.etiqueta, requerido: rolAgrupador.requerido, tieneAlterno: roles.some((rc) => rc.nombre === "devengo") }, spec) : null;
+      if (sinAgrupador) { notifyError(sinAgrupador); return; }
       const errorFormula = validarValorFormula(spec, (c) => columnaLetra(c - 1 + (analisis.columnaInicial ?? 0)));
       if (errorFormula) { notifyError(errorFormula); return; }
       if (confirmarValorSinImpuestos) {

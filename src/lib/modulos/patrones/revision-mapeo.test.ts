@@ -115,6 +115,7 @@ describe("revisarMapeoMuestra", () => {
       filaEncabezado: 1,
       primeraFilaDatos: 2,
       columnas: { nit: 1, nombre: 2, documento: 3, total: 4 },
+      clasificadorModo: "global",
     };
 
     expect(revisarMapeoMuestra(CXP, [hoja], spec, { exigirTipoFormato: true }).impedimentos)
@@ -122,6 +123,15 @@ describe("revisarMapeoMuestra", () => {
     expect(revisarMapeoMuestra(CXP, [hoja], spec, { exigirTipoFormato: false }).impedimentos).toEqual([]);
     expect(revisarMapeoMuestra(CXP, [hoja], { ...spec, tipoFormato: "documento" }, { exigirTipoFormato: true }).impedimentos)
       .toEqual([]);
+  });
+
+  it("al armar el mapeo de Cartera y CxP el agrupador es obligatorio: su columna o «Un único clasificador»", () => {
+    const hoja: GridHoja = { nombre: "CxP", filas: [["NIT", "Proveedor", "Documento", "Saldo"], ["900123456", "ACME", "FV-1", 500]] };
+    const spec: SpecModulo = { hoja: "CxP", filaEncabezado: 1, primeraFilaDatos: 2, columnas: { nit: 1, nombre: 2, documento: 3, total: 4 }, tipoFormato: "documento" };
+    expect(revisarMapeoMuestra(CXP, [hoja], spec, { exigirTipoFormato: true }).impedimentos[0]).toContain("«Un único clasificador para todo el archivo»");
+    // Una versión ya guardada (subir su muestra) no lo exige.
+    expect(revisarMapeoMuestra(CXP, [hoja], spec, { exigirTipoFormato: false }).impedimentos).toEqual([]);
+    expect(revisarMapeoMuestra(CXP, [hoja], { ...spec, clasificadorModo: "global" }, { exigirTipoFormato: true }).impedimentos).toEqual([]);
   });
 
   it("el encabezado sin rótulos suficientes impide guardar, pero la lectura se devuelve igual", () => {

@@ -199,7 +199,7 @@ function prepararVersion(
   descriptor: DescriptorModulo,
   hojas: GridHoja[],
   specEntrada: SpecModulo,
-  opciones: { exigirTipoFormato: boolean },
+  opciones: { exigirTipoFormato: boolean; exigirAgrupador?: boolean },
 ) {
   const revision = revisarMapeoMuestra(descriptor, hojas, specEntrada, opciones);
   const impedimento = revision.impedimentos[0];
@@ -946,7 +946,9 @@ export async function cambiarEstadoVersionPatron(input: z.input<typeof EstadoSch
         const hojas = await hojasDeMuestraVersion(version);
         const ubicacion = mejorVersion(descriptor, hojas, [baseComparable(parsed.data, version.encabezadoJson)]);
         if (!ubicacion?.coincidencia.elegible) throw new ErrorPatron("La muestra compartida ya no coincide con el patrón. Sube una muestra válida antes de aprobar.");
-        prepararVersion(descriptor, hojas, aplicarPatronASpec(descriptor, ubicacion).spec, { exigirTipoFormato: true });
+        // El agrupador solo se exige a una versión pendiente: reactivar una que ya funcionaba, o
+        // aprobar la de un cliente (su mapeo no se edita), no debe pedir rehacerla.
+        prepararVersion(descriptor, hojas, aplicarPatronASpec(descriptor, ubicacion).spec, { exigirTipoFormato: true, exigirAgrupador: version.estado === "pendiente" });
       }
       if (descriptorDe(version.moduloCodigo).crucePorTercero.detalleTercero) {
         const spec = SpecModuloSchema.safeParse(version.specJson);
