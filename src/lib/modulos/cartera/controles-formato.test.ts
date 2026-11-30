@@ -36,7 +36,7 @@ describe("controles por tipo de formato", () => {
     const filas = [documento("900123456", 100), documento("800111222", 70)];
     const r = controlesFormatoCartera({ filas, nivelImputable: "documento", formatos: formato("documento"), tipoDeducido: "documento" });
     expect(r.documentosVsCliente).toMatchObject({ estado: "no_validado", comparados: 0 });
-    expect(r.documentosVsCliente?.motivo).toContain("no trae el total de cada cliente");
+    expect(r.documentosVsCliente?.motivo).toContain("no trae el subtotal de cada cliente");
     expect(r.alertas).toBe(0);
     // Un cargue anterior (sin formatos) no afirma lo que no sabe.
     const anterior = controlesFormatoCartera({ filas, nivelImputable: "documento", formatos: null, tipoDeducido: "documento" });

@@ -291,7 +291,7 @@ export function AsistenciaInventarioPanel({
                   modo="carga"
                   marcaTotalesCarga={(
                     <label className="flex flex-col gap-1.5">
-                      <span className="text-[11px] font-medium text-ink-600">Fila del total en el archivo original</span>
+                      <span className="text-[11px] font-medium text-ink-600">Fila del total del archivo en el original</span>
                       <input type="number" min={1} step={1} value={spec.subtotalesFila ?? ""} onChange={(e) => actualizarSpec((previa) => previa ? { ...previa, subtotalesFila: Number(e.target.value) > 0 ? Number(e.target.value) : undefined } : previa)} className={campo} />
                       <span className="text-[11px] text-ink-500">La revisión comprobará la celda contra el original antes de aplicar la lectura.</span>
                     </label>

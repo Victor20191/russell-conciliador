@@ -1158,7 +1158,7 @@ export default function BorradorModuloClient({
                     const tituloFila = cero
                       ? "Renglón en cero: no se carga al definitivo"
                       : esTot
-                        ? `Fila de total del archivo — excluida, usada como control${f.motivo ? ` (${f.motivo})` : ""}`
+                        ? `${(f.motivo ?? "").startsWith("subtotal") ? "Subtotal" : "Total del archivo"} — excluido, usado como control${f.motivo ? ` (${f.motivo})` : ""}`
                         : esCierre
                           ? "Cifra del cuadro de cierre del archivo — excluida del consolidado"
                           : esAgr
@@ -1193,8 +1193,8 @@ export default function BorradorModuloClient({
                             </>
                           ) : esTot ? (
                             <>
-                              <span className="ml-1 text-[10.5px] italic text-ink-500">total del archivo · control</span>
-                              <button type="button" onClick={() => setTipo(f.filaNum, "movimiento")} className="ml-1 rounded border border-ink-300 bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-600 hover:bg-ok-100 hover:text-ok-700" title="No es una fila de total: incluirla como ítem">
+                              <span className="ml-1 text-[10.5px] italic text-ink-500">{(f.motivo ?? "").startsWith("subtotal") ? "subtotal · control" : "total del archivo · control"}</span>
+                              <button type="button" onClick={() => setTipo(f.filaNum, "movimiento")} className="ml-1 rounded border border-ink-300 bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-600 hover:bg-ok-100 hover:text-ok-700" title="No es un subtotal ni el total del archivo: incluirla como ítem">
                                 Incluir
                               </button>
                             </>

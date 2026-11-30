@@ -39,7 +39,7 @@ export const INFO_TIPO_FORMATO: Record<TipoFormatoCartera, { etiqueta: string; f
   documento: {
     etiqueta: "Por documento",
     fila: "Cada fila es un documento (factura, nota) del tercero",
-    controles: ["La suma de los documentos de cada cliente contra el total del cliente"],
+    controles: ["La suma de los documentos de cada cliente contra su subtotal"],
   },
   edades: {
     etiqueta: "Por edades",
@@ -50,7 +50,7 @@ export const INFO_TIPO_FORMATO: Record<TipoFormatoCartera, { etiqueta: string; f
     etiqueta: "Por documento y edades",
     fila: "Cada fila es un documento con su saldo repartido por edades",
     controles: [
-      "La suma de los documentos de cada cliente contra el total del cliente",
+      "La suma de los documentos de cada cliente contra su subtotal",
       "La suma de las edades contra el total de cada documento",
     ],
   },

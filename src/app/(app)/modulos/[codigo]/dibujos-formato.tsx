@@ -363,7 +363,7 @@ export function PreguntaTipoFormato({
   return <OpcionesConDibujo nombre="tipo-formato" etiqueta={etiqueta} opciones={opciones} valor={valor} onCambiar={onCambiar} pie={pie} />;
 }
 
-/** ¿El archivo trae filas de total, y cómo se reconocen? */
+/** ¿El archivo trae subtotales o un total al pie, y cómo se reconocen? */
 export function PreguntaTotales({
   familia,
   etiqueta,
@@ -388,25 +388,25 @@ export function PreguntaTotales({
     {
       valor: "auto",
       titulo: "Detectarlas solas",
-      cuando: "Reconoce las filas que dicen «Total», el cuadro de cierre al pie y las filas en negrita o sin detalle que suman su bloque. Sirve para la mayoría de archivos.",
+      cuando: "Reconoce los subtotales que dicen «Total», van en negrita o no tienen detalle y suman su bloque, y el total o el cuadro de cierre al pie. Sirve para la mayoría de archivos.",
       dibujo: <TablaDibujo encabezados={enc} filas={[...items(g1), total("", g1.total), ...items(g2), total(`Total ${g2.codigo}`, g2.total)]} />,
     },
     {
       valor: "rotulo",
       titulo: "Solo las que dicen «Total»",
-      cuando: "Úsala si la detección toma como total una fila que no lo es: solo cuentan las que dicen «Total» o «Subtotal».",
+      cuando: "Úsala si la detección toma como subtotal una fila que no lo es: solo cuentan las que dicen «Total» o «Subtotal».",
       dibujo: <TablaDibujo encabezados={enc} filas={[...items(g1), total({ texto: `Total ${g1.codigo}`, clase: "marca" }, g1.total), ...items(g2).slice(0, 1)]} />,
     },
     {
       valor: "nunca",
       titulo: "No trae totales",
-      cuando: "El archivo solo trae renglones de detalle: ninguna fila se toma como total.",
+      cuando: "El archivo solo trae renglones de detalle: ninguna fila se toma como subtotal ni como total.",
       dibujo: <TablaDibujo encabezados={enc} filas={[...items(g1), ...items(g2)]} />,
     },
     {
       valor: "manual",
       titulo: "Indicarlas yo",
-      cuando: "Las filas de total se reconocen por una columna que tú señalas, por ejemplo la que dice «Total cliente».",
+      cuando: "Los subtotales se reconocen por una columna que tú señalas, por ejemplo la que dice «Total cliente».",
       dibujo: <TablaDibujo encabezados={enc} filas={[...items(g1), total("", g1.total, { texto: "Total cliente", clase: "marca" }), ...items(g2).slice(0, 1)]} />,
     },
   ];

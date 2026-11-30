@@ -579,7 +579,7 @@ function PerfilCargaModuloDetalle({
               </div>
             )}
             <div className="rounded-md border border-ink-150 bg-white px-3 py-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Totales del archivo</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Subtotales y total al pie</div>
               <div className="mt-1 text-[11.5px] font-semibold leading-relaxed text-ink-700">
                 {descripcionSubtotalesModulo(perfil.estructura)}
               </div>
@@ -731,12 +731,12 @@ function PerfilCargaModuloDetalle({
             <div className="sm:col-span-2">
               <PreguntaTotales
                 familia={familia}
-                etiqueta="Totales del archivo"
+                etiqueta="¿El archivo trae subtotales o un total al pie?"
                 valor={modoSubtotales}
                 onCambiar={cambiarModoSubtotales}
                 pie={
                   <span className="text-[10.5px] leading-relaxed text-ink-400">
-                    Las filas de total no se cargan: el borrador las compara con la suma de los movimientos y avisa si no cuadran.
+                    Ni los subtotales ni el total al pie se cargan como movimiento: el borrador los compara con la suma de los movimientos y avisa si no cuadran.
                   </span>
                 }
               />
@@ -744,13 +744,13 @@ function PerfilCargaModuloDetalle({
             {modoSubtotales === "manual" && (
               <>
                 <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium text-ink-600">Columna del archivo que marca la fila de total</span>
+                  <span className="text-[11px] font-medium text-ink-600">Columna del archivo que marca los subtotales</span>
                   <input
                     type="number"
                     min={1}
                     value={estructura.subtotalesColumna ?? 0}
                     onChange={(evento) => setEstructura((actual) => ({ ...actual, subtotalesColumna: Number(evento.target.value) }))}
-                    aria-label="Número de columna que marca las filas de total"
+                    aria-label="Número de columna que marca los subtotales"
                     className={`${CLASE_INPUT} tabular-nums`}
                   />
                   <span className={`text-[10.5px] leading-relaxed ${(estructura.subtotalesColumna ?? 0) > 0 ? "font-medium text-blue-600" : "text-err-600"}`}>
@@ -774,7 +774,7 @@ function PerfilCargaModuloDetalle({
                   </span>
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium text-ink-600">Columna con el importe de las filas de total <span className="font-normal text-ink-400">(opcional)</span></span>
+                  <span className="text-[11px] font-medium text-ink-600">Columna con el importe de los subtotales <span className="font-normal text-ink-400">(opcional)</span></span>
                   <input
                     type="number"
                     min={0}
@@ -783,13 +783,13 @@ function PerfilCargaModuloDetalle({
                       const columna = Number(evento.target.value);
                       setEstructura((actual) => ({ ...actual, subtotalesImporteColumna: Number.isInteger(columna) && columna >= 1 ? columna : undefined }));
                     }}
-                    aria-label="Número de columna con el importe de las filas de total"
+                    aria-label="Número de columna con el importe de los subtotales"
                     className={`${CLASE_INPUT} tabular-nums`}
                   />
                   <span className={`text-[10.5px] leading-relaxed ${(estructura.subtotalesImporteColumna ?? 0) > 0 ? "font-medium text-blue-600" : "text-ink-400"}`}>
                     {(estructura.subtotalesImporteColumna ?? 0) > 0
-                      ? `${ubicacionColumna(estructura.subtotalesImporteColumna ?? 0)} · solo en las filas de total`
-                      : "0 = la fila de total vale la suma de su propia fila. Si trae su importe en otra columna (por ejemplo «Total Cliente» con el total en la M), indícala."}
+                      ? `${ubicacionColumna(estructura.subtotalesImporteColumna ?? 0)} · solo en los subtotales`
+                      : "0 = el subtotal vale la suma de su propia fila. Si trae su importe en otra columna (por ejemplo «Total Cliente» con el subtotal en la M), indícala."}
                   </span>
                 </label>
               </>

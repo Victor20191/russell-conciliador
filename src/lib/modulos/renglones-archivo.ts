@@ -64,7 +64,7 @@ export function razonNoSuma(motivo: string | null | undefined): string | null {
   // Nómina por empleado (HGI): la fila del empleado con el total de sus conceptos.
   if (motivo.startsWith("empleado:")) return "total del empleado";
   if (motivo.startsWith("gran_total")) return "total del archivo";
-  if (motivo.startsWith("subtotal")) return "subtotal del archivo";
+  if (motivo.startsWith("subtotal")) return "subtotal";
   if (motivo.startsWith("cola_control")) return "cuadro de cierre del archivo";
   return null;
 }

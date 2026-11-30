@@ -79,7 +79,7 @@ describe("por qué una fila o un grupo no suma", () => {
   it("el rótulo de la fila nombra el motivo de nómina en vez de decir agrupadora", () => {
     expect(etiquetaRenglonNoSuma("neto")).toBe("neto del empleado · no suma");
     expect(etiquetaRenglonNoSuma("fuera_de_periodo")).toBe("fuera del período del cargue · no suma");
-    expect(etiquetaRenglonNoSuma("subtotal:rotulo")).toBe("subtotal del archivo · no suma");
+    expect(etiquetaRenglonNoSuma("subtotal:rotulo")).toBe("subtotal · no suma");
     expect(etiquetaRenglonNoSuma("seccion_cuenta")).toBe("cuenta del archivo · no suma");
     expect(etiquetaRenglonNoSuma(null)).toBe("agrupadora · no suma");
   });
@@ -91,6 +91,6 @@ describe("por qué una fila o un grupo no suma", () => {
     expect(etiquetaSinItems("en_cero")).toBe("todo en cero");
     expect(etiquetaSinItems("desconocido")).toBe("todo en cero · no suma");
     expect(explicacionSinItems("neto")).toMatch(/dos veces/);
-    expect(explicacionSinItems("subtotal:rotulo")).toMatch(/subtotal del archivo/);
+    expect(explicacionSinItems("subtotal:rotulo")).toMatch(/subtotal/);
   });
 });

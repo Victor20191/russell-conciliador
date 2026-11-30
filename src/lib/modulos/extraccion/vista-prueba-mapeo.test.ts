@@ -91,7 +91,7 @@ describe("columnasPruebaMapeo", () => {
 describe("motivoPruebaLegible", () => {
   it("traduce los motivos del motor a lo que el auditor reconoce", () => {
     expect(motivoPruebaLegible("movimiento", undefined)).toBe("suma");
-    expect(motivoPruebaLegible("total", "subtotal:rotulo,aritmetica")).toBe("subtotal del archivo · no suma");
+    expect(motivoPruebaLegible("total", "subtotal:rotulo,aritmetica")).toBe("subtotal · no suma");
     expect(motivoPruebaLegible("total", "gran_total:marca_manual")).toBe("total del archivo · no suma");
     expect(motivoPruebaLegible("agrupadora", "cola_control:cola")).toBe("cuadro de control al pie · no suma");
     expect(motivoPruebaLegible("agrupadora", "fuera_de_periodo")).toBe("fuera del período · no suma");
@@ -112,7 +112,7 @@ describe("vistaPruebaMapeo", () => {
     expect(v.filas[0].celdas).toEqual(["MP", "A-1", 3, 300]);
     expect(v.filas[1].celdas[0]).toBe("MP");
     expect(v.filas[0]).toMatchObject({ imputa: true, motivoTexto: "suma" });
-    expect(v.filas[1]).toMatchObject({ imputa: false, motivoTexto: "subtotal del archivo · no suma" });
+    expect(v.filas[1]).toMatchObject({ imputa: false, motivoTexto: "subtotal · no suma" });
     expect(v).toMatchObject({ hoja: "Inventario", filasProducidas: 2, movimientos: 1, totalFilasHoja: 3 });
   });
 

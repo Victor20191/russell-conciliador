@@ -141,7 +141,7 @@ function GrupoAplicativo({ patron, ruta, puedeAdministrar, clientes, moduloLabel
                           ? <span className="italic text-ink-400">Sin rótulos guardados</span>
                           : version.rotulos.map((r, i) => <span key={`${r}-${i}`} className="rounded border border-ink-200 bg-white px-1.5 py-0.5">{r}</span>)}
                       </div>
-                      <div className="mt-2"><b>Totales:</b> {version.totales}</div>
+                      <div className="mt-2"><b>Subtotales y total al pie:</b> {version.totales}</div>
                       {version.lecturaEstructurada && <div className="mt-3 rounded-md border border-ink-200 bg-white p-3"><ResumenLecturaEstructurada reglas={version.lecturaEstructurada} /></div>}
                       {version.evidencia && <div className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2"><b>Carga confirmada:</b> {version.evidencia.nombreArchivo} · {fmtDateTime(version.evidencia.confirmadoEn)}. El original permanece privado para el cliente.</div>}
                       {version.versionBase != null && <div className="mt-2"><b>Comparada con v{version.versionBase}:</b> {version.diferencias.length ? version.diferencias.join(" · ") : "Sin cambios en las reglas de lectura."}</div>}

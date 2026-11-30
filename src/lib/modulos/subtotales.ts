@@ -696,7 +696,7 @@ export function descripcionModoSubtotales(modo: ModoSubtotales): string {
     case "rotulo":
       return "Solo por rótulo: filas que digan «Total»/«Subtotal»";
     case "nunca":
-      return "Desactivada: ningún renglón se toma como total (salvo negrita)";
+      return "Desactivada: ningún renglón se toma como subtotal ni total (salvo negrita)";
     case "manual":
       return "Manual: los marca la celda que indique el usuario";
     default:

@@ -232,7 +232,7 @@ export function aplicarPatronASpec(descriptor: DescriptorModulo, ubicacion: Ubic
     if (destino != null) spec.subtotalesImporteColumna = destino;
     else {
       delete spec.subtotalesImporteColumna;
-      advertencias.push("No se encontró la columna con el importe de las filas de total: se usa la suma de la fila.");
+      advertencias.push("No se encontró la columna con el importe de los subtotales: se usa la suma de la fila.");
     }
   }
 

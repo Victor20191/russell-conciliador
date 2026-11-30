@@ -110,8 +110,8 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             aplica: esInv,
           },
           {
-            nombre: "¿El archivo trae el valor total?",
-            queHace: "Con «Sí, confirmo su ubicación» ubicas la celda del total para comprobar que el archivo cuadra; con «No trae total» se lee sin ese control. Con cualquiera de las dos, las filas de total que el patrón marca con un rótulo (por ejemplo «Total cliente») quedan fuera de los documentos.",
+            nombre: "¿El archivo trae el total del archivo?",
+            queHace: "Es el total del final del archivo (por ejemplo M160), no los subtotales por cliente. Con «Sí, confirmo su ubicación» se ubica su celda para comprobar que el archivo cuadra; con «No trae total» se lee sin ese control. Con cualquiera de las dos, los subtotales que el patrón marca con un rótulo (por ejemplo «Total cliente») quedan fuera de los documentos.",
             regla: REGLAS.cargarModulo,
             aplica: noInv,
           },
@@ -338,7 +338,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Corregir lectura",
-            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó sin patrón o con formato propio, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia solo para ese cargue; si el patrón marca sus filas de total con un texto (por ejemplo «Total cliente»), se ubica sola la primera fila del archivo que lo trae. Al confirmarlo, ese mapeo se puede guardar como patrón del cliente hasta que un administrador lo apruebe.",
+            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó sin patrón o con formato propio, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia solo para ese cargue; si el patrón marca sus subtotales con un texto (por ejemplo «Total cliente»), se ubica sola la primera fila del archivo que lo trae. Al confirmarlo, ese mapeo se puede guardar como patrón del cliente hasta que un administrador lo apruebe.",
             regla: REGLAS.cargarModulo,
             condiciones: [
               "Sin cambios sin guardar.",
@@ -496,13 +496,13 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.administrarPatrones,
           },
           {
-            nombre: "¿El archivo trae filas de TOTAL?",
-            queHace: "Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Las filas de total no se cargan: el borrador las compara con la suma de los renglones y avisa si no cuadran.",
+            nombre: "¿El archivo trae subtotales o un total al pie?",
+            queHace: "Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»); total al pie: el del final del archivo, que además se señala en la carga. Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Ninguno se carga como renglón: el borrador los compara con la suma de los renglones y avisa si no cuadran.",
             regla: REGLAS.administrarPatrones,
           },
           {
             nombre: "Tipo de formato",
-            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo. Con edades, «Saldo / total» es el saldo de cada documento en su mismo renglón: si en la muestra esa columna no coincide con la suma de las edades (trae días, o el total solo en las filas «Total»), el editor avisa que se deje sin mapear; el saldo sale de las edades y el total de cada cliente va en «Columna con el importe de las filas de total».",
+            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo. Con edades, «Saldo / total» es el saldo de cada documento en su mismo renglón: si en la muestra esa columna no coincide con la suma de las edades (trae días, o un importe solo en los subtotales), el editor avisa que se deje sin mapear; el saldo sale de las edades y el subtotal de cada cliente va en «Columna con el importe de los subtotales».",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
           },
@@ -513,8 +513,8 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             aplica: conDetalleTercero,
           },
           {
-            nombre: "Columna con el importe de las filas de total",
-            queHace: "Con «Indicarlas yo», si la fila de total trae su importe en otra columna (por ejemplo «Total Cliente» con el total del cliente en la M), se indica aquí. Solo se lee en las filas de total: ese importe es el que se compara contra la suma de los documentos y la de las edades de esa fila. Sin ella, la fila de total vale la suma de su propia fila.",
+            nombre: "Columna con el importe de los subtotales",
+            queHace: "Con «Indicarlas yo», si el subtotal trae su importe en otra columna (por ejemplo «Total Cliente» con el subtotal del cliente en la M), se indica aquí. Solo se lee en los subtotales: ese importe es el que se compara contra la suma de los documentos y la de las edades de esa fila. Sin ella, el subtotal vale la suma de su propia fila.",
             regla: REGLAS.administrarPatrones,
           },
           {

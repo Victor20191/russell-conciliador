@@ -207,8 +207,8 @@ export function mapeoDeCarga(
           ? `total del archivo en ${letra(spec.subtotalesColumna ?? 0)}${spec.subtotalesFila}`
           : "el archivo no trae total";
         aplicadas.push(spec.subtotalesFila != null
-          ? `¿Trae el valor total? Sí, en ${letra(spec.subtotalesColumna ?? 0)}${spec.subtotalesFila}`
-          : "¿Trae el valor total? No");
+          ? `¿Trae el total del archivo? Sí, en ${letra(spec.subtotalesColumna ?? 0)}${spec.subtotalesFila}`
+          : "¿Trae el total del archivo? No");
       }
     }
   }

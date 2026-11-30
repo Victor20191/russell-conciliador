@@ -79,7 +79,7 @@ function ModalAyuda({ onClose }: { onClose: () => void }) {
         </p>
         <p className="rounded-md border border-ink-150 bg-ink-50 px-3 py-2">
           Ninguno de estos controles <span className="font-semibold">bloquea la carga</span>: son papel de trabajo. El
-          consolidado del módulo se calcula siempre desde los movimientos, nunca desde las filas de total.
+          consolidado del módulo se calcula siempre desde los movimientos, nunca desde los subtotales ni desde el total del archivo.
         </p>
       </div>
     </Modal>

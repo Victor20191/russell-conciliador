@@ -580,7 +580,7 @@ export function EditorMapeoModulo({
                   <>
                     {saldoContraEdades && (
                       <span className="text-[11px] leading-snug text-warn-700">
-                        <IconoEnTexto name="warn" />La columna {letraDe(columnaSaldo)} no coincide con la suma de las edades en {saldoContraEdades.distintas} de {saldoContraEdades.comparadas} filas de la muestra (por ejemplo, {pesos(saldoContraEdades.ejemplo.saldo)} contra {pesos(saldoContraEdades.ejemplo.edades)}). «{rc.etiqueta}» es el saldo de cada documento, en su mismo renglón. Si esa columna trae otra cosa, como días o el total solo en las filas «Total», déjalo sin mapear: el saldo sale de las edades, y el total de cada cliente va en «Columna con el importe de las filas de total».
+                        <IconoEnTexto name="warn" />La columna {letraDe(columnaSaldo)} no coincide con la suma de las edades en {saldoContraEdades.distintas} de {saldoContraEdades.comparadas} filas de la muestra (por ejemplo, {pesos(saldoContraEdades.ejemplo.saldo)} contra {pesos(saldoContraEdades.ejemplo.edades)}). «{rc.etiqueta}» es el saldo de cada documento, en su mismo renglón. Si esa columna trae otra cosa, como días o un importe solo en los subtotales, déjalo sin mapear: el saldo sale de las edades, y el subtotal de cada cliente va en «Columna con el importe de los subtotales».
                       </span>
                     )}
                     <EnlaceFormula spec={spec} setSpec={setSpec} rolValor={rolValor} ancho={opciones.length} />
@@ -809,12 +809,12 @@ export function EditorMapeoModulo({
         <div className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
           <PreguntaTotales
             familia={familia}
-            etiqueta={<>¿El archivo trae filas de TOTAL (al pie, o por {clasificadorEtiqueta.toLowerCase()})?</>}
+            etiqueta={<>¿El archivo trae subtotales o un total al pie?</>}
             valor={modoSubtotales}
             onCambiar={setModoSubtotales}
             pie={
               <span className="text-[11px] leading-snug text-ink-500">
-                Las filas de total NO se cargan: el borrador las compara con la suma de los movimientos y avisa si no cuadran.
+                Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»). Total al pie: el del final del archivo, que además se señala en la carga. Ninguno se carga como movimiento: el borrador los compara con la suma de los movimientos y avisa si no cuadran.
                 {esCarga ? " El perfil recuerda el modo y la columna; la fila exacta se ubica de nuevo en cada archivo." : " El patrón recuerda el modo y la columna; la fila exacta se pide en cada carga."}
               </span>
             }
@@ -823,7 +823,7 @@ export function EditorMapeoModulo({
         {modoSubtotales === "manual" && (
           <div className="flex flex-col gap-2 rounded-md border border-ink-200 bg-white px-3 py-2.5">
             <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] font-medium text-ink-600">Columna que marca la fila de total <span className="text-err-600">*</span></span>
+              <span className="text-[11px] font-medium text-ink-600">Columna que marca los subtotales <span className="text-err-600">*</span></span>
               <select value={colSubtotales} onChange={(e) => setColumnaMarcaTotales(Number(e.target.value))} className={claseCampo}>
                 <option value={0}>— elige —</option>
                 {opciones.map((opcion) => (
@@ -833,7 +833,7 @@ export function EditorMapeoModulo({
             </label>
             {esCarga ? marcaTotalesCarga : (
               <label className="flex min-w-0 flex-col gap-1">
-                <span className="text-[11px] font-medium text-ink-600">Texto que marca el total (opcional)</span>
+                <span className="text-[11px] font-medium text-ink-600">Texto que marca los subtotales (opcional)</span>
                 <input
                   type="text"
                   maxLength={80}
@@ -845,7 +845,7 @@ export function EditorMapeoModulo({
               </label>
             )}
             <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] font-medium text-ink-600">Columna con el importe de las filas de total (opcional)</span>
+              <span className="text-[11px] font-medium text-ink-600">Columna con el importe de los subtotales (opcional)</span>
               <select
                 value={spec.subtotalesImporteColumna ?? 0}
                 onChange={(e) => {
@@ -860,7 +860,7 @@ export function EditorMapeoModulo({
                 ))}
               </select>
               <span className="text-[11px] leading-snug text-ink-500">
-                Si la fila de total trae su importe en otra columna (por ejemplo «Total Cliente» con el total del cliente en la M), indícala. Solo se lee en las filas de total: ese importe se compara contra la suma de sus documentos y la de sus edades.
+                Si el subtotal trae su importe en otra columna (por ejemplo «Total Cliente» con el subtotal del cliente en la M), indícala. Solo se lee en los subtotales: ese importe se compara contra la suma de sus documentos y la de sus edades.
               </span>
             </label>
           </div>

@@ -48,7 +48,7 @@ const DOCUMENTOS: UnidadAlerta = { uno: "documento", varios: "documentos" };
 const DEFINICIONES: { tipo: TipoAlertaComentario; etiqueta: string; unidad: UnidadAlerta; muestraValor: boolean; aprobacionSenior?: boolean }[] = [
   { tipo: "valores_negativos", etiqueta: "Valores negativos", unidad: ITEMS, muestraValor: false },
   ...ALERTAS_COSTO.map((a) => ({ tipo: a.tipo, etiqueta: a.etiqueta, unidad: { uno: "referencia", varios: "referencias" }, muestraValor: true })),
-  { tipo: "documentos_vs_cliente", etiqueta: "Documentos vs. total del cliente", unidad: { uno: "tercero", varios: "terceros" }, muestraValor: true },
+  { tipo: "documentos_vs_cliente", etiqueta: "Documentos vs. subtotal del cliente", unidad: { uno: "tercero", varios: "terceros" }, muestraValor: true },
   { tipo: "edades_vs_total", etiqueta: "Edades vs. total", unidad: { uno: "fila", varios: "filas" }, muestraValor: true },
   { tipo: "saldo_contrario_tercero", etiqueta: "Saldo contrario a la naturaleza", unidad: { uno: "saldo", varios: "saldos" }, muestraValor: true },
   { tipo: "dias_vs_corte", etiqueta: "Días vencidos vs. corte", unidad: DOCUMENTOS, muestraValor: false },

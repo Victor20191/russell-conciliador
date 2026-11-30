@@ -58,12 +58,12 @@ export function ControlesFormato({
 
       {docs && (
         <div className={`rounded-md border px-3 py-2 text-[12px] ${TONO[docs.estado]}`}>
-          <span className="font-semibold">Documentos vs total del cliente — {VEREDICTO[docs.estado]}:</span>{" "}
+          <span className="font-semibold">Documentos vs subtotal del cliente — {VEREDICTO[docs.estado]}:</span>{" "}
           {docs.estado === "no_validado" ? (
             docs.motivo
           ) : docs.estado === "cuadra" ? (
             <>
-              {docs.comparados === 1 ? "el cliente con total coincide" : `los ${fmtNum(docs.comparados)} clientes con total coinciden`} con la
+              {docs.comparados === 1 ? "el cliente con subtotal coincide" : `los ${fmtNum(docs.comparados)} clientes con subtotal coinciden`} con la
               suma de sus documentos (<span className="font-semibold">{fmtContable(docs.totales.declarado)}</span>).
             </>
           ) : (
@@ -73,7 +73,7 @@ export function ControlesFormato({
               {!detalle && (
                 <>
                   {" "}
-                  {docs.diferencias.filas.slice(0, EN_RESUMEN).map((f) => `${f.nombre ?? f.claveTercero}: total ${fmtContable(f.declarado)} vs Σ ${fmtContable(f.calculado)}`).join("; ")}
+                  {docs.diferencias.filas.slice(0, EN_RESUMEN).map((f) => `${f.nombre ?? f.claveTercero}: subtotal ${fmtContable(f.declarado)} vs Σ ${fmtContable(f.calculado)}`).join("; ")}
                   {docs.diferencias.cantidad > EN_RESUMEN ? "…" : "."}
                 </>
               )}

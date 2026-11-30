@@ -252,7 +252,7 @@ describe("mapeoDeCarga", () => {
   it("dice con qué respuestas leyó, en palabras del modal", () => {
     const mapeo = mapeoDeCarga(NOM, PATRON_NOM, NOMINA, { total: { trae: false }, separarAgrupador: false, agruparPor: "concepto", periodo: "2026-09" }, { conPatron: true });
     expect(mapeo.ok && mapeo.aplicadas).toEqual([
-      "¿Trae el valor total? No",
+      "¿Trae el total del archivo? No",
       "¿Separar por centro de costo? No",
       "Agrupar los conceptos por nombre del concepto",
       "Mes de corte: 2026-09",

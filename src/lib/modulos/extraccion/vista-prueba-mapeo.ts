@@ -104,7 +104,7 @@ function avisosDeLaPrueba(descriptor: DescriptorModulo, spec: SpecModulo, encabe
 export function motivoPruebaLegible(tipoFila: TipoFilaModulo, motivo: string | null | undefined): string {
   if (motivo?.startsWith("gran_total")) return "total del archivo · no suma";
   if (motivo?.startsWith("cola_control")) return "cuadro de control al pie · no suma";
-  if (motivo?.startsWith("subtotal:")) return "subtotal del archivo · no suma";
+  if (motivo?.startsWith("subtotal:")) return "subtotal · no suma";
   if (motivo === "fuera_de_periodo") return "fuera del período · no suma";
   if (tipoFila === "movimiento") return "suma";
   if (tipoFila === "total") return "total del archivo · no suma";

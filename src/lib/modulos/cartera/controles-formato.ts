@@ -416,7 +416,7 @@ export function controlesFormatoCartera(input: {
     } else if (conocidos) {
       documentosVsCliente = {
         estado: "no_validado",
-        motivo: "El archivo no trae el total de cada cliente (ni un renglón por cliente, ni una fila «Total», ni una columna con su saldo).",
+        motivo: "El archivo no trae el subtotal de cada cliente (ni un renglón por cliente, ni una fila «Total», ni una columna con su saldo).",
         comparados: 0,
         diferencias: { cantidad: 0, filas: [] },
         sinTotal: 0,

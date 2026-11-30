@@ -46,7 +46,7 @@ export function RespuestasCargaPrueba({
       <div className="grid gap-2 sm:grid-cols-2">
         {visibles.total && (
           <div className={claseEtiqueta}>
-            <span>¿El archivo trae el valor total?</span>
+            <span>¿El archivo trae el total del archivo?</span>
             <div className="flex flex-wrap items-center gap-3 text-[12px] font-normal text-ink-800">
               <label className="inline-flex items-center gap-1.5">
                 <input type="radio" name="prueba-total" checked={valor.total === "no"} onChange={() => cambiar("total", "no")} />

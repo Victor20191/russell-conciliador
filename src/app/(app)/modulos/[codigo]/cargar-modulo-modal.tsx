@@ -1486,7 +1486,7 @@ function CargarModal({
     <div className="flex flex-col gap-2">
       <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[10rem_auto] sm:items-end">
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[10.5px] text-ink-500">{variante === "marca" ? "Fila de Excel de una fila de total" : "Fila de Excel del total"}</span>
+          <span className="text-[10.5px] text-ink-500">{variante === "marca" ? "Fila de Excel de un subtotal" : "Fila de Excel del total del archivo"}</span>
           <input
             type="number"
             min={1}
@@ -1515,8 +1515,8 @@ function CargarModal({
       </div>
       <span className="text-[11px] leading-snug text-ink-500">
         {variante === "marca"
-          ? "Escribe la fila de Excel de una de las filas de total —por ejemplo, la de un «Total cliente»— y pulsa «Ubicar celda». La plataforma lee esa celda (columna y fila, como E14) y toma su texto para reconocer todas las filas de total."
-          : "Escribe la fila de Excel donde está el total y pulsa «Ubicar celda». La plataforma lee esa celda (columna y fila, como M160) y la usa para reconocer el total."}
+          ? "Escribe la fila de Excel de uno de los subtotales —por ejemplo, la de un «Total cliente»— y pulsa «Ubicar celda». La plataforma lee esa celda (columna y fila, como E14) y toma su texto para reconocer todos los subtotales."
+          : "Escribe la fila de Excel del total del archivo, el del pie, y pulsa «Ubicar celda». La plataforma lee esa celda (columna y fila, como M160) y la compara con la suma de todo el archivo."}
       </span>
       {!marcaManualLista ? (
         <span className="text-[11px] font-semibold leading-snug text-err-700"><IconoEnTexto name="warn" />Ubica una celda con contenido antes de crear el borrador.</span>
@@ -1943,9 +1943,9 @@ function CargarModal({
           {confirmarTotal ? (
             <div className="flex flex-col gap-2 rounded-md border border-blue-300 bg-blue-100 px-3 py-2.5">
               <span className="text-[11px] font-medium text-ink-600">
-                ¿El archivo trae el valor total? <span className="text-err-600">*</span>
+                ¿El archivo trae el total del archivo? <span className="text-err-600">*</span>
               </span>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-700" role="radiogroup" aria-label="¿El archivo trae el valor total?">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-700" role="radiogroup" aria-label="¿El archivo trae el total del archivo?">
                 <label className="inline-flex items-center gap-1.5">
                   <input type="radio" name="total-archivo" checked={totalArchivo === "si"} onChange={() => responderTotal("si")} />
                   Sí, confirmo su ubicación
@@ -1958,9 +1958,9 @@ function CargarModal({
               {totalArchivo === "si" && (
                 <>
                   <label className="flex min-w-0 flex-col gap-1 sm:max-w-xs">
-                    <span className="text-[10.5px] text-ink-500">Columna del valor total</span>
+                    <span className="text-[10.5px] text-ink-500">Columna del total del archivo</span>
                     <select
-                      aria-label="Columna del valor total"
+                      aria-label="Columna del total del archivo"
                       value={colSubtotales}
                       onChange={(e) => cambiarColumnaTotal(Number(e.target.value))}
                       className="w-full min-w-0 rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12px] text-ink-700 outline-none focus:border-blue-400"
@@ -1976,7 +1976,7 @@ function CargarModal({
                 <span className="text-[11px] leading-snug text-ink-500">
                   {spec.subtotales === "nunca"
                     ? "El borrador no tendrá control del total del archivo."
-                    : "No se fija ninguna celda: el borrador solo controlará el total si reconoce por sí mismo una fila de total. Las filas rotuladas «Total» o «Subtotal» igual se excluyen del detalle."}
+                    : "No se fija ninguna celda: el borrador solo controlará el total del archivo si lo reconoce por sí mismo. Los subtotales y las filas rotuladas «Total» igual se excluyen del detalle."}
                 </span>
               )}
               <span className="text-[11px] leading-snug text-ink-500">Vale solo para este cargue: el patrón del aplicativo no se modifica.</span>
@@ -1984,10 +1984,10 @@ function CargarModal({
           ) : spec.subtotales === "manual" && (
             <div className="flex flex-col gap-2 rounded-md border border-ink-200 bg-white px-3 py-2.5">
               <span className="text-[11px] font-medium text-ink-600">
-                Fila del total <span className="text-err-600">*</span> · el patrón lo marca en la columna {letraColumnaModulo(colSubtotales + (analisis.columnaInicial ?? 0))}
+                Fila de un subtotal <span className="text-err-600">*</span> · el patrón los marca en la columna {letraColumnaModulo(colSubtotales + (analisis.columnaInicial ?? 0))}
                 {spec.subtotalesTexto ? ` con «${spec.subtotalesTexto}»` : ""}
               </span>
-              {marcaTotalesCargaDe("total")}
+              {marcaTotalesCargaDe("marca")}
             </div>
           )}
         </div>
