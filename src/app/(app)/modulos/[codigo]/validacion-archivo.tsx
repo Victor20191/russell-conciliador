@@ -16,8 +16,9 @@
 //
 // NO bloquea la carga: es un control de auditoría. El consolidado sale SIEMPRE de los
 // movimientos, nunca de las filas de total.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { ControlesFormatoCartera } from "@/lib/modulos/cartera/controles-formato";
+import { enfoqueDeFila, enfoqueDeFilas, enfoqueDeSubtotal, type EnfoqueFilas } from "@/lib/modulos/enfoque-filas";
 import { Chip } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
@@ -41,6 +42,20 @@ const TONO = {
 } as const;
 
 type Estado = keyof typeof TONO;
+
+/** «fila N» que lleva a esa fila en el detalle del borrador. */
+function EnlaceFila({ texto, titulo, onClick }: { texto: string; titulo: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={titulo}
+      className="font-semibold underline decoration-dotted underline-offset-2 hover:decoration-solid"
+    >
+      {texto}
+    </button>
+  );
+}
 
 function ModalAyuda({ onClose }: { onClose: () => void }) {
   return (
@@ -66,8 +81,12 @@ function ModalAyuda({ onClose }: { onClose: () => void }) {
         </p>
         <p>
           <span className="font-semibold text-ink-800">«Subtotales por grupo»</span> — cuando el archivo trae un renglón
-          de subtotal por cada agrupador, cada uno se compara contra la suma de su propio bloque. Solo se listan los que
-          no cuadran.
+          de subtotal por cada agrupador, cada uno se compara contra la suma de su propio bloque: las filas seguidas del
+          mismo grupo que tiene justo encima (o debajo, si el subtotal va en cabeza). Solo se listan los que no cuadran.
+          En Nómina solo se comparan los «Total» de un concepto; los de un empleado («TOTALES», «Total &lt;cédula&gt;»)
+          quedan fuera del consolidado sin compararse.
+          «Fila N» es la fila de la hoja original, la misma que muestra Excel; en el borrador, al tocarla, el detalle
+          muestra esa fila junto con su bloque.
         </p>
         <p>
           <span className="font-semibold text-ink-800">«Formato»</span> (Cartera y CxP) — el tipo de archivo que declara el
@@ -92,6 +111,7 @@ export function ValidacionArchivo({
   modo = "borrador",
   origen,
   controlesFormato,
+  onVerFilas,
 }: {
   control: ControlSubtotales;
   resumen: ResumenValidacionArchivo;
@@ -105,6 +125,11 @@ export function ValidacionArchivo({
    * verifican que el detalle se repartió bien, no solo que suma lo mismo.
    */
   controlesFormato?: ControlesFormatoCartera | null;
+  /**
+   * Borrador: «fila N» lleva a esa fila en el detalle (un subtotal, junto con su bloque). Sin ella
+   * —el cargue ya promovido— la fila se nombra como texto.
+   */
+  onVerFilas?: (enfoque: EnfoqueFilas) => void;
 }) {
   const [ayuda, setAyuda] = useState(false);
   const gran = control.granTotal;
@@ -169,7 +194,9 @@ export function ValidacionArchivo({
               ({origen != null && origen.archivos > 1
                 ? `declarado por los ${origen.archivos} archivos de la versión`
                 : gran.filaNum > 0
-                  ? `fila ${gran.filaNum} del archivo, fuera del consolidado`
+                  ? onVerFilas
+                    ? <><EnlaceFila texto={`fila ${gran.filaNum}`} titulo="Ver esta fila en el detalle" onClick={() => onVerFilas(enfoqueDeFila(gran.filaNum))} /> del archivo, fuera del consolidado</>
+                    : `fila ${gran.filaNum} del archivo, fuera del consolidado`
                   : "declarado por el archivo, fuera del consolidado"}{" · "}{itemsTxt})
             </span>
           </>
@@ -184,8 +211,33 @@ export function ValidacionArchivo({
             {gruposDescuadrados.length} subtotal{gruposDescuadrados.length === 1 ? "" : "es"} de grupo no cuadra
             {gruposDescuadrados.length === 1 ? "" : "n"} con la suma de su bloque:
           </span>{" "}
-          {gruposDescuadrados.slice(0, 6).map((g) => `${g.clasificador} — fila ${g.filaSubtotal}, archivo ${fmtContable(g.subtotalArchivo)} vs Σ ${fmtContable(g.sumaMovimientos)} (Δ ${fmtContable(g.diferencia ?? 0)})`).join("; ")}
+          {onVerFilas
+            ? gruposDescuadrados.slice(0, 6).map((g, i) => (
+                <Fragment key={g.filaSubtotal}>
+                  {`${i > 0 ? "; " : ""}${g.clasificador} — `}
+                  <EnlaceFila
+                    texto={`fila ${g.filaSubtotal}`}
+                    titulo="Ver esta fila en el detalle, con las filas que se le sumaron"
+                    onClick={() => onVerFilas(enfoqueDeSubtotal(g))}
+                  />
+                  {`, archivo ${fmtContable(g.subtotalArchivo)} vs Σ ${fmtContable(g.sumaMovimientos)} (Δ ${fmtContable(g.diferencia ?? 0)})`}
+                </Fragment>
+              ))
+            : gruposDescuadrados.slice(0, 6).map((g) => `${g.clasificador} — fila ${g.filaSubtotal}, archivo ${fmtContable(g.subtotalArchivo)} vs Σ ${fmtContable(g.sumaMovimientos)} (Δ ${fmtContable(g.diferencia ?? 0)})`).join("; ")}
           {gruposDescuadrados.length > 6 ? "…" : "."}
+          {onVerFilas && gruposDescuadrados.length > 1 && (
+            <>
+              {" "}
+              <EnlaceFila
+                texto={`Ver las ${gruposDescuadrados.length} filas en el detalle`}
+                titulo="Muestra en el detalle solo las filas de estos subtotales, con su diferencia"
+                onClick={() => onVerFilas(enfoqueDeFilas(
+                  gruposDescuadrados.map((g) => g.filaSubtotal),
+                  `Los ${gruposDescuadrados.length} subtotales que no cuadran con su bloque`,
+                ))}
+              />
+            </>
+          )}
         </div>
       )}
 

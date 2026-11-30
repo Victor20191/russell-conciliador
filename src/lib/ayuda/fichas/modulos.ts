@@ -305,6 +305,17 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.cargarModulo,
           },
           {
+            nombre: "Subtotales de Nómina en la validación del archivo",
+            queHace: "Un renglón «Total …» se compara solo con las filas de su mismo concepto que tiene encima: el mismo código, o un rótulo «Total <concepto>». Los totales de un empleado («TOTALES», «Total <cédula>») no se cargan y tampoco se comparan, porque encima solo tienen el último concepto de ese empleado.",
+            regla: REGLAS.cargarModulo,
+            aplica: esNomina,
+          },
+          {
+            nombre: "«Fila N» en la validación del archivo",
+            queHace: "El número es la fila de la hoja original, la misma que muestra Excel y la columna «#» del detalle. Al tocarlo, el detalle deja de agrupar y muestra esa fila con su motivo en la columna «Novedad» y el número resaltado; si es un subtotal que no cuadra, la muestra junto con las filas de su bloque, en el orden del archivo. «Ver las N filas en el detalle» muestra juntos todos los subtotales que no cuadran. «Volver a la tabla completa», los chips, los filtros o «Ver solo novedades» regresan a la tabla de siempre.",
+            regla: REGLAS.cargarModulo,
+          },
+          {
             nombre: "Columna Diferencia",
             queHace: "En el detalle, el valor total menos cantidad × valor unitario de los ítems que no cuadran («—» si cuadra). Su encabezado ordena de mayor a menor y su filtro acepta > < =, los dos por el tamaño de la diferencia, sin importar el signo. Con «Ver solo novedades» salen junto a las demás novedades, de todos los grupos.",
             condiciones: ["Solo aparece si algún ítem no cuadra."],
@@ -324,7 +335,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Consolidado por grupo · toca para filtrar",
-            queHace: "Los chips de arriba filtran la tabla por grupo. Con «Ver solo novedades» o con un filtro de columna, la tabla deja de agrupar: muestra juntas solo las filas que coinciden y el orden de las columnas se aplica a todas. Sin ellos, sigue agrupada y cada grupo se abre y se cierra.",
+            queHace: "Los chips de arriba filtran la tabla por grupo. Con «Ver solo novedades» o con un filtro de columna, la tabla deja de agrupar: muestra juntas solo las filas que coinciden y el orden de las columnas se aplica a todas. Sin ellos, sigue agrupada y cada grupo se abre y se cierra. La casilla de la columna «#» busca por la fila de la hoja original, la misma que muestra Excel: «376», un tramo «370-376», varias «376, 801» o «> 1000».",
             regla: REGLAS.cargarModulo,
           },
           { nombre: "Exportar a Excel", queHace: "Descarga lo guardado del borrador.", regla: REGLAS.cargarModulo },
@@ -681,7 +692,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
           {
             titulo: "Consultar",
             acciones: [
-              { nombre: "Filtros por columna · Ver más filas", queHace: "Busca y recorre las filas del archivo.", regla: REGLAS.verModulo },
+              { nombre: "Filtros por columna · Ver más filas", queHace: "Busca y recorre las filas del archivo. La casilla de la columna «#» busca por la fila de la hoja original, la misma que muestra Excel: «376», un tramo «370-376», varias «376, 801» o «> 1000». Las filas de total del archivo no se cargan, así que no aparecen aquí.", regla: REGLAS.verModulo },
               { nombre: "Comentario de la fila", queHace: "Conversación de una fila del cargue.", regla: REGLAS.comentarModulo },
             ],
           },

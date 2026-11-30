@@ -96,6 +96,16 @@ export type ControlSubtotales = {
   noValidados: number;
 };
 
+export type OpcionesControlSubtotales = {
+  /**
+   * Nómina: un «Total …» solo se compara con un bloque de SU concepto —el mismo código, o un rótulo
+   * «Total <concepto>»—. Un archivo por empleado cierra cada empleado con «TOTALES» o «Total
+   * <cédula>», y el bloque que tiene encima es apenas el último concepto de ese empleado:
+   * compararlos inventaba descuadres (IGB: la prima de un empleado contra su «Total» leído en $0).
+   */
+  soloTotalesDelGrupo?: boolean;
+};
+
 export type EstadoGeneralControlSubtotales = "coincide" | "no_coincide" | "no_validado";
 
 /** Estado literal del panel: nunca afirma un descuadre cuando faltan movimientos comparables. */
@@ -164,16 +174,26 @@ export function marcaFilasDelPatron(
 
 const ROTULOS_EXACTOS = new Set(["total", "totales", "subtotal", "sub total", "total general", "gran total", "sumas", "suma", "sumas iguales"]);
 
+/** ¿El texto (ya normalizado) es «(sub)total (de) <grupo>» o «totales <grupo>»? */
+const esRotuloDelGrupo = (n: string, g: string): boolean =>
+  g !== "" && (n === `total ${g}` || n === `total de ${g}` || n === `subtotal ${g}` || n === `subtotal de ${g}` || n === `sub total ${g}` || n === `totales ${g}`);
+
 /** ¿El texto es un rótulo FUERTE de subtotal? Exacto, o «(sub)total (de) <grupo>». */
 function esRotuloFuerte(texto: string, grupo: string | null): boolean {
   const n = norm(texto);
   if (!n) return false;
   if (ROTULOS_EXACTOS.has(n)) return true;
-  if (grupo) {
-    const g = norm(grupo);
-    if (g && (n === `total ${g}` || n === `total de ${g}` || n === `subtotal ${g}` || n === `subtotal de ${g}` || n === `sub total ${g}` || n === `totales ${g}`)) return true;
-  }
-  return false;
+  return grupo != null && esRotuloDelGrupo(n, norm(grupo));
+}
+
+/**
+ * ¿La fila de total es de ESE grupo? Su propio clasificador es el del bloque, o lo nombra
+ * («Total <grupo>»). Un rótulo suelto («TOTALES») o sin clasificador no es de ningún grupo.
+ */
+export function esTotalDelGrupo(clasificadorTotal: string | null, grupo: string | null): boolean {
+  const propio = norm(clasificadorTotal ?? "");
+  const g = norm(grupo ?? "");
+  return propio !== "" && g !== "" && (propio === g || esRotuloDelGrupo(propio, g));
 }
 
 /** ¿Rótulo DÉBIL? Empieza por (sub)total pero trae más texto («Total lubricantes 20W50»). */
@@ -641,6 +661,7 @@ export function motivoDe(d: DeteccionSubtotal): string {
 export function controlSubtotales(
   filas: readonly FilaCandidata[],
   esImputableFn: (f: FilaCandidata) => boolean = (f) => f.tipoFila === "movimiento" && f.omitida !== true && f.valor !== 0,
+  opciones: OpcionesControlSubtotales = {},
 ): ControlSubtotales {
   const esTotal = (i: number) => filas[i]?.tipoFila === "total";
   const imputables = filas.filter(esImputableFn);
@@ -672,6 +693,9 @@ export function controlSubtotales(
       };
       continue;
     }
+    // Nómina: el total de un EMPLEADO no es subtotal de un concepto; su bloque de arriba sería
+    // apenas el último concepto de ese empleado. Se queda fuera del consolidado, sin compararse.
+    if (opciones.soloTotalesDelGrupo && !esTotalDelGrupo(f.clasificador, bloque?.clasificador ?? null)) continue;
     const suma = bloque?.suma ?? 0;
     const comparable = bloque != null && bloque.indices.length >= MINIMO_FILAS_BLOQUE;
     const diferencia = comparable ? redondear(f.valor - suma) : null;

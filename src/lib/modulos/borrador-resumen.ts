@@ -159,6 +159,7 @@ export function resumirBorrador(input: InsumosResumen): ResumenBorrador {
   const control = controlSubtotales(
     filas.map((f) => ({ ...f, datos: {} })),
     (f) => esImputableFila(f as FilaSlim),
+    { soloTotalesDelGrupo: descriptor.nomina != null },
   );
   for (const g of control.grupos) if (g.estado === "descuadre") novedades.add(g.filaSubtotal);
   if (control.granTotal?.estado === "descuadre") novedades.add(control.granTotal.filaNum);

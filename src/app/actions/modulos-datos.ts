@@ -118,7 +118,8 @@ import { normalizarOrden, ordenarFilas } from "@/lib/modulos/orden-tabla";
 import { valorOrdenFiltroDetalle } from "@/lib/modulos/celda-detalle-modulo";
 import { conservaSaldoDeclarado, esRenglonEstructura, valorAlIncluir } from "@/lib/modulos/renglones-archivo";
 import { grupoDeFila, type FilaBorrador, type PaginaFilasBorrador } from "@/lib/modulos/borrador-resumen";
-import { agruparPorDisponiblesLote, conteoDelGrupo, filasDelGrupo, filasDelLote } from "@/lib/modulos/borrador-servidor";
+import { agruparPorDisponiblesLote, conteoDelGrupo, filasDelGrupo, filasDelLote, filasDelLotePorNumero } from "@/lib/modulos/borrador-servidor";
+import { normalizarEnfoque } from "@/lib/modulos/enfoque-filas";
 import { agruparPorDisponibles, ladosDelCargueActivos, nombresConceptoDelCargue, nombresCuentasCliente, paginaDetalleCargue, type FilaDetalleCargue } from "@/lib/modulos/cargue-servidor";
 import { planEscrituraConsolidacion } from "@/lib/modulos/consolidacion-escritura";
 import { esTipoFormatoCartera, esTipoFormatoDeclarable, formatoArchivoCartera, leerFormatosCartera, MENSAJE_FORMATO_NO_CONCILIABLE, nivelCarteraDeSpec, tipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
@@ -2001,6 +2002,12 @@ export async function filasBorradorModulo(entrada: {
   filtros?: Record<string, string>;
   /** Orden por columna de las filas del grupo; se valida contra las columnas del cargue. */
   orden?: { columna: string; direccion: string } | null;
+  /**
+   * «Fila N» tocada en una alerta: SOLO esas filas del archivo (una lista o un tramo), en su
+   * orden. Manda sobre el grupo, los filtros, las novedades y los renglones de cuenta ocultos:
+   * se va a buscar una fila concreta y tiene que aparecer.
+   */
+  enfoque?: { filas?: number[]; desde?: number; hasta?: number } | null;
 }): Promise<PaginaFilasBorrador> {
   const authz = await authorizePermiso("modulos_datos:crear");
   if (!authz.ok) return { ok: false, message: authz.message, filas: [], total: 0 };
@@ -2018,13 +2025,14 @@ export async function filasBorradorModulo(entrada: {
 
     const grupo = String(entrada.clasificador ?? "").trim();
     const todos = entrada.todos === true;
-    if (!todos && !grupo) return { ok: false, message: "Indica el grupo del detalle.", filas: [], total: 0 };
+    const enfoque = normalizarEnfoque(entrada.enfoque);
+    if (!todos && !grupo && !enfoque) return { ok: false, message: "Indica el grupo del detalle.", filas: [], total: 0 };
     const novedades = Array.isArray(entrada.soloNovedades) ? new Set(entrada.soloNovedades.filter(Number.isInteger)) : null;
     const filtros = entrada.filtros && hayFiltrosDetalleModulo(entrada.filtros) ? entrada.filtros : null;
     const desde = Number.isInteger(entrada.desde) && entrada.desde! > 0 ? entrada.desde! : 0;
     // Ordenar, como filtrar, exige ver el grupo entero: la página es una porción del total.
     const ordenPedido = entrada.orden ?? null;
-    const recorta = todos || entrada.verEstructura !== true || novedades != null || filtros != null || ordenPedido != null;
+    const recorta = enfoque != null || todos || entrada.verEstructura !== true || novedades != null || filtros != null || ordenPedido != null;
 
     // Sin nada que recortar, la página se pide directamente a la base: un grupo de 23.000 filas
     // no viaja entero para mostrar 500. Con filtros hay que verlo completo, pero es UN grupo.
@@ -2038,16 +2046,20 @@ export async function filasBorradorModulo(entrada: {
 
     const familias = ((lote.specJson ?? {}) as { familias?: Record<string, { etiqueta: string }[]> }).familias;
     const columnas = conColumnaDiferencia(descriptor, columnasDetalleModulo(descriptor, (familias?.edades ?? []).map((e) => e.etiqueta)));
-    // La lista plana recorre el lote entero (la página del borrador ya lo lee al abrir) y, si se
-    // eligió un grupo, se queda con el suyo.
-    let visibles = todos ? await filasDelLote(id, { agruparPor }) : await filasDelGrupo(id, grupo, { agruparPor });
-    if (todos && grupo) visibles = visibles.filter((f) => grupoDeFila(f) === grupo);
-    if (entrada.verEstructura !== true) visibles = visibles.filter((f) => !esRenglonEstructura(f));
-    if (novedades) visibles = visibles.filter((f) => novedades.has(f.filaNum));
+    // Con un enfoque, solo esas filas tal como están en el archivo. Si no, la lista plana recorre el
+    // lote entero (la página del borrador ya lo lee al abrir) y, si se eligió un grupo, se queda con el suyo.
+    let visibles: FilaBorrador[];
+    if (enfoque) visibles = await filasDelLotePorNumero(id, enfoque, agruparPor);
+    else {
+      visibles = todos ? await filasDelLote(id, { agruparPor }) : await filasDelGrupo(id, grupo, { agruparPor });
+      if (todos && grupo) visibles = visibles.filter((f) => grupoDeFila(f) === grupo);
+      if (entrada.verEstructura !== true) visibles = visibles.filter((f) => !esRenglonEstructura(f));
+      if (novedades) visibles = visibles.filter((f) => novedades.has(f.filaNum));
+    }
     // La diferencia se ordena y se filtra por su tamaño, sin importar el signo.
     const valorDe = (fila: FilaBorrador, columna: Pick<ColumnaDetalle, "nombre" | "tipo" | "familia" | "calculada">) =>
       columna.nombre === descriptor.clasificador ? fila.clasificador : valorOrdenFiltroDetalle(fila, columna);
-    if (filtros) visibles = filtrarFilasDetalleModulo(visibles, columnas, filtros, valorDe);
+    if (filtros && !enfoque) visibles = filtrarFilasDetalleModulo(visibles, columnas, filtros, valorDe);
     const orden = normalizarOrden(ordenPedido, columnas.map((c) => c.nombre));
     if (orden) {
       const porColumna = new Map(columnas.map((c) => [c.nombre, c]));

@@ -29,6 +29,25 @@ const resumir = (filas: FilaSlim[], extra: Partial<InsumosResumen> = {}) =>
     ...extra,
   });
 
+describe("control de subtotales del borrador de Nómina", () => {
+  const filas = [
+    fila(372, "1500", 117_399), fila(373, "1500", 10_379),
+    fila(376, "TOTALES", 0, { tipoFila: "total", motivo: "subtotal:rotulo" }),
+  ];
+
+  it("el «Total» de un empleado no se compara con su último concepto ni queda como novedad", () => {
+    const nom = resumir(filas, { descriptor: MODULOS_IMPORT.NOM, columnas: columnasDetalleModulo(MODULOS_IMPORT.NOM, []) });
+    expect(nom.control.grupos).toEqual([]);
+    expect(nom.novedades).not.toContain(376);
+  });
+
+  it("fuera de Nómina el control no cambia", () => {
+    const inv = resumir(filas);
+    expect(inv.control.grupos.map((g) => [g.filaSubtotal, g.estado])).toEqual([[376, "descuadre"]]);
+    expect(inv.novedades).toContain(376);
+  });
+});
+
 describe("«Agrupar por» en el borrador de Nómina", () => {
   it("grupoDeFila: el grupo calculado si la fila lo trae; si no, su clasificador", () => {
     expect(grupoDeFila({ clasificador: "1", grupo: "SUELDO BASICO" })).toBe("SUELDO BASICO");

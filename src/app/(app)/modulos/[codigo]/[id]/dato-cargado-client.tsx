@@ -44,7 +44,7 @@ import { renglonesSinGuardar } from "@/lib/modulos/consolidado-sin-guardar";
 import { ModalCuentasSinGuardar, useAvisoCierreNavegador, useInterceptarEnlaces } from "./aviso-salida-consolidado";
 import { EstadoGuardado } from "@/components/estado-guardado";
 import { BotonPantallaCompleta, CLASE_TARJETA, claseScrollTabla, propsRegionPantallaCompleta, usePantallaCompletaTabla } from "@/components/tabla-pantalla-completa";
-import { hayFiltrosDetalleModulo, type FiltrosDetalleModulo } from "@/lib/modulos/filtros-detalle-modulo";
+import { AYUDA_FILTRO_FILA, FILTRO_FILA, hayFiltrosDetalleModulo, type FiltrosDetalleModulo } from "@/lib/modulos/filtros-detalle-modulo";
 import { filtrarConsolidado, hayFiltrosConsolidado, type FiltrosConsolidado } from "@/lib/modulos/filtros-consolidado";
 import {
   AYUDA_CATEGORIA,
@@ -2558,7 +2558,7 @@ function DetalleTab({ columnas: columnasDelCargue, columnasVisibles, totalFilas,
         <table className="tabla-encabezado-fijo tabla-encabezado-doble w-full text-[12px]">
           <thead className="bg-ink-50 text-left text-ink-500">
             <tr>
-              <th className="px-2.5 py-2 font-semibold">#</th>
+              <th className="px-2.5 py-2 font-semibold" title="Fila del archivo original, la misma que muestra Excel">#</th>
               {columnas.map((c) => (
                 <th key={c.nombre} className={`px-2.5 py-2 font-semibold ${esNum(c.tipo) ? "text-right" : ""}`}>
                   <EncabezadoOrdenable etiqueta={c.etiqueta} columna={c.nombre} orden={orden} onOrdenar={ordenarPor} numerica={esNum(c.tipo)} />
@@ -2567,7 +2567,18 @@ function DetalleTab({ columnas: columnasDelCargue, columnasVisibles, totalFilas,
               <th className="px-2.5 py-2 text-center font-semibold"><Icon name="msg" size={13} className="mx-auto" /><span className="sr-only">Conversación</span></th>
             </tr>
             <tr className="bg-ink-50">
-              <th className="px-2.5 pb-2" />
+              <th className="px-1.5 pb-2 font-normal">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={filtros[FILTRO_FILA] ?? ""}
+                  onChange={(e) => setFiltros((prev) => ({ ...prev, [FILTRO_FILA]: e.target.value }))}
+                  aria-label="Filtrar por la fila del archivo"
+                  placeholder="Fila…"
+                  title={AYUDA_FILTRO_FILA}
+                  className="w-20 rounded-md border border-ink-200 bg-white px-2 py-1 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-blue-400 focus:outline-none"
+                />
+              </th>
               {columnas.map((c) => (
                 <th key={c.nombre} className="px-1.5 pb-2 font-normal">
                   <input

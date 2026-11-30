@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { coincideFiltroNumerico, coincideGrupoDetalle, filtrarFilasDetalleModulo, hayFiltrosDetalleModulo, type ColumnaFiltro } from "./filtros-detalle-modulo";
+import { coincideFiltroFila, coincideFiltroNumerico, coincideGrupoDetalle, FILTRO_FILA, filtrarFilasDetalleModulo, hayFiltrosDetalleModulo, type ColumnaFiltro } from "./filtros-detalle-modulo";
 
 const COLS: ColumnaFiltro[] = [
   { nombre: "tipo", tipo: "texto" },
@@ -65,6 +65,44 @@ describe("filtros de detalle de módulo", () => {
   it("coincideFiltroNumerico: vacío pasa, null no", () => {
     expect(coincideFiltroNumerico(5, "")).toBe(true);
     expect(coincideFiltroNumerico(null, ">1")).toBe(false);
+  });
+});
+
+describe("filtro de la columna «#» (fila del archivo)", () => {
+  const FILAS = [370, 375, 376, 801, 1197].map((filaNum) => ({ filaNum, datos: { tipo: "1500" } }));
+  const numeros = (filtro: string) => filtrarFilasDetalleModulo(FILAS, COLS, { [FILTRO_FILA]: filtro }).map((f) => f.filaNum);
+
+  it("un número trae esa fila, no las que lo contienen", () => {
+    expect(numeros("376")).toEqual([376]);
+    expect(numeros("37")).toEqual([]);
+  });
+
+  it("un tramo, con guion o con «a», en cualquier orden", () => {
+    expect(numeros("370-376")).toEqual([370, 375, 376]);
+    expect(numeros("370 a 376")).toEqual([370, 375, 376]);
+    expect(numeros("376-370")).toEqual([370, 375, 376]);
+  });
+
+  it("varias, separadas por coma o punto y coma", () => {
+    expect(numeros("376, 801; 1197")).toEqual([376, 801, 1197]);
+    expect(numeros("1.197")).toEqual([1197]);
+  });
+
+  it("los operadores del filtro numérico", () => {
+    expect(numeros("> 800")).toEqual([801, 1197]);
+    expect(numeros("<=375")).toEqual([370, 375]);
+  });
+
+  it("cuenta como filtro activo y se combina con los de las columnas", () => {
+    expect(hayFiltrosDetalleModulo({ [FILTRO_FILA]: "376" })).toBe(true);
+    expect(filtrarFilasDetalleModulo(FILAS, COLS, { [FILTRO_FILA]: "> 800", tipo: "1500" })).toHaveLength(2);
+    expect(filtrarFilasDetalleModulo(FILAS, COLS, { [FILTRO_FILA]: "> 800", tipo: "1565" })).toHaveLength(0);
+  });
+
+  it("vacío pasa; sin número de fila o con texto que no es número, no", () => {
+    expect(coincideFiltroFila(376, " ")).toBe(true);
+    expect(coincideFiltroFila(undefined, "376")).toBe(false);
+    expect(coincideFiltroFila(376, "abc")).toBe(false);
   });
 });
 

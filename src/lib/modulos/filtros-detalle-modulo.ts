@@ -17,7 +17,19 @@ export type FiltrosDetalleModulo = Record<string, string>;
  * `datos`, así que quien filtra tiene que resolverlo con `ObtenerValorColumna`.
  */
 export type ColumnaFiltro = { nombre: string; tipo: string; familia?: { clave: string; etiqueta: string } };
-export type FilaFiltrable = { datos: Record<string, string | number | null> };
+/** `filaNum`: la fila de la hoja original, para el filtro de la columna «#» (`FILTRO_FILA`). */
+export type FilaFiltrable = { datos: Record<string, string | number | null>; filaNum?: number };
+
+/**
+ * Clave, dentro de `FiltrosDetalleModulo`, del filtro de la columna «#»: el número de la fila en
+ * la hoja original, el mismo que muestra Excel. No es una columna del descriptor, así que no choca
+ * con ninguna, y viaja al servidor con los demás filtros.
+ */
+export const FILTRO_FILA = "__fila";
+
+/** Ayuda de la casilla de filtro de la columna «#». */
+export const AYUDA_FILTRO_FILA =
+  "Fila del archivo, la misma que muestra Excel: «376» trae esa fila; «370-376», un tramo; «376, 801», varias; «> 1000», las que siguen.";
 export type ObtenerValorColumna<T extends FilaFiltrable> = (
   fila: T,
   columna: ColumnaFiltro,
@@ -61,6 +73,24 @@ export function coincideFiltroNumerico(valor: number | null | undefined, filtro:
   }
 }
 
+/**
+ * ¿La fila cumple el filtro de la columna «#»? Un número («376»), un tramo («370-376» o «370 a
+ * 376») o los operadores del filtro numérico («> 1000»); separados por coma o punto y coma, basta
+ * con que cumpla uno («376, 801, 1197»). Filtro vacío → true.
+ */
+export function coincideFiltroFila(filaNum: number | null | undefined, filtro: string): boolean {
+  const partes = filtro.split(/[;,]/).map((p) => p.trim()).filter(Boolean);
+  if (partes.length === 0) return true;
+  if (filaNum == null || !Number.isFinite(filaNum)) return false;
+  return partes.some((parte) => {
+    const tramo = /^(\d[\d.]*)\s*(?:-|–|a)\s*(\d[\d.]*)$/i.exec(parte);
+    if (!tramo) return coincideFiltroNumerico(filaNum, parte);
+    const desde = numeroFiltro(tramo[1]);
+    const hasta = numeroFiltro(tramo[2]);
+    return desde != null && hasta != null && filaNum >= Math.min(desde, hasta) && filaNum <= Math.max(desde, hasta);
+  });
+}
+
 /** Lo que, escrito como filtro ENTERO, pide las celdas vacías (las que la tabla pinta «—»). */
 const FILTROS_CELDA_VACIA = new Set(["—", "–", "-", "vacio", "vacia", "(vacio)", "(vacia)"]);
 
@@ -83,6 +113,8 @@ export function coincideFilaDetalle<T extends FilaFiltrable>(
   filtros: FiltrosDetalleModulo,
   obtenerValor: ObtenerValorColumna<T> = valorDesdeDatos,
 ): boolean {
+  const deFila = filtros[FILTRO_FILA];
+  if (deFila?.trim() && !coincideFiltroFila(fila.filaNum, deFila)) return false;
   for (const col of columnas) {
     const f = filtros[col.nombre];
     if (!f || !f.trim()) continue;

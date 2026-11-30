@@ -16,7 +16,7 @@ import { useAvisoSalidaSinGuardar } from "@/lib/usar-aviso-salida";
 import ComentarioAncla from "@/components/comentario-ancla";
 import { BotonPantallaCompleta, CLASE_TARJETA, claseScrollTabla, propsRegionPantallaCompleta, usePantallaCompletaTabla } from "@/components/tabla-pantalla-completa";
 import { esImputable } from "@/lib/modulos/promocion";
-import { coincideGrupoDetalle, hayFiltrosDetalleModulo, type FiltrosDetalleModulo } from "@/lib/modulos/filtros-detalle-modulo";
+import { AYUDA_FILTRO_FILA, coincideGrupoDetalle, FILTRO_FILA, hayFiltrosDetalleModulo, type FiltrosDetalleModulo } from "@/lib/modulos/filtros-detalle-modulo";
 import { alternarOrden, ordenarFilas, type OrdenTabla } from "@/lib/modulos/orden-tabla";
 import { AYUDA_COMODIN } from "@/lib/filtro-comodin";
 import { EncabezadoOrdenable } from "@/components/encabezado-ordenable";
@@ -28,6 +28,7 @@ import type { ReconciliacionModulo } from "@/lib/modulos/extraccion/transformar"
 import { aplicarCambiosBorradorModulo, cambiarAgruparPorBorrador, cargarBorradorModulo, descartarBorradorModulo, filasBorradorModulo } from "@/app/actions/modulos-datos";
 import { NotasCargaModulo } from "../../notas-carga-modulo";
 import { ValidacionArchivo } from "../../validacion-archivo";
+import type { EnfoqueFilas } from "@/lib/modulos/enfoque-filas";
 import type { OpcionNombreClasificador } from "@/lib/modulos/nombre-clasificador";
 import { NombreAgrupador, type GrupoSinNombreVm } from "./nombre-agrupador";
 import { avisosContenido, INFO_CONTENIDO_ARCHIVO, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
@@ -260,6 +261,9 @@ export default function BorradorModuloClient({
   const [filtro, setFiltro] = useState<string | null>(null); // null = todos los grupos · o un clasificador
   // «Ver solo novedades» se enciende en el encabezado del detalle y se suma al grupo elegido en los chips.
   const [soloNovedades, setSoloNovedades] = useState(false);
+  // «Fila N» tocada en una alerta: la tabla muestra solo esas filas del archivo, en su orden, hasta
+  // que se vuelve a la tabla completa o se elige otro filtro.
+  const [enfoque, setEnfoque] = useState<EnfoqueFilas | null>(null);
   const [filtrosColumnas, setFiltrosColumnas] = useState<FiltrosDetalleModulo>({});
   // Orden por columna: ordena los GRUPOS por su clasificador o su nombre (aquí, que la lista ya
   // está) y las filas de cada grupo (en el servidor: la página es una porción del grupo).
@@ -272,6 +276,7 @@ export default function BorradorModuloClient({
   const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
   const { pantallaCompleta, alternar: alternarPantallaCompleta } = usePantallaCompletaTabla();
   const tablaRef = useRef<HTMLDivElement>(null);
+  const regionTablaRef = useRef<HTMLDivElement>(null);
   // DETALLE BAJO DEMANDA: el archivo puede traer cientos de miles de filas, así que la tabla
   // abre agrupada y solo pide al servidor las filas del grupo que el usuario despliega.
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
@@ -426,8 +431,9 @@ export default function BorradorModuloClient({
   // Las que deja ver el botón «Ver solo novedades»: las del grupo elegido en los chips, o todas.
   const novedadesDelFiltro = filtro === null ? filasConNovedad.size : resumen.grupos.find((g) => g.clasificador === filtro)?.novedades ?? 0;
   // Cada fila con novedad dice cuál es y en qué campo: en la columna «Novedad» mientras se ven las
-  // novedades, y siempre en el resaltado de la celda y al pasar el cursor por la fila.
-  const verMotivos = soloNovedades;
+  // novedades o las filas buscadas desde una alerta, y siempre en el resaltado de la celda y al
+  // pasar el cursor por la fila.
+  const verMotivos = soloNovedades || enfoque != null;
   const anchoFila = columnas.length + 3 + (verMotivos ? 1 : 0);
   const contextoNovedad = useMemo<ContextoNovedad>(() => {
     const etiquetas = new Map(columnasDelCargue.map((c) => [c.nombre, c.etiqueta]));
@@ -530,22 +536,35 @@ export default function BorradorModuloClient({
   const hayFiltrosColumnas = hayFiltrosDetalleModulo(filtrosColumnas);
   const [verEstructura, setVerEstructura] = useState(false);
   const renglonesEstructura = resumen.renglonesEstructura;
-  // Con «Ver solo novedades» o un filtro, la tabla deja de agrupar: muestra de una vez SOLO lo que coincide,
-  // de todos los grupos (o del elegido en los chips), y el orden por columna se aplica a todo junto.
-  // Sin ellos, sigue agrupada.
-  const modoPlano = soloNovedades || hayFiltrosColumnas;
+  // Con «Ver solo novedades», un filtro o una fila buscada desde una alerta, la tabla deja de agrupar:
+  // muestra de una vez SOLO lo que coincide, de todos los grupos (o del elegido en los chips), y el
+  // orden por columna se aplica a todo junto. Sin ellos, sigue agrupada.
+  const modoPlano = soloNovedades || hayFiltrosColumnas || enfoque != null;
   // Cada filtro u orden nuevo invalida lo que estaba en camino: una respuesta vieja no pisa la nueva.
   const generacion = useRef(0);
 
   // Filtrar es cosa del servidor: al cambiar un filtro se suelta lo cargado y los grupos se
-  // vuelven a abrir a demanda, ya filtrados.
-  const reiniciarDetalle = () => {
+  // vuelven a abrir a demanda, ya filtrados. Cualquier filtro nuevo deja atrás la fila buscada;
+  // reordenar no (`conservarEnfoque`).
+  const reiniciarDetalle = (conservarEnfoque = false) => {
     generacion.current += 1;
     setFilasPorGrupo({});
     setTotalPorGrupo({});
     setAbiertos(new Set());
     setSeleccion(new Set());
+    if (!conservarEnfoque) setEnfoque(null);
     tablaRef.current?.scrollTo({ top: 0 });
+  };
+
+  // «Fila N» en una alerta: la tabla pasa a mostrar solo esas filas, sin el grupo de los chips, los
+  // filtros ni las novedades (podrían esconderla), y se lleva a la vista.
+  const verFilas = (destino: EnfoqueFilas) => {
+    setSoloNovedades(false);
+    setFiltrosColumnas({});
+    setFiltro(null);
+    reiniciarDetalle();
+    setEnfoque(destino);
+    regionTablaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   /** Trae del servidor una página de filas del grupo (la primera al abrirlo), o de la lista plana. */
@@ -555,15 +574,18 @@ export default function BorradorModuloClient({
       setCargandoGrupos((prev) => new Set(prev).add(clasificador));
       try {
         const plano = clasificador === CLAVE_PLANO;
+        // Las filas buscadas desde una alerta mandan sobre el grupo, los filtros y las novedades.
+        const buscadas = plano ? enfoque : null;
         const r = await filasBorradorModulo({
           loteId,
           // La lista plana respeta el grupo elegido en los chips de arriba, si hay uno.
-          clasificador: plano ? filtro : clasificador,
+          clasificador: plano ? (buscadas ? null : filtro) : clasificador,
           todos: plano,
           desde,
           verEstructura,
-          filtros: hayFiltrosDetalleModulo(filtrosColumnas) ? filtrosColumnas : undefined,
-          soloNovedades: soloNovedades ? resumen.novedades : undefined,
+          filtros: !buscadas && hayFiltrosDetalleModulo(filtrosColumnas) ? filtrosColumnas : undefined,
+          soloNovedades: !buscadas && soloNovedades ? resumen.novedades : undefined,
+          enfoque: buscadas ? { filas: buscadas.filas, desde: buscadas.desde, hasta: buscadas.hasta } : undefined,
           orden,
         });
         if (solicitud !== generacion.current) return;
@@ -579,7 +601,7 @@ export default function BorradorModuloClient({
         setCargandoGrupos((prev) => { const n = new Set(prev); n.delete(clasificador); return n; });
       }
     },
-    [filtro, filtrosColumnas, loteId, orden, resumen.novedades, soloNovedades, verEstructura],
+    [enfoque, filtro, filtrosColumnas, loteId, orden, resumen.novedades, soloNovedades, verEstructura],
   );
 
   // La lista plana se pide sola al entrar en ella y cada vez que cambia el filtro o el orden; la
@@ -592,12 +614,22 @@ export default function BorradorModuloClient({
     return () => clearTimeout(espera);
   }, [modoPlano, planoCargado, planoEnCamino, cargarGrupo]);
 
+  // La fila buscada desde una alerta se trae a la vista UNA vez, cuando llega: «Ver más filas» o
+  // reordenar no vuelven a mover la tabla.
+  const filasPlano = filasPorGrupo[CLAVE_PLANO];
+  const enfoqueMostrado = useRef<EnfoqueFilas | null>(null);
+  useEffect(() => {
+    if (enfoque?.destacada == null || !filasPlano || enfoqueMostrado.current === enfoque) return;
+    enfoqueMostrado.current = enfoque;
+    tablaRef.current?.querySelector(`tr[data-fila="${enfoque.destacada}"]`)?.scrollIntoView({ block: "center" });
+  }, [enfoque, filasPlano]);
+
   /** Un clic en el encabezado reordena: las filas ya traídas se piden de nuevo, ya ordenadas. */
   // La diferencia se mira de mayor a menor: su primer clic ya ordena así.
   const primeraDireccion = (columna: string) => (columnasDelCargue.some((c) => c.nombre === columna && c.calculada) ? "desc" as const : "asc" as const);
   const ordenarPor = (columna: string) => {
     setOrden((actual) => alternarOrden(actual, columna, primeraDireccion(columna)));
-    reiniciarDetalle();
+    reiniciarDetalle(true);
   };
 
   const alternarGrupo = (clasificador: string) => {
@@ -798,7 +830,7 @@ export default function BorradorModuloClient({
             <span className="ml-1">Se está sumando al total: si es el gran total del ERP, omítela con «Omitir» o el módulo quedará al doble.</span>
           </div>
         )}
-        <ValidacionArchivo control={control} resumen={resumenValidacion} controlesFormato={controlesFormato} />
+        <ValidacionArchivo control={control} resumen={resumenValidacion} controlesFormato={controlesFormato} onVerFilas={verFilas} />
         {hayCambiosFilas && (
           <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-1.5 text-[11.5px] text-warn-700">
             Los controles del archivo y las novedades se calcularon sobre lo guardado: guarda los cambios para recalcularlos.
@@ -969,16 +1001,18 @@ export default function BorradorModuloClient({
       {!pantallaCompleta && barraSeleccion}
 
       {/* Tabla del borrador: región propia (no `<Card>`) para poder ocupar el viewport en pantalla completa. */}
-      <div role="region" aria-label="Detalle en borrador" {...propsRegionPantallaCompleta(pantallaCompleta, CLASE_TARJETA)}>
+      <div ref={regionTablaRef} role="region" aria-label="Detalle en borrador" {...propsRegionPantallaCompleta(pantallaCompleta, `${CLASE_TARJETA} scroll-mt-4`)}>
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ink-100 bg-ink-50 px-3 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-500">
             <span className="font-semibold uppercase tracking-wider">Detalle en borrador (crudo del archivo)</span>
             <span>
               <span className="font-semibold text-ink-700">{filasVisibles.toLocaleString("es-CO")}</span>
               {` de ${filasDelArchivoVisibles.toLocaleString("es-CO")} filas`}
-              {modoPlano
-                ? " que coinciden · todas juntas, sin agrupar"
-                : gruposVista.length > 0 ? " · abre un grupo para ver su detalle" : ""}
+              {enfoque
+                ? " · en el orden del archivo, sin agrupar"
+                : modoPlano
+                  ? " que coinciden · todas juntas, sin agrupar"
+                  : gruposVista.length > 0 ? " · abre un grupo para ver su detalle" : ""}
             </span>
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -1038,6 +1072,22 @@ export default function BorradorModuloClient({
             <BotonPantallaCompleta activa={pantallaCompleta} onToggle={alternarPantallaCompleta} />
           </div>
         </div>
+        {/* Filas buscadas desde una alerta: qué se está viendo y cómo volver a la tabla completa. */}
+        {enfoque && (
+          <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-navy-600 bg-blue-50 px-3 py-2 text-[12px] text-navy-800">
+            <span>
+              Viendo: <span className="font-semibold">{enfoque.etiqueta}</span>
+              {enfoque.destacada != null && <span className="text-navy-700"> · la fila {enfoque.destacada} va resaltada en la columna «#»</span>}.
+            </span>
+            <button
+              type="button"
+              onClick={() => reiniciarDetalle()}
+              className="ml-auto rounded-md border border-navy-600 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-navy-800 hover:bg-blue-100"
+            >
+              Volver a la tabla completa
+            </button>
+          </div>
+        )}
         {/* En pantalla completa los chips de «Consolidado por clasificador» quedan detrás: aquí se ve
             el grupo filtrado, para no leer una tabla recortada sin saberlo. */}
         {pantallaCompleta && filtro !== null && (
@@ -1056,7 +1106,7 @@ export default function BorradorModuloClient({
                 <th className="w-8 px-2.5 py-2 text-center">
                   <input type="checkbox" checked={todasVistaSeleccionadas} onChange={alternarTodasVista} title="Seleccionar todo lo visible" className="cursor-pointer align-middle" />
                 </th>
-                <th className="px-2.5 py-2 font-semibold">#</th>
+                <th className="px-2.5 py-2 font-semibold" title="Fila del archivo original, la misma que muestra Excel">#</th>
                 {verMotivos && <th className="px-2.5 py-2 font-semibold">Novedad</th>}
                 {columnas.map((c) => (
                   <th key={c.nombre} title={c.calculada ? TITULO_DIFERENCIA : undefined} className={`px-2.5 py-2 font-semibold ${esNum(c.tipo) ? "text-right" : ""}`}>
@@ -1067,7 +1117,18 @@ export default function BorradorModuloClient({
               </tr>
               <tr className="bg-ink-50">
                 <th className="px-2.5 pb-2" />
-                <th className="px-2.5 pb-2" />
+                <th className="px-1.5 pb-2 font-normal">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={filtrosColumnas[FILTRO_FILA] ?? ""}
+                    onChange={(e) => { setFiltrosColumnas((actuales) => ({ ...actuales, [FILTRO_FILA]: e.target.value })); reiniciarDetalle(); }}
+                    aria-label="Filtrar por la fila del archivo"
+                    placeholder="Fila…"
+                    title={AYUDA_FILTRO_FILA}
+                    className="w-20 rounded-md border border-ink-200 bg-white px-2 py-1 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-blue-400 focus:outline-none"
+                  />
+                </th>
                 {verMotivos && <th className="px-2.5 pb-2" />}
                 {columnas.map((c) => (
                   <th key={c.nombre} className="px-1.5 pb-2 font-normal">
@@ -1164,12 +1225,13 @@ export default function BorradorModuloClient({
                           : esAgr
                             ? "Renglón del archivo que no es un ítem: no suma al total"
                             : motivos.length ? `Novedad: ${motivos.map((m) => m.texto).join(" · ")}` : undefined;
+                    const buscada = enfoque?.destacada === f.filaNum;
                     return (
-                      <tr key={f.filaNum} title={tituloFila} className={`border-t border-ink-100 ${seleccion.has(f.filaNum) ? "bg-blue-100" : neg && !omit ? "bg-err-100" : esTot ? "bg-blue-100 font-semibold" : esAgr ? "bg-ink-50 italic" : ""} ${omit || cero ? "text-ink-300" : neg ? "text-err-700" : esTot || esAgr ? "text-ink-500" : "text-ink-700"} ${omit ? "line-through" : ""}`}>
+                      <tr key={f.filaNum} data-fila={f.filaNum} aria-current={buscada ? "true" : undefined} title={tituloFila} className={`border-t border-ink-100 ${seleccion.has(f.filaNum) ? "bg-blue-100" : neg && !omit ? "bg-err-100" : esTot ? "bg-blue-100 font-semibold" : esAgr ? "bg-ink-50 italic" : ""} ${omit || cero ? "text-ink-300" : neg ? "text-err-700" : esTot || esAgr ? "text-ink-500" : "text-ink-700"} ${omit ? "line-through" : ""}`}>
                         <td className="px-2.5 py-1.5 text-center">
                           {!cero && <input type="checkbox" checked={seleccion.has(f.filaNum)} onChange={() => toggleSel(f.filaNum)} className="cursor-pointer align-middle" />}
                         </td>
-                        <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-ink-400">{f.filaNum}</td>
+                        <td className={`whitespace-nowrap px-2.5 py-1.5 tabular-nums ${buscada ? "bg-navy-700 font-bold text-white" : "text-ink-400"}`}>{f.filaNum}</td>
                         {verMotivos && (
                           <td className="min-w-[220px] px-2.5 py-1.5 text-[11.5px] leading-snug">
                             {motivos.length ? motivos.map((m) => <span key={m.texto} className="block">{m.texto}</span>) : "—"}
@@ -1238,7 +1300,11 @@ export default function BorradorModuloClient({
                   {g.abierto && g.cargadas != null && g.cargadas.length === 0 && !g.cargando && (
                     <tr className="border-t border-ink-100">
                       <td colSpan={anchoFila} className="px-2.5 py-3 text-center text-[12px] text-ink-400">
-                        {g.clasificador === CLAVE_PLANO ? "Ninguna fila coincide con los filtros activos." : "Ninguna fila de este grupo coincide con los filtros activos."}
+                        {g.clasificador !== CLAVE_PLANO
+                          ? "Ninguna fila de este grupo coincide con los filtros activos."
+                          : enfoque
+                            ? "No se encontraron esas filas en el borrador."
+                            : "Ninguna fila coincide con los filtros activos."}
                       </td>
                     </tr>
                   )}

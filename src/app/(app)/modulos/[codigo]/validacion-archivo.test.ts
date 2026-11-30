@@ -61,6 +61,25 @@ describe("ValidacionArchivo", () => {
     expect(html).toContain("fila 20");
     // El grupo que sí cuadra no ensucia el panel con una tarjeta propia.
     expect(html).not.toContain("Paneles");
+    // Sin `onVerFilas` (cargue ya promovido) la fila es solo texto.
+    expect(html).not.toContain("<button type=\"button\" title=\"Ver esta fila");
+  });
+
+  it("en el borrador, «fila N» es un enlace al detalle y ofrece ver todas las filas", () => {
+    const grupo = (clasificador: string, filaSubtotal: number) => ({
+      clasificador, filaSubtotal, bloque: { desde: filaSubtotal - 5, hasta: filaSubtotal - 1, items: 5 }, sumaMovimientos: 127_778, subtotalArchivo: 0, diferencia: -127_778, estado: "descuadre" as const,
+    });
+    const html = renderToStaticMarkup(createElement(ValidacionArchivo, {
+      control: { granTotal: { filaNum: 26_957, subtotalArchivo: 10, sumaMovimientos: 10, diferencia: 0, estado: "cuadra" }, grupos: [grupo("1500", 376), grupo("1565", 801)], descuadres: 2, noValidados: 0 },
+      resumen: RESUMEN,
+      onVerFilas: () => {},
+    }));
+    expect(html).toContain("2 subtotales de grupo no cuadran");
+    expect(html).toMatch(/1500 — <button[^>]*title="Ver esta fila en el detalle, con las filas que se le sumaron"[^>]*>fila 376<\/button>, archivo/);
+    expect(html).toMatch(/<button[^>]*>fila 801<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Ver las 2 filas en el detalle<\/button>/);
+    // El total del archivo también lleva a su fila.
+    expect(html).toMatch(/<button[^>]*title="Ver esta fila en el detalle"[^>]*>fila 26957<\/button> del archivo/);
   });
 });
 

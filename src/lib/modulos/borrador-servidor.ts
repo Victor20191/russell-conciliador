@@ -30,6 +30,7 @@ import {
   type AgruparPorNomina,
 } from "./nomina/agrupar-por";
 import { nombresCuentasCliente } from "./cargue-servidor";
+import type { EnfoqueValidado } from "./enfoque-filas";
 
 type FilaCruda = {
   fila_num: number;
@@ -123,6 +124,28 @@ export async function filasDelGrupo(
   const { rows } = await pool().query<FilaCruda>(
     `SELECT ${CAMPOS}, datos${columna} FROM ${desde}
       WHERE lote_id = $1 AND ${condicion} ORDER BY fila_num ASC${limite}`,
+    [loteId, ...parametros],
+  );
+  return rows.map(aFila);
+}
+
+/**
+ * Filas del lote por su número en el archivo, CON sus datos y en el orden del archivo: lo que la
+ * tabla pide al tocar «fila N» en una alerta. Una lista de filas o un tramo `desde`–`hasta`
+ * (ya validados y acotados por `normalizarEnfoque`); consulta solo esas, no recorre el lote.
+ */
+export async function filasDelLotePorNumero(
+  loteId: string,
+  enfoque: EnfoqueValidado,
+  agruparPor?: AgruparPorNomina | null,
+): Promise<FilaBorrador[]> {
+  const { desde: tabla, columna } = sqlGrupo(agruparPor);
+  const { condicion, parametros } = "filas" in enfoque
+    ? { condicion: "fila_num = ANY($2::int[])", parametros: [enfoque.filas] }
+    : { condicion: "fila_num BETWEEN $2 AND $3", parametros: [enfoque.desde, enfoque.hasta] };
+  const { rows } = await pool().query<FilaCruda>(
+    `SELECT ${CAMPOS}, datos${columna} FROM ${tabla}
+      WHERE lote_id = $1 AND ${condicion} ORDER BY fila_num ASC`,
     [loteId, ...parametros],
   );
   return rows.map(aFila);

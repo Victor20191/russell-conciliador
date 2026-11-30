@@ -79,6 +79,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ codigo:
     const ctl = controlSubtotales(
       filas.map((f) => ({ filaNum: f.filaNum, clasificador: f.clasificador, valor: Number(f.valor), datos: (f.datos ?? {}) as Record<string, unknown>, tipoFila: f.tipoFila, omitida: f.omitida, motivo: f.motivoTipoFila })),
       (f) => esImputable({ tipoFila: f.tipoFila, omitida: f.omitida ?? null, valor: f.valor, datos: f.datos } as Parameters<typeof esImputable>[0], columnasNumericas),
+      { soloTotalesDelGrupo: descriptor.nomina != null },
     );
     const control = [
       ...ctl.grupos.map((g) => ({ clasificador: g.clasificador, filaSubtotal: g.filaSubtotal, items: g.bloque.items, sumaMovimientos: g.sumaMovimientos, subtotalArchivo: g.subtotalArchivo, diferencia: g.diferencia, estado: g.estado })),

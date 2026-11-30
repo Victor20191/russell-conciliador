@@ -11,6 +11,7 @@ import {
   detectarSubtotales,
   estadoGeneralControlSubtotales,
   esRotuloTotal,
+  esTotalDelGrupo,
   marcaFilasDelPatron,
   motivoDe,
   type FilaCandidata,
@@ -305,6 +306,57 @@ describe("controlSubtotales", () => {
     c.grupos[1].estado = "descuadre";
     c.descuadres = 1;
     expect(estadoGeneralControlSubtotales(c)).toBe("no_coincide");
+  });
+});
+
+describe("Nómina: solo se comparan los totales de su concepto (`soloTotalesDelGrupo`)", () => {
+  const NOMINA = { soloTotalesDelGrupo: true };
+  const total = (clasificador: string | null, valor: number) => sub(clasificador, valor, clasificador, { tipoFila: "total", motivo: "subtotal:rotulo" });
+
+  it("el total de un empleado no se compara con el último concepto que tiene encima", () => {
+    // IGB (Novasoft): la prima de servicios de un empleado (372 y 373) y su renglón «Total» leído en $0.
+    reset();
+    const filas = [
+      item("1050", "A", 875_453), item("1500", "B", 117_399), item("1500", "C", 10_379), total("TOTALES", 0),
+      item("1050", "D", 875_453), item("2205", "E", 43_019), item("2205", "F", 35_018), total(null, 0),
+    ];
+    // Sin la regla, cada total se comparaba con el último concepto del empleado.
+    expect(controlSubtotales(filas).grupos.map((g) => [g.filaSubtotal, g.clasificador, g.estado])).toEqual([
+      [4, "1500", "descuadre"],
+      [8, "2205", "descuadre"],
+    ]);
+    const c = controlSubtotales(filas, undefined, NOMINA);
+    expect(c.grupos).toEqual([]);
+    expect(c.descuadres).toBe(0);
+  });
+
+  it("el total de un concepto sí se compara: mismo código o «Total <concepto>»", () => {
+    reset();
+    const filas = [
+      item("1500", "A", 100), item("1500", "B", 200), total("1500", 300),
+      item("Aportes al ICBF", "C", 61_100), item("Aportes al ICBF", "D", 70_500), total("Total Aportes al ICBF", 100_000),
+    ];
+    const c = controlSubtotales(filas, undefined, NOMINA);
+    expect(c.grupos.map((g) => [g.filaSubtotal, g.clasificador, g.estado, g.diferencia])).toEqual([
+      [3, "1500", "cuadra", 0],
+      [6, "Aportes al ICBF", "descuadre", -31_600],
+    ]);
+  });
+
+  it("el gran total del archivo se sigue reconociendo", () => {
+    // HGI «LIQUIDACION»: un «TOTALES» al pie que vale todo el detalle.
+    reset();
+    const filas = [item("01", "A", 17_082_000), item("02", "B", 2_400_000), item("31", "C", -751_316), total("TOTALES", 18_730_684)];
+    expect(controlSubtotales(filas, undefined, NOMINA)).toMatchObject({ grupos: [], granTotal: { filaNum: 4, estado: "cuadra" } });
+  });
+
+  it("esTotalDelGrupo: mismo clasificador o rótulo que lo nombra; nada sin clasificador", () => {
+    expect(esTotalDelGrupo("1500", "1500")).toBe(true);
+    expect(esTotalDelGrupo("Total de Aportes al ICBF", "aportes al icbf")).toBe(true);
+    expect(esTotalDelGrupo("TOTALES", "1500")).toBe(false);
+    expect(esTotalDelGrupo("Total 1000325013", "1500")).toBe(false);
+    expect(esTotalDelGrupo(null, "1500")).toBe(false);
+    expect(esTotalDelGrupo("1500", null)).toBe(false);
   });
 });
 
