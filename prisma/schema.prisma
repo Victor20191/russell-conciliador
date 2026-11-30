@@ -1804,6 +1804,9 @@ model VersionPatronArchivoModulo {
   hoja                 String    @map("hoja")
   filaEncabezado       Int       @map("fila_encabezado")
   primeraFilaDatos     Int       @map("primera_fila_datos")
+  /// Columnas vacías con que empieza la hoja de la muestra (`GridHoja.columnaInicial`): las columnas
+  /// del spec cuentan desde la primera con datos. Solo para mostrar las letras del archivo.
+  columnaInicial       Int       @default(0) @map("columna_inicial")
   /// Rótulos CRUDOS del encabezado de la muestra, 1:1 con las columnas ("" = vacía).
   encabezadoJson       Json      @map("encabezado_json")
   /// Mapeo reutilizable (`normalizarSpecModulo`): sin datos del cargue.

@@ -542,4 +542,14 @@ describe("columna con el importe de las filas de total", () => {
     expect(descripcionSubtotalesModulo({ subtotales: "manual", subtotalesColumna: 4, subtotalesTexto: "Total cliente", subtotalesImporteColumna: 12 }))
       .toBe("Manual: los marca la columna D cuando contiene «Total cliente» · su importe en la columna L");
   });
+
+  it("con la columna inicial de la muestra, las letras son las del archivo (las del editor)", () => {
+    // INDAER: el .xls empieza en la B, así que la columna 4 del spec es la E del archivo.
+    expect(descripcionSubtotalesModulo({ subtotales: "manual", subtotalesColumna: 4, subtotalesTexto: "Total cliente", subtotalesImporteColumna: 12 }, 1))
+      .toBe("Manual: los marca la columna E cuando contiene «Total cliente» · su importe en la columna M");
+    expect(resumenColumnasModulo(CAR, { ...base, columnas: { cuenta: 5, nit: 5, documento: 4 } }, 1))
+      .toBe("cuenta contable del archivo F · nit / cédula del tercero F · documento / factura E");
+    expect(resumenColumnasModulo(CAR, { ...base, columnas: { cuenta: 5, nit: 5, documento: 4 } }))
+      .toBe("cuenta contable del archivo E · nit / cédula del tercero E · documento / factura D");
+  });
 });

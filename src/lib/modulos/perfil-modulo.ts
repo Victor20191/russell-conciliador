@@ -402,10 +402,21 @@ export function mismoSpecModuloNormalizado(descriptor: DescriptorModulo, a: Spec
 }
 
 /**
- * Resumen legible de las columnas mapeadas («tipo de inventario B · referencia A · valor
- * total F»), en el orden de declaración del descriptor. Las columnas en 0 no aparecen.
+ * Letra Excel de una columna del spec en el archivo: las columnas del spec cuentan desde la primera
+ * columna de la hoja con datos, y `columnaInicial` son las vacías que la preceden
+ * (`GridHoja.columnaInicial`; un .xls que empieza en la B trae 1).
  */
-export function resumenColumnasModulo(descriptor: DescriptorModulo, spec: SpecModulo): string {
+function letraEnArchivo(columnaInicial: number): (numero: number) => string {
+  return (numero) => letraColumnaModulo(numero > 0 ? numero + columnaInicial : numero);
+}
+
+/**
+ * Resumen legible de las columnas mapeadas («tipo de inventario B · referencia A · valor
+ * total F»), en el orden de declaración del descriptor. Las columnas en 0 no aparecen. Con
+ * `columnaInicial`, las letras son las del archivo, las mismas que muestra el editor.
+ */
+export function resumenColumnasModulo(descriptor: DescriptorModulo, spec: SpecModulo, columnaInicial = 0): string {
+  const letra = letraEnArchivo(columnaInicial);
   const modo = modoClasificadorDe(spec);
   const partes: string[] = [];
   for (const rol of descriptor.columnas) {
@@ -414,19 +425,19 @@ export function resumenColumnasModulo(descriptor: DescriptorModulo, spec: SpecMo
       continue;
     }
     if (rol.nombre === descriptor.valor && tieneValorFormula(spec)) {
-      partes.push(`${rol.etiqueta.toLowerCase()} = ${textoValorFormula(spec.valorFormula, letraColumnaModulo)}`);
+      partes.push(`${rol.etiqueta.toLowerCase()} = ${textoValorFormula(spec.valorFormula, letra)}`);
       continue;
     }
     const numero = spec.columnas[rol.nombre] ?? 0;
-    if (numero > 0) partes.push(`${rol.etiqueta.toLowerCase()} ${letraColumnaModulo(numero)}`);
+    if (numero > 0) partes.push(`${rol.etiqueta.toLowerCase()} ${letra(numero)}`);
   }
   // Las familias no se enumeran columna a columna (pueden ser nueve): se resumen por su
   // rango y su cantidad, que es lo que el administrador necesita reconocer de un vistazo.
   for (const familia of descriptor.familiasDinamicas ?? []) {
     const columnas = spec.familias?.[familia.nombre] ?? [];
     if (columnas.length === 0) continue;
-    const primera = letraColumnaModulo(columnas[0].columna);
-    const ultima = letraColumnaModulo(columnas[columnas.length - 1].columna);
+    const primera = letra(columnas[0].columna);
+    const ultima = letra(columnas[columnas.length - 1].columna);
     const rango = columnas.length === 1 ? primera : `${primera}–${ultima}`;
     partes.push(`${familia.etiqueta.toLowerCase()} ${rango} (${columnas.length})`);
   }
@@ -436,18 +447,21 @@ export function resumenColumnasModulo(descriptor: DescriptorModulo, spec: SpecMo
 
 /**
  * Descripción del ajuste de totales del archivo para la UI. En el modo «manual» el modo por
- * sí solo no dice nada útil: hay que ver qué columna marca las filas y con qué texto.
+ * sí solo no dice nada útil: hay que ver qué columna marca las filas y con qué texto. Con
+ * `columnaInicial`, las letras son las del archivo (ver `resumenColumnasModulo`).
  */
 export function descripcionSubtotalesModulo(
   spec: Pick<SpecModulo, "subtotales" | "subtotalesColumna" | "subtotalesTexto" | "subtotalesImporteColumna">,
+  columnaInicial = 0,
 ): string {
+  const letra = letraEnArchivo(columnaInicial);
   const modo = spec.subtotales ?? "auto";
   const importe = (spec.subtotalesImporteColumna ?? 0) > 0 && modo !== "nunca"
-    ? ` · su importe en la columna ${letraColumnaModulo(spec.subtotalesImporteColumna ?? 0)}`
+    ? ` · su importe en la columna ${letra(spec.subtotalesImporteColumna ?? 0)}`
     : "";
   if (modo !== "manual") return descripcionModoSubtotales(modo) + importe;
   const columna = spec.subtotalesColumna ?? 0;
-  const donde = columna > 0 ? `la columna ${letraColumnaModulo(columna)}` : "una columna sin definir";
+  const donde = columna > 0 ? `la columna ${letra(columna)}` : "una columna sin definir";
   const texto = spec.subtotalesTexto?.trim();
   return `Manual: los marca ${donde} ${texto ? `cuando contiene «${texto}»` : "cuando trae algún valor"}${importe}`;
 }

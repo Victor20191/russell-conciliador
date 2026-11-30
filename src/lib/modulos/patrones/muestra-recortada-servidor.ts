@@ -84,6 +84,8 @@ export async function guardarMuestraRecortada(versionId: number, opciones: { ree
         muestraTamanoBytes: muestra.bytes.byteLength,
         muestraSha256: huellaSha256Archivo(muestra.bytes),
         muestraOrigen: "recorte_original",
+        // El recorte conserva las columnas del original, y el spec cuenta desde su primera con datos.
+        columnaInicial: hoja.columnaInicial ?? 0,
         // La muestra es copia del original de ESTE cliente (solo de consulta: no restringe el uso).
         muestraClienteId: original.clienteId,
         muestraClienteNombre: original.nombreCliente,

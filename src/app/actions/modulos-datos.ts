@@ -1640,7 +1640,10 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       if (sinPropuesta === MENSAJE_TIPO_FORMATO) return { rechazo: sinPropuesta };
       return {
         hoja, spec: editado, origen: "manual", patron: null,
-        propuesta: sinPropuesta ? null : { version: 1, erpId: aplicativo.id, encabezado, spec: specReutilizable },
+        propuesta: sinPropuesta ? null : {
+          version: 1, erpId: aplicativo.id, encabezado, spec: specReutilizable,
+          ...(hoja.columnaInicial ? { columnaInicial: hoja.columnaInicial } : {}),
+        },
         sinPropuesta,
       };
     };

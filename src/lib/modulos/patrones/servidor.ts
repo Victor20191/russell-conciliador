@@ -130,8 +130,9 @@ export async function listarPatronesDeModulo(descriptor: DescriptorModulo): Prom
       filaEncabezado: fila.filaEncabezado,
       primeraFilaDatos: fila.primeraFilaDatos,
       rotulos,
-      resumenColumnas: spec ? resumenColumnasModulo(descriptor, spec) : "Mapeo ilegible",
-      totales: spec ? descripcionSubtotalesModulo(spec) : "—",
+      // Letras del archivo de la muestra, las mismas que muestra el editor.
+      resumenColumnas: spec ? resumenColumnasModulo(descriptor, spec, fila.columnaInicial ?? 0) : "Mapeo ilegible",
+      totales: spec ? descripcionSubtotalesModulo(spec, fila.columnaInicial ?? 0) : "—",
       ...(spec?.lecturaEstructurada ? { lecturaEstructurada: spec.lecturaEstructurada } : {}),
       formato: spec && descriptor.crucePorTercero.detalleTercero ? formatoDeVersion(spec) : null,
       muestra: fila.muestraClaveObjeto

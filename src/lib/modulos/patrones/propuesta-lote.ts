@@ -18,6 +18,8 @@ export const PropuestaPatronLoteSchema = z.object({
   erpId: z.number().int().positive(),
   encabezado: z.array(z.string()),
   spec: SpecModuloSchema,
+  /** Columnas vacías con que empieza la hoja del archivo (`GridHoja.columnaInicial`). */
+  columnaInicial: z.number().int().min(0).optional(),
 });
 export type PropuestaPatronLote = z.infer<typeof PropuestaPatronLoteSchema>;
 

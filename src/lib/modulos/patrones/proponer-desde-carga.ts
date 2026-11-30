@@ -29,7 +29,8 @@ export async function proponerPatronDesdeCarga(tx: TransactionClient, entrada: {
   if (!original || original.moduloCodigo === "INV") return null;
   const aprendido = await aprenderPatronConfirmado(tx, {
     moduloCodigo: original.moduloCodigo, originalId: original.id, clienteId: original.clienteId,
-    erpId: propuesta.erpId, spec: propuesta.spec, encabezado: propuesta.encabezado, usuario: entrada.usuario,
+    erpId: propuesta.erpId, spec: propuesta.spec, encabezado: propuesta.encabezado,
+    columnaInicial: propuesta.columnaInicial, usuario: entrada.usuario,
   });
   // Un anexo se suma a una versión leída con otro formato: no la rebautiza.
   if (!original.esAnexo) {

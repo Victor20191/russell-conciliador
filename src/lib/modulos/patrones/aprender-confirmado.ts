@@ -44,6 +44,8 @@ export async function aprenderPatronConfirmado(tx: TransactionClient, entrada: {
   spec: SpecModulo;
   encabezado: readonly unknown[];
   versionBaseId?: number | null;
+  /** Columnas vacías con que empieza la hoja del original (`GridHoja.columnaInicial`). */
+  columnaInicial?: number;
   usuario: { id: number | null; nombre: string | null };
 }): Promise<PatronAprendido> {
   const modulo = entrada.moduloCodigo;
@@ -88,6 +90,7 @@ export async function aprenderPatronConfirmado(tx: TransactionClient, entrada: {
       estado: "validada_cliente", clienteOrigenId: entrada.clienteId, clienteOrigenNombre: original.nombreCliente,
       archivoOrigenId: original.id, versionBaseId: base?.id ?? null,
       hoja: spec.hoja, filaEncabezado: spec.filaEncabezado, primeraFilaDatos: spec.primeraFilaDatos,
+      columnaInicial: entrada.columnaInicial ?? 0,
       specJson: spec as Prisma.InputJsonValue, encabezadoJson: encabezado,
       creadoPor: entrada.usuario.nombre, creadoPorId: entrada.usuario.id,
       vecesUsado: 1, ultimoUsoEn: new Date(),
