@@ -565,6 +565,12 @@ export function fichaModuloFormatosPropios(d: DescriptorModulo): FichaAyuda {
         titulo: "Consultar y borrar",
         acciones: [
           { nombre: "N títulos", queHace: "Despliega los títulos con que se reconoce el archivo.", regla: REGLAS.verPatrones },
+          {
+            nombre: "Usos · Dónde se usó",
+            queHace: "El número de usos abre el detalle del formato, donde «Dónde se usó» lista los cargues que se leyeron con él (período, versión, si es la vigente, fecha y quién cargó), con enlace a cada uno, y los borradores sin confirmar. También dice si el cliente lo usa hoy: si su último cargue del módulo se leyó con él.",
+            regla: REGLAS.verPatrones,
+            condiciones: ["Un cargue anota su formato propio al confirmarse, cuando se cuenta el uso de ese formato."],
+          },
           { nombre: "Borrar", queHace: "Borra el formato propio del cliente.", regla: REGLAS.administrarPatrones },
         ],
       },

@@ -38,7 +38,7 @@ export default async function FormatosPropiosModuloPage({ params }: { params: Pr
         subtitle="Formatos propios de cada cliente: el mapeo de columnas que se hizo a mano al cargar sus archivos con la opción «Formato propio». Un archivo nuevo del mismo cliente con 80 % o más de coincidencia en los títulos se lee con su formato, sin importar el nombre de la hoja."
       />
       <PestanasModulo moduloCodigo={moduloCodigo} activa="formatos_propios" borradoresPendientes={borradoresPendientes + lecturasPendientes} puedeVerBorradores />
-      <FormatosPropiosClient clientes={clientes} puedeBorrar={administrar.ok} />
+      <FormatosPropiosClient clientes={clientes} puedeBorrar={administrar.ok} moduloCodigo={moduloCodigo} />
     </div>
   );
 }

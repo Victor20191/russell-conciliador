@@ -51,7 +51,8 @@
     "db:balances:estado": "tsx scripts/recalcular-estado-balances.ts",
     "db:balance:comentarios-anclas": "tsx scripts/reanclar-comentarios-balance.ts",
     "db:patrones:duplicados": "tsx scripts/patrones-duplicados.ts",
-    "db:cargues:version-patron": "tsx scripts/completar-version-patron-cargues.ts"
+    "db:cargues:version-patron": "tsx scripts/completar-version-patron-cargues.ts",
+    "db:cargues:formato-propio": "tsx scripts/completar-formato-propio-cargues.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",

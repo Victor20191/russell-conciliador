@@ -1410,6 +1410,9 @@ model ModuloDatoEncabezado {
   // Versión de patrón de archivo con que se leyó (FK suave) y su % de coincidencia.
   patronVersionId    Int?                @map("patron_version_id")
   patronCoincidencia Int?                @map("patron_coincidencia")
+  /// Formato propio del cliente (`perfiles_carga_modulo`) con que se leyó, cuando al confirmar se
+  /// contó su uso. FK suave: borrar el formato no toca el cargue.
+  formatoManualId    Int?                @map("formato_manual_id")
   // Novedades de la carga (estilo balance): observaciones libres + respuestas del checklist
   // de verificación (JSON id→{respuesta, nota}). Las alertas automáticas (p. ej. negativos)
   // NO se guardan: se recalculan al leer desde el detalle.

@@ -53,6 +53,7 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
         // «Leído con patrón SIESA v3 (100 %)» en cada período.
         patronVersionId: true,
         patronCoincidencia: true,
+        formatoManualId: true,
         ultimaCarga: true,
         cargadoPor: true,
         loteId: true,
@@ -126,7 +127,7 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
     })),
   );
 
-  const leidos = await lecturasUsadas(cargados.map((c) => ({ origen: c.origenExtraccion, patronVersionId: c.patronVersionId, patronCoincidencia: c.patronCoincidencia })));
+  const leidos = await lecturasUsadas(cargados.map((c) => ({ origen: c.origenExtraccion, patronVersionId: c.patronVersionId, patronCoincidencia: c.patronCoincidencia, formatoManualId: c.formatoManualId })));
   const leidoPorEncabezado = new Map(cargados.map((c, i) => [c.id, leidos[i]]));
 
   const filasCargados: GrupoClienteRow[] = gruposCargados.map((grupo) => ({

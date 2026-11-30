@@ -2850,6 +2850,11 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
         if (guardado.hecho === "creó") textoFormato = ` Se guardó como formato propio de ${cliente.name}.`;
         else if (guardado.hecho === "reemplazó") textoFormato = ` Se actualizó el formato propio de ${cliente.name} con este mapeo.`;
         if (guardado.hecho) detalleFormatoCargue = ` · formato propio: ${guardado.hecho}`;
+        // El cargue anota a qué formato se le contó el uso: «Formatos propios» lista dónde se usó.
+        // Un archivo agregado a un cargue existente no cambia el formato con que se leyó ese cargue.
+        if (guardado.formatoId != null && resultado.modo !== "agregar") {
+          await prisma.moduloDatoEncabezado.updateMany({ where: { id: resultado.encabezadoId }, data: { formatoManualId: guardado.formatoId } });
+        }
       } catch (e) {
         registrarError("cargarBorradorModulo.formatoPropio", e);
         textoFormato = " No se pudo guardar el formato propio del cliente; el cargue sí quedó.";

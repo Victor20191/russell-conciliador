@@ -5,6 +5,8 @@ import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/dal";
 import { logAudit } from "@/lib/audit";
 import { authorizePermiso } from "@/lib/rbac";
+import { usoDeFormatoPropio, type UsoFormatoPropioVm } from "@/lib/modulos/uso-formato-propio";
+import { leerPropuestaFormatoManualDeLote } from "@/lib/modulos/formatos-manuales";
 import { mensajeErrorBD } from "@/lib/errores";
 import { AjustesCargaModuloSchema, EditarPerfilCargaModuloSchema, type ActionState } from "@/lib/definitions";
 import { descriptorModulo, type DescriptorModulo } from "@/lib/modulos/descriptores";
@@ -377,5 +379,44 @@ export async function limpiarMemoriaCargaModuloCliente(clienteId: number, modulo
     };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("limpiarMemoriaCargaModuloCliente", e) };
+  }
+}
+
+/**
+ * En qué cargues y borradores se usó un formato propio (detalle de «Formatos propios»). Lo ve quien
+ * carga módulos, dentro de su cartera: el formato es de un cliente.
+ */
+export async function usoFormatoPropio(formatoId: number): Promise<{ ok: true; uso: UsoFormatoPropioVm } | { ok: false; message: string }> {
+  const permiso = await authorizePermiso("modulos_datos:crear");
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  if (!Number.isInteger(formatoId) || formatoId <= 0) return { ok: false, message: "Formato inválido." };
+  try {
+    const formato = await prisma.perfilCargaModulo.findUnique({ where: { id: formatoId }, select: { id: true, clienteId: true, moduloCodigo: true } });
+    if (!formato) return { ok: false, message: "El formato ya no existe." };
+    const alcance = await authorizePermiso("modulos_datos:crear", { clientId: formato.clienteId, modo: "lectura" });
+    if (!alcance.ok) return { ok: false, message: alcance.message };
+    const delCliente = { clienteId: formato.clienteId, moduloCodigo: formato.moduloCodigo };
+    const [cargues, borradores] = await Promise.all([
+      prisma.moduloDatoEncabezado.findMany({
+        where: delCliente,
+        select: { id: true, periodo: true, version: true, esOficial: true, formatoManualId: true, creadoEn: true, cargadoPor: true },
+      }),
+      prisma.moduloImportacionLote.findMany({ where: delCliente, select: { loteId: true, archivoNombre: true, creadoEn: true, specJson: true } }),
+    ]);
+    return {
+      ok: true,
+      uso: usoDeFormatoPropio(
+        formato.id,
+        cargues,
+        borradores.map((b) => ({
+          loteId: b.loteId,
+          archivoNombre: b.archivoNombre,
+          creadoEn: b.creadoEn,
+          formatoUsadoId: leerPropuestaFormatoManualDeLote(b.specJson)?.formatoUsadoId ?? null,
+        })),
+      ),
+    };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("usoFormatoPropio", e) };
   }
 }

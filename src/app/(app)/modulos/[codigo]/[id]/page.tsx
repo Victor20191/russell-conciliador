@@ -624,7 +624,7 @@ export default async function DatoModuloPage({
   const vigente = hermanos.find((hermano) => hermano.esOficial) ?? hermanos[0] ?? null;
 
   // «Leído con patrón SIESA v3 (100 %)»: con qué se leyó el archivo de esta versión.
-  const leidoCon = await lecturaUsada({ origen: encabezado.origenExtraccion, patronVersionId: encabezado.patronVersionId, patronCoincidencia: encabezado.patronCoincidencia });
+  const leidoCon = await lecturaUsada({ origen: encabezado.origenExtraccion, patronVersionId: encabezado.patronVersionId, patronCoincidencia: encabezado.patronCoincidencia, formatoManualId: encabezado.formatoManualId });
   return (
     <div>
       <div className="mb-3"><BackLink href={`/modulos/${codigo.toLowerCase()}`} label={`Volver a ${descriptor.label}`} /></div>

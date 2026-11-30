@@ -75,6 +75,8 @@ export type ResultadoGuardadoFormato = {
   estado: EstadoFormatoManual;
   /** Qué se hizo; null = nada (casilla desmarcada o no guardable). */
   hecho: "creó" | "sumó un uso" | "reemplazó" | "actualizó" | null;
+  /** El formato al que se le contó el uso (el cargue lo guarda); null si no se hizo nada. */
+  formatoId: number | null;
 };
 
 /**
@@ -96,7 +98,7 @@ export async function guardarFormatoManualConfirmado(args: {
   return transaccionSerializable(async (tx) => {
     await tomarCandadoTransaccion(tx, `formato-manual:${clienteId}:${moduloCodigo}`);
     const plan = planFormatoManual(descriptor, propuesta, await formatosManualesDelCliente(clienteId, moduloCodigo, tx));
-    if (!plan.accion || !plan.huella || !debeGuardarFormatoManual(plan.estado, args.casilla)) return { estado: plan.estado, hecho: null };
+    if (!plan.accion || !plan.huella || !debeGuardarFormatoManual(plan.estado, args.casilla)) return { estado: plan.estado, hecho: null, formatoId: null };
     const ahora = new Date();
     const spec = normalizarSpecModulo(descriptor, propuesta.spec) as Prisma.InputJsonValue;
     const guardado = { guardadoEn: ahora, guardadoPor: args.usuario?.name ?? null, guardadoPorId: args.usuario?.id ?? null };
@@ -108,20 +110,21 @@ export async function guardarFormatoManualConfirmado(args: {
       origen: "manual",
     };
     const crear = async (): Promise<ResultadoGuardadoFormato> => {
-      await tx.perfilCargaModulo.create({
+      const creado = await tx.perfilCargaModulo.create({
+        select: { id: true },
         data: {
           clienteId, moduloCodigo, ...contenido, ...guardado, vecesUsado: 1, ultimoUsoEn: ahora,
           creadoPor: args.usuario?.name ?? null, creadoPorId: args.usuario?.id ?? null,
         },
       });
-      return { estado: plan.estado, hecho: "creó" };
+      return { estado: plan.estado, hecho: "creó", formatoId: creado.id };
     };
 
     if (plan.accion.tipo === "crear") return crear();
     if (plan.accion.tipo === "sumar_uso") {
       // Solo el uso: el mapeo guardado no se toca. Si lo borraron en este instante, no pasa nada.
       await tx.perfilCargaModulo.updateMany({ where: { id: plan.accion.id }, data: { vecesUsado: { increment: 1 }, ultimoUsoEn: ahora } });
-      return { estado: plan.estado, hecho: "sumó un uso" };
+      return { estado: plan.estado, hecho: "sumó un uso", formatoId: plan.accion.id };
     }
     const actualizado = await tx.perfilCargaModulo.updateMany({
       where: { id: plan.accion.id },
@@ -129,7 +132,7 @@ export async function guardarFormatoManualConfirmado(args: {
     });
     // Borrado mientras tanto: quien confirmó pidió guardarlo, así que se crea de nuevo.
     if (actualizado.count !== 1) return crear();
-    return { estado: plan.estado, hecho: plan.accion.cambiaMapeo ? "reemplazó" : "actualizó" };
+    return { estado: plan.estado, hecho: plan.accion.cambiaMapeo ? "reemplazó" : "actualizó", formatoId: plan.accion.id };
   });
 }
 

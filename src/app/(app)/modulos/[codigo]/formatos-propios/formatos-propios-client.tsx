@@ -10,8 +10,9 @@ import { fmtDate } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { eliminarPerfilCargaModulo } from "@/app/actions/perfiles-carga-modulos";
 import type { ClienteFormatosManualesVm, FormatoManualVm } from "@/lib/modulos/formatos-manuales-servidor";
+import { UsoFormatoPropio } from "./uso-formato-propio";
 
-export default function FormatosPropiosClient({ clientes, puedeBorrar }: { clientes: ClienteFormatosManualesVm[]; puedeBorrar: boolean }) {
+export default function FormatosPropiosClient({ clientes, puedeBorrar, moduloCodigo = "" }: { clientes: ClienteFormatosManualesVm[]; puedeBorrar: boolean; moduloCodigo?: string }) {
   if (clientes.length === 0) {
     return (
       <Card>
@@ -48,7 +49,7 @@ export default function FormatosPropiosClient({ clientes, puedeBorrar }: { clien
               </thead>
               <tbody>
                 {grupo.formatos.map((formato) => (
-                  <FilaFormato key={formato.id} formato={formato} cliente={grupo.cliente} puedeBorrar={puedeBorrar} />
+                  <FilaFormato key={formato.id} formato={formato} cliente={grupo.cliente} puedeBorrar={puedeBorrar} moduloCodigo={moduloCodigo} />
                 ))}
               </tbody>
             </table>
@@ -59,7 +60,7 @@ export default function FormatosPropiosClient({ clientes, puedeBorrar }: { clien
   );
 }
 
-function FilaFormato({ formato, cliente, puedeBorrar }: { formato: FormatoManualVm; cliente: string; puedeBorrar: boolean }) {
+function FilaFormato({ formato, cliente, puedeBorrar, moduloCodigo }: { formato: FormatoManualVm; cliente: string; puedeBorrar: boolean; moduloCodigo: string }) {
   const [abierta, setAbierta] = useState(false);
   const [borrando, setBorrando] = useState(false);
   return (
@@ -79,7 +80,12 @@ function FilaFormato({ formato, cliente, puedeBorrar }: { formato: FormatoManual
         </td>
         <td className="px-3 py-2.5 text-ink-600">{formato.archivoEjemplo ?? "—"}</td>
         <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-600">
-          {formato.vecesUsado}
+          {/* El número abre el detalle, donde se ve en qué cargues se usó. */}
+          {formato.vecesUsado > 0 ? (
+            <button type="button" onClick={() => setAbierta((v) => !v)} aria-expanded={abierta} title="Ver dónde se usó" className="font-semibold text-blue-700 hover:underline">
+              {formato.vecesUsado}
+            </button>
+          ) : 0}
           {formato.ultimoUsoEn && <div className="text-[10.5px] text-ink-400">último {fmtDate(formato.ultimoUsoEn)}</div>}
         </td>
         <td className="px-3 py-2.5 text-ink-500">
@@ -100,12 +106,17 @@ function FilaFormato({ formato, cliente, puedeBorrar }: { formato: FormatoManual
       {abierta && (
         <tr className="border-t border-ink-100 bg-ink-50/60">
           <td colSpan={5} className="px-4 py-3 text-[11.5px] text-ink-600">
-            <div className="mb-1 font-semibold text-ink-700">Títulos con que se reconoce el archivo</div>
-            <div className="flex flex-wrap gap-1">
-              {formato.titulos.map((titulo, i) => (
-                <span key={`${titulo}-${i}`} className="rounded border border-ink-200 bg-white px-1.5 py-0.5 text-[11px] text-ink-700">{titulo}</span>
-              ))}
-            </div>
+            {formato.titulos.length > 0 && (
+              <>
+                <div className="mb-1 font-semibold text-ink-700">Títulos con que se reconoce el archivo</div>
+                <div className="flex flex-wrap gap-1">
+                  {formato.titulos.map((titulo, i) => (
+                    <span key={`${titulo}-${i}`} className="rounded border border-ink-200 bg-white px-1.5 py-0.5 text-[11px] text-ink-700">{titulo}</span>
+                  ))}
+                </div>
+              </>
+            )}
+            {moduloCodigo && <UsoFormatoPropio formatoId={formato.id} moduloCodigo={moduloCodigo} vecesUsado={formato.vecesUsado} />}
           </td>
         </tr>
       )}

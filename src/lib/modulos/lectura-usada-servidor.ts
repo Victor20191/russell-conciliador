@@ -14,6 +14,8 @@ export type EntradaLecturaUsada = {
   patronCoincidencia: number | null;
   /** Solo el borrador: su spec dice qué formato propio se usó y si se configuró en la carga. */
   specLote?: unknown;
+  /** Solo el cargue: el formato propio que anotó al confirmarse. */
+  formatoManualId?: number | null;
 };
 
 const comoObjeto = (v: unknown) => (v != null && typeof v === "object" ? (v as Record<string, unknown>) : null);
@@ -21,6 +23,7 @@ const comoObjeto = (v: unknown) => (v != null && typeof v === "object" ? (v as R
 /** El texto de «Leído con» de cada entrada, en el mismo orden (`null` si no hay nada que decir). */
 export async function lecturasUsadas(entradas: readonly EntradaLecturaUsada[]): Promise<(string | null)[]> {
   const formatoDe = entradas.map((e) => {
+    if (e.formatoManualId != null) return e.formatoManualId;
     const propuesta = e.specLote !== undefined ? leerPropuestaFormatoManualDeLote(e.specLote) : null;
     return propuesta?.formatoUsadoId ?? propuesta?.perfilLegadoId ?? null;
   });
