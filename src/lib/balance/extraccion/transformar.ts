@@ -21,6 +21,8 @@ const LONGITUD_MIN_IMPUTABLE = 6;
 
 export const REGLA_CUENTA_REPETIDA_OTRA_NOTACION = "Cuenta repetida en otra notación";
 export const REGLA_TERCERO_SIN_DOCUMENTO = "Tercero sin documento dentro del detalle de la cuenta";
+export const REGLA_CUENTA_CONSTRUIDA_DESDE_TERCEROS = "Saldo de la cuenta construido desde sus terceros";
+export const REGLA_TERCEROS_NO_SUMAN_TOTAL_PIE = "Los terceros no suman el total al pie de la cuenta";
 
 export type Cabecera = {
   nit: Origen;
@@ -165,7 +167,28 @@ export function normalizarCodigo(c: CeldaCruda): string {
   const base = m ? m[1] : limpio;
   // 3) Quita el sufijo alfabético final (INAC/A/AS): `236550INAC` → `236550`.
   const sinSufijo = base.replace(/[A-Za-z]+$/, "");
-  return sinSufijo.length > 0 ? sinSufijo : base;
+  const codigo = sinSufijo.length > 0 ? sinSufijo : base;
+  // 4) Código y nombre en la MISMA celda separados por espacio, con NÚMEROS dentro del
+  //    nombre («251010 LEY 50 DE 1990 Y NORMAS POSTERIORES», «417501 DEVOLUCIONES 6810»):
+  //    el token pegado deja de ser numérico y la cuenta se perdía como rótulo. Solo se
+  //    aplica cuando el resultado anterior NO es un código (no cambia lo que ya se leía).
+  if (!/^\d+$/.test(codigo)) {
+    const conNombre = /^\s*(\d+(?:[.\s]\d+)*)\s+[^\d\s]/.exec(String(c));
+    if (conNombre) return conNombre[1].replace(/[\s.]/g, "");
+  }
+  return codigo;
+}
+
+/** Quita el código del inicio del nombre cuando ambos comparten celda («110515 CAJA» → «CAJA»). */
+function nombreSinCodigo(nombre: string, codigo: string): string {
+  const m = /^\s*(\d+(?:[.\s]\d+)*)\s+(\D.*)$/.exec(nombre);
+  return m && m[1].replace(/[\s.]/g, "") === codigo ? m[2].trim() : nombre;
+}
+
+/** Código de un rótulo de total al pie, aunque traiga el nombre («Total 110515 CAJA MENOR»). */
+function codigoDeRotuloTotal(crudo: string): string | null {
+  const m = /^\s*(?:sub)?total\s*:?\s*(\d+(?:[.\s]\d+)*)(?=\s|$)/i.exec(crudo);
+  return m ? m[1].replace(/[\s.]/g, "") : null;
 }
 
 // Rótulos que SÍ cierran el bloque de terceros de una cuenta: totales y renglones de
@@ -669,6 +692,63 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
       bloqueGuion?.filas.push(r);
     }
   }
+  // Tabla dinámica «por tercero» (RESTREPO HERMANOS, 2026): la cuenta imputable viene SIN
+  // valores («110515 TARJETA PREPAGO…»), debajo sus terceros SOLO con el nombre en esa misma
+  // columna y sus importes, y al pie «Total 110515 TARJETA PREPAGO…». La fila de la cuenta
+  // no trae saldo: se CONSTRUYE sumando sus terceros y el total al pie solo lo verifica.
+  // El bloque se confirma por su estructura completa: cuenta sin valores → renglones con
+  // importes que no son subcuentas de ella → «Total» con el MISMO código. Otra cuenta, un
+  // renglón sin rótulo o un detalle «-documento» (formato de guion) lo anulan.
+  type BloqueNombre = { codigo: string; filaCuenta: number; filas: number[]; total: { si: number; db: number; cr: number; saldo: number } };
+  const bloqueNombrePorCuenta = new Map<number, BloqueNombre>();
+  const terceroDeBloqueNombre = new Map<number, BloqueNombre>();
+  const totalPiePorCodigo = new Map<string, { si: number; db: number; cr: number; saldo: number }>();
+  const columnasImporte = [cols.saldoInicial, cols.debitos, cols.creditos, cols.saldoFinal, cols.saldoFinalDebito, cols.saldoFinalCredito].filter((c) => c > 0);
+  const montosFila = (fila: CeldaCruda[]): { si: number; db: number; cr: number; saldo: number } => {
+    const si = (tieneInicial ? normalizarMonto(cell(fila, cols.saldoInicial)) : 0) ?? 0;
+    const db = normDb((cols.debitos > 0 ? normalizarMonto(cell(fila, cols.debitos)) : 0) ?? 0);
+    const cr = normCr((cols.creditos > 0 ? normalizarMonto(cell(fila, cols.creditos)) : 0) ?? 0);
+    return { si, db, cr, saldo: leerSaldoFinal(fila, cols, si, db, cr) ?? 0 };
+  };
+  {
+    let abierto: { codigo: string; filaCuenta: number; filas: number[] } | null = null;
+    const encabezado = hoja.filas[spec.filaEncabezado - 1] ?? [];
+    for (let r = spec.primeraFilaDatos - 1; r < hoja.filas.length; r++) {
+      const fila = hoja.filas[r] ?? [];
+      const crudo = texto(celdaCodigo(fila, cols));
+      // Celdas de importe VACÍAS (no en cero): un tercero con todo en 0 sigue siendo tercero.
+      const sinImportes = columnasImporte.every((c) => texto(cell(fila, c)) === "");
+      if (/^\s*(?:sub)?total\b/i.test(crudo)) {
+        // «Total 1105 CAJA»: el total de la agrupadora está al pie, no en su fila (que viene
+        // vacía). Se guarda para que la agrupadora lo muestre y se compare con sus cuentas.
+        const codigoTotal = codigoDeRotuloTotal(crudo);
+        if (codigoTotal && !/^\d+$/.test(normalizarCodigo(celdaCodigo(fila, cols))) && !totalPiePorCodigo.has(codigoTotal)) {
+          totalPiePorCodigo.set(codigoTotal, montosFila(fila));
+        }
+        if (abierto && abierto.filas.length > 0 && codigoDeRotuloTotal(crudo) === abierto.codigo) {
+          const bloque: BloqueNombre = { ...abierto, total: montosFila(fila) };
+          bloqueNombrePorCuenta.set(bloque.filaCuenta, bloque);
+          for (const indice of bloque.filas) terceroDeBloqueNombre.set(indice, bloque);
+        }
+        abierto = null;
+        continue;
+      }
+      if (esEncabezadoRepetido(fila, encabezado)) continue;
+      const codigo = normalizarCodigo(celdaCodigo(fila, cols));
+      if (sinImportes) {
+        // Cuenta sin valores propios: abre bloque (las agrupadoras lo reabren hasta la imputable).
+        if (/^\d+$/.test(codigo)) abierto = codigo.length >= LONGITUD_MIN_IMPUTABLE ? { codigo, filaCuenta: r, filas: [] } : null;
+        else if (crudo) abierto = null;
+        continue;
+      }
+      if (!abierto) continue;
+      const esSubcuenta = /^\d+$/.test(codigo) && codigo.startsWith(abierto.codigo);
+      if (!crudo || esSubcuenta || /^-[A-Z0-9]/i.test(crudo) || ROTULO_TOTAL_O_RESULTADO.test(crudo)) abierto = null;
+      else abierto.filas.push(r);
+    }
+  }
+  let cuentasConstruidasDesdeTerceros = 0;
+  const cuentasNoSumanTotalPie: string[] = [];
   // Detalle por tercero del spec: se acumula aquí porque tras `agregarPorCuenta`
   // (o el descarte por negrita) el desglose individual ya no existe.
   const filasTercero: FilaTerceroCruda[] = [];
@@ -722,6 +802,9 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
         if (code) codigoCrudo = emb[1].trim();
       }
       name = emb[2].trim();
+    } else if (cols.nombre > 0 && cols.nombre === cols.codigo && /^\d+$/.test(code)) {
+      // Código y nombre en la misma celda separados por espacio («110515 CAJA MENOR»).
+      name = nombreSinCodigo(name, code);
     }
     const encabezadoRepetido = esEncabezadoRepetido(fila, hoja.filas[spec.filaEncabezado - 1] ?? []);
     const identidadPresente = tieneIdentidadTercero(fila, cols);
@@ -827,6 +910,37 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
         saldoFinal: m.saldo,
       });
     };
+
+    // Bloque «cuenta sin valores + terceros por nombre + Total al pie»: el tercero se guarda
+    // con su nombre (el reporte no trae documento) y no entra como cuenta ni como rótulo.
+    const bloqueDelTercero = terceroDeBloqueNombre.get(r);
+    if (bloqueDelTercero) {
+      filasExcluidas++;
+      const cuentaFila = hoja.filas[bloqueDelTercero.filaCuenta] ?? [];
+      const nombreCuenta = nombreSinCodigo(texto(cell(cuentaFila, cols.nombre)), bloqueDelTercero.codigo);
+      capturarTercero(bloqueDelTercero.codigo, nombreCuenta, "", { si: si ?? 0, db: db ?? 0, cr: cr ?? 0, saldo: saldo ?? 0 }, { documento: "", nombre: codigoCrudo });
+      continue;
+    }
+    // …y la fila de la cuenta toma la suma de esos terceros (viene sin importes propios).
+    const bloqueDeLaCuenta = bloqueNombrePorCuenta.get(r);
+    if (bloqueDeLaCuenta) {
+      const suma = { si: 0, db: 0, cr: 0, saldo: 0 };
+      for (const indice of bloqueDeLaCuenta.filas) {
+        const m = montosFila(hoja.filas[indice] ?? []);
+        suma.si += m.si; suma.db += m.db; suma.cr += m.cr; suma.saldo += m.saldo;
+      }
+      const t = bloqueDeLaCuenta.total;
+      if (Math.abs(t.si - suma.si) > 1 || Math.abs(t.db - suma.db) > 1 || Math.abs(t.cr - suma.cr) > 1 || Math.abs(t.saldo - suma.saldo) > 1) {
+        cuentasNoSumanTotalPie.push(code);
+      }
+      cuentasConstruidasDesdeTerceros++;
+      name = nombreSinCodigo(name, code);
+      const mov = elegirMovimiento(suma.si, suma.db, suma.cr, suma.saldo);
+      const idx = registrar("movimiento", { si: suma.si, db: mov.db, cr: mov.cr, saldo: suma.saldo });
+      (crudasPorCodigo.get(code) ?? crudasPorCodigo.set(code, []).get(code)!).push(idx);
+      parciales.push({ code, name: name || code, si: suma.si, db: mov.db, cr: mov.cr, saldo: suma.saldo });
+      continue;
+    }
 
     if (heredaCuenta && cuentaHeredada) {
       filasExcluidas++;
@@ -1016,7 +1130,10 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
         : !esHoja(code, fila, spec, ancestros);
     if (esAgrupadora) {
       filasExcluidas++;
-      registrar("agrupadora", { si: si ?? 0, db: db ?? 0, cr: cr ?? 0, saldo: saldo ?? 0 });
+      // Agrupadora con la fila vacía y su total al pie («Total 1105 CAJA»): lleva ese total.
+      const totalPie = bloqueNombrePorCuenta.size > 0 && columnasImporte.every((c) => texto(cell(fila, c)) === "")
+        ? totalPiePorCodigo.get(code) : undefined;
+      registrar("agrupadora", totalPie ?? { si: si ?? 0, db: db ?? 0, cr: cr ?? 0, saldo: saldo ?? 0 });
       continue;
     }
 
@@ -1144,6 +1261,26 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
       valor: `${filasTerceroSinDocumento} fila(s)`,
       regla: REGLA_TERCERO_SIN_DOCUMENTO,
       accion: "Filas sin NIT dentro del detalle de una cuenta (p. ej. «*SIN NOMBRE*»): se guardaron como tercero sin documento y no se sumaron otra vez a la cuenta. Con ellas, los terceros suman el total de cada cuenta.",
+    });
+  }
+  if (cuentasConstruidasDesdeTerceros > 0) {
+    excepciones.push({
+      hoja: hoja.nombre,
+      fila: null,
+      campo: "tercero",
+      valor: `${cuentasConstruidasDesdeTerceros} cuenta(s)`,
+      regla: REGLA_CUENTA_CONSTRUIDA_DESDE_TERCEROS,
+      accion: "La fila de cada cuenta venía sin importes, con sus terceros debajo y el total al pie: el saldo de la cuenta es la suma de sus terceros, que se guardaron por nombre (el archivo no trae documento).",
+    });
+  }
+  if (cuentasNoSumanTotalPie.length > 0) {
+    excepciones.push({
+      hoja: hoja.nombre,
+      fila: null,
+      campo: "saldo",
+      valor: `${cuentasNoSumanTotalPie.length} cuenta(s): ${cuentasNoSumanTotalPie.slice(0, 15).join(", ")}${cuentasNoSumanTotalPie.length > 15 ? "…" : ""}`,
+      regla: REGLA_TERCEROS_NO_SUMAN_TOTAL_PIE,
+      accion: "Se cargó la suma de los terceros; el renglón «Total» de esas cuentas trae otro valor. Revisar el archivo.",
     });
   }
   if (filasDetalleBajoTotalTercero > 0) {

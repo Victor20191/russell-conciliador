@@ -1408,3 +1408,105 @@ describe("transformarTabular — cuenta re-listada con guiones y tercero «*SIN 
     expect(compartida.filasTercero?.map((t) => [t.codigo, t.nitTercero, t.nombreTercero])).toEqual(base.filasTercero?.map((t) => [t.codigo, t.nitTercero, t.nombreTercero]));
   });
 });
+
+describe("transformarTabular — tabla por tercero: cuenta sin valores, terceros por nombre y «Total» al pie", () => {
+  const columnas = { codigo: 1, codigoFragmentos: [], nombre: 1, saldoInicial: 2, debitos: 3, creditos: 4, saldoFinal: 5, saldoFinalDebito: 0, saldoFinalCredito: 0, tercero: 0 };
+  const hojaTabla = (totalCaja: number[] = [1400, 0, 100, 1300]): GridHoja => ({
+    nombre: "Balance",
+    filas: [
+      [null, "Saldo Inicial", "Débitos", "Créditos", "Saldo Final"],
+      ["1 ACTIVO", null, null, null, null],
+      ["11 DISPONIBLE", null, null, null, null],
+      ["1105 CAJA", null, null, null, null],
+      ["110515 TARJETA PREPAGO VISA CAJA MENOR", null, null, null, null],
+      ["BANCOLOMBIA S.A.", 500, 0, 0, 500],
+      ["3M COLOMBIA S.A.", 900, 0, 100, 800], // nombre que empieza por número: sigue siendo tercero
+      ["TERCERO SIN SALDO", 0, 0, 0, 0],
+      ["Total 110515 TARJETA PREPAGO VISA CAJA MENOR", ...totalCaja],
+      ["Total 1105 CAJA", ...totalCaja],
+      ["Total 11 DISPONIBLE", ...totalCaja],
+      ["Total 1 ACTIVO", ...totalCaja],
+      ["2 PASIVO", null, null, null, null],
+      ["25 OBLIGACIONES LABORALES", null, null, null, null],
+      ["2510 CESANTIAS CONSOLIDADAS", null, null, null, null],
+      ["251010 LEY 50 DE 1990 Y NORMAS POSTERIORES", null, null, null, null],
+      ["PEREZ GOMEZ  JUAN", 1400, 100, 0, 1300],
+      ["Total 251010 LEY 50 DE 1990 Y NORMAS POSTERIORES", 1400, 100, 0, 1300],
+      ["Total 2510 CESANTIAS CONSOLIDADAS", 1400, 100, 0, 1300],
+      ["Total 25 OBLIGACIONES LABORALES", 1400, 100, 0, 1300],
+      ["Total 2 PASIVO", 1400, 100, 0, 1300],
+      ["Total general", 2800, 100, 100, 2600],
+    ],
+  });
+
+  it("construye el saldo de cada cuenta sumando sus terceros y guarda los terceros por nombre", () => {
+    const rr = transformarTabular(spec({ columnas, signoCredito: "magnitud" }), [hojaTabla()], PARAMS);
+    expect(rr.importReady.map((c) => [c.code, c.name, c.prevBalance, c.debitos, c.creditos, c.balance])).toEqual([
+      ["110515", "TARJETA PREPAGO VISA CAJA MENOR", 1400, 0, 100, 1300],
+      ["251010", "LEY 50 DE 1990 Y NORMAS POSTERIORES", 1400, 100, 0, 1300],
+    ]);
+    expect(rr.filasTercero?.map((t) => [t.codigo, t.nitTercero, t.nombreTercero, t.saldoFinal])).toEqual([
+      ["110515", null, "BANCOLOMBIA S.A.", 500],
+      ["110515", null, "3M COLOMBIA S.A.", 800],
+      ["110515", null, "TERCERO SIN SALDO", 0],
+      ["251010", null, "PEREZ GOMEZ JUAN", 1300],
+    ]);
+    expect(rr.filasTercero?.[0].nombreCuenta).toBe("TARJETA PREPAGO VISA CAJA MENOR");
+    // Las agrupadoras vienen con la fila vacía: toman su «Total» al pie.
+    expect(rr.filasCrudas.filter((f) => f.tipoFila === "agrupadora").map((f) => [f.codigo, f.saldoInicial, f.debitos, f.creditos, f.saldoFinal])).toEqual([
+      ["1", 1400, 0, 100, 1300],
+      ["11", 1400, 0, 100, 1300],
+      ["1105", 1400, 0, 100, 1300],
+      ["2", 1400, 100, 0, 1300],
+      ["25", 1400, 100, 0, 1300],
+      ["2510", 1400, 100, 0, 1300],
+    ]);
+    expect(rr.excepciones.some((e) => e.regla === "Saldo de la cuenta construido desde sus terceros" && e.valor === "2 cuenta(s)")).toBe(true);
+    expect(rr.excepciones.some((e) => e.regla === "Los terceros no suman el total al pie de la cuenta")).toBe(false);
+    expect(rr.cuadre.partidaDobleCuadra).toBe(true);
+  });
+
+  it("da lo mismo si la estructura declara el tercero en la columna de la cuenta", () => {
+    const base = transformarTabular(spec({ columnas, signoCredito: "magnitud" }), [hojaTabla()], PARAMS);
+    for (const extra of [{ tercero: 1 }, { nombreTercero: 1 }]) {
+      const rr = transformarTabular(spec({ columnas: { ...columnas, ...extra }, signoCredito: "magnitud" }), [hojaTabla()], PARAMS);
+      expect(rr.importReady).toEqual(base.importReady);
+      expect(rr.filasTercero?.map((t) => [t.codigo, t.nombreTercero, t.saldoFinal])).toEqual(base.filasTercero?.map((t) => [t.codigo, t.nombreTercero, t.saldoFinal]));
+    }
+  });
+
+  it("avisa cuando los terceros no suman el total al pie, y carga la suma de los terceros", () => {
+    const rr = transformarTabular(spec({ columnas, signoCredito: "magnitud" }), [hojaTabla([1400, 0, 100, 9999])], PARAMS);
+    expect(rr.importReady.find((c) => c.code === "110515")?.balance).toBe(1300);
+    const aviso = rr.excepciones.find((e) => e.regla === "Los terceros no suman el total al pie de la cuenta");
+    expect(aviso?.valor).toBe("1 cuenta(s): 110515");
+  });
+
+  it("no toma como terceros las subcuentas con valores bajo una cuenta sin valores", () => {
+    const hoja: GridHoja = {
+      nombre: "Balance",
+      filas: [
+        [null, "Saldo Inicial", "Débitos", "Créditos", "Saldo Final"],
+        ["110505 CAJA", null, null, null, null],
+        ["11050501 CAJA GENERAL", 100, 0, 0, 100],
+        ["11050502 CAJA MENOR", 50, 0, 0, 50],
+        ["Total 110505 CAJA", 150, 0, 0, 150],
+      ],
+    };
+    const rr = transformarTabular(spec({ columnas, signoCredito: "magnitud" }), [hoja], PARAMS);
+    expect(rr.filasTercero).toBeUndefined();
+    expect(rr.importReady.map((c) => [c.code, c.balance])).toEqual([["11050501", 100], ["11050502", 50]]);
+  });
+});
+
+describe("normalizarCodigo — código y nombre con números en la misma celda", () => {
+  it("separa el código cuando el nombre trae números", () => {
+    expect(normalizarCodigo("251010 LEY 50 DE 1990 Y NORMAS POSTERIORES")).toBe("251010");
+    expect(normalizarCodigo("417501 DEVOLUCIONES 6810")).toBe("417501");
+    expect(normalizarCodigo("110515 TARJETA PREPAGO VISA CAJA MENOR")).toBe("110515");
+  });
+  it("no convierte en cuenta un rótulo de total ni un nombre", () => {
+    expect(/^\d+$/.test(normalizarCodigo("Total 251010 LEY 50 DE 1990"))).toBe(false);
+    expect(/^\d+$/.test(normalizarCodigo("BANCOLOMBIA CTA CTE 313 670 478 15"))).toBe(false);
+  });
+});
