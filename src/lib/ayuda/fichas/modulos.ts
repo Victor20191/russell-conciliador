@@ -343,6 +343,12 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             queHace: "Los chips de arriba filtran la tabla por grupo. Con «Ver solo novedades» o con un filtro de columna, la tabla deja de agrupar: muestra juntas solo las filas que coinciden y el orden de las columnas se aplica a todas. Sin ellos, sigue agrupada y cada grupo se abre y se cierra. La casilla de la columna «#» busca por la fila de la hoja original, la misma que muestra Excel: «376», un tramo «370-376», varias «376, 801» o «> 1000».",
             regla: REGLAS.cargarModulo,
           },
+          {
+            nombre: "Expandir todo · Contraer todo",
+            queHace: "En el encabezado del detalle: abre todos los grupos a la vista con sus filas, o los cierra todos. Respeta el grupo elegido en los chips.",
+            condiciones: ["«Expandir todo» llega hasta 5.000 filas; con más, se abren los grupos que hagan falta, se elige uno en los chips o se usa un filtro."],
+            regla: REGLAS.cargarModulo,
+          },
           { nombre: "Exportar a Excel", queHace: "Descarga lo guardado del borrador.", regla: REGLAS.cargarModulo },
           { nombre: "Versiones (N)", queHace: "Otros borradores del mismo cliente y período.", regla: REGLAS.cargarModulo },
           {

@@ -69,6 +69,10 @@ export type AgruparPorBorradorVm = {
 type VersionHermanaBorradorModulo = { loteId: string; version: number; archivoNombre: string; fecha: string };
 /** Clave del bloque único de la lista plana (con «Ver solo novedades» o un filtro activo). */
 const CLAVE_PLANO = "__plano__";
+/** Tope de filas para «Expandir todo»: más que esto, la tabla (sin virtualizar) se vuelve lenta. */
+const LIMITE_FILAS_EXPANDIR_TODO = 5_000;
+/** Cuántos grupos se piden al servidor al mismo tiempo al expandir todo. */
+const GRUPOS_A_LA_VEZ = 4;
 
 function MenuVersionesBorradorModulo({
   moduloCodigo,
@@ -701,12 +705,36 @@ export default function BorradorModuloClient({
     });
   }, [abiertos, cargandoGrupos, rolesGrupo, delta.porGrupo, filasPorGrupo, filtro, filtrosColumnas, modoPlano, orden, resumen.grupos, totalPorGrupo, verEstructura]);
 
-  const filasVisibles = gruposVista.reduce((n, g) => n + (g.cargadas?.length ?? 0), 0);
+  // Solo las de los grupos abiertos: un grupo cerrado conserva sus filas traídas, pero no se ven.
+  const filasVisibles = gruposVista.reduce((n, g) => n + (g.abierto ? g.cargadas?.length ?? 0 : 0), 0);
   const filasDelArchivoVisibles = gruposVista.reduce((n, g) => n + (g.totalFiltrado ?? g.filasDelArchivo), 0);
 
-  // Seleccionables = filas CARGADAS que NO están «en cero» (esas no se pueden reclasificar).
+  // «Expandir todo» abre los grupos a la vista y pide sus filas al servidor, de a pocos a la vez.
+  // Con más filas que el tope no se ofrece: pintarlas todas congelaría la pestaña (una nómina trae
+  // decenas de miles); ahí se abren los grupos que hagan falta, o se filtra.
+  const puedeExpandirTodo = !modoPlano && filasDelArchivoVisibles <= LIMITE_FILAS_EXPANDIR_TODO;
+  const algunGrupoCerrado = !modoPlano && gruposVista.some((g) => !g.abierto);
+  const algunGrupoAbierto = !modoPlano && gruposVista.some((g) => g.abierto);
+  const expandirTodo = async () => {
+    if (!puedeExpandirTodo) return;
+    const claves = gruposVista.map((g) => g.clasificador);
+    setAbiertos(new Set(claves));
+    const pendientes = claves.filter((k) => !filasPorGrupo[k] && !cargandoGrupos.has(k));
+    // Un filtro o un orden nuevo a mitad de camino deja de pedir los grupos que faltaban.
+    const solicitud = generacion.current;
+    let siguiente = 0;
+    const trabajador = async () => {
+      while (siguiente < pendientes.length && solicitud === generacion.current) await cargarGrupo(pendientes[siguiente++]);
+    };
+    await Promise.all(Array.from({ length: Math.min(GRUPOS_A_LA_VEZ, pendientes.length) }, trabajador));
+  };
+  // Las filas ya traídas se conservan: volver a abrir un grupo no las pide de nuevo.
+  const contraerTodo = () => setAbiertos(new Set());
+
+  // Seleccionables = filas CARGADAS de los grupos ABIERTOS que NO están «en cero» (esas no se pueden
+  // reclasificar): «Seleccionar todo lo visible» no toca filas de grupos cerrados.
   const idsSeleccionablesVista = gruposVista
-    .flatMap((g) => (g.cargadas ?? []).map((f) => efectivas.find((e) => e.filaNum === f.filaNum) ?? f))
+    .flatMap((g) => (g.abierto ? g.cargadas ?? [] : []).map((f) => efectivas.find((e) => e.filaNum === f.filaNum) ?? f))
     .filter((f) => !(f.tipoFila !== "agrupadora" && enCero(f)))
     .map((f) => f.filaNum);
   const todasVistaSeleccionadas = idsSeleccionablesVista.length > 0 && idsSeleccionablesVista.every((id) => seleccion.has(id));
@@ -1026,8 +1054,32 @@ export default function BorradorModuloClient({
                 ? " · en el orden del archivo, sin agrupar"
                 : modoPlano
                   ? " que coinciden · todas juntas, sin agrupar"
-                  : gruposVista.length > 0 ? " · abre un grupo para ver su detalle" : ""}
+                  : algunGrupoCerrado ? " · abre un grupo para ver su detalle" : ""}
             </span>
+            {!modoPlano && gruposVista.length > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void expandirTodo()}
+                  disabled={!puedeExpandirTodo || !algunGrupoCerrado}
+                  title={puedeExpandirTodo
+                    ? "Abre todos los grupos a la vista con sus filas"
+                    : `Son ${filasDelArchivoVisibles.toLocaleString("es-CO")} filas: abrirlas todas a la vez volvería lenta la tabla (hasta ${LIMITE_FILAS_EXPANDIR_TODO.toLocaleString("es-CO")}). Abre los grupos que necesites, elige uno en los chips o usa un filtro.`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-medium normal-case tracking-normal text-ink-600 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Icon name="chev-d" size={12} />Expandir todo
+                </button>
+                <button
+                  type="button"
+                  onClick={contraerTodo}
+                  disabled={!algunGrupoAbierto}
+                  title="Cierra todos los grupos"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-medium normal-case tracking-normal text-ink-600 hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Icon name="chev-r" size={12} />Contraer todo
+                </button>
+              </span>
+            )}
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {/* Filtro de la tabla, aparte de los chips de grupo: se suma al grupo elegido. */}
