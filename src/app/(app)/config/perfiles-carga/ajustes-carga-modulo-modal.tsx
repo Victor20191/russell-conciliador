@@ -506,14 +506,14 @@ function PerfilCargaModuloDetalle({
               <div className="mt-1 text-[12.5px] font-semibold tabular-nums text-ink-800">
                 Fila {perfil.estructura.filaEncabezado}
               </div>
-              <div className="mt-0.5 text-[10.5px] text-ink-400">Donde están los títulos de columna</div>
+              <div className="mt-0.5 text-[10.5px] text-ink-400">Donde están los títulos de columna · contando solo las filas con datos</div>
             </div>
             <div className="rounded-md border border-ink-150 bg-white px-3 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Inicio de los datos</div>
               <div className="mt-1 text-[12.5px] font-semibold tabular-nums text-ink-800">
                 Fila {perfil.estructura.primeraFilaDatos}
               </div>
-              <div className="mt-0.5 text-[10.5px] text-ink-400">Primera fila con ítems del módulo</div>
+              <div className="mt-0.5 text-[10.5px] text-ink-400">Primera fila con ítems del módulo · contando solo las filas con datos</div>
             </div>
           </div>
 
@@ -624,7 +624,7 @@ function PerfilCargaModuloDetalle({
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-ink-600">Fila del encabezado</span>
+              <span className="text-[11px] font-medium text-ink-600">Fila del encabezado <span className="font-normal text-ink-400">· sin contar las filas vacías</span></span>
               <input
                 type="number"
                 min={1}
@@ -634,7 +634,7 @@ function PerfilCargaModuloDetalle({
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-ink-600">Primera fila con datos</span>
+              <span className="text-[11px] font-medium text-ink-600">Primera fila con datos <span className="font-normal text-ink-400">· sin contar las filas vacías</span></span>
               <input
                 type="number"
                 min={2}

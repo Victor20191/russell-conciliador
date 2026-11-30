@@ -51,6 +51,7 @@ import { confirmarAprendizajeInventario } from "@/lib/modulos/asistencia-inventa
 import { proponerPatronDesdeCarga } from "@/lib/modulos/patrones/proponer-desde-carga";
 import { guardarMuestraRecortada } from "@/lib/modulos/patrones/muestra-recortada-servidor";
 import { debeGuardarPatron, leerPropuestaPatronDeLote, motivoNoProponible, type PropuestaPatronLote } from "@/lib/modulos/patrones/propuesta-lote";
+import { filaExcelDe } from "@/lib/modulos/filas-excel";
 import { procesoErpDeModulo } from "@/lib/erp-procesos";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
 import { confirmacionValor, detalleAuditoriaValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
@@ -375,6 +376,11 @@ export type AnalisisModulo = {
    * relativas a la grilla; el asistente suma este desplazamiento para mostrar la letra de Excel.
    */
   columnaInicial?: number;
+  /**
+   * Fila de Excel de las primeras filas de la grilla (la lectura se salta las vacías): el editor
+   * muestra y recibe las filas como se ven en Excel (`src/lib/modulos/filas-excel.ts`).
+   */
+  filasExcel?: number[];
   encabezado?: CeldaMuestra[];
   muestraFilas?: CeldaMuestra[][];
   /**
@@ -1643,6 +1649,8 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
         propuesta: sinPropuesta ? null : {
           version: 1, erpId: aplicativo.id, encabezado, spec: specReutilizable,
           ...(hoja.columnaInicial ? { columnaInicial: hoja.columnaInicial } : {}),
+          filaEncabezadoExcel: filaExcelDe(hoja.filasFisicas, editado.filaEncabezado),
+          primeraFilaDatosExcel: filaExcelDe(hoja.filasFisicas, editado.primeraFilaDatos),
         },
         sinPropuesta,
       };

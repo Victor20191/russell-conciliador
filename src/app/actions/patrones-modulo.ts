@@ -23,6 +23,7 @@ import { sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
 import { seleccionarHojaModulo } from "@/lib/modulos/extraccion/seleccion-hoja";
 import { vistaAnalisisHoja } from "@/lib/modulos/extraccion/vista-analisis";
 import { letraColumnaModulo, normalizarSpecModulo, validarSpecModulo } from "@/lib/modulos/perfil-modulo";
+import { filaExcelDe } from "@/lib/modulos/filas-excel";
 import { confirmacionValor, detalleAuditoriaValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { textoValorFormula, tieneValorFormula } from "@/lib/modulos/extraccion/valor-formula";
 import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
@@ -607,6 +608,8 @@ export async function crearVersionPatron(formData: FormData): Promise<ActionStat
           filaEncabezado: spec.filaEncabezado,
           primeraFilaDatos: spec.primeraFilaDatos,
           columnaInicial: hoja.columnaInicial ?? 0,
+          filaEncabezadoExcel: filaExcelDe(hoja.filasFisicas, spec.filaEncabezado),
+          primeraFilaDatosExcel: filaExcelDe(hoja.filasFisicas, spec.primeraFilaDatos),
           encabezadoJson: encabezado,
           specJson: spec as Prisma.InputJsonValue,
           muestraClaveObjeto: clave,
@@ -682,6 +685,8 @@ export async function subirMuestraVersionPatron(formData: FormData): Promise<Act
           filaEncabezado: spec.filaEncabezado,
           primeraFilaDatos: spec.primeraFilaDatos,
           columnaInicial: hojaMuestra.columnaInicial ?? 0,
+          filaEncabezadoExcel: filaExcelDe(hojaMuestra.filasFisicas, spec.filaEncabezado),
+          primeraFilaDatosExcel: filaExcelDe(hojaMuestra.filasFisicas, spec.primeraFilaDatos),
           encabezadoJson: encabezado,
           specJson: spec as Prisma.InputJsonValue,
         } : {}),

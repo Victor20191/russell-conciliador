@@ -1807,6 +1807,11 @@ model VersionPatronArchivoModulo {
   /// Columnas vacías con que empieza la hoja de la muestra (`GridHoja.columnaInicial`): las columnas
   /// del spec cuentan desde la primera con datos. Solo para mostrar las letras del archivo.
   columnaInicial       Int       @default(0) @map("columna_inicial")
+  /// Filas de Excel (contando las vacías) del encabezado y de la primera fila de datos en el archivo
+  /// de la versión; `filaEncabezado`/`primeraFilaDatos` cuentan solo las filas con datos. Solo para
+  /// mostrarlas como se ven en Excel; null = no se sabe (versión sin archivo).
+  filaEncabezadoExcel  Int?      @map("fila_encabezado_excel")
+  primeraFilaDatosExcel Int?     @map("primera_fila_datos_excel")
   /// Rótulos CRUDOS del encabezado de la muestra, 1:1 con las columnas ("" = vacía).
   encabezadoJson       Json      @map("encabezado_json")
   /// Mapeo reutilizable (`normalizarSpecModulo`): sin datos del cargue.

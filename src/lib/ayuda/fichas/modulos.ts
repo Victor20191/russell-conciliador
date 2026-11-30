@@ -104,7 +104,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Ajustes avanzados de lectura",
-            queHace: "Cambian la fila de encabezado, la primera fila de datos y la columna de cada campo. Si con esos ajustes el archivo no se puede leer, el motivo aparece junto al botón y «Deshacer mis ajustes» vuelve a la última lectura que sí salió.",
+            queHace: "Cambian la fila de encabezado, la primera fila de datos (con su número de fila en Excel, contando las vacías) y la columna de cada campo. Si con esos ajustes el archivo no se puede leer, el motivo aparece junto al botón y «Deshacer mis ajustes» vuelve a la última lectura que sí salió.",
             regla: REGLAS.cargarModulo,
             aplica: esInv,
           },
@@ -485,7 +485,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
         acciones: [
           {
             nombre: "Nuevo patrón · Nueva versión · Nueva a partir de esta",
-            queHace: "Crea una versión a partir de una muestra, con el mapeo de columnas y la prueba de lectura.",
+            queHace: "Crea una versión a partir de una muestra, con el mapeo de columnas y la prueba de lectura. La fila de encabezado y la primera fila de datos se escriben como se ven en Excel, contando las filas vacías; si la primera fila de datos está vacía, se toma la siguiente con datos.",
             regla: REGLAS.administrarPatrones,
           },
           {

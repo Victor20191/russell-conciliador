@@ -54,6 +54,7 @@ import { AvisosColumnaDoble } from "./avisos-columna-doble";
 import { conModoTercero, modoTerceroDe, muestraPareceCabecera, type ModoTercero } from "@/lib/modulos/cartera/modo-tercero";
 import { familiaDibujo, muestraPareceSeccion } from "@/lib/modulos/dibujos-formato";
 import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
+import { CampoFilaExcel } from "./campo-fila-excel";
 import { MuestraDeColumnas, PreguntaModoClasificador, PreguntaModoTercero, PreguntaTipoFormato, PreguntaTotales } from "./dibujos-formato";
 
 export type RolModulo = {
@@ -481,14 +482,9 @@ export function EditorMapeoModulo({
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[11px] font-medium text-ink-600">Fila de encabezado</span>
-          <input type="number" min={1} value={spec.filaEncabezado} onChange={(e) => setEnc(Math.max(1, Number(e.target.value) || 1))} className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 tabular-nums text-ink-700 outline-none focus:border-blue-400" />
-        </label>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[11px] font-medium text-ink-600">Primera fila de datos</span>
-          <input type="number" min={1} value={spec.primeraFilaDatos} onChange={(e) => setDat(Math.max(1, Number(e.target.value) || 1))} className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 tabular-nums text-ink-700 outline-none focus:border-blue-400" />
-        </label>
+        {/* Filas como se ven en Excel, contando las vacías; el mapeo guarda la fila de la grilla. */}
+        <CampoFilaExcel etiqueta="Fila de encabezado" indice={spec.filaEncabezado} filasExcel={analisis.filasExcel} modo="exacta" onCambiar={setEnc} />
+        <CampoFilaExcel etiqueta="Primera fila de datos" indice={spec.primeraFilaDatos} filasExcel={analisis.filasExcel} modo="siguiente" onCambiar={setDat} />
       </div>
 
       <div className="overflow-hidden rounded-md border border-ink-150">

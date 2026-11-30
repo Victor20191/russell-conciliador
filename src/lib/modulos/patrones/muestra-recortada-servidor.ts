@@ -8,6 +8,7 @@ import { almacenamientoDisponible, eliminarObjeto, obtenerObjeto, subirObjeto } 
 import { claveMuestraPatronModulo, huellaSha256Archivo } from "../archivo-original";
 import { descriptorModulo } from "../descriptores";
 import { SpecModuloSchema } from "../extraccion/esquema";
+import { filaExcelDe } from "../filas-excel";
 import { normalizarSpecModulo } from "../perfil-modulo";
 import { FILAS_DATOS_MUESTRA, generarMuestraRecortada } from "./muestra-recortada";
 
@@ -86,6 +87,8 @@ export async function guardarMuestraRecortada(versionId: number, opciones: { ree
         muestraOrigen: "recorte_original",
         // El recorte conserva las columnas del original, y el spec cuenta desde su primera con datos.
         columnaInicial: hoja.columnaInicial ?? 0,
+        filaEncabezadoExcel: filaExcelDe(hoja.filasFisicas, spec.filaEncabezado),
+        primeraFilaDatosExcel: filaExcelDe(hoja.filasFisicas, spec.primeraFilaDatos),
         // La muestra es copia del original de ESTE cliente (solo de consulta: no restringe el uso).
         muestraClienteId: original.clienteId,
         muestraClienteNombre: original.nombreCliente,

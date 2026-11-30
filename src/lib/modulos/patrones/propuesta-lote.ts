@@ -20,6 +20,9 @@ export const PropuestaPatronLoteSchema = z.object({
   spec: SpecModuloSchema,
   /** Columnas vacías con que empieza la hoja del archivo (`GridHoja.columnaInicial`). */
   columnaInicial: z.number().int().min(0).optional(),
+  /** Filas de Excel (contando las vacías) del encabezado y de la primera fila de datos del archivo. */
+  filaEncabezadoExcel: z.number().int().positive().optional(),
+  primeraFilaDatosExcel: z.number().int().positive().optional(),
 });
 export type PropuestaPatronLote = z.infer<typeof PropuestaPatronLoteSchema>;
 

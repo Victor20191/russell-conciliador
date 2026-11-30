@@ -46,6 +46,9 @@ export async function aprenderPatronConfirmado(tx: TransactionClient, entrada: {
   versionBaseId?: number | null;
   /** Columnas vacías con que empieza la hoja del original (`GridHoja.columnaInicial`). */
   columnaInicial?: number;
+  /** Filas de Excel (contando las vacías) del encabezado y de la primera fila de datos del original. */
+  filaEncabezadoExcel?: number;
+  primeraFilaDatosExcel?: number;
   usuario: { id: number | null; nombre: string | null };
 }): Promise<PatronAprendido> {
   const modulo = entrada.moduloCodigo;
@@ -91,6 +94,8 @@ export async function aprenderPatronConfirmado(tx: TransactionClient, entrada: {
       archivoOrigenId: original.id, versionBaseId: base?.id ?? null,
       hoja: spec.hoja, filaEncabezado: spec.filaEncabezado, primeraFilaDatos: spec.primeraFilaDatos,
       columnaInicial: entrada.columnaInicial ?? 0,
+      filaEncabezadoExcel: entrada.filaEncabezadoExcel ?? null,
+      primeraFilaDatosExcel: entrada.primeraFilaDatosExcel ?? null,
       specJson: spec as Prisma.InputJsonValue, encabezadoJson: encabezado,
       creadoPor: entrada.usuario.nombre, creadoPorId: entrada.usuario.id,
       vecesUsado: 1, ultimoUsoEn: new Date(),

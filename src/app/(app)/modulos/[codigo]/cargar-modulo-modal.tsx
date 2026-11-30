@@ -20,6 +20,7 @@ import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { fechaCorteSugeridaDe, mesActualColombia, motivoFechaFutura, motivoPeriodoFuturo, nombrePeriodo, rangoDelPeriodo } from "@/lib/fecha-cargue";
 import { letraColumnaModulo } from "@/lib/modulos/perfil-modulo";
 import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
+import { filaExcelDe } from "@/lib/modulos/filas-excel";
 import { textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
 import { agruparPorMapeadas, agruparPorPreseleccion, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import { INFO_TIPO_FORMATO, tipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
@@ -1862,7 +1863,7 @@ function CargarModal({
           )}
           <dl className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-md border border-ink-150 bg-ink-50 px-3 py-2 text-[11.5px] text-ink-600 sm:grid-cols-[auto_1fr]">
             <dt className="font-medium text-ink-700">Hoja</dt>
-            <dd className="min-w-0 break-words">«{spec.hoja}» · encabezado en la fila {spec.filaEncabezado} · datos desde la fila {spec.primeraFilaDatos} · {analisis.totalFilas} filas</dd>
+            <dd className="min-w-0 break-words">«{spec.hoja}» · encabezado en la fila {filaExcelDe(analisis.filasExcel, spec.filaEncabezado)} · datos desde la fila {filaExcelDe(analisis.filasExcel, spec.primeraFilaDatos)} · {analisis.totalFilas} filas</dd>
             <dt className="font-medium text-ink-700">Columnas</dt>
             <dd className="min-w-0 break-words">{resumenMapeo(respuestaCentro === "no" ? sinCentro(spec) : spec, roles, clasificadorRol, analisis.columnaInicial ?? 0) || "—"}</dd>
             {conNivelCartera && (() => {

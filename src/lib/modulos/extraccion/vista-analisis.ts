@@ -6,6 +6,7 @@
 // Nómina, los meses que trae el archivo.
 import type { CeldaCruda, GridHoja } from "@/lib/balance/extraccion/ingesta";
 import type { DescriptorModulo } from "../descriptores";
+import { filasExcelVentana } from "../filas-excel";
 import { avisoHojasGemelas, hojasConMismoEncabezado } from "../hojas-gemelas";
 import { resumirPeriodos, type ResumenPeriodo } from "../nomina/periodo";
 import type { SpecModulo } from "./esquema";
@@ -41,6 +42,11 @@ export type VistaAnalisisHoja = {
   ancho: number;
   /** Columnas vacías con que empieza la hoja (`GridHoja.columnaInicial`). */
   columnaInicial?: number;
+  /**
+   * Fila de Excel de las primeras filas de la grilla (`filasExcelVentana`): el editor muestra y
+   * recibe las filas como se ven en Excel. Ausente si el archivo no tiene filas vacías arriba.
+   */
+  filasExcel?: number[];
   encabezado: CeldaMuestra[];
   muestraFilas: CeldaMuestra[][];
   /** Últimas filas con contenido, con su número de fila real. */
@@ -87,6 +93,7 @@ export function vistaAnalisisHoja(
     : null;
   const avisoHoja = seleccion ? avisoSeleccionHoja(seleccion.puntajes, hoja.nombre) : null;
   const advertenciaHojas = [avisoHoja, avisoGemelas].filter((aviso): aviso is string => aviso != null).join(" ");
+  const filasExcel = filasExcelVentana(hoja.filasFisicas);
 
   // Nómina: qué meses trae el archivo con este mapeo, para que el usuario vea qué entra al corte.
   const periodosDetectados = descriptor.nomina?.periodoPorFila
@@ -101,6 +108,7 @@ export function vistaAnalisisHoja(
     totalFilas: hoja.filasFisicas?.at(-1) ?? hoja.filas.length,
     ancho,
     ...(hoja.columnaInicial ? { columnaInicial: hoja.columnaInicial } : {}),
+    ...(filasExcel ? { filasExcel } : {}),
     encabezado,
     muestraFilas,
     muestraCola,

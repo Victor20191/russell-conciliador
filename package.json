@@ -53,7 +53,8 @@
     "db:patrones:duplicados": "tsx scripts/patrones-duplicados.ts",
     "db:cargues:version-patron": "tsx scripts/completar-version-patron-cargues.ts",
     "db:cargues:formato-propio": "tsx scripts/completar-formato-propio-cargues.ts",
-    "db:patrones:columna-inicial": "tsx scripts/completar-columna-inicial-patrones.ts"
+    "db:patrones:columna-inicial": "tsx scripts/completar-columna-inicial-patrones.ts",
+    "db:patrones:filas-excel": "tsx scripts/completar-filas-excel-patrones.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",

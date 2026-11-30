@@ -20,6 +20,7 @@ export type VersionPatronVm = {
   version: number;
   estado: EstadoPatron;
   hoja: string;
+  /** Filas del encabezado y de los datos en la muestra, como se ven en Excel (si se conocen). */
   filaEncabezado: number;
   primeraFilaDatos: number;
   /** Rótulos del encabezado con que se reconoce el archivo (sin vacíos). */
@@ -127,8 +128,9 @@ export async function listarPatronesDeModulo(descriptor: DescriptorModulo): Prom
       version: fila.version,
       estado: esEstadoPatron(fila.estado) ? fila.estado : "inactiva",
       hoja: fila.hoja,
-      filaEncabezado: fila.filaEncabezado,
-      primeraFilaDatos: fila.primeraFilaDatos,
+      // Como en Excel (contando las filas vacías); la versión sin archivo muestra la fila de la grilla.
+      filaEncabezado: fila.filaEncabezadoExcel ?? fila.filaEncabezado,
+      primeraFilaDatos: fila.primeraFilaDatosExcel ?? fila.primeraFilaDatos,
       rotulos,
       // Letras del archivo de la muestra, las mismas que muestra el editor.
       resumenColumnas: spec ? resumenColumnasModulo(descriptor, spec, fila.columnaInicial ?? 0) : "Mapeo ilegible",
