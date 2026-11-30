@@ -285,7 +285,10 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
     id: "modulo.borrador",
     titulo: `Borrador · ${d.label}`,
     proposito: "Revisa lo que se leyó del archivo, corrige filas y confirma la carga.",
-    antesDeEmpezar: ["Las ediciones de filas quedan pendientes hasta «Guardar cambios»."],
+    antesDeEmpezar: [
+      "Arriba, el mapa del proceso muestra los pasos de la conciliación y resalta que vas en el cargue.",
+      "Las ediciones de filas quedan pendientes hasta «Guardar cambios».",
+    ],
     etapas: [
       {
         titulo: "Revisar la lectura",
@@ -592,7 +595,11 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
     titulo: `Cargue de ${d.label}`,
     proposito:
       "Un cargue del módulo: a qué cuenta va cada grupo (Consolidado), el detalle del archivo, el cruce contra el balance y las novedades. Aquí se marca cada diferencia y se cierra la conciliación en firme.",
-    antesDeEmpezar: [requisitoBalance(d), "Con la conciliación en firme, el cargue es de solo lectura."],
+    antesDeEmpezar: [
+      "Arriba, en la versión vigente, el mapa del proceso marca los pasos cumplidos (patrón, borrador, cargue, asignación de cuentas, cruce contable, alertas y marcas atendidas, habilitado para cierre y conciliación en firme), resalta en cuál vas y dice qué falta para avanzar.",
+      requisitoBalance(d),
+      "Con la conciliación en firme, el cargue es de solo lectura.",
+    ],
     etapas: [
       {
         titulo: "Consultar",

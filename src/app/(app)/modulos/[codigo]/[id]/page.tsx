@@ -40,6 +40,8 @@ import type { ClaseNomina } from "@/lib/modulos/nomina/homologacion";
 import { cuentasClientePorClasificador, motivoPropuestaClasificador, proponerCuentaDeClasificador, type PropuestaCuentaClasificador } from "@/lib/modulos/cuenta-clasificador";
 import { leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
 import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
+import { MapaProceso } from "@/components/mapa-proceso";
+import { mapaCargueModulo } from "@/lib/mapa-proceso/mapa";
 
 export default async function DatoModuloPage({
   params,
@@ -625,6 +627,20 @@ export default async function DatoModuloPage({
 
   // «Leído con patrón SIESA v3 (100 %)»: con qué se leyó el archivo de esta versión.
   const leidoCon = await lecturaUsada({ origen: encabezado.origenExtraccion, patronVersionId: encabezado.patronVersionId, patronCoincidencia: encabezado.patronCoincidencia, formatoManualId: encabezado.formatoManualId });
+  // Mapa del proceso: se arma con lo que la página ya calculó (cruce, marcas, alertas y cierre).
+  const motivoSinCruce = cruce.bloqueo ?? cruce.motivoSinBalance?.mensaje ?? null;
+  const sinMarca = (r: { pendientes: number; desactualizadas: number } | null | undefined): number => (r ? r.pendientes + r.desactualizadas : 0);
+  const mapaProceso = mapaCargueModulo({
+    sinCuenta: cruce.cruceContable ? cruce.cruceContable.sinCuenta.length : consolidadoVm.filter((c) => c.cuentas4.length === 0).length,
+    multiAsignado: cruce.cruceContable?.multiAsignado.length ?? 0,
+    cruceCalculado: cruce.cruceContable != null && !cruce.bloqueo,
+    motivoSinCruce,
+    marcasPendientes: sinMarca(cruce.resumenMarcas) + (exigeTercero ? sinMarca(cruceTercero?.resumenMarcas) : 0) + sinMarca(cruce.resumenMarcasControl),
+    alertasPendientes: alertasComentario.filter((a) => a.estado !== "comentada").length,
+    motivoNoCerrable: evaluacionCierre ? (evaluacionCierre.ok ? null : evaluacionCierre.motivo) : motivoSinCruce ?? "Falta el cruce contable.",
+    enFirme: cierreRow?.estado === ESTADO_CIERRE_FIRME,
+  });
+
   return (
     <div>
       <div className="mb-3"><BackLink href={`/modulos/${codigo.toLowerCase()}`} label={`Volver a ${descriptor.label}`} /></div>
@@ -651,6 +667,8 @@ export default async function DatoModuloPage({
           </Link>
         </div>
       )}
+      {/* En qué parte del proceso va la conciliación del período (solo la versión vigente). */}
+      {encabezado.esOficial && <MapaProceso className="mb-4" pasos={mapaProceso} />}
       <DatoCargadoClient
         moduloCodigo={moduloCodigo}
         moduloLabel={descriptor.label}

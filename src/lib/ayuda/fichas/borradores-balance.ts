@@ -67,6 +67,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
   proposito:
     "La estructura que se leyó del archivo, todavía sin homologar. Aquí corriges la lectura, revisas que cuadre y la cargas como balance oficial.",
   antesDeEmpezar: [
+    "Arriba, el mapa del proceso muestra los pasos del balance, resalta que vas en el cargue y dice qué falta para poder cargar el borrador.",
     "Los cambios del árbol no se aplican hasta pulsar «Guardar cambios».",
     "Para cargar se necesitan cliente, período (no futuro y confirmado) y tipo de balance.",
     "Quien puede revisar balances pero no cargarlos abre el borrador en modo consulta: lo revisa y lo puede descartar.",

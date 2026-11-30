@@ -27,6 +27,8 @@ import { formatoManualDelBorrador } from "@/lib/modulos/formatos-manuales-servid
 import BorradorModuloClient from "./borrador-detail-client";
 import { propsCargaDeModulo } from "../../props-carga";
 import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
+import { MapaProceso } from "@/components/mapa-proceso";
+import { mapaBorradorModulo } from "@/lib/mapa-proceso/mapa";
 
 export default async function BorradorModuloPage({ params }: { params: Promise<{ codigo: string; loteId: string }> }) {
   await requirePermiso("modulos_datos:crear");
@@ -269,6 +271,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
         title={`Borrador · ${descriptor.label}`}
         subtitle={`${versionActual ? `v${versionActual} · ` : ""}${lote.archivoNombre}${lote.archivoTam ? ` · ${lote.archivoTam}` : ""}.${leidoCon ? ` Leído con ${leidoCon}.` : ""} Revisa el mapeo y confirma la carga.`}
       />
+      <MapaProceso className="mb-4" pasos={mapaBorradorModulo()} />
       <BorradorModuloClient
         // Cambiar «Agrupar por» cambia las claves de los grupos: la pantalla se remonta.
         key={`${loteId}:${originalInventario?.revisionAsistencia ?? 0}:${agruparPor ?? ""}`}

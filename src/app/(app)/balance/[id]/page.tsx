@@ -42,7 +42,9 @@ import { ExcepcionTercerosCard } from "./excepcion-terceros-card";
 import { esCapturaDeMovimientos } from "@/lib/balance/movimientos-tercero-constantes";
 import { cierresFirmes, cuentasBloqueadas } from "@/lib/conciliacion/verificar-bloqueo";
 import { ConciliacionEnFirmeBanner, type BloqueoCuentaVm, type CierreFirmeVm } from "./conciliacion-en-firme";
-import { evaluarCierreBalance, mensajePrevalidadorParaCerrar } from "@/lib/balance/cierre-balance";
+import { evaluarCierreBalance, mensajeCierreBloqueado, mensajePrevalidadorParaCerrar } from "@/lib/balance/cierre-balance";
+import { MapaProceso } from "@/components/mapa-proceso";
+import { mapaBalance } from "@/lib/mapa-proceso/mapa";
 import { evaluarReemplazoBalance } from "@/lib/balance/reemplazo-balance";
 import { leerDescuadreAlCargar } from "@/lib/balance/cuadre-borrador";
 import { EliminarBalanceCorteButton, ReemplazarBalanceButton, type ReemplazoVm } from "./acciones-corte";
@@ -426,6 +428,18 @@ export default async function BalanceDetailPage({ params, searchParams }: { para
             )}
           </div>
         }
+      />
+
+      {/* En qué parte del proceso va el balance, con lo que esta página ya calculó. */}
+      <MapaProceso
+        className="mb-3"
+        pasos={mapaBalance({
+          sinMapeo: resumenAlertas.sinMapeo,
+          alertasPendientes: resumenAlertas.naturaleza.pendientes,
+          mensajePrevalidador: mensajePrevalidadorCierre,
+          mensajeCierre: bloqueoCierre ? mensajeCierreBloqueado(bloqueoCierre) : null,
+          cerrado: balance.estaCongelado,
+        })}
       />
 
       <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-500">

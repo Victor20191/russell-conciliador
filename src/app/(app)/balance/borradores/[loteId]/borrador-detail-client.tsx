@@ -11,6 +11,8 @@ import { useRouter } from "next/navigation";
 import { Icon, type IconName, IconoEnTexto } from "@/components/icons";
 import { PREFIJOS_TERCERO_CONSERVADOS, describirGruposTercero } from "@/lib/balance/staging-tercero";
 import { Card, Chip, PageHeader } from "@/components/ui";
+import { MapaProceso } from "@/components/mapa-proceso";
+import { mapaBorradorBalance } from "@/lib/mapa-proceso/mapa";
 import { AvisoRegimenSimple } from "@/components/aviso-regimen-simple";
 import { Modal } from "@/components/modal";
 import {
@@ -1349,6 +1351,26 @@ export default function BorradorDetailClient({
     </button>
   );
 
+  // Qué falta para poder cargar el borrador: lo dice el botón «Cargar balance» y el mapa del proceso.
+  const motivoNoCargable: string | null =
+    clienteSelId == null || !periodoIni || !periodoFin
+      ? "Falta el cliente o el período"
+      : errorPeriodo
+        ? errorPeriodo
+        : !periodoListo
+          ? "Confirma el período del balance"
+          : aperturaBalance == null
+            ? "Indica si el balance es por cuenta o por terceros"
+            : hayCambios
+              ? "Guarda o descarta los cambios antes de cargar"
+              : faltaComentarioPromocion
+                ? comentariosFaltantes.length === 1 ? "Falta el comentario obligatorio" : "Faltan comentarios obligatorios"
+                : manipulacionesPendientes.length > 0
+                  ? "Hay reubicaciones entre clases contables pendientes de revisión"
+                  : bloqueoCorte
+                    ? bloqueoCorte.mensaje
+                    : null;
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -1386,6 +1408,7 @@ export default function BorradorDetailClient({
           </div>
         }
       />
+      {!soloLectura && <MapaProceso pasos={mapaBorradorBalance({ motivoNoCargable })} />}
       {clientes.find((c) => c.id === clienteSelId)?.regimenSimple && <AvisoRegimenSimple />}
       <PartesBalanceResumen partes={partes} />
       <CuentasRepetidasPartesAviso
@@ -1830,25 +1853,7 @@ export default function BorradorDetailClient({
             <button
               type="submit"
               disabled={cargando || asignandoCliente || guardandoPeriodo || guardandoApertura || hayCambios || clienteSelId == null || !periodoListo || aperturaBalance == null || faltaComentarioPromocion || manipulacionesPendientes.length > 0 || bloqueoCorte != null}
-              title={
-                clienteSelId == null || !periodoIni || !periodoFin
-                  ? "Falta el cliente o el período"
-                  : errorPeriodo
-                    ? errorPeriodo
-                  : !periodoListo
-                    ? "Confirma el período del balance"
-                  : aperturaBalance == null
-                    ? "Indica si el balance es por cuenta o por terceros"
-                  : hayCambios
-                    ? "Guarda o descarta los cambios antes de cargar"
-                    : faltaComentarioPromocion
-                      ? comentariosFaltantes.length === 1 ? "Falta el comentario obligatorio" : "Faltan comentarios obligatorios"
-                      : manipulacionesPendientes.length > 0
-                        ? "Hay reubicaciones entre clases contables pendientes de revisión"
-                      : bloqueoCorte
-                        ? bloqueoCorte.mensaje
-                      : undefined
-              }
+              title={motivoNoCargable ?? undefined}
               className="rounded-md bg-navy-700 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60"
             >
               {cargando
