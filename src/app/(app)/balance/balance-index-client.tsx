@@ -27,6 +27,9 @@ export type CorteRow = {
   id: number;
   /** Período COMPLETO del balance («Diciembre 2025», «Enero 2025 – Diciembre 2025»). */
   period: string;
+  /** Extremos del período para el listado: «1 Enero 2026» y «30 Septiembre 2026». */
+  desde: string;
+  hasta: string;
   versions: number;
   status: string; complete: number; lastUpload: string;
   /** Quién confirmó el cargue de esta versión (`cargadoPor`); null si no quedó registrado. */
@@ -151,7 +154,10 @@ export default function BalanceIndexClient({
  * Anchos fijos de la rejilla (18/Oct/2026): todas las tarjetas comparten las mismas columnas, así
  * Estado, Mapeo o Última carga quedan en la misma posición en cada cliente. `null` = el resto (Balance).
  */
-const COLUMNAS: (number | null)[] = [176, null, 108, 60, 184, 144, 116, 180, 170, 56];
+// La primera (Período) es la flexible: adentro lleva dos subcolumnas de ancho fijo
+// (`REJILLA_PERIODO`), así la fecha final de todos los renglones queda en la misma vertical.
+const REJILLA_PERIODO = "grid w-[300px] grid-cols-[140px_12px_140px] items-baseline gap-x-1";
+const COLUMNAS: (number | null)[] = [null, 108, 60, 184, 144, 116, 180, 170, 56];
 
 function Columnas() {
   return <colgroup>{COLUMNAS.map((ancho, i) => <col key={i} style={ancho ? { width: ancho } : undefined} />)}</colgroup>;
@@ -261,12 +267,12 @@ function ClientsTab({ clients }: { clients: ClientGroup[] }) {
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1300px] table-fixed text-[12.5px]">
+              <table className="w-full min-w-[1360px] table-fixed text-[12.5px]">
                 <Columnas />
                 <thead>
                   <tr className="border-b border-ink-100 text-left text-[11px] uppercase tracking-wider text-ink-500">
-                    <th className="px-3 py-2 font-semibold">Corte</th>
-                    <th className="px-3 py-2 font-semibold">Balance</th>
+                    {/* Centrado sobre las dos fechas (el ancho de `REJILLA_PERIODO`). */}
+                    <th className="px-3 py-2 font-semibold"><span className="block w-[300px] text-center">Período</span></th>
                     <th className="px-3 py-2 font-semibold">Tipo</th>
                     <th className="px-3 py-2 text-right font-semibold">Vers.</th>
                     <th className="px-3 py-2 font-semibold">Estado</th>
@@ -313,49 +319,27 @@ const FRANJA_ESTADO_CORTE: Record<EstadoCorte, string> = {
 };
 
 /**
- * Celda del CORTE (18/Oct/2026): abarca todas las filas de sus balances. Trae la fecha y, si son
- * varios, cuántos y si sus saldos finales coinciden (enlace al panel «Balances del mismo corte»),
- * con una franja del color del estado.
- */
-function CeldaCorte({ grupo }: { grupo: CorteGroup }) {
-  const varios = grupo.rows.length > 1;
-  return (
-    <td
-      rowSpan={grupo.rows.length}
-      className={`border-b border-ink-100 px-3 py-2.5 ${varios ? `border-l-[3px] bg-ink-50/60 align-top ${FRANJA_ESTADO_CORTE[grupo.estado]}` : "align-middle"}`}
-    >
-      <div className="font-medium text-ink-800">{grupo.fechaCorte}</div>
-      {varios && (
-        <>
-          <div className="mt-0.5 text-[11px] text-ink-500">{grupo.rows.length} balances</div>
-          <Link
-            href={`/balance/${grupo.rows[0].id}#corte`}
-            className="mt-1.5 inline-block"
-            title="Los balances con la misma fecha de corte deben coincidir en sus saldos finales. Abre la comparación."
-          >
-            <Chip label={etiquetaEstadoCorte(grupo.estado, grupo.cuentasDiferentes ?? null)} tone={TONO_ESTADO_CORTE[grupo.estado]} />
-          </Link>
-        </>
-      )}
-    </td>
-  );
-}
-
-/**
- * Un balance vigente del listado, con su período completo. La primera fila de cada corte pinta la
- * celda del corte; las filas de un corte que difiere van con fondo rojo suave.
+ * Un balance vigente del listado. El PERÍODO va en una sola celda con sus dos fechas en
+ * subcolumnas fijas: la fecha final queda en la misma vertical en todos los renglones y los
+ * balances del mismo corte se reconocen de un vistazo. Los de un corte con varios balances
+ * llevan una franja del color de su estado y, en el primero, cuántos son y si sus saldos
+ * finales coinciden (enlace al panel «Balances del mismo corte»); si difieren, fondo rojo suave.
  */
 function FilaCorte({ p, grupo, primera, ultima }: { p: CorteRow; grupo: CorteGroup; primera: boolean; ultima: boolean }) {
   const apertura = parsearApertura(p.apertura);
   const etiquetaFila = apertura ? `${p.period} · ${etiquetaApertura(p.apertura)}` : p.period;
-  const difiere = grupo.estado === "inconsistente" && grupo.rows.length > 1;
+  const varios = grupo.rows.length > 1;
+  const difiere = grupo.estado === "inconsistente" && varios;
   return (
     <tr className={`${ultima ? "border-b border-ink-100" : "border-b border-ink-50"} ${difiere ? "bg-err-100" : ""} hover:bg-ink-50`}>
-      {primera && <CeldaCorte grupo={grupo} />}
-      <td className="px-3 py-2.5">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <Link href={`/balance/${p.id}`} className="font-medium text-ink-800 hover:text-blue-600 hover:underline" title={`Abrir ${etiquetaFila}`}>
-            {p.period}
+      {/* La franja de 3 px se descuenta del relleno: las fechas no se corren respecto a los demás renglones. */}
+      <td className={`py-2.5 pr-3 ${varios ? `border-l-[3px] pl-[9px] ${FRANJA_ESTADO_CORTE[grupo.estado]}` : "pl-3"}`}>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Link href={`/balance/${p.id}`} className={`${REJILLA_PERIODO} text-ink-800 hover:text-blue-600 hover:underline`} title={`Abrir ${etiquetaFila}`}>
+            <span className="text-right">{p.desde}</span>
+            <span className="text-center text-ink-400">–</span>
+            {/* La fecha de corte, contra la que concilian los módulos, va resaltada. */}
+            <span className="font-bold">{p.hasta}</span>
           </Link>
           {/* AVISO de balance partido, igual que la carga fraccionada de los módulos:
               la versión listada no salió de un solo archivo. */}
@@ -365,6 +349,17 @@ function FilaCorte({ p, grupo, primera, ultima }: { p: CorteRow; grupo: CorteGro
             </span>
           )}
         </span>
+        {varios && primera && (
+          <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500">
+            {grupo.rows.length} balances con corte al {grupo.fechaCorte}
+            <Link
+              href={`/balance/${grupo.rows[0].id}#corte`}
+              title="Los balances con la misma fecha de corte deben coincidir en sus saldos finales. Abre la comparación."
+            >
+              <Chip label={etiquetaEstadoCorte(grupo.estado, grupo.cuentasDiferentes ?? null)} tone={TONO_ESTADO_CORTE[grupo.estado]} />
+            </Link>
+          </span>
+        )}
       </td>
       <td className="px-3 py-2.5">
         {/* Lo declaró quien cargó el archivo; en un período partido es la clave del renglón. */}

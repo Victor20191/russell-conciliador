@@ -19,3 +19,13 @@ export function etiquetaPeriodo(inicio: string, fin: string): string {
   const nombre = (mm: string, yyyy: string) => `${MESES_LARGOS[Number(mm) - 1] ?? mm} ${yyyy}`;
   return a[1] === b[1] && a[2] === b[2] ? nombre(b[2], b[1]) : `${nombre(a[2], a[1])} – ${nombre(b[2], b[1])}`;
 }
+
+/**
+ * Fecha de un extremo del período para el listado: `2026-09-30` → «30 Septiembre 2026»
+ * (sin cero a la izquierda). Recibe la fecha de calendario ISO, sin zona horaria.
+ */
+export function fechaLargaPeriodo(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  return `${Number(m[3])} ${MESES_LARGOS[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
+}

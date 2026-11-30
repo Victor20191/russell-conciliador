@@ -11,6 +11,7 @@ import BalanceIndexClient, {
 import { fmtDateTime } from "@/lib/format";
 import { estadoBalance } from "@/lib/balance/estado-balance";
 import { agruparPorCorte, estadoDelCorte, fechaCorteISO, lineasDelCorte } from "@/lib/balance/corte";
+import { fechaLargaPeriodo } from "@/lib/balance/periodo";
 import { cargarComparacionesDeClientes } from "@/lib/balance/comparacion-corte-servidor";
 import { leerPartesArchivo } from "@/lib/balance/partes-archivo";
 import { porcentajeCompletitud } from "@/lib/balance/completitud";
@@ -41,7 +42,7 @@ export default async function BalancePage() {
       where: whereCliente,
       orderBy: { creadoEn: "desc" },
       select: {
-        id: true, clienteId: true, nombreCliente: true, nit: true, periodo: true, periodoFin: true, version: true,
+        id: true, clienteId: true, nombreCliente: true, nit: true, periodo: true, periodoInicio: true, periodoFin: true, version: true,
         estaCongelado: true, estado: true, completitud: true, ultimaCarga: true, cargadoPor: true,
         mapeadas: true, sinMapear: true, filasTotales: true, aperturaBalance: true, creadoEn: true,
         archivosCargue: true, loteId: true,
@@ -130,7 +131,8 @@ export default async function BalancePage() {
           const rows: CorteRow[] = lineas.map((l) => {
             const b = l.vigente;
             return {
-              key: l.clave, id: b.id, period: b.periodo, apertura: l.apertura, versions: l.versiones.length,
+              key: l.clave, id: b.id, period: b.periodo,
+              desde: fechaLargaPeriodo(fechaCorteISO(b.periodoInicio)), hasta: fechaLargaPeriodo(fechaCorteISO(b.periodoFin)), apertura: l.apertura, versions: l.versiones.length,
               // De los conteos, no de la columna guardada: las versiones anteriores la
               // redondeaban y 341 de 342 cuentas se veían «100 %».
               status: estadoBalance(b), complete: porcentajeCompletitud(b.mapeadas, b.sinMapear), lastUpload: b.ultimaCarga ? fmtDateTime(b.ultimaCarga) : "",

@@ -9,7 +9,7 @@ vi.mock("./cargar-balance-modal", () => ({ CargarBalanceButton: () => null }));
 vi.stubGlobal("React", React);
 
 const fila = (over: Partial<CorteRow> & Pick<CorteRow, "key" | "id" | "period">): CorteRow => ({
-  versions: 1, status: "En proceso con alertas", complete: 100, lastUpload: "05/Sep/2026 12:31 p. m.", uploadedBy: null,
+  desde: "1 Septiembre 2026", hasta: "30 Septiembre 2026", versions: 1, status: "En proceso con alertas", complete: 100, lastUpload: "05/Sep/2026 12:31 p. m.", uploadedBy: null,
   mapped: 178, unmapped: 0, total: 178, apertura: "cuenta", inconsistente: false, enFirme: [], ...over,
 });
 
@@ -18,13 +18,13 @@ const fila = (over: Partial<CorteRow> & Pick<CorteRow, "key" | "id" | "period">)
 const CORTE_DIC: CorteGroup = {
   key: "9::2025-12-31", fechaCorte: "31/12/2025", estado: "inconsistente", cuentasDiferentes: 76,
   rows: [
-    fila({ key: "dic", id: 316, period: "Diciembre 2025", apertura: "tercero", status: "Cerrado", inconsistente: true }),
-    fila({ key: "anual", id: 274, period: "Enero 2025 – Diciembre 2025", apertura: "tercero", versions: 2, inconsistente: true }),
+    fila({ key: "dic", id: 316, period: "Diciembre 2025", desde: "1 Diciembre 2025", hasta: "31 Diciembre 2025", apertura: "tercero", status: "Cerrado", inconsistente: true }),
+    fila({ key: "anual", id: 274, period: "Enero 2025 – Diciembre 2025", desde: "1 Enero 2025", hasta: "31 Diciembre 2025", apertura: "tercero", versions: 2, inconsistente: true }),
   ],
 };
 const CORTE_MAR: CorteGroup = {
   key: "9::2026-03-31", fechaCorte: "31/03/2026", estado: "unico",
-  rows: [fila({ key: "mar", id: 120, period: "Marzo 2026", mapped: 399, total: 400, unmapped: 1 })],
+  rows: [fila({ key: "mar", id: 120, period: "Marzo 2026", desde: "1 Marzo 2026", hasta: "31 Marzo 2026", mapped: 399, total: 400, unmapped: 1 })],
 };
 const CLIENTE: ClientGroup = { clientId: 9, clientName: "KAKARAKA S.A.S.", clientNit: "800070771", cortes: [CORTE_DIC, CORTE_MAR] };
 
@@ -41,13 +41,16 @@ describe("listado de balances · pestaña «Audit log»", () => {
 });
 
 describe("listado de balances · agrupado por fecha de corte", () => {
-  it("una celda de corte abarca sus balances, con la fecha, cuántos son y su estado", () => {
+  it("el período va en una sola celda con las dos fechas, y el corte dice cuántos balances son y su estado", () => {
     const html = render([CLIENTE]);
-    expect(html).toMatch(/<td rowSpan="2"[^>]*>.*31\/12\/2025/);
-    expect(html).toContain(">2 balances<");
+    expect(html).not.toContain("rowSpan");
+    expect(html).toContain(">Período</span></th>");
+    expect(html).not.toContain(">Corte<");
+    // La fecha final va en su propia subcolumna, igual en los dos balances del corte.
+    expect(html.match(/<span class="font-bold">31 Diciembre 2025<\/span>/g) ?? []).toHaveLength(2);
+    expect(html).toContain('<span class="text-right">1 Enero 2025</span>');
+    expect(html.match(/2 balances con corte al 31\/12\/2025/g) ?? []).toHaveLength(1);
     expect(html).toContain(">Difieren · 76 cuenta(s)<");
-    expect(html).toContain("Diciembre 2025");
-    expect(html).toContain("Enero 2025 – Diciembre 2025");
     expect(html).toContain("/balance/316");
     expect(html).toContain("/balance/274");
     // Ya no hay fila de rótulo ni el «└» de antes.
@@ -78,11 +81,11 @@ describe("listado de balances · agrupado por fecha de corte", () => {
     expect(html).not.toContain(">Inconsistente<");
   });
 
-  it("un corte con un solo balance trae solo su fecha, sin conteo ni estado", () => {
+  it("un corte con un solo balance trae solo su período, sin conteo ni estado", () => {
     const html = render([{ ...CLIENTE, cortes: [CORTE_MAR] }]);
-    expect(html).toContain("Marzo 2026");
-    expect(html).toContain("31/03/2026");
-    expect(html).not.toContain("balances<");
+    expect(html).toContain('<span class="text-right">1 Marzo 2026</span>');
+    expect(html).toContain('<span class="font-bold">31 Marzo 2026</span>');
+    expect(html).not.toContain("balances con corte");
     expect(html).not.toContain("border-l-");
     expect(html).toContain("1 sin mapeo");
   });

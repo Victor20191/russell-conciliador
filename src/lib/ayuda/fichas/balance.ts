@@ -23,6 +23,7 @@ export const FICHA_BALANCE_LISTADO: FichaAyuda = {
     "Los balances de comprobación cargados, agrupados por cliente y por fecha de corte. Desde aquí se carga un balance nuevo y se abre el detalle de cada uno.",
   antesDeEmpezar: [
     "La lista muestra los clientes de tu cartera.",
+    "La columna «Período» trae la fecha inicial y la final de cada balance; la final queda alineada en todos los renglones, así se ve cuáles terminan en el mismo corte. Si un corte tiene varios balances, el primero dice cuántos son y si coinciden.",
     "Para cargar, el cliente debe tener su aplicativo de contabilidad (ERP) en la ficha del cliente.",
   ],
   etapas: [
