@@ -7,6 +7,7 @@
  * busquen y ordenen igual.
  */
 import { claveNit } from "@/lib/nit";
+import { MESES_LARGOS } from "@/lib/format";
 
 export type DireccionOrden = "asc" | "desc";
 
@@ -199,4 +200,48 @@ export function filtrarGruposPorEstado<G extends { periodos: PeriodoConEstado[] 
     const periodos = grupo.periodos.filter((periodo) => estadoPeriodoModulo(periodo) === estado);
     return periodos.length > 0 ? [{ ...grupo, periodos }] : [];
   });
+}
+
+/**
+ * Filtros por AÑO y por CORTE del listado de cargues. El período de un cargue es su mes
+ * (`2026-09`) y su corte es el último día de ese mes. `null` = sin filtrar por ese dato.
+ */
+export type FiltroPeriodoModulo = { anio: string | null; periodo: string | null };
+export const SIN_FILTRO_PERIODO_MODULO: FiltroPeriodoModulo = { anio: null, periodo: null };
+
+export const anioDePeriodoModulo = (periodo: string): string => periodo.slice(0, 4);
+
+/** `2026-09` → «30 Septiembre 2026» (fin de mes); otro formato se deja como viene. */
+export function etiquetaCortePeriodoModulo(periodo: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(periodo);
+  if (!m) return periodo;
+  const ultimoDia = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate();
+  return `${ultimoDia} ${MESES_LARGOS[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
+}
+
+/** Deja los períodos del año y del corte pedidos, y quita la tarjeta del cliente que queda vacía. */
+export function filtrarGruposPorPeriodo<G extends { periodos: { periodo: string }[] }>(
+  grupos: readonly G[],
+  filtro: FiltroPeriodoModulo,
+): G[] {
+  if (!filtro.anio && !filtro.periodo) return [...grupos];
+  return grupos.flatMap((grupo) => {
+    const periodos = grupo.periodos.filter((p) =>
+      (!filtro.anio || anioDePeriodoModulo(p.periodo) === filtro.anio) && (!filtro.periodo || p.periodo === filtro.periodo));
+    return periodos.length > 0 ? [{ ...grupo, periodos }] : [];
+  });
+}
+
+/** Años y cortes que existen en el listado, del más reciente al más antiguo. */
+export function opcionesPeriodoModulo(
+  grupos: readonly { periodos: { periodo: string }[] }[],
+  anio: string | null,
+): { anios: string[]; cortes: { valor: string; etiqueta: string }[] } {
+  const periodos = [...new Set(grupos.flatMap((g) => g.periodos.map((p) => p.periodo)))].sort((a, b) => b.localeCompare(a));
+  return {
+    anios: [...new Set(periodos.map(anioDePeriodoModulo))],
+    cortes: periodos
+      .filter((p) => !anio || anioDePeriodoModulo(p) === anio)
+      .map((p) => ({ valor: p, etiqueta: etiquetaCortePeriodoModulo(p) })),
+  };
 }

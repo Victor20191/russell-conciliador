@@ -193,3 +193,46 @@ describe("estado del período en el listado de cargados", () => {
     expect(grupos[0].periodos).toHaveLength(2);
   });
 });
+
+describe("filtros por año y corte del listado de cargues", async () => {
+  const { etiquetaCortePeriodoModulo, filtrarGruposPorPeriodo, opcionesPeriodoModulo, SIN_FILTRO_PERIODO_MODULO } = await import("./listado");
+  const grupos = [
+    { cliente: "A", periodos: [{ periodo: "2026-09" }, { periodo: "2026-02" }, { periodo: "2025-12" }] },
+    { cliente: "B", periodos: [{ periodo: "2026-09" }] },
+    { cliente: "C", periodos: [{ periodo: "2025-12" }] },
+  ];
+
+  it("el corte de un período es el último día de su mes", () => {
+    expect(etiquetaCortePeriodoModulo("2026-09")).toBe("30 Septiembre 2026");
+    expect(etiquetaCortePeriodoModulo("2026-02")).toBe("28 Febrero 2026");
+    expect(etiquetaCortePeriodoModulo("2024-02")).toBe("29 Febrero 2024");
+    expect(etiquetaCortePeriodoModulo("otro")).toBe("otro");
+  });
+
+  it("sin filtros no quita nada", () => {
+    expect(filtrarGruposPorPeriodo(grupos, SIN_FILTRO_PERIODO_MODULO)).toEqual(grupos);
+  });
+
+  it("por año deja los períodos de ese año y quita los clientes sin ninguno", () => {
+    expect(filtrarGruposPorPeriodo(grupos, { anio: "2025", periodo: null })).toEqual([
+      { cliente: "A", periodos: [{ periodo: "2025-12" }] },
+      { cliente: "C", periodos: [{ periodo: "2025-12" }] },
+    ]);
+  });
+
+  it("por corte deja solo ese período", () => {
+    expect(filtrarGruposPorPeriodo(grupos, { anio: null, periodo: "2026-09" }).map((g) => g.cliente)).toEqual(["A", "B"]);
+  });
+
+  it("ofrece años y cortes del más reciente al más antiguo, y los cortes del año elegido", () => {
+    expect(opcionesPeriodoModulo(grupos, null)).toEqual({
+      anios: ["2026", "2025"],
+      cortes: [
+        { valor: "2026-09", etiqueta: "30 Septiembre 2026" },
+        { valor: "2026-02", etiqueta: "28 Febrero 2026" },
+        { valor: "2025-12", etiqueta: "31 Diciembre 2025" },
+      ],
+    });
+    expect(opcionesPeriodoModulo(grupos, "2025").cortes).toEqual([{ valor: "2025-12", etiqueta: "31 Diciembre 2025" }]);
+  });
+});

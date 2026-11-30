@@ -195,6 +195,11 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
         acciones: [
           { nombre: "Ver cargue", queHace: "Abre el cargue: Consolidado, cruce contable y novedades.", regla: REGLAS.verModulo },
           { nombre: "Estado: Todos · Vigente · Cerrado", queHace: "Filtra los períodos por conciliación en firme.", regla: REGLAS.verModulo },
+          {
+            nombre: "Año · Corte",
+            queHace: "Deja solo los períodos de un año o de un corte (el fin de mes del período). Se combinan entre sí, con el estado y con el buscador.",
+            regla: REGLAS.verModulo,
+          },
         ],
       },
     ],

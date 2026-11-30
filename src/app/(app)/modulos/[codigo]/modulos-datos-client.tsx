@@ -22,6 +22,11 @@ import {
   estadoPeriodoModulo,
   filtrarGruposCargaModulo,
   filtrarGruposPorEstado,
+  filtrarGruposPorPeriodo,
+  opcionesPeriodoModulo,
+  anioDePeriodoModulo,
+  SIN_FILTRO_PERIODO_MODULO,
+  type FiltroPeriodoModulo,
   type EstadoPeriodoModulo,
 } from "@/lib/modulos/listado";
 import { alcancesEliminacionModuloPermitidos } from "@/lib/modulos/alcance-eliminacion";
@@ -277,18 +282,31 @@ function CargadosPorCliente({
   opcionesAgruparPor?: OpcionAgruparPor[] | null;
 }) {
   const [estado, setEstado] = useState<EstadoPeriodoModulo | null>(null);
-  const conteoEstados = useMemo(() => contarPeriodosPorEstado(grupos), [grupos]);
+  // Año y corte se aplican antes que el estado: los contadores del estado los respetan.
+  const [filtroPeriodo, setFiltroPeriodo] = useState<FiltroPeriodoModulo>(SIN_FILTRO_PERIODO_MODULO);
+  const opcionesPeriodo = useMemo(() => opcionesPeriodoModulo(grupos, filtroPeriodo.anio), [grupos, filtroPeriodo.anio]);
+  const gruposDelPeriodo = useMemo(() => filtrarGruposPorPeriodo(grupos, filtroPeriodo), [grupos, filtroPeriodo]);
+  const hayFiltroPeriodo = filtroPeriodo.anio !== null || filtroPeriodo.periodo !== null;
+  const cambiarFiltroPeriodo = (cambio: Partial<FiltroPeriodoModulo>) =>
+    setFiltroPeriodo((actual) => {
+      const nuevo = { ...actual, ...cambio };
+      // Al cambiar de año, un corte de otro año deja de aplicar.
+      return nuevo.periodo && nuevo.anio && anioDePeriodoModulo(nuevo.periodo) !== nuevo.anio ? { ...nuevo, periodo: null } : nuevo;
+    });
+  const conteoEstados = useMemo(() => contarPeriodosPorEstado(gruposDelPeriodo), [gruposDelPeriodo]);
   // Primero el estado (recorta los períodos) y luego el buscador: filtra la tarjeta entera cuando
   // identifica al cliente y, si no, solo los períodos que coinciden.
   const visibles = useMemo(
-    () => filtrarGruposCargaModulo(filtrarGruposPorEstado(grupos, estado), busqueda),
-    [grupos, estado, busqueda],
+    () => filtrarGruposCargaModulo(filtrarGruposPorEstado(gruposDelPeriodo, estado), busqueda),
+    [gruposDelPeriodo, estado, busqueda],
   );
   const pg = usePagination(visibles, 50);
   const { resetToFirstPage } = pg;
   useEffect(() => {
     resetToFirstPage();
-  }, [busqueda, estado, resetToFirstPage]);
+  }, [busqueda, estado, filtroPeriodo, resetToFirstPage]);
+  const claseSelectorPeriodo = (activo: boolean) =>
+    `h-8 rounded-md border bg-white px-2 text-[12px] font-normal normal-case tracking-normal text-ink-700 shadow-sm outline-none transition focus:border-blue-400 ${activo ? "border-blue-300 bg-blue-100" : "border-ink-200"}`;
 
   if (grupos.length === 0) {
     return (
@@ -316,7 +334,31 @@ function CargadosPorCliente({
         <span className="text-[11px] text-ink-400">
           {grupos.length === 1 ? "1 cliente" : `${grupos.length} clientes`}
         </span>
-        <div className="ml-auto">
+        <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+            Año
+            <select
+              value={filtroPeriodo.anio ?? ""}
+              onChange={(event) => cambiarFiltroPeriodo({ anio: event.target.value || null })}
+              aria-label="Filtrar por año"
+              className={claseSelectorPeriodo(filtroPeriodo.anio !== null)}
+            >
+              <option value="">Todos</option>
+              {opcionesPeriodo.anios.map((anio) => <option key={anio} value={anio}>{anio}</option>)}
+            </select>
+          </label>
+          <label className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+            Corte
+            <select
+              value={filtroPeriodo.periodo ?? ""}
+              onChange={(event) => cambiarFiltroPeriodo({ periodo: event.target.value || null })}
+              aria-label="Filtrar por corte"
+              className={claseSelectorPeriodo(filtroPeriodo.periodo !== null)}
+            >
+              <option value="">Todos</option>
+              {opcionesPeriodo.cortes.map((corte) => <option key={corte.valor} value={corte.valor}>{corte.etiqueta}</option>)}
+            </select>
+          </label>
           <FiltroEstadoListado estado={estado} setEstado={setEstado} conteo={conteoEstados} opciones={ESTADOS_PERIODO_MODULO} />
         </div>
       </div>
@@ -326,7 +368,9 @@ function CargadosPorCliente({
           <div className="px-4 py-10 text-center text-[12.5px] text-ink-400">
             {estado
               ? `No se encontraron períodos en estado «${ESTADOS_PERIODO_MODULO.find((e) => e.valor === estado)?.etiqueta}»${busqueda.trim() ? " con esa búsqueda" : ""}.`
-              : "No se encontraron cargues con ese archivo, NIT, razón social o período."}
+              : hayFiltroPeriodo
+                ? `No hay cargues de ese año o corte${busqueda.trim() ? " con esa búsqueda" : ""}.`
+                : "No se encontraron cargues con ese archivo, NIT, razón social o período."}
           </div>
         </Card>
       )}
