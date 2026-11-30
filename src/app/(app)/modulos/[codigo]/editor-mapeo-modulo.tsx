@@ -53,6 +53,7 @@ import { avisosColumnaDoble, type AvisoColumnaDoble, type SumaDelRol } from "@/l
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
 import { conModoTercero, modoTerceroDe, muestraPareceCabecera, type ModoTercero } from "@/lib/modulos/cartera/modo-tercero";
 import { familiaDibujo, muestraPareceSeccion } from "@/lib/modulos/dibujos-formato";
+import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { MuestraDeColumnas, PreguntaModoClasificador, PreguntaModoTercero, PreguntaTipoFormato, PreguntaTotales } from "./dibujos-formato";
 
 export type RolModulo = {
@@ -504,11 +505,13 @@ export function EditorMapeoModulo({
             const campoRol: CampoErrorMapeo = { tipo: "rol", rol: rc.nombre };
             const conFormula = rc.nombre === rolValor && tieneValorFormula(spec);
             const invalido = rolConError === rc.nombre;
+            // El agrupador no tiene que ser esa columna literal: sirve otra que agrupe los renglones.
+            const etiquetaCampo = rc.nombre === clasificadorRol ? etiquetaAgrupador(rc.etiqueta) : rc.etiqueta;
             return (
               <div key={rc.nombre} className="flex flex-col gap-1.5 px-3 py-2.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className={`text-[12px] font-medium leading-snug ${invalido ? "text-err-700" : "text-ink-700"}`}>
-                    {rc.etiqueta}
+                    {etiquetaCampo}
                     {rc.requerido && !rolDerivado(rc, spec.columnas) && !conFormula && <span className="text-err-700"> *</span>}
                   </span>
                   {conFormula && (
@@ -542,7 +545,7 @@ export function EditorMapeoModulo({
                 <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
                   <select
                     id={idCampoMapeo(uid, campoRol)}
-                    aria-label={rc.etiqueta}
+                    aria-label={etiquetaCampo}
                     aria-invalid={invalido || undefined}
                     aria-describedby={invalido ? idMensajeCampoMapeo(uid, campoRol) : undefined}
                     value={rc.nombre === clasificadorRol && modo === "global" ? -1 : spec.columnas[rc.nombre] ?? 0}
@@ -669,7 +672,7 @@ export function EditorMapeoModulo({
         ) : (
           <PreguntaModoClasificador
             familia={familia}
-            etiqueta={clasificadorEtiqueta}
+            etiqueta={etiquetaAgrupador(clasificadorEtiqueta)}
             valor={modo}
             onCambiar={setModo}
             recomendado={modoRecomendado}

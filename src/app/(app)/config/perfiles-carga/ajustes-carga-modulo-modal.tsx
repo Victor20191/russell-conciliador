@@ -32,6 +32,7 @@ import { avisosColumnaDoble } from "@/lib/modulos/columna-doble";
 import { AvisosColumnaDoble } from "@/app/(app)/modulos/[codigo]/avisos-columna-doble";
 import { PreguntaModoClasificador, PreguntaModoTercero, PreguntaTotales } from "@/app/(app)/modulos/[codigo]/dibujos-formato";
 import { familiaDibujo } from "@/lib/modulos/dibujos-formato";
+import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 
 const TIPO_LEGIBLE: Record<string, string> = {
   texto: "Texto",
@@ -536,7 +537,7 @@ function PerfilCargaModuloDetalle({
                     <tr key={rol.nombre} className="border-t border-ink-100">
                       <td className="px-3 py-2 font-medium text-ink-700">
                         <span className="flex flex-wrap items-center gap-1.5">
-                          {rol.etiqueta}
+                          {esClasificador ? etiquetaAgrupador(rol.etiqueta) : rol.etiqueta}
                           {esClasificador && (
                             <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-blue-700">clasifica</span>
                           )}
@@ -564,7 +565,7 @@ function PerfilCargaModuloDetalle({
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-md border border-ink-150 bg-white px-3 py-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Cómo viene el {etiquetaClasificador.toLowerCase()}</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Cómo viene el agrupador</div>
               <div className="mt-1 text-[11.5px] font-semibold leading-relaxed text-ink-700">
                 {descripcionModoClasificador(modoGuardado, etiquetaClasificador)}
               </div>
@@ -654,7 +655,7 @@ function PerfilCargaModuloDetalle({
                 return (
                   <label key={rol.nombre} className="flex flex-col gap-1 rounded-md border border-ink-150 p-2.5">
                     <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-ink-700">
-                      {rol.etiqueta}
+                      {esClasificador ? etiquetaAgrupador(rol.etiqueta) : rol.etiqueta}
                       {rol.requerido && <span className="text-err-700">*</span>}
                       {esClasificador && (
                         <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-blue-700">clasifica</span>
@@ -667,7 +668,7 @@ function PerfilCargaModuloDetalle({
                       value={deshabilitado ? 0 : numero}
                       disabled={deshabilitado}
                       onChange={(evento) => cambiarColumna(rol.nombre, Number(evento.target.value))}
-                      aria-label={`Número de columna para ${rol.etiqueta}`}
+                      aria-label={`Número de columna para ${esClasificador ? etiquetaAgrupador(rol.etiqueta) : rol.etiqueta}`}
                       className={`${CLASE_INPUT} px-2 py-1.5 tabular-nums`}
                     />
                     <span className={`text-[10px] ${!deshabilitado && numero > 0 ? "font-medium text-blue-600" : "text-ink-400"}`}>
@@ -681,11 +682,11 @@ function PerfilCargaModuloDetalle({
           </fieldset>
 
           <fieldset className="grid grid-cols-1 gap-3 border-t border-ink-100 pt-3 sm:grid-cols-2">
-            <legend className="mb-2 pr-2 text-[12px] font-semibold text-ink-800">3. Cómo viene el {etiquetaClasificador.toLowerCase()}</legend>
+            <legend className="mb-2 pr-2 text-[12px] font-semibold text-ink-800">3. Cómo viene el agrupador</legend>
             <div className="sm:col-span-2">
               <PreguntaModoClasificador
                 familia={familia}
-                etiqueta={etiquetaClasificador}
+                etiqueta={etiquetaAgrupador(etiquetaClasificador)}
                 valor={modo}
                 onCambiar={cambiarModo}
                 conGlobal={!esNomina}

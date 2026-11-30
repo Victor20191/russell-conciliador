@@ -19,6 +19,7 @@ import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { fechaCorteSugeridaDe, mesActualColombia, motivoFechaFutura, motivoPeriodoFuturo, nombrePeriodo, rangoDelPeriodo } from "@/lib/fecha-cargue";
 import { letraColumnaModulo } from "@/lib/modulos/perfil-modulo";
+import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
 import { agruparPorMapeadas, agruparPorPreseleccion, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import { INFO_TIPO_FORMATO, tipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
@@ -198,7 +199,7 @@ function ConfirmarClasificadorCarga({
   return (
     <div className="flex flex-col gap-2 rounded-md border border-blue-300 bg-blue-100 px-3 py-2.5">
       <span className="text-[11px] font-medium text-ink-600">
-        {etiqueta} <span className="text-err-600">*</span> · el patrón lo lee en {describir(patron)}
+        {etiquetaAgrupador(etiqueta)} <span className="text-err-600">*</span> · el patrón lo lee en {describir(patron)}
       </span>
       <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
         <select

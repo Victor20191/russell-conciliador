@@ -2,6 +2,7 @@
 // módulo: el texto lleva su nombre y lo que solo aplica a algunos va con `aplica`.
 
 import type { DescriptorModulo } from "@/lib/modulos/descriptores";
+import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { REGLAS } from "../reglas";
 import type { AplicaModulo, FichaAyuda } from "../tipos";
 
@@ -17,9 +18,9 @@ const porTercero: AplicaModulo = (d) => d.crucePorTercero.habilitado;
 const conDetalleTercero: AplicaModulo = (d) => d.crucePorTercero.detalleTercero === true;
 const conVerificaciones: AplicaModulo = (d) => (d.verificaciones?.length ?? 0) > 0;
 
-/** Cómo se llama en pantalla el campo que agrupa (cuenta, grupo, tipo, concepto, código). */
+/** Cómo se llama, donde se escoge su columna, el campo que agrupa (cuenta, grupo, tipo, concepto, código). */
 function etiquetaClasificador(d: DescriptorModulo): string {
-  return d.columnas.find((c) => c.nombre === d.clasificador)?.etiqueta ?? "clasificador";
+  return etiquetaAgrupador(d.columnas.find((c) => c.nombre === d.clasificador)?.etiqueta ?? "clasificador");
 }
 
 function requisitoBalance(d: DescriptorModulo): string {
@@ -481,7 +482,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: `¿Cómo viene «${etiquetaClasificador(d)}» en el archivo?`,
-            queHace: "Se elige con una tarjeta: «En cada fila», «Una vez por bloque» (los renglones de abajo vienen en blanco y heredan el de arriba) o «En un renglón de título» (un renglón propio, sin valores, encima de los que agrupa). Cada tarjeta trae un dibujo de cómo se ve ese caso y, debajo, los primeros valores de esa columna en el archivo para compararlos. Va marcada como recomendada la que la muestra parece.",
+            queHace: "El agrupador no tiene que ser una columna con ese título: sirve cualquiera que agrupe los renglones. Se elige con una tarjeta: «En cada fila», «Una vez por bloque» (los renglones de abajo vienen en blanco y heredan el de arriba) o «En un renglón de título» (un renglón propio, sin valores, encima de los que agrupa). Cada tarjeta trae un dibujo de cómo se ve ese caso y, debajo, los primeros valores de esa columna en el archivo para compararlos. Va marcada como recomendada la que la muestra parece.",
             regla: REGLAS.administrarPatrones,
           },
           {
