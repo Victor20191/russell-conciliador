@@ -21,6 +21,7 @@ import { fechaCorteSugeridaDe, mesActualColombia, motivoFechaFutura, motivoPerio
 import { letraColumnaModulo } from "@/lib/modulos/perfil-modulo";
 import { etiquetaAgrupador, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { filaExcelDe } from "@/lib/modulos/filas-excel";
+import { filaConMarcaTotales } from "@/lib/modulos/fila-marca-totales";
 import { textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
 import { agruparPorMapeadas, agruparPorPreseleccion, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import { INFO_TIPO_FORMATO, tipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
@@ -1467,14 +1468,25 @@ function CargarModal({
     setSpec({ ...sinCoordenadaDeArchivo(analisis.spec), fechaCorte: spec.fechaCorte, trmCierre: spec.trmCierre });
     setConfigurando(true);
     setFase("mapeo");
+    // La marca de las filas de total del patrón (INDAER: la E con «Total cliente») se conserva: se
+    // ubica sola la primera fila de este archivo que la trae, en vez de pedir otra vez la celda.
+    const delPatron = analisis.spec;
+    const filaMarca = delPatron.subtotales === "manual"
+      ? filaConMarcaTotales(analisis, delPatron.primeraFilaDatos, delPatron.subtotalesColumna, delPatron.subtotalesTexto)
+      : null;
+    if (filaMarca != null && analisis.hoja && recepcionLoteId) {
+      ubicarCeldaTotal({ columna: delPatron.subtotalesColumna ?? 0, fila: filaMarca, hoja: analisis.hoja, recepcion: recepcionLoteId, columnaInicial: analisis.columnaInicial ?? 0, conPatron: false });
+    }
   };
 
   const colSubtotales = spec?.subtotalesColumna ?? 0;
-  const marcaTotalesCarga = (
+  // «total»: la celda del total del archivo. «marca»: una de las filas de total, cuyo texto reconoce
+  // a todas («Indicarlas yo» en el editor de la carga).
+  const marcaTotalesCargaDe = (variante: "total" | "marca") => (
     <div className="flex flex-col gap-2">
       <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[10rem_auto] sm:items-end">
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[10.5px] text-ink-500">Número de fila del total en este archivo</span>
+          <span className="text-[10.5px] text-ink-500">{variante === "marca" ? "Fila de Excel de una fila de total" : "Fila de Excel del total"}</span>
           <input
             type="number"
             min={1}
@@ -1488,7 +1500,7 @@ function CargarModal({
                 ubicarMarcaTotales();
               }
             }}
-            placeholder="1347"
+            placeholder={variante === "marca" ? "Ej.: 14" : "Ej.: 160"}
             className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 tabular-nums text-[12px] text-ink-700 outline-none focus:border-blue-400"
           />
         </label>
@@ -1502,7 +1514,9 @@ function CargarModal({
         </button>
       </div>
       <span className="text-[11px] leading-snug text-ink-500">
-        La plataforma lee la coordenada exacta —por ejemplo, columna M + fila 1347 = M1347— y la usa para reconocer el total.
+        {variante === "marca"
+          ? "Escribe la fila de Excel de una de las filas de total —por ejemplo, la de un «Total cliente»— y pulsa «Ubicar celda». La plataforma lee esa celda (columna y fila, como E14) y toma su texto para reconocer todas las filas de total."
+          : "Escribe la fila de Excel donde está el total y pulsa «Ubicar celda». La plataforma lee esa celda (columna y fila, como M160) y la usa para reconocer el total."}
       </span>
       {!marcaManualLista ? (
         <span className="text-[11px] font-semibold leading-snug text-err-700"><IconoEnTexto name="warn" />Ubica una celda con contenido antes de crear el borrador.</span>
@@ -1955,7 +1969,7 @@ function CargarModal({
                       {opcionesColumnaAnalisis(analisis).map((o) => <option key={o.index1} value={o.index1}>{o.label}</option>)}
                     </select>
                   </label>
-                  {marcaTotalesCarga}
+                  {marcaTotalesCargaDe("total")}
                 </>
               )}
               {totalArchivo === "no" && (
@@ -1973,7 +1987,7 @@ function CargarModal({
                 Fila del total <span className="text-err-600">*</span> · el patrón lo marca en la columna {letraColumnaModulo(colSubtotales + (analisis.columnaInicial ?? 0))}
                 {spec.subtotalesTexto ? ` con «${spec.subtotalesTexto}»` : ""}
               </span>
-              {marcaTotalesCarga}
+              {marcaTotalesCargaDe("total")}
             </div>
           )}
         </div>
@@ -2031,7 +2045,7 @@ function CargarModal({
             corteConfirmado={corteConfirmado}
             onConfirmarCorte={setCorteConfirmado}
             onCambioMarcaTotales={reiniciarMarcaTotales}
-            marcaTotalesCarga={marcaTotalesCarga}
+            marcaTotalesCarga={marcaTotalesCargaDe("marca")}
             exigirTipoFormato={configurando}
           />
           {/* Nómina: el mismo aviso que con patrón, sobre la columna de la cuenta que quedó en el mapeo. */}

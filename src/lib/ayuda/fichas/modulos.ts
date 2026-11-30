@@ -338,7 +338,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Corregir lectura",
-            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó sin patrón o con formato propio, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia solo para ese cargue; al confirmarlo, ese mapeo se puede guardar como patrón del cliente hasta que un administrador lo apruebe.",
+            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó sin patrón o con formato propio, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia solo para ese cargue; si el patrón marca sus filas de total con un texto (por ejemplo «Total cliente»), se ubica sola la primera fila del archivo que lo trae. Al confirmarlo, ese mapeo se puede guardar como patrón del cliente hasta que un administrador lo apruebe.",
             regla: REGLAS.cargarModulo,
             condiciones: [
               "Sin cambios sin guardar.",
