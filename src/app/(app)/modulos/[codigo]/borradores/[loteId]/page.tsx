@@ -28,7 +28,8 @@ import BorradorModuloClient from "./borrador-detail-client";
 import { propsCargaDeModulo } from "../../props-carga";
 import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
 import { MapaProceso } from "@/components/mapa-proceso";
-import { mapaBorradorModulo } from "@/lib/mapa-proceso/mapa";
+import { mapaBorradorModulo, pasoCatalogoConceptosNomina } from "@/lib/mapa-proceso/mapa";
+import { conceptosDelCatalogoPorDimension } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
 
 export default async function BorradorModuloPage({ params }: { params: Promise<{ codigo: string; loteId: string }> }) {
   await requirePermiso("modulos_datos:crear");
@@ -264,6 +265,11 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
       }
     : null;
 
+  // Nómina: el catálogo de conceptos del cliente es un paso opcional en paralelo del mapa.
+  const pasoCatalogo = descriptor.nomina && agruparPor
+    ? pasoCatalogoConceptosNomina({ clienteId: lote.clienteId, agruparPor, porDimension: await conceptosDelCatalogoPorDimension(lote.clienteId) })
+    : null;
+
   return (
     <div>
       <div className="mb-3"><BackLink href={`/modulos/${codigo.toLowerCase()}/borradores`} label="Volver a Borradores" /></div>
@@ -271,7 +277,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
         title={`Borrador · ${descriptor.label}`}
         subtitle={`${versionActual ? `v${versionActual} · ` : ""}${lote.archivoNombre}${lote.archivoTam ? ` · ${lote.archivoTam}` : ""}.${leidoCon ? ` Leído con ${leidoCon}.` : ""} Revisa el mapeo y confirma la carga.`}
       />
-      <MapaProceso className="mb-4" pasos={mapaBorradorModulo()} />
+      <MapaProceso className="mb-4" pasos={mapaBorradorModulo()} paralelo={pasoCatalogo} />
       <BorradorModuloClient
         // Cambiar «Agrupar por» cambia las claves de los grupos: la pantalla se remonta.
         key={`${loteId}:${originalInventario?.revisionAsistencia ?? 0}:${agruparPor ?? ""}`}

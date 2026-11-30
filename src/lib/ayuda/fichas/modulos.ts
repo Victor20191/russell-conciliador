@@ -293,6 +293,11 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
     proposito: "Revisa lo que se leyó del archivo, corrige filas y confirma la carga.",
     antesDeEmpezar: [
       "Arriba, el mapa del proceso muestra los pasos de la conciliación y resalta que vas en el cargue.",
+      ...(d.nomina
+        ? [
+            "Debajo del mapa, en paralelo, va el paso opcional «Catálogo de conceptos»: un aviso verde dice que el cliente ya tiene catálogo de conceptos de nómina y uno azul que no lo tiene (o no por la llave con que se agrupa este archivo). Es opcional y facilita la asignación de cuentas; agrupado por la cuenta contable del cliente no hace falta. Su botón abre Conceptos de nómina con el cliente elegido.",
+          ]
+        : []),
       "Las ediciones de filas quedan pendientes hasta «Guardar cambios».",
     ],
     etapas: [
@@ -626,6 +631,11 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
       "Un cargue del módulo: a qué cuenta va cada grupo (Consolidado), el detalle del archivo, el cruce contra el balance y las novedades. Aquí se marca cada diferencia y se cierra la conciliación en firme.",
     antesDeEmpezar: [
       "Arriba, en la versión vigente, el mapa del proceso marca los pasos cumplidos (patrón, borrador, cargue, asignación de cuentas, cruce contable, alertas y marcas atendidas, habilitado para cierre y conciliación en firme), resalta en cuál vas y dice qué falta para avanzar.",
+      ...(d.nomina
+        ? [
+            "Debajo del mapa, mientras la conciliación no esté en firme, va el paso opcional «Catálogo de conceptos»: verde si el cliente ya tiene catálogo de conceptos de nómina, azul si no lo tiene (o no por la llave con que se agrupa este cargue); agrupado por la cuenta contable del cliente no hace falta. Su botón abre Conceptos de nómina con el cliente elegido.",
+          ]
+        : []),
       requisitoBalance(d),
       "Con la conciliación en firme, el cargue es de solo lectura.",
     ],

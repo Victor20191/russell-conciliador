@@ -249,7 +249,11 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
     {
       titulo: "Consultar",
       acciones: [
-        { nombre: "Cliente", queHace: "Elige de qué cliente ver los conceptos, o todos.", regla: REGLAS.verConceptosNomina },
+        {
+          nombre: "Cliente",
+          queHace: "Elige de qué cliente ver los conceptos, o todos. El botón del aviso de catálogo en Nómina abre la pantalla con su cliente ya elegido.",
+          regla: REGLAS.verConceptosNomina,
+        },
         {
           nombre: "Buscar",
           queHace: "Filtra por cliente, código, concepto, grupo, centro de costo o cuenta.",

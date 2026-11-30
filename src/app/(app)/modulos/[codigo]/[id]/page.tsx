@@ -42,7 +42,8 @@ import { cuentasClientePorClasificador, motivoPropuestaClasificador, proponerCue
 import { leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
 import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
 import { MapaProceso } from "@/components/mapa-proceso";
-import { mapaCargueModulo } from "@/lib/mapa-proceso/mapa";
+import { mapaCargueModulo, pasoCatalogoConceptosNomina } from "@/lib/mapa-proceso/mapa";
+import { conceptosDelCatalogoPorDimension } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
 
 export default async function DatoModuloPage({
   params,
@@ -649,6 +650,11 @@ export default async function DatoModuloPage({
     motivoNoCerrable: evaluacionCierre ? (evaluacionCierre.ok ? null : evaluacionCierre.motivo) : motivoSinCruce ?? "Falta el cruce contable.",
     enFirme: cierreRow?.estado === ESTADO_CIERRE_FIRME,
   });
+  // Nómina: el catálogo de conceptos del cliente, paso opcional en paralelo (no con la conciliación
+  // en firme: ahí el catálogo ya no cambia lo conciliado).
+  const pasoCatalogo = descriptor.nomina && encabezado.esOficial && cierreRow?.estado !== ESTADO_CIERRE_FIRME
+    ? pasoCatalogoConceptosNomina({ clienteId: encabezado.clienteId, agruparPor, porDimension: await conceptosDelCatalogoPorDimension(encabezado.clienteId) })
+    : null;
 
   return (
     <div>
@@ -677,7 +683,7 @@ export default async function DatoModuloPage({
         </div>
       )}
       {/* En qué parte del proceso va la conciliación del período (solo la versión vigente). */}
-      {encabezado.esOficial && <MapaProceso className="mb-4" pasos={mapaProceso} />}
+      {encabezado.esOficial && <MapaProceso className="mb-4" pasos={mapaProceso} paralelo={pasoCatalogo} />}
       <DatoCargadoClient
         moduloCodigo={moduloCodigo}
         moduloLabel={descriptor.label}

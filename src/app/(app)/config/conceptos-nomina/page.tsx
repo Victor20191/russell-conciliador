@@ -26,8 +26,10 @@ import ConceptosNominaClient, { type ConceptoRow } from "./conceptos-nomina-clie
  * (staff y senior asignados, administradores). La pantalla solo ofrece esos controles en esos
  * clientes, y la Server Action vuelve a revisar el alcance cliente por cliente.
  */
-export default async function ConceptosNominaPage() {
+export default async function ConceptosNominaPage({ searchParams }: { searchParams: Promise<{ cliente?: string }> }) {
   await requirePermiso("modulos_datos:ver");
+  // `?cliente=<id>`: llega elegido (el enlace del mapa del proceso de Nómina).
+  const clientePedido = Number((await searchParams).cliente);
   const [puedeEditar, escritura] = await Promise.all([
     authorizePermiso("modulos_datos:editar").then((r) => r.ok),
     alcanceEscrituraUsuario(),
@@ -114,6 +116,7 @@ export default async function ConceptosNominaPage() {
         puedeEditar={puedeEditar}
         editables={escritura.todos ? "todos" : escritura.clientIds}
         cuentasRussell={[...cuentasEstandar].sort((a, b) => a.codigo.localeCompare(b.codigo))}
+        clienteInicial={porCliente.has(clientePedido) ? clientePedido : null}
       />
     </div>
   );

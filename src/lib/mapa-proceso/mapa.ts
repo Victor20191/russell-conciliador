@@ -2,6 +2,8 @@
 // PURA: cada pantalla entrega qué pasos ya se cumplieron (con lo que ya calculó) y aquí se
 // decide cuál es el paso en el que está el usuario. No consulta nada.
 
+import { etiquetaAgruparPor, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
+
 /** Un paso tal como lo entrega la pantalla. `detalle` dice qué falta para cumplirlo. */
 export type PasoEntrada = { clave: string; titulo: string; hecho: boolean; detalle?: string | null };
 
@@ -133,6 +135,76 @@ export type EntradaMapaModulo = {
   motivoNoCerrable: string | null;
   enFirme: boolean;
 };
+
+/**
+ * Paso OPCIONAL que corre en paralelo a los pasos del proceso: no cuenta para el «estás aquí» ni
+ * bloquea nada. Va debajo de la franja con su aviso y un enlace para resolverlo.
+ */
+export type PasoParalelo = {
+  clave: string;
+  titulo: string;
+  hecho: boolean;
+  /** Lo primero que se lee del aviso. */
+  titular: string;
+  /** La explicación que lo acompaña. */
+  detalle: string;
+  enlace: { href: string; texto: string };
+};
+
+/**
+ * Nómina: el catálogo de conceptos del cliente (/config/conceptos-nomina), en paralelo al
+ * proceso. Cuenta como cargado si tiene conceptos guardados por la dimensión con que se agrupa
+ * este archivo («Agrupar por»): los de otra dimensión no se usan en la asignación de cuentas.
+ */
+export function pasoCatalogoConceptosNomina(p: {
+  clienteId: number;
+  agruparPor: AgruparPorNomina;
+  /** Conceptos del catálogo del cliente (por centro de costo), por dimensión. */
+  porDimension: Partial<Record<AgruparPorNomina, number>>;
+}): PasoParalelo {
+  const total = Object.values(p.porDimension).reduce((s: number, n) => s + (n ?? 0), 0);
+  const enDimension = p.porDimension[p.agruparPor] ?? 0;
+  const base = { clave: "catalogo-conceptos", titulo: "Catálogo de conceptos (opcional)" };
+  const href = `/config/conceptos-nomina?cliente=${p.clienteId}`;
+  if (enDimension > 0) {
+    return {
+      ...base,
+      hecho: true,
+      titular: `Este cliente ya tiene cargado un catálogo de conceptos de nómina: ${plural(total, "concepto", "conceptos")}.`,
+      detalle: "La asignación de cuentas lo usa. Si cambió, lo puedes reemplazar o editar.",
+      enlace: { href, texto: "Ver catálogo" },
+    };
+  }
+  // Agrupado por la cuenta contable del cliente, cada renglón cruza por su cuenta: el catálogo (que
+  // la carga guarda por código o por nombre) no interviene.
+  if (p.agruparPor === "cuenta") {
+    return {
+      ...base,
+      hecho: false,
+      titular: total === 0
+        ? "Este cliente NO tiene cargado un catálogo de conceptos de nómina."
+        : `Este cliente tiene un catálogo de conceptos de nómina (${plural(total, "concepto", "conceptos")}).`,
+      detalle: "Este archivo se agrupa por la cuenta contable del cliente: cruza por esa cuenta y no necesita el catálogo.",
+      enlace: { href, texto: total === 0 ? "Cargar catálogo" : "Ver catálogo" },
+    };
+  }
+  if (total === 0) {
+    return {
+      ...base,
+      hecho: false,
+      titular: "Este cliente NO tiene cargado un catálogo de conceptos de nómina.",
+      detalle: "Recuerda que es opcional y puede facilitarte la asignación de cuentas.",
+      enlace: { href, texto: "Cargar catálogo" },
+    };
+  }
+  return {
+    ...base,
+    hecho: false,
+    titular: `Este cliente tiene un catálogo de conceptos de nómina (${plural(total, "concepto", "conceptos")}), pero ninguno por «${etiquetaAgruparPor(p.agruparPor)}».`,
+    detalle: "Así se agrupa este archivo, de modo que el catálogo no ayudará en la asignación de cuentas. Es opcional: puedes cargarlo con esa llave.",
+    enlace: { href, texto: "Ver catálogo" },
+  };
+}
 
 /** Mapa en la pantalla del CARGUE de un módulo. En firme = todo cumplido. */
 export function mapaCargueModulo(p: EntradaMapaModulo): PasoMapa[] {

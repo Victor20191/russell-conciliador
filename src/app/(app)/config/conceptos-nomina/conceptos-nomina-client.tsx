@@ -86,6 +86,7 @@ export default function ConceptosNominaClient({
   puedeEditar,
   editables,
   cuentasRussell,
+  clienteInicial = null,
 }: {
   rows: ConceptoRow[];
   totalClientes: number;
@@ -96,6 +97,8 @@ export default function ConceptosNominaClient({
   editables: "todos" | number[];
   /** Cuentas Russell de 6 de la cédula de Nómina: las que se eligen al editar un concepto. */
   cuentasRussell: { codigo: string; nombre: string }[];
+  /** Cliente con que abre la pantalla (`?cliente=`), o null para elegirlo. */
+  clienteInicial?: number | null;
 }) {
   const router = useRouter();
   const editablesSet = useMemo(() => (editables === "todos" ? null : new Set(editables)), [editables]);
@@ -106,7 +109,7 @@ export default function ConceptosNominaClient({
   );
   // El catálogo se revisa CLIENTE POR CLIENTE: sin uno elegido la tabla no lista nada, porque
   // mezclar los conceptos de todos los clientes no se puede leer («todos» queda como opción).
-  const [cliente, setCliente] = useState<string>("");
+  const [cliente, setCliente] = useState<string>(clienteInicial != null ? String(clienteInicial) : "");
   const [busqueda, setBusqueda] = useState("");
   const [borrando, setBorrando] = useState<ConceptoRow | null>(null);
   const [editando, setEditando] = useState<ConceptoRow | null>(null);

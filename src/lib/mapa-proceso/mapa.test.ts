@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armarMapa, mapaBalance, mapaBorradorBalance, mapaBorradorModulo, mapaCargueModulo, pasoActual, type EntradaMapaBalance, type EntradaMapaModulo } from "./mapa";
+import { armarMapa, mapaBalance, mapaBorradorBalance, mapaBorradorModulo, mapaCargueModulo, pasoActual, pasoCatalogoConceptosNomina, type EntradaMapaBalance, type EntradaMapaModulo } from "./mapa";
 
 const estados = (m: { clave: string; estado: string }[]) => Object.fromEntries(m.map((p) => [p.clave, p.estado]));
 
@@ -94,5 +94,37 @@ describe("mapa de Módulos", () => {
   it("habilitado y luego en firme", () => {
     expect(pasoActual(mapaCargueModulo(base))?.clave).toBe("cerrado");
     expect(mapaCargueModulo({ ...base, cruceCalculado: false, enFirme: true }).every((p) => p.estado === "hecho")).toBe(true);
+  });
+});
+
+describe("Nómina: catálogo de conceptos en paralelo", () => {
+  it("sin catálogo: pendiente, recuerda que es opcional y ofrece cargarlo con el cliente elegido", () => {
+    const p = pasoCatalogoConceptosNomina({ clienteId: 69, agruparPor: "codigo", porDimension: {} });
+    expect(p).toMatchObject({
+      hecho: false,
+      titular: "Este cliente NO tiene cargado un catálogo de conceptos de nómina.",
+      enlace: { href: "/config/conceptos-nomina?cliente=69", texto: "Cargar catálogo" },
+    });
+    expect(p.detalle).toContain("opcional");
+  });
+
+  it("con catálogo por la llave del archivo: cumplido, con el total de conceptos", () => {
+    const p = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "codigo", porDimension: { codigo: 52, concepto: 1 } });
+    expect(p).toMatchObject({ hecho: true, titular: "Este cliente ya tiene cargado un catálogo de conceptos de nómina: 53 conceptos.", enlace: { texto: "Ver catálogo" } });
+  });
+
+  it("agrupado por la cuenta del cliente: dice que el archivo no necesita el catálogo", () => {
+    const sin = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "cuenta", porDimension: {} });
+    expect(sin).toMatchObject({ hecho: false, titular: "Este cliente NO tiene cargado un catálogo de conceptos de nómina.", enlace: { texto: "Cargar catálogo" } });
+    expect(sin.detalle).toContain("no necesita el catálogo");
+    const otro = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "cuenta", porDimension: { codigo: 52 } });
+    expect(otro).toMatchObject({ hecho: false, titular: "Este cliente tiene un catálogo de conceptos de nómina (52 conceptos).", enlace: { texto: "Ver catálogo" } });
+    expect(pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "cuenta", porDimension: { cuenta: 3 } }).hecho).toBe(true);
+  });
+
+  it("con catálogo solo por otra llave: no cuenta, y dice por qué", () => {
+    const p = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "concepto", porDimension: { codigo: 1 } });
+    expect(p.hecho).toBe(false);
+    expect(p.titular).toBe("Este cliente tiene un catálogo de conceptos de nómina (1 concepto), pero ninguno por «Nombre del concepto».");
   });
 });
