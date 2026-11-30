@@ -31,6 +31,7 @@ import { sugerirTrmCierre, type AnalisisModulo } from "@/app/actions/modulos-dat
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { tieneValorFormula } from "@/lib/modulos/extraccion/valor-formula";
 import { saldoNoCoincideConEdades } from "@/lib/modulos/cartera/aviso-saldo-edades";
+import { AYUDA_SALDO_MAPEO, etiquetaSaldoMapeo } from "@/lib/modulos/cartera/etiqueta-saldo";
 import { retirarConfirmacionValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { ConfirmacionIvaValor, EnlaceFormula, FormulaValor } from "./campo-valor-modulo";
 import {
@@ -443,7 +444,7 @@ export function EditorMapeoModulo({
   // Los primeros valores de unas columnas del archivo, para compararlos con los dibujos.
   const letraDe = (col: number) => columnaLetra(col - 1 + (analisis.columnaInicial ?? 0));
   const muestraDe = (cols: number[]) => (analisis.muestraFilas ?? []).slice(0, 6).map((f) => cols.map((c) => celdaTxt(f[c - 1] ?? null)));
-  // Con edades, «Saldo / total» tiene que traer el saldo de CADA documento: si en la muestra no
+  // Con edades, el campo del saldo tiene que traer el saldo de CADA documento: si en la muestra no
   // coincide con la suma de sus edades (INDAER: la M trae días en las facturas), se avisa.
   const columnaSaldo = spec.columnas[rolValor] ?? 0;
   const saldoContraEdades = conNivelCartera && !tieneValorFormula(spec)
@@ -510,7 +511,10 @@ export function EditorMapeoModulo({
             const conFormula = rc.nombre === rolValor && tieneValorFormula(spec);
             const invalido = rolConError === rc.nombre;
             // El agrupador no tiene que ser esa columna literal: sirve otra que agrupe los renglones.
-            const etiquetaCampo = rc.nombre === clasificadorRol ? etiquetaAgrupador(rc.etiqueta) : rc.etiqueta;
+            // Cartera y CxP: el saldo dice de qué fila es, según el tipo de formato.
+            const etiquetaCampo = rc.nombre === clasificadorRol
+              ? etiquetaAgrupador(rc.etiqueta)
+              : rc.nombre === rolValor && conNivelCartera ? etiquetaSaldoMapeo(spec.tipoFormato) : rc.etiqueta;
             return (
               <div key={rc.nombre} className="flex flex-col gap-1.5 px-3 py-2.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -578,9 +582,12 @@ export function EditorMapeoModulo({
                 )}
                 {rc.nombre === rolValor && (
                   <>
+                    {conNivelCartera && !conFormula && (
+                      <span className="text-[11px] leading-snug text-ink-500">{AYUDA_SALDO_MAPEO}</span>
+                    )}
                     {saldoContraEdades && (
                       <span className="text-[11px] leading-snug text-warn-700">
-                        <IconoEnTexto name="warn" />La columna {letraDe(columnaSaldo)} no coincide con la suma de las edades en {saldoContraEdades.distintas} de {saldoContraEdades.comparadas} filas de la muestra (por ejemplo, {pesos(saldoContraEdades.ejemplo.saldo)} contra {pesos(saldoContraEdades.ejemplo.edades)}). «{rc.etiqueta}» es el saldo de cada documento, en su mismo renglón. Si esa columna trae otra cosa, como días o un importe solo en los subtotales, déjalo sin mapear: el saldo sale de las edades, y el subtotal de cada cliente va en «Columna con el importe de los subtotales».
+                        <IconoEnTexto name="warn" />La columna {letraDe(columnaSaldo)} no coincide con la suma de las edades en {saldoContraEdades.distintas} de {saldoContraEdades.comparadas} filas de la muestra (por ejemplo, {pesos(saldoContraEdades.ejemplo.saldo)} contra {pesos(saldoContraEdades.ejemplo.edades)}). Este campo es el saldo de cada documento, en su mismo renglón. Si esa columna trae otra cosa, como días o un importe solo en los subtotales, déjalo sin mapear: el saldo sale de las edades, y el subtotal de cada cliente va en «Columna con el importe de los subtotales».
                       </span>
                     )}
                     <EnlaceFormula spec={spec} setSpec={setSpec} rolValor={rolValor} ancho={opciones.length} />

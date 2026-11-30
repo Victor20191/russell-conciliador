@@ -619,7 +619,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
       col("fecha", "Fecha del documento", "fecha", false, ["fecha", "fecha factura", "f expedic", "fecha de contabilizacion", "f doc", "emision"]),
       col("vencimiento", "Fecha de vencimiento", "fecha", false, ["vencimiento", "vence", "f vcto", "fec vence", "fecha vencimiento", "f venc", "f vencim"]),
       col("diasVencidos", "Días vencidos", "numero", false, ["dias vencidos", "diasvc", "numdias", "dias de mora", "dias"]),
-      col("total", "Saldo / total", "moneda", false, ["saldo", "total", "valor total", "total cartera", "importe", "saldo pendiente", "monto"]),
+      col("total", "Saldo", "moneda", false, ["saldo", "total", "valor total", "total cartera", "importe", "saldo pendiente", "monto"]),
       col("edadEtiqueta", "Rango de edad (etiqueta)", "texto", false, ["edad", "edades", "rango", "estado cartera"]),
       col("moneda", "Moneda", "texto", false, ["moneda", "divisa"]),
       col("tasaCambio", "Tasa de cambio", "numero", false, ["tc", "trm", "tasa de cambio", "tasa cambio"]),
@@ -698,7 +698,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
       // «Saldo vencido» es, en SAP, el saldo ABIERTO del documento, no solo lo vencido.
       // Mismo nombre que en Cartera (5/Oct/2026): es el saldo total de la fila, sea una factura o un
       // proveedor; antes «Saldo del documento o del proveedor» se confundía con «Saldo del proveedor».
-      col("total", "Saldo / total", "moneda", false, ["saldo", "total", "valor total", "importe", "saldo pendiente", "monto", "saldo vencido", "total proveedor", "total cxp", "deuda pesos", "saldo cop"]),
+      col("total", "Saldo", "moneda", false, ["saldo", "total", "valor total", "importe", "saldo pendiente", "monto", "saldo vencido", "total proveedor", "total cxp", "deuda pesos", "saldo cop"]),
       // Sin sinónimos: lo propone el sugeridor cuando la columna de saldo solo trae dato en la
       // primera fila de cada bloque (SIIGO). Es el control del proveedor; nunca imputa.
       col("saldoTercero", "Saldo del proveedor (1.ª fila del bloque)", "moneda", false, []),

@@ -459,7 +459,7 @@ describe("validarSpecModulo · familias", () => {
 
   it("una columna no puede ser a la vez rol y balde de edad", () => {
     expect(validarSpecModulo(CAR, base({ edades: [{ columna: 2, etiqueta: "1 - 30 DIAS" }] })))
-      .toMatch(/ya está asignada a «Saldo \/ total»/);
+      .toMatch(/ya está asignada a «Saldo»/);
   });
 
   it("una familia bien formada pasa", () => {

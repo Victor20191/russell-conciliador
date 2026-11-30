@@ -502,7 +502,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Tipo de formato",
-            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo. Con edades, «Saldo / total» es el saldo de cada documento en su mismo renglón: si en la muestra esa columna no coincide con la suma de las edades (trae días, o un importe solo en los subtotales), el editor avisa que se deje sin mapear; el saldo sale de las edades y el subtotal de cada cliente va en «Columna con el importe de los subtotales».",
+            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo. El campo del saldo dice de qué fila es según el tipo: «Saldo de cada documento» o «Saldo de cada cliente» (en las demás pantallas, «Saldo»); va en su mismo renglón y no es el subtotal del cliente ni el total del archivo. Con edades, si en la muestra esa columna no coincide con la suma de las edades (trae días, o un importe solo en los subtotales), el editor avisa que se deje sin mapear; el saldo sale de las edades y el subtotal de cada cliente va en «Columna con el importe de los subtotales».",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
           },
