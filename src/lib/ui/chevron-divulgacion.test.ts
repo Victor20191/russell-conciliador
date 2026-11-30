@@ -32,6 +32,7 @@ describe("convención cableada en UI de expandir/contraer", () => {
     "app/(app)/config/mapeo/mapeo-client.tsx",
     "app/(app)/config/permisos/permisos-client.tsx",
     "app/(app)/config/prevalidador/cuentas-conciliacion-panel.tsx",
+    "app/(app)/config/reportes-ejecutivos/envio-automatico.tsx",
     "app/(app)/config/usuarios/usuarios-client.tsx",
     "app/(app)/impuestos/[impuesto]/[id]/cruce-revision.tsx",
     "app/(app)/impuestos/[impuesto]/[id]/resultados-revision.tsx",
