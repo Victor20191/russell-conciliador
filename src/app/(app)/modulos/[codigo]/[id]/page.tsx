@@ -17,7 +17,8 @@ import { detectarNegativos, detectarDescuadres, detectarAlertasCosto } from "@/l
 import { Icon } from "@/components/icons";
 import { resolverDescriptorVigente } from "@/lib/parametros/cuentas-conciliacion";
 import { fmtDateTime } from "@/lib/format";
-import type { MarcaPeriodo } from "@/lib/modulos/marcas-cruce";
+import { leerDimensionMarca, type MarcaPeriodo } from "@/lib/modulos/marcas-cruce";
+import { obligacionesAntiguasMarcadas } from "@/lib/modulos/cartera/obligaciones-antiguas-servidor";
 import { cedulaDelCargue, llaveAsignacion } from "@/lib/modulos/asignacion-periodo";
 import { cargarInsumosPeriodo } from "@/lib/modulos/insumos-periodo-servidor";
 import { columnasDetalleModulo } from "@/lib/modulos/cartera/columnas-cartera";
@@ -128,8 +129,8 @@ export default async function DatoModuloPage({
   ]);
   const marcasPeriodo: MarcaPeriodo[] = marcasPeriodoRows.map((m) => ({
     numero: m.numero,
-    dimension: m.dimension === "tercero" ? "tercero" : m.dimension === "control" ? "control" : "cuenta4",
-    llave: (m.dimension === "tercero" || m.dimension === "control" ? m.clave : m.cuenta4) ?? "",
+    dimension: leerDimensionMarca(m.dimension),
+    llave: (leerDimensionMarca(m.dimension) === "cuenta4" ? m.cuenta4 : m.clave) ?? "",
     nota: m.nota,
     diferencia: Number(m.diferencia),
     ...(m.monto != null ? { monto: Number(m.monto) } : {}),
@@ -408,6 +409,11 @@ export default async function DatoModuloPage({
     { id: encabezado.id, clienteId: encabezado.clienteId, moduloCodigo, periodo: encabezado.periodo },
     { filas: filasVal, validacionesTercero, validacionesActivos, cedulasNomina: novedadesFilaNomina?.cedulas },
   );
+  // Cartera y CxP: los terceros con obligaciones de más de 360 días, con sus marcas (exigen marca para cerrar).
+  const obligacionesAntiguas = await obligacionesAntiguasMarcadas(
+    { clienteId: encabezado.clienteId, moduloCodigo, periodo: encabezado.periodo },
+    validacionesTercero?.obligacionesAntiguas,
+  );
 
   // Conciliación en firme del (cliente, módulo, período): estado + quién puede
   // cerrar/desbloquear (senior o gerente asignado; Superadministrador por alcance).
@@ -436,6 +442,7 @@ export default async function DatoModuloPage({
         alertasComentario,
         cruce.bloqueosCierre,
         cruce.resumenMarcasControl,
+        obligacionesAntiguas?.resumen ?? null,
       )
     : null;
   const cierreVm: CierreConciliacionVm = {
@@ -595,6 +602,7 @@ export default async function DatoModuloPage({
         ...novedadesBase,
         tercero: validacionesTercero,
         sinBalanceTerceros: !descriptor.crucePorTercero.habilitado,
+        obligacionesAntiguas,
       }
     : novedadesBase;
 
@@ -636,6 +644,7 @@ export default async function DatoModuloPage({
     cruceCalculado: cruce.cruceContable != null && !cruce.bloqueo,
     motivoSinCruce,
     marcasPendientes: sinMarca(cruce.resumenMarcas) + (exigeTercero ? sinMarca(cruceTercero?.resumenMarcas) : 0) + sinMarca(cruce.resumenMarcasControl),
+    obligacionesAntiguasPendientes: sinMarca(obligacionesAntiguas?.resumen),
     alertasPendientes: alertasComentario.filter((a) => a.estado !== "comentada").length,
     motivoNoCerrable: evaluacionCierre ? (evaluacionCierre.ok ? null : evaluacionCierre.motivo) : motivoSinCruce ?? "Falta el cruce contable.",
     enFirme: cierreRow?.estado === ESTADO_CIERRE_FIRME,

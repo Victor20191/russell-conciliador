@@ -264,6 +264,8 @@ export function evaluarCierreConciliacion(
   bloqueos?: readonly string[] | null,
   /** Nómina: el control de deducciones, donde toda diferencia exige marca vigente. */
   controlDeducciones?: ResumenMarcas | null,
+  /** Cartera y CxP: los terceros con obligaciones de más de 360 días, que exigen marca vigente. */
+  obligacionesAntiguas?: ResumenMarcas | null,
 ): EvaluacionCierre {
   if (cruce && cruce.filas.length > 0 && bloqueos && bloqueos.length > 0) return { ok: false, motivo: bloqueos[0] };
   const evaluacion = evaluarCruceParaCierre(cruce, resumenMarcas, tercero);
@@ -278,6 +280,19 @@ export function evaluarCierreConciliacion(
     return {
       ok: false,
       motivo: motivoPorExplicar(controlDeducciones, " del control de deducciones"),
+    };
+  }
+  if (obligacionesAntiguas && obligacionesAntiguas.pendientes > 0) {
+    const n = obligacionesAntiguas.pendientes;
+    return {
+      ok: false,
+      motivo: `${n === 1 ? "Queda 1 tercero" : `Quedan ${n} terceros`} con obligaciones de más de 360 días sin marca de auditoría. Márcal${n === 1 ? "o" : "os"} en la pestaña Novedades antes de cerrar la conciliación.`,
+    };
+  }
+  if (obligacionesAntiguas && obligacionesAntiguas.desactualizadas > 0) {
+    return {
+      ok: false,
+      motivo: motivoPorExplicar(obligacionesAntiguas, " de obligaciones de más de 360 días"),
     };
   }
   // Las que piden aprobación del senior se nombran aparte: solo él (o el gerente) puede escribirla.

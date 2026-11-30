@@ -230,6 +230,7 @@ import { etiquetaTercero } from "./marca-tercero";
 import { ValidacionesTerceroPanel } from "./validaciones-tercero-panel";
 import { ComentariosAlertasCard } from "./comentarios-alertas";
 import { ANCLA_CONTROL_DEDUCCIONES, ControlDeduccionesCard } from "./control-deducciones";
+import { ANCLA_OBLIGACIONES_ANTIGUAS, etiquetaTerceroAntiguo, ObligacionesAntiguasCard } from "./obligaciones-antiguas";
 import { ValidacionesActivosCard } from "./validaciones-activos-card";
 import type { ValidacionesActivos } from "@/lib/modulos/activos/validaciones-activos";
 import type { AlertaConComentario } from "@/lib/modulos/comentarios-alertas";
@@ -261,6 +262,7 @@ import {
   type ObservacionDeMarca,
   type RelacionMarcaTercerosVm,
   type FilaControlMarcada,
+  type ObligacionesAntiguasMarcadas,
   type FilaCruceMarcada,
   type HijoModuloSinCuenta,
   type ResumenMarcas,
@@ -423,6 +425,8 @@ export type NovedadesVm = {
   puedeAprobarAlertas?: boolean;
   /** Activos fijos: validaciones por activo (negativos, neto del archivo vs calculado, lados). */
   activos?: ValidacionesActivos | null;
+  /** Cartera y CxP: terceros con obligaciones de más de 360 días, con sus marcas. */
+  obligacionesAntiguas?: ObligacionesAntiguasMarcadas | null;
 };
 export type VersionModuloVm = {
   id: number;
@@ -767,7 +771,23 @@ export default function DatoCargadoClient({
   const filasCuentaMarcadas = new Map(cruceContable.filasMarcadas.map((f) => [f.cuenta4, f]));
   const filasTerceroMarcadas = new Map((cruceTercero.resumen?.filas ?? []).map((f) => [f.clave, f]));
   const filasControlMarcadas = new Map((cruceContable.controlMarcado ?? []).map((f) => [f.cuentaCliente, f]));
+  const filasAntiguasMarcadas = new Map((novedades.obligacionesAntiguas?.terceros ?? []).map((f) => [f.clave, f]));
   const referenciasMarcas: ReferenciaMarcaVm[] = marcasPeriodo.map((m) => {
+    if (m.dimension === "antiguedad") {
+      const fila = filasAntiguasMarcadas.get(m.llave);
+      return {
+        ...m,
+        etiqueta: `Obligaciones de más de 360 días · ${etiquetaTerceroAntiguo(fila ?? { clave: m.llave, nombre: null })}`,
+        // Se ve, se edita y se retira en su tarjeta de Novedades (también si el tercero ya no está).
+        destino: {
+          etiqueta: "Novedades",
+          ir: () => {
+            irATab("novedades");
+            setTimeout(() => document.getElementById(ANCLA_OBLIGACIONES_ANTIGUAS)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+          },
+        },
+      };
+    }
     if (m.dimension === "control") {
       const fila = filasControlMarcadas.get(m.llave);
       return {
@@ -858,7 +878,7 @@ export default function DatoCargadoClient({
           <CruceTerceroTab cruceTercero={cruceTercero} cuentasPeriodo={cruceContable.cuentasPeriodo ?? []} referenciasMarcas={referenciasMarcas} encabezadoId={encabezadoId} comentarios={comentarios} puedeEditar={puedeEditar} onIrConsolidado={() => irATab("consolidado")} />
         </div>
       ) : tab === "novedades" ? (
-        <NovedadesTab novedades={novedades} titulo={tituloPanelNovedades} encabezadoId={encabezadoId} />
+        <NovedadesTab novedades={novedades} titulo={tituloPanelNovedades} encabezadoId={encabezadoId} comentarios={comentarios} puedeEditar={puedeEditar} />
       ) : (
         <VersionesTab moduloCodigo={moduloCodigo} versiones={versiones} versionActualId={versionActualId} />
       )}
@@ -4996,7 +5016,20 @@ function ModalMarca({
   );
 }
 
-function NovedadesTab({ novedades, titulo, encabezadoId }: { novedades: NovedadesVm; titulo?: string | null; encabezadoId: number }) {
+function NovedadesTab({
+  novedades,
+  titulo,
+  encabezadoId,
+  comentarios,
+  puedeEditar,
+}: {
+  novedades: NovedadesVm;
+  titulo?: string | null;
+  encabezadoId: number;
+  comentarios: Record<string, number>;
+  /** Poner y retirar marcas (las de las obligaciones de más de 360 días). */
+  puedeEditar: boolean;
+}) {
   return (
     <div className="flex flex-col gap-4">
       {titulo && <h2 className="text-[15px] font-semibold text-navy-800">{titulo}</h2>}
@@ -5008,6 +5041,9 @@ function NovedadesTab({ novedades, titulo, encabezadoId }: { novedades: Novedade
           puedeComentar={novedades.puedeComentarAlertas === true}
           puedeAprobar={novedades.puedeAprobarAlertas === true}
         />
+      )}
+      {novedades.obligacionesAntiguas && (
+        <ObligacionesAntiguasCard datos={novedades.obligacionesAntiguas} encabezadoId={encabezadoId} comentarios={comentarios} puedeEditar={puedeEditar} />
       )}
       {novedades.validacionArchivo && (
         <Card className="p-4">

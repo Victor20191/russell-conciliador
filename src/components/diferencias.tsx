@@ -89,12 +89,27 @@ export function avisoDesdeFilas<F extends { requiereMarca: boolean; diferencia: 
 
 const plural = (n: number, uno: string, varios: string) => `${n.toLocaleString("es-CO")} ${n === 1 ? uno : varios}`;
 
+/** Lo que cuenta el aviso: «diferencia» por defecto. */
+export type UnidadAviso = { uno: string; varios: string; masculino?: boolean };
+const DIFERENCIAS: UnidadAviso = { uno: "diferencia", varios: "diferencias" };
+
 /**
  * El aviso de marcas de un cruce, arriba de su tabla: cuántas diferencias exigen marca para cerrar,
  * cuántas tienen marca y lo que falta. Naranja mientras falte alguna; verde cuando no falta ninguna.
  * Con `siempre`, también se muestra cuando ninguna diferencia exige marca.
  */
-export function AvisoMarcas({ resumen, desde = null, siempre = false }: { resumen: ResumenAvisoMarcas; desde?: number | null; siempre?: boolean }) {
+export function AvisoMarcas({
+  resumen,
+  desde = null,
+  siempre = false,
+  unidad = DIFERENCIAS,
+}: {
+  resumen: ResumenAvisoMarcas;
+  desde?: number | null;
+  siempre?: boolean;
+  /** Qué exige marca, si no son diferencias (los terceros con obligaciones de más de 360 días). */
+  unidad?: UnidadAviso;
+}) {
   const { exigen, marcadas, sinMarcar } = resumen;
   const porExplicar = resumen.porExplicar ?? 0;
   const opcionales = resumen.opcionales ?? 0;
@@ -102,6 +117,7 @@ export function AvisoMarcas({ resumen, desde = null, siempre = false }: { resume
   const pendientes = sinMarcar + porExplicar;
   // Con umbral en cero toda diferencia exige marca: no hace falta nombrar el monto.
   const textoDesde = desde != null && desde > 0 ? ` desde ${fmtContable(desde)}` : "";
+  const [el, los, ninguna] = unidad.masculino ? ["El", "Los", "Ningún"] : ["La", "Las", "Ninguna"];
   return (
     <div
       role="status"
@@ -112,12 +128,12 @@ export function AvisoMarcas({ resumen, desde = null, siempre = false }: { resume
       <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
         <Icon name={pendientes > 0 ? "alerta" : "check"} size={18} stroke={pendientes > 0 ? 1.6 : 2.4} />
         {exigen === 0
-          ? "Ninguna diferencia exige marca"
+          ? `${ninguna} ${unidad.uno} exige marca`
           : pendientes > 0
-            ? `${plural(exigen, "diferencia", "diferencias")}${textoDesde} ${exigen === 1 ? "exige" : "exigen"} marca para cerrar`
+            ? `${plural(exigen, unidad.uno, unidad.varios)}${textoDesde} ${exigen === 1 ? "exige" : "exigen"} marca para cerrar`
             : exigen === 1
-              ? `La diferencia${textoDesde} que exige marca ya la tiene`
-              : `Las ${exigen.toLocaleString("es-CO")} diferencias${textoDesde} que exigen marca ya la tienen`}
+              ? `${el} ${unidad.uno}${textoDesde} que exige marca ya la tiene`
+              : `${los} ${exigen.toLocaleString("es-CO")} ${unidad.varios}${textoDesde} que exigen marca ya la tienen`}
       </span>
       {pendientes > 0 && (
         <>

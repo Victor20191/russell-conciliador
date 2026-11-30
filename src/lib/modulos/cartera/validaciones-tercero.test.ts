@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CLAVE_EDADES, CLAVE_SALDO_REPORTADO, CLAVE_SUMA_EDADES } from "./detalle-cartera";
 import { construirCruceTerceroCartera } from "./cruce-tercero-cartera";
-import { naturalezaDeCuenta, validarAuxiliarTercero, type FilaValidacionTercero } from "./validaciones-tercero";
+import { naturalezaDeCuenta, obligacionesConMasDe360Dias, validarAuxiliarTercero, type FilaValidacionTercero } from "./validaciones-tercero";
 
 let seq = 0;
 const fila = (p: Partial<FilaValidacionTercero> & { datos?: Record<string, unknown> }): FilaValidacionTercero => ({
@@ -197,5 +197,66 @@ describe("validarAuxiliarTercero · fecha de corte y días", () => {
   it("sin fecha de corte no evalúa los días", () => {
     const r = validarAuxiliarTercero({ filas: [documento(1, { vencimiento: "2025-12-19", diasVencidos: 99 })], cruce: null, umbralNaturaleza: 50_000 });
     expect([r.corte, r.diasVsCorte.cantidad]).toEqual([{ fecha: null, deducido: null }, 0]);
+  });
+});
+
+describe("obligacionesConMasDe360Dias", () => {
+  const CORTE = "2025-12-31";
+  const doc = (filaNum: number, valor: number, nit: string, datos: Record<string, unknown>) =>
+    fila({ filaNum, valor, nitCanonico: nit, datos: { nombre: `TERCERO ${nit}`, documento: `F-${filaNum}`, ...datos } });
+
+  it("mide los días vencidos al corte desde el vencimiento: más de 360 exige marca, 360 no", () => {
+    const r = obligacionesConMasDe360Dias([
+      doc(1, 500, "900000001", { vencimiento: "2024-12-30" }), // 366 días
+      doc(2, 300, "900000001", { vencimiento: "2025-01-05" }), // 360 días: no pasa
+      doc(3, 200, "900000002", { vencimiento: "2023-06-30" }), // 915 días
+    ], CORTE);
+    expect(r.cantidad).toBe(2);
+    expect(r.saldo).toBe(700);
+    expect(r.terceros.map((t) => [t.clave, t.cantidad, t.saldo])).toEqual([["900000001", 1, 500], ["900000002", 1, 200]]);
+    expect(r.terceros[0].obligaciones).toEqual([{ filaNum: 1, documento: "F-1", vencimiento: "2024-12-30", dias: 366, rango: null, valor: 500 }]);
+  });
+
+  it("un saldo a favor no envejece y el vencimiento imposible tiene su propia alerta", () => {
+    const r = obligacionesConMasDe360Dias([
+      doc(1, -800, "900000001", { vencimiento: "2023-01-01" }),
+      doc(2, 400, "900000001", { vencimiento: "1985-01-01" }),
+    ], CORTE);
+    expect(r.cantidad).toBe(0);
+  });
+
+  it("sin vencimiento usa los días del archivo y, sin días, los rangos de edad de más de 360", () => {
+    const r = obligacionesConMasDe360Dias([
+      doc(1, 100, "900000001", { diasVencidos: 400 }),
+      doc(2, 100, "900000001", { diasVencidos: 200 }),
+      // Formato por edades: solo el saldo del rango de más de 360 días es obligación antigua.
+      fila({ filaNum: 3, valor: 1_000, nitCanonico: "900000003", datos: { nombre: "CLIENTE EDADES", [CLAVE_EDADES]: { "181 a 360": 600, "Más de 360": 400 } } }),
+      fila({ filaNum: 4, valor: 50, nitCanonico: "900000004", datos: { [CLAVE_EDADES]: { "361 - 720": 30, "721+": 20 } } }),
+    ], CORTE);
+    expect(r.terceros.map((t) => [t.clave, t.saldo])).toEqual([["900000003", 400], ["900000001", 100], ["900000004", 50]]);
+    expect(r.terceros[0].obligaciones[0]).toMatchObject({ dias: null, rango: "Más de 360", valor: 400 });
+    expect(r.terceros[2].obligaciones[0].rango).toBe("361 - 720, 721+");
+  });
+
+  it("un rango abierto que empieza antes de 360 días no se puede medir: se informa sin exigir marca", () => {
+    const r = obligacionesConMasDe360Dias([
+      fila({ filaNum: 1, valor: 900, nitCanonico: "900000001", datos: { [CLAVE_EDADES]: { "1 a 90": 100, "Más de 90": 800 } } }),
+    ], CORTE);
+    expect(r.cantidad).toBe(0);
+    expect(r.sinMedir).toEqual({ cantidad: 1, saldo: 800, rangos: ["Más de 90"] });
+  });
+
+  it("validarAuxiliarTercero las incluye, solo de las filas imputables, y suman al contador", () => {
+    const r = validarAuxiliarTercero({
+      filas: [
+        doc(1, 500, "900000001", { vencimiento: "2024-06-30" }),
+        fila({ filaNum: 2, valor: 500, imputable: false, nitCanonico: "900000001", datos: { vencimiento: "2024-06-30" } }),
+      ],
+      cruce: null,
+      umbralNaturaleza: 50_000,
+      fechaCorte: CORTE,
+    });
+    expect(r.obligacionesAntiguas?.cantidad).toBe(1);
+    expect(r.total).toBe(1);
   });
 });

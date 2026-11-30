@@ -145,6 +145,7 @@ import {
   validarClasificadoresNoModulares,
   validarNotaMarca,
   validarReferenciaAnexo,
+  leerDimensionMarca,
 } from "@/lib/modulos/marcas-cruce";
 import {
   claveSoporteMarca,
@@ -197,6 +198,7 @@ import { construirCopiaCierre } from "@/lib/conciliacion/copia-cierre";
 import { getUmbralesAlertas } from "@/lib/parametros/umbrales";
 import { UMBRAL_CEDULA_MODULOS } from "@/lib/balance/umbrales-alertas";
 import { alertasConComentarioDelCargue, cargarValidacionesTercero } from "@/lib/modulos/comentarios-alertas-servidor";
+import { obligacionesAntiguasMarcadas } from "@/lib/modulos/cartera/obligaciones-antiguas-servidor";
 import { motivoReporteConErrores } from "@/lib/modulos/cartera/reporte-con-errores";
 import { fechaCorteDelBorrador, reporteConErroresDelLote } from "@/lib/modulos/cartera/reporte-con-errores-servidor";
 
@@ -3909,12 +3911,11 @@ export async function guardarMarcaCruce(formData: FormData): Promise<ActionState
   const ctx = await contextoMarcaCruce(encabezadoId, OPERACION_MARCA);
   if (!ctx.ok) return { ok: false, message: ctx.message };
 
-  const dimensionCruda = formData.get("dimension");
-  const dimension: DimensionMarca = dimensionCruda === "tercero" ? "tercero" : dimensionCruda === "control" ? "control" : "cuenta4";
+  const dimension: DimensionMarca = leerDimensionMarca(formData.get("dimension"));
   const cuenta4 = dimension === "cuenta4" ? cuentaMarcable(String(formData.get("cuenta4") ?? "")) : null;
   const clave = dimension !== "cuenta4" ? normalizarClaveTercero(formData.get("clave")) : null;
   if (dimension === "cuenta4" && !cuenta4) return { ok: false, message: "Cuenta inválida." };
-  if (dimension === "tercero" && !clave) return { ok: false, message: "Tercero inválido." };
+  if ((dimension === "tercero" || dimension === "antiguedad") && !clave) return { ok: false, message: "Tercero inválido." };
   if (dimension === "control" && !clave) return { ok: false, message: "Cuenta del control inválida." };
   // Pasar una marca sin renglón a este renglón (solo en la cédula contable).
   const origenCrudo = dimension === "cuenta4" ? String(formData.get("cuenta4Origen") ?? "").trim() : "";
@@ -3942,7 +3943,7 @@ export async function guardarMarcaCruce(formData: FormData): Promise<ActionState
   const periodoMarca = { clienteId: encabezado.clienteId, moduloCodigo: encabezado.moduloCodigo, periodo: encabezado.periodo };
   const llaveMarca = cuenta4
     ? { dimension: "cuenta4" as const, cuenta4, clave: null }
-    : { dimension: dimension === "control" ? ("control" as const) : ("tercero" as const), cuenta4: null, clave: clave as string };
+    : { dimension: dimension as Exclude<DimensionMarca, "cuenta4">, cuenta4: null, clave: clave as string };
   // Las marcas que ya tiene el renglón y la que se edita: sus exclusiones cuentan para la
   // diferencia, pero una cuenta (o un concepto) no la puede restar más de una marca.
   const [delRenglon, existente] = await Promise.all([
@@ -4071,6 +4072,15 @@ export async function guardarMarcaCruce(formData: FormData): Promise<ActionState
     const filaControl = cruceVigente.controlMarcado.find((f) => f.cuentaCliente === clave);
     if (!filaControl) return { ok: false, message: "Esa cuenta ya no aparece en el control de deducciones. Recarga la pantalla." };
     diferencia = filaControl.diferenciaEfectiva;
+  } else if (dimension === "antiguedad") {
+    // Cartera y CxP: el saldo de más de 360 días del tercero, sobre el detalle vigente del cargue.
+    const descriptorMarca = insumosMarca.descriptor;
+    const validaciones = descriptorMarca?.crucePorTercero.detalleTercero
+      ? await cargarValidacionesTercero(descriptorMarca, encabezadoId, null)
+      : null;
+    const terceroAntiguo = validaciones?.obligacionesAntiguas?.terceros.find((t) => t.clave === clave);
+    if (!terceroAntiguo) return { ok: false, message: "Ese tercero ya no tiene obligaciones de más de 360 días. Recarga la pantalla." };
+    diferencia = terceroAntiguo.saldo;
   } else {
     const tercero = await cruceTerceroDeCargue(insumosMarca, cruceVigente);
     if (!tercero?.resumen) {
@@ -4085,6 +4095,9 @@ export async function guardarMarcaCruce(formData: FormData): Promise<ActionState
     ? "saldo sin cuenta"
     : cuenta4 ? `cuenta ${cuenta4}` : dimension === "control" ? `cuenta del cliente ${clave}` : `tercero ${clave}`;
   const cruceDeLaMarca = cuenta4 ? "cruce contable" : dimension === "control" ? "control de deducciones" : "cruce por tercero";
+  const accionAuditada = dimension === "antiguedad"
+    ? existente ? "EDITÓ la marca de obligaciones de más de 360 días" : "MARCÓ obligaciones de más de 360 días"
+    : existente ? `EDITÓ la marca del ${cruceDeLaMarca}` : `MARCÓ una diferencia del ${cruceDeLaMarca}`;
 
   try {
     const preparados = await prepararSoportesMarca(soportesDelFormulario(formData), existente?._count.adjuntos ?? 0);
@@ -4174,7 +4187,7 @@ export async function guardarMarcaCruce(formData: FormData): Promise<ActionState
       encabezado,
       pasarDesde
         ? "PASÓ a otro renglón la marca del cruce contable"
-        : existente ? `EDITÓ la marca del ${cruceDeLaMarca}` : `MARCÓ una diferencia del ${cruceDeLaMarca}`,
+        : accionAuditada,
       objetivo,
       `${pasarDesde ? ` · antes en ${pasarDesde}` : ""} · marca ${marca.numero} · explica ${monto.toFixed(2)} de ${diferencia.toFixed(2)}${subidos ? ` · ${subidos} soporte(s)` : ""}${excluidas.length ? ` · ${excluidas.length} cuenta(s) no modular(es)` : ""}${clasificadoresExcluidos.length ? (cuenta4 === CLAVE_SIN_CUENTA ? ` · ${clasificadoresExcluidos.length} saldo(s) sin cuenta no modular(es)` : ` · ${clasificadoresExcluidos.length} concepto(s) no contabilizado(s)`) : ""}`,
     );
@@ -4254,6 +4267,7 @@ export async function quitarMarcaCruce(input: { encabezadoId: number; numero: nu
     const clave = marca.dimension === "cuenta4" ? null : marca.clave;
     const cuenta4 = marca.dimension === "cuenta4" ? marca.cuenta4 : null;
     const esControl = marca.dimension === "control";
+    const esAntiguedad = marca.dimension === "antiguedad";
 
     // La BD manda: primero se borra la fila (cascada a los adjuntos) y después los
     // objetos. Al revés, un fallo dejaría registros apuntando a soportes inexistentes.
@@ -4268,7 +4282,8 @@ export async function quitarMarcaCruce(input: { encabezadoId: number; numero: nu
     await auditarMarcaCruce(
       encabezado,
       clave
-        ? esControl ? "RETIRÓ la marca del control de deducciones" : "RETIRÓ la marca del cruce por tercero"
+        ? esControl ? "RETIRÓ la marca del control de deducciones"
+          : esAntiguedad ? "RETIRÓ la marca de obligaciones de más de 360 días" : "RETIRÓ la marca del cruce por tercero"
         : "RETIRÓ la marca del cruce contable",
       clave
         ? esControl ? `cuenta del cliente ${clave}` : `tercero ${clave}`
@@ -4607,10 +4622,13 @@ export async function eliminarSoporteMarca(input: {
 
     const deTercero = m.dimension === "tercero";
     const deControl = m.dimension === "control";
+    const deAntiguedad = m.dimension === "antiguedad";
     await auditarMarcaCruce(
       encabezado,
-      deControl ? "ELIMINÓ un soporte de la marca del control de deducciones" : `ELIMINÓ un soporte de la marca del cruce ${deTercero ? "por tercero" : "contable"}`,
-      deControl ? `cuenta del cliente ${m.clave}` : deTercero ? `tercero ${m.clave}` : `cuenta ${m.cuenta4}`,
+      deControl ? "ELIMINÓ un soporte de la marca del control de deducciones"
+        : deAntiguedad ? "ELIMINÓ un soporte de la marca de obligaciones de más de 360 días"
+        : `ELIMINÓ un soporte de la marca del cruce ${deTercero ? "por tercero" : "contable"}`,
+      deControl ? `cuenta del cliente ${m.clave}` : deTercero || deAntiguedad ? `tercero ${m.clave}` : `cuenta ${m.cuenta4}`,
       ` · marca ${m.numero} · ${soporte.nombreArchivo}`,
     );
     revalidatePath(`${rutaModulo(encabezado.moduloCodigo)}/${encabezado.id}`);
@@ -5460,6 +5478,8 @@ export async function cerrarConciliacionModulo(input: {
       ? await cargarValidacionesTercero(descriptor, encabezado.id, tercero?.resumen ?? null)
       : null;
     const alertasComentario = descriptor ? await alertasConComentarioDelCargue(descriptor, encabezado, { validacionesTercero }) : [];
+    // Cartera y CxP: cada tercero con obligaciones de más de 360 días exige marca.
+    const obligacionesAntiguas = await obligacionesAntiguasMarcadas(encabezado, validacionesTercero?.obligacionesAntiguas);
     const evaluacion = evaluarCierreConciliacion(
       cruce.cruceContable,
       cruce.resumenMarcas,
@@ -5469,6 +5489,7 @@ export async function cerrarConciliacionModulo(input: {
       alertasComentario,
       cruce.bloqueosCierre,
       cruce.resumenMarcasControl,
+      obligacionesAntiguas?.resumen ?? null,
     );
     if (!evaluacion.ok) return { ok: false, message: `No se puede cerrar: ${evaluacion.motivo}` };
 

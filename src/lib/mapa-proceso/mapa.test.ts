@@ -81,6 +81,16 @@ describe("mapa de Módulos", () => {
     expect(pasoActual(m)).toMatchObject({ clave: "marcas", detalle: "2 diferencias sin marca y 1 alerta por atender." });
   });
 
+  it("Cartera y CxP: los terceros con obligaciones de más de 360 días sin marca también detienen en marcas", () => {
+    const solo = mapaCargueModulo({ ...base, obligacionesAntiguasPendientes: 1, motivoNoCerrable: "Faltan marcas" });
+    expect(pasoActual(solo)).toMatchObject({ clave: "marcas", detalle: "1 tercero con obligaciones de más de 360 días sin marca." });
+    const todo = mapaCargueModulo({ ...base, marcasPendientes: 2, obligacionesAntiguasPendientes: 3, alertasPendientes: 1, motivoNoCerrable: "Faltan marcas" });
+    expect(pasoActual(todo)).toMatchObject({
+      clave: "marcas",
+      detalle: "2 diferencias sin marca, 3 terceros con obligaciones de más de 360 días sin marca y 1 alerta por atender.",
+    });
+  });
+
   it("habilitado y luego en firme", () => {
     expect(pasoActual(mapaCargueModulo(base))?.clave).toBe("cerrado");
     expect(mapaCargueModulo({ ...base, cruceCalculado: false, enFirme: true }).every((p) => p.estado === "hecho")).toBe(true);

@@ -204,6 +204,24 @@ describe("evaluarCierreConciliacion", () => {
     expect(evaluarCierreConciliacion(cruce, resumen, null, [], [], control({ marcadas: 1 }))).toEqual({ ok: true });
   });
 
+  it("Cartera y CxP: los terceros con obligaciones de más de 360 días sin marca o con saldo por explicar impiden cerrar", () => {
+    const cruce = construirCruceContable({
+      contablePorCuenta: { "130505": 100 },
+      consolidado: [{ clasificador: "A", total: 100, cuentas4: ["130505"] }],
+      nombrePorCuenta: () => null,
+    });
+    const { resumen } = anotarCruceConMarcas(cruce.filas, []);
+    const antiguas = (over: Partial<{ conDiferencia: number; marcadas: number; pendientes: number; desactualizadas: number; montoPorExplicar: number }>) =>
+      ({ conDiferencia: 1, marcadas: 0, pendientes: 0, desactualizadas: 0, montoPendiente: 0, ...over });
+    expect(evaluarCierreConciliacion(cruce, resumen, null, [], [], null, antiguas({ pendientes: 1 })))
+      .toMatchObject({ ok: false, motivo: expect.stringContaining("Queda 1 tercero con obligaciones de más de 360 días sin marca") });
+    expect(evaluarCierreConciliacion(cruce, resumen, null, [], [], null, antiguas({ conDiferencia: 3, pendientes: 2 })))
+      .toMatchObject({ ok: false, motivo: expect.stringContaining("Quedan 2 terceros") });
+    expect(evaluarCierreConciliacion(cruce, resumen, null, [], [], null, antiguas({ marcadas: 1, desactualizadas: 1, montoPorExplicar: 50 })))
+      .toMatchObject({ ok: false, motivo: expect.stringContaining("de obligaciones de más de 360 días") });
+    expect(evaluarCierreConciliacion(cruce, resumen, null, [], [], null, antiguas({ marcadas: 1 }))).toEqual({ ok: true });
+  });
+
   it("las alertas del archivo que exigen comentario impiden cerrar hasta tenerlo vigente", () => {
     const cruce = construirCruceContable({
       contablePorCuenta: { "1435": 100 },
