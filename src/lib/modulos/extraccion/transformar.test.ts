@@ -522,6 +522,50 @@ describe("transformarModulo (NOM)", () => {
     expect(r.filas.map((f) => f.clasificador)).toEqual(["1", "Cesantías"]);
   });
 
+  it("modo SECCIÓN: el título «01 SALARIO BASICO» da código Y nombre a los empleados de debajo (NATUFAR)", () => {
+    // El título del concepto va en negrita con su total; los empleados usan las mismas columnas:
+    // la cédula en la del código y el nombre en la del concepto.
+    const spec: SpecModulo = {
+      hoja: "Nómina", filaEncabezado: 1, primeraFilaDatos: 2,
+      columnas: { codigo: 1, concepto: 2, cedula: 1, empleado: 2, cantidad: 3, valor: 4 },
+      clasificadorModo: "seccion", seccionColumnaVaciaRol: "empleado",
+    };
+    const filas: CeldaCruda[][] = [
+      ["CODIGO", "DESCRIPCION", "CANTIDAD", "VALOR"],
+      ["01", "SALARIO BASICO", "378.00", "3,719,026.00"],
+      ["1001362341", "GALLEGO VALENCIA LAURA", "168.00", "1,968,120.00"],
+      ["1001539100", "HINCAPIE NARANJO LILIA YULIANA", "210.00", "1,750,906.00"],
+      ["30", "APORTE SALUD 4%", "0.00", "-148,758.00"],
+      ["1001362341", "GALLEGO VALENCIA LAURA", "0.00", "-78,725.00"],
+      ["1001539100", "HINCAPIE NARANJO LILIA YULIANA", "0.00", "-70,033.00"],
+    ];
+    const titulo = [true, true, true, true];
+    const normal = [false, false, false, false];
+    const r = transformarModulo(NOM, spec, { nombre: "Nómina", filas, negrita: [normal, titulo, normal, normal, titulo, normal, normal] });
+    const items = r.filas.filter((f) => f.tipoFila === "movimiento");
+    expect(items.map((f) => ({ codigo: f.clasificador, concepto: f.datos.concepto, cedula: f.datos.cedula, empleado: f.datos.empleado, valor: f.valor }))).toEqual([
+      { codigo: "1", concepto: "SALARIO BASICO", cedula: "1001362341", empleado: "GALLEGO VALENCIA LAURA", valor: 1968120 },
+      { codigo: "1", concepto: "SALARIO BASICO", cedula: "1001539100", empleado: "HINCAPIE NARANJO LILIA YULIANA", valor: 1750906 },
+      { codigo: "30", concepto: "APORTE SALUD 4%", cedula: "1001362341", empleado: "GALLEGO VALENCIA LAURA", valor: -78725 },
+      { codigo: "30", concepto: "APORTE SALUD 4%", cedula: "1001539100", empleado: "HINCAPIE NARANJO LILIA YULIANA", valor: -70033 },
+    ]);
+  });
+
+  it("modo SECCIÓN: un título sin nombre deja el concepto de cada fila", () => {
+    const spec: SpecModulo = {
+      hoja: "Nómina", filaEncabezado: 1, primeraFilaDatos: 2,
+      columnas: { codigo: 1, concepto: 2, cedula: 3, empleado: 4, valor: 5 },
+      clasificadorModo: "seccion", seccionColumnaVaciaRol: "concepto",
+    };
+    const r = transformarModulo(NOM, spec, hojaNom([
+      ["Código", "Concepto", "Cédula", "Empleado", "Valor"],
+      ["001", null, null, null, null],
+      ["001", "Sueldo básico", "1144", "Ana Ruiz", 2500000],
+    ]));
+    const items = r.filas.filter((f) => f.tipoFila === "movimiento");
+    expect(items.map((f) => [f.clasificador, f.datos.concepto])).toEqual([["1", "Sueldo básico"]]);
+  });
+
   it("con corte en diciembre entran los meses del año hasta el corte; lo posterior y lo de otros años queda fuera", () => {
     // El cruce compara contra el SALDO FINAL del balance al corte (21/Sep/2026): un archivo anual
     // cargado a diciembre entra completo, un mes de 2026 o una hoja de 2024 no.

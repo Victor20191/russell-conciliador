@@ -339,6 +339,11 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   }
 
   let seccionActual: string | null = null; // modo "seccion" (encabezados de grupo)
+  // Nombre que el renglón de sección trae en la columna del clasificador alterno (Nómina: el
+  // concepto). NATUFAR imprime «01 SALARIO BASICO» como título y debajo cada empleado en esas
+  // mismas columnas (cédula en la del código, nombre en la del concepto): el código se hereda de
+  // la sección y su nombre también; sin esto el concepto de cada fila era el nombre del empleado.
+  let seccionAlterno: string | null = null;
   // Forward-fill de roles que el archivo imprime UNA vez: en la cabecera del tercero
   // (`terceroModo: "cabecera"`) o en la primera fila de su bloque. Solo se arrastran los
   // roles que el descriptor autoriza y el spec declara.
@@ -842,7 +847,10 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     if (modo === "seccion" && !marcaManualExacta && esRenglonSeccion(datos, hoja.negrita?.[r])) {
       const etiqueta = aTexto(datos[descriptor.clasificador]);
       if (!(etiqueta && esTotal(etiqueta))) {
-        if (etiqueta) seccionActual = etiqueta;
+        if (etiqueta) {
+          seccionActual = etiqueta;
+          seccionAlterno = descriptor.clasificadorAlterno ? aTexto(datos[descriptor.clasificadorAlterno]) : null;
+        }
         filasExcluidas++;
         continue;
       }
@@ -944,6 +952,9 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
       // p. ej. el código, que se conserva en su rol propio —referencia—).
       clasificador = seccionActual;
       datos[descriptor.clasificador] = seccionActual;
+      // El nombre va con el código: si el título lo trae, manda sobre lo que la fila tenga en esa
+      // columna. Un título sin nombre (la columna vacía es la señal) deja el de cada fila.
+      if (descriptor.clasificadorAlterno && seccionAlterno != null) datos[descriptor.clasificadorAlterno] = seccionAlterno;
     } else if (modo === "arrastrar") {
       if (clasificador != null) ultimoClasificador = clasificador;
       else if (rotuloTotalInventario == null) { clasificador = ultimoClasificador; datos[descriptor.clasificador] = clasificador; }
