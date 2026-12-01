@@ -103,7 +103,8 @@ const COLUMNAS_ORDEN: { id: ColumnaOrden; titulo: string }[] = [
   { id: "concepto", titulo: "Concepto" },
   { id: "grupo", titulo: "Grupo" },
   { id: "centro", titulo: "Centro / clase" },
-  { id: "cuenta", titulo: "Cuenta del cliente → Russell" },
+  { id: "cuentaCliente", titulo: "Cuenta del cliente" },
+  { id: "russell", titulo: "Cuenta Russell" },
   { id: "origen", titulo: "Origen" },
   { id: "actualizado", titulo: "Actualizado" },
 ];
@@ -580,7 +581,7 @@ export default function ConceptosNominaClient({
             <tbody>
               {pg.pageItems.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
+                  <td colSpan={11} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
                     {cliente === ""
                       ? "Elige un cliente para ver sus conceptos de nómina."
                       : buscando || filtrando
@@ -627,14 +628,25 @@ export default function ConceptosNominaClient({
                   </td>
                   <td className="px-4 py-2.5 text-ink-600">{r.grupo ?? <span className="text-ink-400">—</span>}</td>
                   <td className="px-4 py-2.5 text-ink-600">{r.agrupador || <span className="text-ink-400">todos</span>}</td>
+                  {/* Cuenta del cliente y cuenta Russell en columnas separadas: cada cuenta ocupa la misma
+                      altura en las dos, así el par queda en la misma línea. */}
                   <td className="px-4 py-2.5">
                     <div className="flex flex-col gap-1">
                       {r.cuentas.map((c, i) => (
-                        <div key={`${c.cuentaCliente}|${c.codigo}|${i}`} className="flex flex-wrap items-center gap-1 text-[11px]">
-                          {c.cuentaCliente && (
-                            <span className="tabular-nums text-ink-500" title={c.subcuentaPuc ? `Subcuenta PUC ${c.subcuentaPuc}` : undefined}>{c.cuentaCliente}</span>
+                        <div key={`${c.cuentaCliente}|${c.codigo}|${i}`} className="flex h-[22px] items-center text-[11.5px]">
+                          {c.cuentaCliente ? (
+                            <span className="tabular-nums text-ink-700" title={c.subcuentaPuc ? `Subcuenta PUC ${c.subcuentaPuc}` : undefined}>{c.cuentaCliente}</span>
+                          ) : (
+                            <span className="text-ink-300" title="Sin cuenta del cliente: la cuenta Russell se asignó directamente">—</span>
                           )}
-                          {c.cuentaCliente && <span className="text-ink-300">→</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex flex-col gap-1">
+                      {r.cuentas.map((c, i) => (
+                        <div key={`${c.cuentaCliente}|${c.codigo}|${i}`} className="flex h-[22px] items-center text-[11px]">
                           {c.codigo ? (
                             <span
                               title={c.nombre ?? undefined}

@@ -94,7 +94,7 @@ export function opcionesFiltros(filas: readonly FilaTablaConcepto[]) {
   };
 }
 
-export type ColumnaOrden = "cliente" | "codigo" | "concepto" | "grupo" | "centro" | "cuenta" | "origen" | "actualizado";
+export type ColumnaOrden = "cliente" | "codigo" | "concepto" | "grupo" | "centro" | "cuentaCliente" | "russell" | "origen" | "actualizado";
 export type Orden = { columna: ColumnaOrden; dir: "asc" | "desc" } | null;
 
 /** Clic en un encabezado: primero ascendente, luego descendente y luego el orden original. */
@@ -103,11 +103,10 @@ export function siguienteOrden(actual: Orden, columna: ColumnaOrden): Orden {
   return actual.dir === "asc" ? { columna, dir: "desc" } : null;
 }
 
-/** Primera cuenta del concepto: la Russell o, sin ella, la del cliente. */
-const primeraCuenta = (f: FilaTablaConcepto) => {
-  const c = f.cuentas[0];
-  return c ? c.codigo || c.cuentaCliente : "";
-};
+/** Primera cuenta del cliente del concepto ('' si todas se asignaron directo a Russell). */
+const primeraCuentaCliente = (f: FilaTablaConcepto) => f.cuentas.find((c) => c.cuentaCliente)?.cuentaCliente ?? "";
+/** Primera cuenta Russell del concepto ('' si ninguna llegó a Russell). */
+const primeraRussell = (f: FilaTablaConcepto) => f.cuentas.find((c) => c.codigo)?.codigo ?? "";
 
 function valorDe(f: FilaTablaConcepto, columna: ColumnaOrden, etiquetaOrigen: (o: string) => string): string | number {
   switch (columna) {
@@ -116,7 +115,8 @@ function valorDe(f: FilaTablaConcepto, columna: ColumnaOrden, etiquetaOrigen: (o
     case "concepto": return f.concepto ?? "";
     case "grupo": return f.grupo ?? "";
     case "centro": return f.agrupador;
-    case "cuenta": return primeraCuenta(f);
+    case "cuentaCliente": return primeraCuentaCliente(f);
+    case "russell": return primeraRussell(f);
     case "origen": return etiquetaOrigen(f.origen);
     case "actualizado": return f.actualizadoEn;
   }

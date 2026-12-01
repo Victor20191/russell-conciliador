@@ -82,6 +82,17 @@ describe("ordenarConceptos", () => {
     expect(desc).toEqual(["1", "1", "2", "SALARIO", "4", "10"]);
   });
 
+  test("cuenta del cliente y cuenta Russell se ordenan por separado; sin la cuenta, al final", () => {
+    const cuentas = [
+      fila("A", { cuentas: [{ codigo: "720506", cuentaCliente: "" }] }), // asignada directo a Russell
+      fila("B", { cuentas: [{ codigo: "", cuentaCliente: "0005270000" }] }), // sin Russell
+      fila("C", { cuentas: [{ codigo: "510506", cuentaCliente: "51050601" }] }),
+    ];
+    expect(ordenarConceptos(cuentas, { columna: "cuentaCliente", dir: "asc" }).map((f) => f.codigo)).toEqual(["B", "C", "A"]);
+    expect(ordenarConceptos(cuentas, { columna: "russell", dir: "asc" }).map((f) => f.codigo)).toEqual(["C", "A", "B"]);
+    expect(ordenarConceptos(cuentas, { columna: "russell", dir: "desc" }).map((f) => f.codigo)).toEqual(["A", "C", "B"]);
+  });
+
   test("por fecha y por origen con su etiqueta; sin orden devuelve la misma lista", () => {
     expect(ordenarConceptos(filas, { columna: "actualizado", dir: "desc" })[0].codigo).toBe("10");
     const etiqueta = (o: string) => (o === "manual" ? "Manual" : "Carga masiva");
