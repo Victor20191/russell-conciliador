@@ -21,6 +21,7 @@ import { SpecModuloSchema } from "@/lib/modulos/extraccion/esquema";
 import { transformarModulo, resultadoAReconciliacion } from "@/lib/modulos/extraccion/transformar";
 import { vistaAnalisisHoja } from "@/lib/modulos/extraccion/vista-analisis";
 import { aplicativoConfirmadoDeCarga, versionesPatronCandidatas } from "@/lib/modulos/patrones/servidor";
+import { mensajeSinPatron } from "@/lib/modulos/patrones/sin-patron";
 import { mejorVersion } from "@/lib/modulos/patrones/mejor-version";
 import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
 import { resolverLecturaInventario, resolverLecturaPorEjemplo } from "@/lib/modulos/asistencia/resolver";
@@ -284,6 +285,10 @@ export async function prepararBorradorInventario(entrada: z.input<typeof Entrada
     const hojas = await hojasDelOriginal(original);
     let resultado: ResultadoAsistenciaInventario;
     let coincidencia: number | null = null;
+    // Sin patrón no hay lectura: los patrones se crean solo en «Patrones» (administradores). La
+    // asistencia lee con el patrón que coincide y deja ajustar ESA lectura solo para este cargue.
+    const sinPatron = () => new ErrorAsistencia(mensajeSinPatron(aplicativo.aplicativo.name));
+    if ((datos.aplicarPropuesta || datos.specManual || datos.modelo) && asistencia.versionBaseId == null) throw sinPatron();
     if (datos.aplicarPropuesta) {
       resultado = validarLecturaInventario({ hojas, spec: anterior!.resultado!.spec!, respuestas: asistencia.respuestas, origen: anterior!.resultado!.origen });
     } else if (datos.specManual) {
@@ -316,6 +321,7 @@ export async function prepararBorradorInventario(entrada: z.input<typeof Entrada
           coincidencia = ubicacion.coincidencia.porcentaje;
         } else asistencia.versionBaseId = null;
       } else coincidencia = lote?.patronCoincidencia ?? null;
+      if (asistencia.versionBaseId == null) throw sinPatron();
       const reintentarProveedor = anterior?.resultado?.errorProveedorIA === true && !cambiaDeHoja;
       resultado = await resolverLecturaInventario({
         hojas, specBase: base, origenBase: lecturaVigente ? anterior?.resultado?.origen : "patron",

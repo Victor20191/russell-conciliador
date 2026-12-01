@@ -21,7 +21,6 @@ import { agruparPorDeLote, agruparPorMapeadas, etiquetaAgruparPor } from "@/lib/
 import { leerContenidoDeLote } from "@/lib/modulos/ingresos/contenido-archivo";
 import { leerContenidoActivosDeLote } from "@/lib/modulos/activos/contenido-archivo";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
-import { leerPropuestaPatronDeLote } from "@/lib/modulos/patrones/propuesta-lote";
 import { leerPropuestaFormatoManualDeLote } from "@/lib/modulos/formatos-manuales";
 import { formatoManualDelBorrador } from "@/lib/modulos/formatos-manuales-servidor";
 import BorradorModuloClient from "./borrador-detail-client";
@@ -202,23 +201,6 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
     (familiasDelLote?.edades ?? []).map((e) => e.etiqueta),
   ));
 
-  // ¿Se podrá guardar el formato como patrón del aplicativo al confirmar? En los cinco módulos,
-  // cuando la lectura se configuró en la carga (el spec del lote trae la propuesta o el motivo);
-  // en Inventarios, cuando la asistencia no leyó con un patrón.
-  const asistenciaDelLote = originalInventario ? leerAsistenciaInventario(originalInventario.asistenciaJson) : null;
-  const propuestaLote = leerPropuestaPatronDeLote(lote.specJson);
-  const motivoSinPropuesta = (() => {
-    const crudo = (lote.specJson as Record<string, unknown> | null)?.propuestaPatronMotivo;
-    return typeof crudo === "string" ? crudo : null;
-  })();
-  const erpPropuesta = propuestaLote?.erpId
-    ?? (asistenciaDelLote?.aplicado && asistenciaDelLote.aplicado.origen !== "patron" ? asistenciaDelLote.erpId : null);
-  const nombreErpPropuesta = erpPropuesta != null
-    ? (await prisma.erp.findUnique({ where: { id: erpPropuesta }, select: { name: true } }))?.name ?? null
-    : null;
-  const propuestaPatron = nombreErpPropuesta
-    ? { aplicativo: nombreErpPropuesta, motivo: null }
-    : motivoSinPropuesta ? { aplicativo: null, motivo: motivoSinPropuesta } : null;
   // «Formato propio»: qué pasará con el formato propio del cliente al confirmar (21/Oct/2026).
   const propuestaFormatoManual = leerPropuestaFormatoManualDeLote(lote.specJson);
   const formatoManual = propuestaFormatoManual && lote.clienteId != null
@@ -306,8 +288,8 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
         sinNombre={[...gruposSinNombre].map(([grupo, g]) => ({ grupo, filas: g.filas, total: Math.round(g.total * 100) / 100 }))}
         opcionesNombre={opcionesNombre}
         version={versionActual}
-        propuestaPatron={propuestaPatron}
         formatoManual={formatoManual}
+        puedeGuardarFormatoPropio={puedeAdministrarPatrones.ok}
         notasCliente={ajustesCarga?.observaciones?.trim() || null}
         asistenciaInventario={originalInventario && originalInventario.revisionAsistencia > 0 ? {
           revision: originalInventario.revisionAsistencia,

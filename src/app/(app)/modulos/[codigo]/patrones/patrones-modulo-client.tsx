@@ -56,9 +56,7 @@ export default function PatronesModuloClient({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 max-w-3xl text-[12px] leading-relaxed text-ink-500">
-          {moduloCodigo === "INV"
-            ? "Los formatos aprendidos al confirmar un inventario se reutilizan para ese cliente. Revisa la evidencia y su muestra, y apruébalos para usarlos en todo el aplicativo."
-            : `Cada versión define cómo se lee el archivo de ${moduloLabel.toLowerCase()}. Al aprobarla se ofrece a todos los clientes del aplicativo. Las que se guardan al confirmar un cargue sin patrón sirven solo a su cliente hasta que se aprueben.`}
+          {`Cada versión define cómo se lee el archivo de ${moduloLabel.toLowerCase()}. Al aprobarla se ofrece a todos los clientes del aplicativo. Los patrones se crean solo aquí: un archivo que no coincide con ninguno no se carga hasta que haya uno.`}
         </p>
         {puedeAdministrar && (
           <Link href={`${ruta}/nueva`} className="whitespace-nowrap rounded-md bg-navy-700 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-navy-600">
@@ -79,7 +77,7 @@ export default function PatronesModuloClient({
           <EmptyState
             icon="doc"
             title={patrones.length ? `Sin patrones ${bandeja.toLowerCase()}` : "Todavía no hay patrones para este módulo"}
-            description={moduloCodigo === "INV" ? "Carga un inventario: el formato se aprende cuando confirmas su borrador." : "Crea un patrón a partir de una muestra del aplicativo, o guárdalo al confirmar un cargue que no tenía patrón."}
+            description="Crea un patrón a partir de una muestra del aplicativo con «Nuevo patrón»."
           />
         </Card>
       ) : (

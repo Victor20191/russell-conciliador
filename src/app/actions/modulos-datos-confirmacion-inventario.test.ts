@@ -4,7 +4,7 @@ import type { AsistenciaInventarioGuardada } from "@/lib/modulos/asistencia-inve
 const m = vi.hoisted(() => ({
   permiso: vi.fn(), lote: vi.fn(), original: vi.fn(), guardarOriginal: vi.fn(), confirmarOriginal: vi.fn(),
   buscarEncabezado: vi.fn(), crearEncabezado: vi.fn(), actualizarEncabezado: vi.fn(), filas: vi.fn(), purgarFilas: vi.fn(), purgarLote: vi.fn(),
-  aprender: vi.fn(), candado: vi.fn(), tx: vi.fn(), eventos: [] as string[], antesTx: vi.fn(),
+  candado: vi.fn(), tx: vi.fn(), eventos: [] as string[], antesTx: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), unstable_cache: <T extends (...args: never[]) => unknown>(fn: T) => fn }));
 vi.mock("@/lib/rbac", () => ({ authorizePermiso: m.permiso }));
@@ -13,7 +13,6 @@ vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 vi.mock("@/lib/errores", () => ({ mensajeErrorBD: (_contexto: string, e: unknown) => e instanceof Error ? e.message : String(e), registrarError: vi.fn() }));
 vi.mock("@/lib/storage/objetos", () => ({ almacenamientoDisponible: () => false, subirObjeto: vi.fn(), obtenerObjeto: vi.fn(), eliminarObjeto: vi.fn() }));
 vi.mock("@/lib/modulos/patrones/servidor", () => ({ aplicativoConfirmadoDeCarga: vi.fn(), versionesPatronCandidatas: vi.fn() }));
-vi.mock("@/lib/modulos/patrones/aprender-confirmado", () => ({ aprenderPatronInventarioConfirmado: m.aprender }));
 vi.mock("@/lib/concurrency", () => ({ transaccionSerializable: m.tx, tomarCandadoTransaccion: m.candado }));
 vi.mock("@/lib/prisma", () => ({ default: {
   client: { findUnique: vi.fn(async () => ({ name: "Cliente de prueba" })) },
@@ -65,19 +64,19 @@ beforeEach(() => {
   m.filas.mockImplementation(async () => { m.eventos.push("leer-filas"); return [{ filaNum: 2, hoja: "Inventario", clasificador: "Materia prima", valor: 100, datos: { referencia: "A", tipo: "Materia prima", cantidad: 2, valorTotal: 100 }, tipoFila: "movimiento", omitida: null, motivoTipoFila: null }]; });
   m.crearEncabezado.mockImplementation(async () => { m.eventos.push("promover"); return { id: 90 }; });
   m.guardarOriginal.mockImplementation(async ({ data }) => { Object.assign(original, data); m.eventos.push("original-cargado"); return { count: 1 }; });
-  m.aprender.mockImplementation(async () => { m.eventos.push("aprender"); return { id: 30, version: 6, reutilizada: false }; });
+  m.confirmarOriginal.mockImplementation(async () => { m.eventos.push("asistencia-confirmada"); });
   m.purgarFilas.mockResolvedValue({ count: 1 });
   m.purgarLote.mockResolvedValue({ count: 1 });
 });
 
 describe("cargarBorradorModulo · revisión visible de inventario", () => {
-  it("valida dentro del candado y aprende sólo después de promover el original", async () => {
+  it("valida dentro del candado y cierra la asistencia sólo después de promover el original", async () => {
     const r = await cargarBorradorModulo(undefined, formulario());
     expect(r).toMatchObject({ ok: true, encabezadoId: 90, modo: "version" });
     expect(m.eventos.indexOf(`modulo-borrador:${ID}`)).toBeLessThan(m.eventos.indexOf("leer-original"));
     expect(m.eventos.indexOf("leer-original")).toBeLessThan(m.eventos.indexOf("leer-filas"));
-    expect(m.eventos.indexOf("original-cargado")).toBeLessThan(m.eventos.indexOf("aprender"));
-    expect(m.aprender).toHaveBeenCalledOnce();
+    expect(m.eventos.indexOf("original-cargado")).toBeLessThan(m.eventos.indexOf("asistencia-confirmada"));
+    expect(m.confirmarOriginal).toHaveBeenCalledOnce();
     expect(m.purgarLote).toHaveBeenCalledOnce();
   });
 
@@ -85,7 +84,7 @@ describe("cargarBorradorModulo · revisión visible de inventario", () => {
     expect(await cargarBorradorModulo(undefined, formulario(revision))).toMatchObject({ ok: false, message: expect.stringContaining("lectura cambió") });
     expect(m.filas).not.toHaveBeenCalled();
     expect(m.crearEncabezado).not.toHaveBeenCalled();
-    expect(m.aprender).not.toHaveBeenCalled();
+    expect(m.confirmarOriginal).not.toHaveBeenCalled();
     expect(m.purgarLote).not.toHaveBeenCalled();
   });
 
@@ -104,7 +103,7 @@ describe("cargarBorradorModulo · revisión visible de inventario", () => {
     });
     expect(await cargarBorradorModulo(undefined, formulario("3"))).toMatchObject({ ok: false, message: expect.stringContaining("lectura cambió") });
     expect(m.crearEncabezado).not.toHaveBeenCalled();
-    expect(m.aprender).not.toHaveBeenCalled();
+    expect(m.confirmarOriginal).not.toHaveBeenCalled();
   });
 
   it("no acepta que el lote y la asistencia aplicada tengan revisiones diferentes", async () => {
@@ -124,32 +123,24 @@ describe("cargarBorradorModulo · revisión visible de inventario", () => {
     original.asistenciaJson = null;
     lote.specJson = spec;
     expect(await cargarBorradorModulo(undefined, formulario(null))).toMatchObject({ ok: true, encabezadoId: 90 });
-    expect(m.aprender).not.toHaveBeenCalled();
+    expect(m.confirmarOriginal).not.toHaveBeenCalled();
     expect(m.crearEncabezado).toHaveBeenCalledOnce();
   });
 
-  it("con «Guardar este formato como patrón» desmarcada no aprende ni enlaza una versión", async () => {
+  it("confirmar nunca guarda el formato como patrón, aunque llegue la casilla de una pestaña anterior", async () => {
     const fd = formulario();
-    fd.set("guardarComoPatron", "0");
+    fd.set("guardarComoPatron", "1");
     expect(await cargarBorradorModulo(undefined, fd)).toMatchObject({ ok: true, encabezadoId: 90 });
-    expect(m.aprender).not.toHaveBeenCalled();
     expect(m.actualizarEncabezado).not.toHaveBeenCalled();
     expect(m.confirmarOriginal).toHaveBeenCalledWith(expect.objectContaining({
       data: { asistenciaJson: expect.objectContaining({ estado: "confirmado", patronAprendidoId: null }) },
     }));
   });
 
-  it("marcada (o sin el campo, como una pestaña anterior) aprende como siempre", async () => {
-    const fd = formulario();
-    fd.set("guardarComoPatron", "1");
-    expect(await cargarBorradorModulo(undefined, fd)).toMatchObject({ ok: true });
-    expect(m.aprender).toHaveBeenCalledOnce();
-  });
-
   it("el reintento posterior al commit conserva su respuesta idempotente", async () => {
     m.buscarEncabezado.mockResolvedValueOnce({ id: 90, clienteId: 5, version: 1 });
     expect(await cargarBorradorModulo(undefined, formulario(null))).toMatchObject({ ok: true, encabezadoId: 90, message: expect.stringContaining("ya había sido cargada") });
     expect(m.tx).not.toHaveBeenCalled();
-    expect(m.aprender).not.toHaveBeenCalled();
+    expect(m.confirmarOriginal).not.toHaveBeenCalled();
   });
 });

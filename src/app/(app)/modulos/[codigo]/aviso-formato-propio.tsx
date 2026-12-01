@@ -1,8 +1,9 @@
 "use client";
 
 // «Formato propio» (21/Oct/2026): con qué formato propio del cliente coincidió el archivo. El formato
-// se aplica al mapeo y el usuario lo revisa; puede no usarlo (vuelve la sugerencia automática) y
-// volver a usarlo. Al confirmar el cargue se guarda o se cuenta su uso (casilla del borrador).
+// se aplica al mapeo. Un administrador lo revisa y puede no usarlo (vuelve la sugerencia automática)
+// y volver a usarlo; los demás leen con él tal cual. Al confirmar el cargue se cuenta su uso, y un
+// administrador puede guardarlo o reemplazarlo (casilla del borrador).
 import { fmtDate } from "@/lib/format";
 import type { FormatoCoincidente, FormatoManualAnalisis } from "@/lib/modulos/formatos-manuales";
 
@@ -12,6 +13,7 @@ export function AvisoFormatoPropio({
   formato,
   cliente,
   sinFormato,
+  puedeMapear,
   ocupado,
   onNoUsar,
   onUsar,
@@ -20,6 +22,8 @@ export function AvisoFormatoPropio({
   cliente: string;
   /** El usuario pidió no usar el formato propio: el mapeo es la sugerencia automática. */
   sinFormato: boolean;
+  /** Administrador: cambia el mapeo y puede leer sin el formato. Los demás leen con el formato tal cual. */
+  puedeMapear: boolean;
   ocupado: boolean;
   onNoUsar: () => void;
   onUsar: () => void;
@@ -33,18 +37,20 @@ export function AvisoFormatoPropio({
         </span>
         <span className="text-ink-600">
           Guardado{formato.guardadoEn ? ` el ${fmtDate(formato.guardadoEn)}` : ""}{formato.guardadoPor ? ` por ${formato.guardadoPor}` : ""} · {usos}
-          {formato.archivoEjemplo ? <> · ejemplo «{formato.archivoEjemplo}»</> : null}. Se aplicó su mapeo: revísalo y ajústalo si hace falta.
+          {formato.archivoEjemplo ? <> · ejemplo «{formato.archivoEjemplo}»</> : null}. {puedeMapear ? "Se aplicó su mapeo: revísalo y ajústalo si hace falta." : "Se lee con su mapeo; solo un administrador puede cambiarlo. Responde los datos de este cargue."}
         </span>
         {formato.advertencias.length > 0 && (
           <ul className="list-disc pl-4 text-warn-700">
             {formato.advertencias.map((aviso) => <li key={aviso}>{aviso}</li>)}
           </ul>
         )}
-        <div>
-          <button type="button" disabled={ocupado} onClick={onNoUsar} className={`${boton} border-ink-200 bg-white text-ink-700 hover:bg-ink-50`}>
-            No usar este formato
-          </button>
-        </div>
+        {puedeMapear && (
+          <div>
+            <button type="button" disabled={ocupado} onClick={onNoUsar} className={`${boton} border-ink-200 bg-white text-ink-700 hover:bg-ink-50`}>
+              No usar este formato
+            </button>
+          </div>
+        )}
       </div>
     );
   }

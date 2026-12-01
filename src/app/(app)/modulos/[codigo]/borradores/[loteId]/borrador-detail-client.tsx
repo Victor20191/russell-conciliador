@@ -167,8 +167,8 @@ export default function BorradorModuloClient({
   notasCliente = null,
   rolesAsistenciaInventario,
   asistenciaInventario,
-  propuestaPatron = null,
   formatoManual = null,
+  puedeGuardarFormatoPropio = false,
   correccionLectura = null,
 }: {
   moduloCodigo: string;
@@ -217,19 +217,14 @@ export default function BorradorModuloClient({
   /** Sólo se ofrece para un original INV de aplicativo; «Formato propio» conserva su flujo. */
   rolesAsistenciaInventario?: RolModulo[];
   asistenciaInventario?: { revision: number; estado: EstadoAsistenciaInventario };
-  /**
-   * El aplicativo no tenía patrón para este archivo: al confirmar se puede guardar el formato como
-   * patrón (`aplicativo`) o se explica por qué no (`motivo`). `null` = no aplica.
-   */
-  propuestaPatron?: { aplicativo: string | null; motivo: string | null } | null;
   /** «Formato propio»: qué pasa con el formato propio del cliente al confirmar. `null` = no aplica. */
   formatoManual?: FormatoManualBorrador | null;
+  /** Administrador: al confirmar puede guardar el formato propio nuevo o reemplazar su mapeo. */
+  puedeGuardarFormatoPropio?: boolean;
   /** «Corregir lectura» (todos menos Inventarios): lo que la carga del módulo necesita. */
   correccionLectura?: Omit<ComponentProps<typeof CorregirLecturaButton>, "loteId" | "bloqueado"> | null;
 }) {
   const router = useRouter();
-  // «Guardar este formato como patrón del aplicativo», marcada por defecto.
-  const [guardarComoPatron, setGuardarComoPatron] = useState(true);
   // «Guardar como formato propio de {cliente}», marcada por defecto (21/Oct/2026).
   const [guardarFormatoManual, setGuardarFormatoManual] = useState(true);
   const clasificadorEtiqueta = columnasDelCargue.find((c) => c.nombre === clasificadorRol)?.etiqueta ?? "Tipo";
@@ -513,8 +508,7 @@ export default function BorradorModuloClient({
       fd.set("observaciones", observaciones);
       fd.set("verificaciones", JSON.stringify(respuestas));
       if (moduloCodigo === "INV" && asistenciaInventario && asistenciaInventario.revision > 0) fd.set("revisionAsistenciaEsperada", String(asistenciaInventario.revision));
-      if (propuestaPatron?.aplicativo) fd.set("guardarComoPatron", guardarComoPatron ? "1" : "0");
-      if (formatoManual && (formatoManual.estado === "nuevo" || formatoManual.estado === "reemplaza")) {
+      if (puedeGuardarFormatoPropio && formatoManual && (formatoManual.estado === "nuevo" || formatoManual.estado === "reemplaza")) {
         fd.set("guardarFormatoManual", guardarFormatoManual ? "1" : "0");
       }
       const r = await cargarBorradorModulo(undefined, fd);
@@ -1384,29 +1378,7 @@ export default function BorradorModuloClient({
 
       {/* Barra de acciones */}
       <Card className="flex flex-col gap-3 p-4">
-      {propuestaPatron && (
-        propuestaPatron.aplicativo ? (
-          <label className="flex items-start gap-2 rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-[12px] text-blue-900">
-            <input
-              type="checkbox"
-              checked={guardarComoPatron}
-              onChange={(e) => setGuardarComoPatron(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span className="leading-snug">
-              <b>Guardar este formato como patrón de {propuestaPatron.aplicativo}</b>
-              <span className="block text-[11.5px] text-blue-800">
-                Se usará en las próximas cargas de {cliente}. Un administrador puede aprobarlo para todos los clientes de {propuestaPatron.aplicativo}.
-              </span>
-            </span>
-          </label>
-        ) : propuestaPatron.motivo ? (
-          <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-2 text-[11.5px] leading-snug text-ink-600">
-            Este formato no se podrá guardar como patrón del aplicativo: {propuestaPatron.motivo}
-          </p>
-        ) : null
-      )}
-      {formatoManual && <CasillaFormatoPropio formato={formatoManual} marcada={guardarFormatoManual} onCambiar={setGuardarFormatoManual} />}
+      {formatoManual && <CasillaFormatoPropio formato={formatoManual} marcada={guardarFormatoManual} onCambiar={setGuardarFormatoManual} puedeGuardar={puedeGuardarFormatoPropio} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
           <button type="button" disabled={!hayCambios || guardando || (periodoCambiado && (!!errorPeriodo || periodoSinConfirmar))} onClick={guardar} title={periodoSinConfirmar ? "Confirma el período nuevo antes de guardar" : undefined} className="rounded-md border border-ok-500 bg-ok-100 px-3 py-1.5 text-[12.5px] font-semibold text-ok-700 hover:bg-ok-200 disabled:opacity-60">

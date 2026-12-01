@@ -289,6 +289,7 @@ export function EditorMapeoModulo({
   corteConfirmado,
   onConfirmarCorte,
   exigirTipoFormato = false,
+  mapeoBloqueado = false,
 }: {
   analisis: AnalisisModulo;
   spec: SpecModulo;
@@ -303,6 +304,12 @@ export function EditorMapeoModulo({
   cuentaEnClasificador?: boolean;
   conNivelCartera: boolean;
   modo: "carga" | "patron";
+  /**
+   * Carga con «Formato propio» de quien no es administrador: el mapeo es el del formato guardado y
+   * no se cambia; solo quedan abiertos los datos de ESTE cargue (hoja, fecha de corte, TRM, celda
+   * del total). El servidor rechaza un mapeo distinto del guardado.
+   */
+  mapeoBloqueado?: boolean;
   /** Sin él no se ofrece elegir la hoja aquí: quien usa el editor ya la deja elegir en otro sitio. */
   onCambiarHoja?: (hoja: string) => void;
   /** Carga: fin del período, valor por defecto de la fecha de corte. */
@@ -478,7 +485,11 @@ export function EditorMapeoModulo({
   const rolesEnColumnaDoble = new Set(avisosDoble.flatMap((a) => a.roles));
 
   return (
-    <div ref={raizRef} className="flex flex-col gap-4">
+    // Bloqueado, el mapeo se ve inactivo: fondo gris y cursor de «no permitido» en lo deshabilitado.
+    <div
+      ref={raizRef}
+      className={`flex flex-col gap-4${mapeoBloqueado ? " [&_fieldset:disabled_:is(select,input,button)]:cursor-not-allowed [&_fieldset:disabled_:is(select,input)]:bg-ink-50 [&_fieldset:disabled_:is(select,input)]:text-ink-500 [&_fieldset:disabled_button]:opacity-60" : ""}`}
+    >
       {analisis.advertenciaHojas && (
         <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] font-medium leading-relaxed text-warn-700">
           {analisis.advertenciaHojas}
@@ -503,6 +514,13 @@ export function EditorMapeoModulo({
         </label>
       )}
 
+      {mapeoBloqueado && (
+        <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-1.5 text-[11.5px] leading-relaxed text-ink-600">
+          El mapeo es el del formato propio guardado: solo un administrador puede cambiarlo. Responde los datos de este cargue.
+        </p>
+      )}
+
+      <fieldset disabled={mapeoBloqueado} className="contents">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {/* Filas como se ven en Excel, contando las vacías; el mapeo guarda la fila de la grilla. */}
         <CampoFilaExcel etiqueta="Fila de encabezado" indice={spec.filaEncabezado} filasExcel={analisis.filasExcel} modo="exacta" onCambiar={setEnc} />
@@ -614,9 +632,11 @@ export function EditorMapeoModulo({
           })}
         </div>
       </div>
+      </fieldset>
 
       {conNivelCartera && (
         <div className="flex flex-col gap-2 rounded-md border border-ink-150 bg-ink-50 px-3 py-2.5">
+          <fieldset disabled={mapeoBloqueado} className="contents">
           {/* El foco de un error del servidor cae en el contenedor de las tarjetas. */}
           <div
             id={idCampoMapeo(uid, campoTipoFormato)}
@@ -669,6 +689,7 @@ export function EditorMapeoModulo({
               <option value="EUR">Euros (EUR)</option>
             </select>
           </label>
+          </fieldset>
           {esCarga && (
             <CamposCargueCartera
               spec={spec}
@@ -699,6 +720,7 @@ export function EditorMapeoModulo({
       )}
 
       <div className="flex flex-col gap-2 rounded-md border border-ink-150 bg-ink-50 px-3 py-2.5">
+        <fieldset disabled={mapeoBloqueado} className="contents">
         {modo === "global" ? (
           <span className="text-[11.5px] leading-snug text-ink-600"><b>Clasificador global</b>: todo el archivo se carga bajo un único valor de {clasificadorEtiqueta.toLowerCase()}. En el consolidado le asignas una cuenta.</span>
         ) : !esNomina && (spec.columnas[clasificadorRol] ?? 0) < 1 ? (
@@ -838,8 +860,10 @@ export function EditorMapeoModulo({
             }
           />
         </div>
+        </fieldset>
         {modoSubtotales === "manual" && (
           <div className="flex flex-col gap-2 rounded-md border border-ink-200 bg-white px-3 py-2.5">
+            <fieldset disabled={mapeoBloqueado} className="contents">
             <label className="flex min-w-0 flex-col gap-1">
               <span className="text-[11px] font-medium text-ink-600">Columna que marca los subtotales <span className="text-err-600">*</span></span>
               <select value={colSubtotales} onChange={(e) => setColumnaMarcaTotales(Number(e.target.value))} className={claseCampo}>
@@ -849,6 +873,7 @@ export function EditorMapeoModulo({
                 ))}
               </select>
             </label>
+            </fieldset>
             {esCarga ? marcaTotalesCarga : (
               <label className="flex min-w-0 flex-col gap-1">
                 <span className="text-[11px] font-medium text-ink-600">Texto que marca los subtotales (opcional)</span>
@@ -862,6 +887,7 @@ export function EditorMapeoModulo({
                 />
               </label>
             )}
+            <fieldset disabled={mapeoBloqueado} className="contents">
             <label className="flex min-w-0 flex-col gap-1">
               <span className="text-[11px] font-medium text-ink-600">Columna con el importe de los subtotales (opcional)</span>
               <select
@@ -881,6 +907,7 @@ export function EditorMapeoModulo({
                 Si el subtotal trae su importe en otra columna (por ejemplo «Total Cliente» con el subtotal del cliente en la M), indícala. Solo se lee en los subtotales: ese importe se compara contra la suma de sus documentos y la de sus edades.
               </span>
             </label>
+            </fieldset>
           </div>
         )}
       </div>

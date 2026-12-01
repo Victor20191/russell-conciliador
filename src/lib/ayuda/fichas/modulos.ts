@@ -69,7 +69,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           {
             nombre: `Cargar ${d.label}`,
             queHace:
-              "Abre la carga: eliges cliente, aplicativo, archivo y período. Si el archivo coincide en un 80 % o más con un patrón del aplicativo se lee solo; si no, puedes configurar la lectura o elegir «Formato propio» y mapear las columnas a mano. Con «Formato propio», si el cliente tiene un formato guardado que coincida, se aplica su mapeo («No usar este formato» vuelve a la sugerencia automática).",
+              "Abre la carga: eliges cliente, aplicativo, archivo y período. Si el archivo coincide en un 80 % o más con un patrón del aplicativo se lee solo; si no, la carga se detiene hasta que un administrador cree el patrón en «Patrones». Con «Formato propio», si el cliente tiene un formato guardado que coincida se lee con su mapeo y solo se responden los datos del cargue (fecha de corte, TRM, celda del total). Solo un administrador mapea las columnas a mano, cambia el mapeo o usa «No usar este formato» (vuelve a la sugerencia automática); sin un formato que coincida, los demás no pueden seguir.",
             regla: REGLAS.cargarModulo,
             condiciones: [
               "El período no puede ser futuro y se confirma con «Sí, es correcto».",
@@ -99,7 +99,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           {
             nombre: "Preparar borrador",
             queHace:
-              "La asistencia de lectura prepara el borrador del inventario. Si el formato cambió, muestra lo que entendió y pregunta solo lo que no está claro; también se puede enseñar con el «Diseñador de formato».",
+              "La asistencia de lectura prepara el borrador del inventario con el patrón que coincide. Si algo no está claro, muestra lo que entendió y pregunta solo lo necesario; también se puede ajustar con el «Diseñador de formato». Lo que se ajusta vale solo para ese cargue: el patrón no cambia.",
             regla: REGLAS.cargarModulo,
             aplica: esInv,
           },
@@ -150,14 +150,10 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             aplica: porTercero,
           },
           {
-            nombre: "Configurar la lectura aquí",
+            nombre: "Archivo sin patrón",
             queHace:
-              "Si ningún patrón coincide, mapeas las columnas tú mismo y pruebas el mapeo antes de crear el borrador." +
-              (esAfi(d)
-                ? " Si dos campos que se suman leen la misma columna (el costo y una adición, mejora o valorización, o la depreciación y el deterioro), el mapeo avisa que ese valor quedará duplicado; el aviso no impide cargar."
-                : ""),
+              "Si ningún patrón del aplicativo coincide (80 % o más y todas las columnas obligatorias), la carga se detiene: no se crea el borrador y el original queda guardado. La lectura no se configura en la carga ni se guarda un patrón al confirmar: un administrador crea el patrón en «Patrones» y después se vuelve a cargar el archivo.",
             regla: REGLAS.cargarModulo,
-            aplica: noInv,
           },
           {
             nombre: "Crear patrón",
@@ -365,12 +361,13 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Corregir lectura",
-            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó sin patrón o con formato propio, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia solo para ese cargue; si el patrón marca sus subtotales con un texto (por ejemplo «Total cliente»), se ubica sola la primera fila del archivo que lo trae. Al confirmarlo, ese mapeo se puede guardar como patrón del cliente hasta que un administrador lo apruebe.",
+            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó con formato propio o con las columnas del patrón ajustadas, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia solo para ese cargue; si el patrón marca sus subtotales con un texto (por ejemplo «Total cliente»), se ubica sola la primera fila del archivo que lo trae. El patrón no cambia: ese mapeo vale solo para ese cargue.",
             regla: REGLAS.cargarModulo,
             condiciones: [
               "Sin cambios sin guardar.",
               "Los cambios hechos a mano en el borrador y sus comentarios se pierden al leer de nuevo; el modal dice cuántos hay.",
               "No con la conciliación del período en firme.",
+              "Si el archivo ya no coincide con ningún patrón, no se lee de nuevo hasta que un administrador cree el patrón.",
             ],
             aplica: noInv,
             fuente: { archivo: ACCIONES_MODULOS, funcion: "prepararCorreccionLecturaModulo" },
@@ -445,14 +442,9 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             aplica: conVerificaciones,
           },
           {
-            nombre: "Guardar este formato como patrón",
-            queHace: "Al confirmar, guarda el formato como patrón del aplicativo que sirve solo para este cliente hasta que un administrador lo apruebe.",
-            regla: REGLAS.cargarModulo,
-          },
-          {
             nombre: "Guardar como formato propio",
-            queHace: "Con «Formato propio», guarda los títulos y el mapeo para reconocer el archivo del cliente la próxima vez.",
-            regla: REGLAS.cargarModulo,
+            queHace: "Con «Formato propio», guarda los títulos y el mapeo para reconocer el archivo del cliente la próxima vez, o reemplaza el mapeo del formato guardado. Si confirma quien no es administrador, el cargue queda y el formato no se guarda ni cambia; el uso del formato con que se leyó se cuenta siempre.",
+            regla: REGLAS.administrarPatrones,
           },
           {
             nombre: "Confirmar carga",
@@ -488,7 +480,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
     id: "modulo.patrones",
     titulo: `Patrones de archivo · ${d.label}`,
     proposito:
-      "Los formatos de archivo de cada aplicativo. Un archivo que coincide en un 80 % o más con un patrón se carga sin configurar columnas.",
+      "Los formatos de archivo de cada aplicativo. Un archivo que coincide en un 80 % o más con un patrón se carga sin configurar columnas. Los patrones se crean solo aquí, y solo los administradores: un archivo que no coincide con ninguno no se carga hasta que haya uno.",
     etapas: [
       {
         titulo: "Consultar",
@@ -513,7 +505,11 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
         acciones: [
           {
             nombre: "Nuevo patrón · Nueva versión · Nueva a partir de esta",
-            queHace: "Crea una versión a partir de una muestra, con el mapeo de columnas y la prueba de lectura. La fila de encabezado y la primera fila de datos se escriben como se ven en Excel, contando las filas vacías; si la primera fila de datos está vacía, se toma la siguiente con datos.",
+            queHace:
+              "Crea una versión a partir de una muestra, con el mapeo de columnas y la prueba de lectura. La fila de encabezado y la primera fila de datos se escriben como se ven en Excel, contando las filas vacías; si la primera fila de datos está vacía, se toma la siguiente con datos." +
+              (esAfi(d)
+                ? " Si dos campos que se suman leen la misma columna (el costo y una adición, mejora o valorización, o la depreciación y el deterioro), el mapeo avisa que ese valor quedará duplicado; el aviso no impide guardar."
+                : ""),
             regla: REGLAS.administrarPatrones,
           },
           {
@@ -597,7 +593,7 @@ export function fichaModuloFormatosPropios(d: DescriptorModulo): FichaAyuda {
     id: "modulo.formatos_propios",
     titulo: `Formatos propios · ${d.label}`,
     proposito:
-      "Los formatos propios de cada cliente, mapeados a mano al cargar con la opción «Formato propio»: los títulos con que se reconoce su archivo y el mapeo de columnas. Un archivo del mismo cliente con 80 % o más de coincidencia en los títulos se lee con ese mapeo. A diferencia de los patrones de archivo, no se comparten con otros clientes.",
+      "Los formatos propios de cada cliente, mapeados a mano al cargar con la opción «Formato propio»: los títulos con que se reconoce su archivo y el mapeo de columnas. Un archivo del mismo cliente con 80 % o más de coincidencia en los títulos se lee con ese mapeo. Solo los administradores los crean o les cambian el mapeo; cualquiera que cargue lee con ellos. A diferencia de los patrones de archivo, no se comparten con otros clientes.",
     etapas: [
       {
         titulo: "Consultar y borrar",
@@ -617,7 +613,7 @@ export function fichaModuloFormatosPropios(d: DescriptorModulo): FichaAyuda {
     preguntas: [
       {
         pregunta: "¿Cómo se crea un formato propio?",
-        respuesta: "Al confirmar un cargue hecho con la opción «Formato propio», con la casilla «Guardar como formato propio» marcada.",
+        respuesta: "Un administrador carga el archivo con la opción «Formato propio», mapea las columnas y lo confirma con la casilla «Guardar como formato propio» marcada.",
       },
     ],
   };

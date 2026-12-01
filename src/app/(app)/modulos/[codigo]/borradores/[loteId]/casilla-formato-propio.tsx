@@ -2,7 +2,8 @@
 
 // «Formato propio» (21/Oct/2026): qué pasa con el formato propio del cliente al confirmar el borrador.
 //  - igual: el mismo formato ya guardado → no hay casilla; al confirmar se cuenta el uso.
-//  - nuevo / reemplaza: casilla «Guardar como formato propio de {cliente}», marcada por defecto.
+//  - nuevo / reemplaza: casilla «Guardar como formato propio de {cliente}», marcada por defecto, solo
+//    para administradores; los demás ven que al confirmar el formato no se guarda ni cambia.
 //  - no_guardable: se dice por qué.
 import { fmtDate } from "@/lib/format";
 import type { FormatoManualBorrador } from "@/lib/modulos/formatos-manuales";
@@ -11,10 +12,13 @@ export function CasillaFormatoPropio({
   formato,
   marcada,
   onCambiar,
+  puedeGuardar,
 }: {
   formato: FormatoManualBorrador;
   marcada: boolean;
   onCambiar: (marcada: boolean) => void;
+  /** Guardar un formato nuevo o reemplazar su mapeo: solo un administrador. */
+  puedeGuardar: boolean;
 }) {
   const existente = formato.existente;
   const deQuien = existente
@@ -31,6 +35,15 @@ export function CasillaFormatoPropio({
     return (
       <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-2 text-[11.5px] leading-snug text-ink-600">
         Este archivo no se guardará como formato propio de {formato.cliente}: {formato.motivo}
+      </p>
+    );
+  }
+  if (!puedeGuardar) {
+    return (
+      <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-2 text-[11.5px] leading-snug text-ink-600">
+        {formato.estado === "reemplaza"
+          ? `Este mapeo es distinto del formato propio guardado de ${formato.cliente}: solo un administrador puede reemplazarlo al confirmar. Si lo confirmas tú, el cargue queda y el formato no cambia.`
+          : `Este mapeo no es un formato propio guardado de ${formato.cliente}: solo un administrador puede guardarlo al confirmar. Si lo confirmas tú, el cargue queda y el formato no se guarda.`}
       </p>
     );
   }

@@ -4,7 +4,6 @@
 // Flujo: leer archivo → staging editable (borrador) → promover a oficial (detalle) →
 // purga. Todo dirigido por el descriptor del módulo. Sin PUC ni partida doble.
 import { revalidatePath } from "next/cache";
-import { after } from "next/server";
 import { randomUUID } from "crypto";
 import * as z from "zod";
 import prisma from "@/lib/prisma";
@@ -47,11 +46,9 @@ import {
 } from "@/lib/modulos/asignacion-periodo";
 import { SpecModuloSchema, type SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
-import { confirmarAprendizajeInventario } from "@/lib/modulos/asistencia-inventario-confirmacion";
-import { proponerPatronDesdeCarga } from "@/lib/modulos/patrones/proponer-desde-carga";
-import { guardarMuestraRecortada } from "@/lib/modulos/patrones/muestra-recortada-servidor";
-import { debeGuardarPatron, leerPropuestaPatronDeLote, motivoNoProponible, type PropuestaPatronLote } from "@/lib/modulos/patrones/propuesta-lote";
-import { filaExcelDe } from "@/lib/modulos/filas-excel";
+import { confirmarAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-confirmacion";
+import { leerPropuestaPatronDeLote } from "@/lib/modulos/patrones/propuesta-lote";
+import { mensajeSinPatron, rechazoFormatoPropio } from "@/lib/modulos/patrones/sin-patron";
 import { agrupadorDeDescriptor, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { procesoErpDeModulo } from "@/lib/erp-procesos";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
@@ -401,8 +398,8 @@ export type AnalisisModulo = {
   origen?: "perfil" | "ia" | "patron";
   /**
    * Camino de la carga: «patron» (el archivo coincide con un patrón del aplicativo y se lee sin
-   * mapear), «sin_patron» (no coincide: quien carga configura la lectura en el modal —trae la
-   * vista de la hoja y la sugerencia— o un administrador crea el patrón) o «manual» (aplicativo
+   * mapear), «sin_patron» (no coincide: la carga se detiene hasta que un administrador cree el
+   * patrón en «Patrones») o «manual» (aplicativo
    * «Formato propio», código MANUAL: se mapea a mano y se memoriza por cliente).
    */
   modo?: "patron" | "sin_patron" | "manual";
@@ -950,9 +947,9 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
       };
     }
 
-    // SIN PATRÓN: la carga no sigue sola, pero quien carga puede configurar la lectura aquí mismo
-    // (salvo Inventarios, que tiene su asistencia). Para eso viaja la vista de la hoja y la
-    // sugerencia heurística; nunca el perfil del cliente, que es la memoria de «Formato propio».
+    // SIN PATRÓN: la carga se detiene en todos los módulos hasta que un administrador cree el patrón
+    // en «Patrones» (`mensajeSinPatron`). La vista de la hoja y la sugerencia heurística viajan solo
+    // para mostrar el archivo; nunca el perfil del cliente, que es la memoria de «Formato propio».
     const specSugerido = sugerirSpec(descriptor, hoja);
     const [vigentePeriodo, agruparPorUltimo] = await Promise.all([
       vigenteDelPeriodo(descriptor, clienteId, periodoAnalisis),
@@ -1120,7 +1117,8 @@ async function originalDeBorrador(entrada: {
 }
 
 /**
- * PROBAR EL MAPEO en la carga (aplicativo sin patrón, lectura configurada en el modal): la misma
+ * PROBAR EL MAPEO en la carga (columnas del patrón ajustadas al corregir la lectura, o «Formato
+ * propio»): la misma
  * lectura que «Probar el mapeo» de la pantalla de patrones (`revisarMapeoMuestra`, con el mismo
  * tope de filas), pero sobre el original que se está cargando y con el permiso de cargar. Es de
  * solo lectura: no toca el original, el borrador ni el mapeo del modal.
@@ -1557,10 +1555,6 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       spec: SpecModulo;
       origen: "manual" | "perfil" | "ia" | "patron";
       patron: { versionId: number; version: number; porcentaje: number; versionPropuesta?: number | null } | null;
-      /** Lectura configurada en la carga: el formato que se podrá guardar como patrón al confirmar. */
-      propuesta?: PropuestaPatronLote | null;
-      /** …o por qué no se podrá (el cargue sigue igual). */
-      sinPropuesta?: string | null;
       /** Archivo manual: el formato propio del cliente con que coincide el archivo (o el perfil anterior). */
       formatoManual?: Pick<PropuestaFormatoManual, "formatoUsadoId" | "perfilLegadoId" | "porcentaje">;
     };
@@ -1569,7 +1563,9 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     type Rechazo = { rechazo: string };
 
     // ARCHIVO MANUAL: (1) editado a mano → manual · (2) perfil por huella → perfil · (3) heurístico → ia.
-    const specDelFormulario = (): SpecModulo | Rechazo | null => {
+    // Solo un administrador (`perfiles_carga:administrar`) arma o cambia el mapeo; los demás leen con
+    // el formato propio guardado que coincide y del navegador solo valen los datos de ESTE cargue.
+    const specDelFormulario = (validarMapeo = true): SpecModulo | Rechazo | null => {
       const crudo = formData.get("specJson");
       if (typeof crudo !== "string" || !crudo.trim()) return null;
       let specEditado: unknown;
@@ -1581,6 +1577,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       const parsed = SpecModuloSchema.safeParse(specEditado);
       if (!parsed.success) return { rechazo: "El mapeo de columnas no es válido." };
       const spec = normalizarSpecModuloArchivo(descriptor, parsed.data);
+      if (!validarMapeo) return spec;
       // El navegador ya exige las columnas obligatorias, el agrupador y el tipo de formato; el
       // servidor no le cree. El agrupador se exige solo aquí, al armar el mapeo en la carga: los
       // patrones y formatos guardados se siguen aplicando como están.
@@ -1592,11 +1589,12 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       const nombreHoja = await resolverHojaModulo(ingesta.hojas, hojaElegida, clienteId, moduloCodigo);
       const hoja = ingesta.hojas.find((h) => h.nombre === nombreHoja);
       if (!hoja) return "El archivo no tiene hojas legibles.";
-      const editado = specDelFormulario();
-      if (editado && "rechazo" in editado) return editado;
+      const administraFormatos = (await authorizePermiso("perfiles_carga:administrar")).ok;
       // Con qué formato propio del cliente coincide la hoja que se lee (salvo «No usar este formato»).
       // El navegador no lo dice: se vuelve a calcular aquí, sobre la misma hoja.
       const sinFormato = String(formData.get("formatoManual") ?? "") === "ninguno";
+      const editado = specDelFormulario(administraFormatos);
+      if (editado && "rechazo" in editado) return editado;
       const formatos = sinFormato ? [] : await formatosManualesDelCliente(clienteId, descriptor.codigo);
       // El formato que se escogió en la carga: así, al confirmar, se cuenta el uso de ESE formato y
       // no se reescribe el que se proponía con su mapeo.
@@ -1606,6 +1604,17 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       const formatoManual = elegido
         ? { formatoUsadoId: elegido.formato.id, porcentaje: elegido.porcentaje }
         : anterior ? { perfilLegadoId: anterior.formato.id } : undefined;
+      // Quien no administra: sin formato guardado que coincida no se lee; con él, el mapeo es el del
+      // formato (el agrupador no se exige: los formatos guardados se aplican como están).
+      const rechazo = rechazoFormatoPropio({
+        administra: administraFormatos, sinFormato, hayFormato: delFormato != null,
+        mapeoCambiado: editado != null && delFormato != null && !mismoFormatoManual(normalizarSpecModulo(descriptor, editado), delFormato),
+      });
+      if (rechazo) return { rechazo };
+      if (!administraFormatos) {
+        const errorFormato = validarSpecModulo(descriptor, editado ?? normalizarSpecModuloArchivo(descriptor, elegido?.spec ?? anterior!.spec));
+        if (errorFormato) return { rechazo: `${errorFormato} Un administrador debe corregir el formato propio del cliente.` };
+      }
       if (editado) {
         // El origen es metadata de auditoría: se recompone contra fuentes del
         // servidor y nunca se acepta una etiqueta arbitraria enviada por el navegador.
@@ -1623,44 +1632,26 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       return { hoja, spec: specSinEditar, origen: delFormato ? "perfil" : "ia", patron: null, formatoManual };
     };
 
-    // APLICATIVO SIN PATRÓN, LECTURA CONFIGURADA EN LA CARGA (Cartera, CxP, Ingresos, Activos
-    // fijos, Nómina): el mapeo lo arma quien carga en el modal. No toca la memoria por cliente
-    // («Formato propio»): al confirmar, el formato se puede guardar como patrón del aplicativo.
+    // COLUMNAS DEL PATRÓN AJUSTADAS EN «CORREGIR LECTURA» (Cartera, CxP, Ingresos, Activos fijos,
+    // Nómina): el archivo coincide con un patrón, pero quien corrige dice que sus columnas están
+    // mal para ESTE archivo. El mapeo vale solo para este cargue: no cambia el patrón, no se guarda
+    // como patrón y no toca la memoria por cliente («Formato propio»). Un archivo SIN patrón no
+    // se lee: los patrones se crean solo en «Patrones» (`mensajeSinPatron`).
     const lecturaConfigurada = async (): Promise<Lectura | Rechazo | string> => {
-      if (descriptor.codigo === "INV") {
-        return { rechazo: "En Inventarios la lectura sin patrón la hace la asistencia: vuelve a analizar el archivo." };
-      }
+      if (descriptor.codigo === "INV") return { rechazo: mensajeSinPatron(aplicativo.name) };
+      const ajustaPatron = reemplazo != null && formData.get("ajustarColumnasPatron") === "1";
+      if (!ajustaPatron) return { rechazo: mensajeSinPatron(aplicativo.name) };
       const editado = specDelFormulario();
       if (!editado) return { rechazo: "Indica qué es cada columna antes de leer el archivo." };
       if ("rechazo" in editado) return editado;
       const hoja = ingesta.hojas.find((h) => h.nombre === (hojaElegida || editado.hoja));
       if (!hoja) return { rechazo: `El archivo no tiene la hoja «${hojaElegida || editado.hoja}».` };
-      // Si mientras tanto aprobaron (o ya había) un patrón que reconoce el archivo, manda el patrón:
-      // un mapeo hecho en la carga nunca lo reemplaza. La única excepción es «Corregir lectura»
-      // cuando quien corrige dice que las columnas del patrón están mal para ESTE archivo: el mapeo
-      // vale solo para este cargue y, si al confirmar lo guarda, queda como versión del cliente
-      // hasta que un administrador la apruebe.
-      const ajustaPatron = reemplazo != null && formData.get("ajustarColumnasPatron") === "1";
       const { versiones } = await versionesPatronCandidatas(descriptor, aplicativo.id, clienteId);
       const ubicacion = mejorVersion(descriptor, ingesta.hojas, versiones, { hojaElegida: hoja.nombre });
-      if (ubicacion?.coincidencia.elegible && !ajustaPatron) {
-        return { rechazo: `El archivo ya coincide con el patrón ${aplicativo.name} v${ubicacion.version.version}: vuelve a analizarlo para leerlo con ese patrón.` };
-      }
-      const specReutilizable = normalizarSpecModulo(descriptor, editado);
-      const encabezado = encabezadoParaGuardar(hoja.filas[editado.filaEncabezado - 1] ?? []);
-      const sinPropuesta = motivoNoProponible(descriptor, specReutilizable, encabezado);
+      if (!ubicacion?.coincidencia.elegible) return { rechazo: mensajeSinPatron(aplicativo.name) };
       // Cartera y CxP: el tipo de formato decide los controles de ESTE cargue; sin él no se lee.
-      if (sinPropuesta === MENSAJE_TIPO_FORMATO) return { rechazo: sinPropuesta };
-      return {
-        hoja, spec: editado, origen: "manual", patron: null,
-        propuesta: sinPropuesta ? null : {
-          version: 1, erpId: aplicativo.id, encabezado, spec: specReutilizable,
-          ...(hoja.columnaInicial ? { columnaInicial: hoja.columnaInicial } : {}),
-          filaEncabezadoExcel: filaExcelDe(hoja.filasFisicas, editado.filaEncabezado),
-          primeraFilaDatosExcel: filaExcelDe(hoja.filasFisicas, editado.primeraFilaDatos),
-        },
-        sinPropuesta,
-      };
+      if (descriptor.crucePorTercero.detalleTercero && !editado.tipoFormato) return { rechazo: MENSAJE_TIPO_FORMATO };
+      return { hoja, spec: editado, origen: "manual", patron: null };
     };
     const configurarEnCarga = !aplicativo.manual && formData.get("configurarEnCarga") === "1";
 
@@ -1834,10 +1825,6 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       ...(reconciliacion ? { reconciliacion } : {}),
       ...(detalleValor ? { detalleValor } : {}),
       ...(signoContenido ? { signoContenido } : {}),
-      // Lectura configurada en la carga: lo que se guardaría como patrón al confirmar (lo escribe
-      // solo el servidor, tomado ANTES de los ajustes de este archivo) o por qué no se puede.
-      ...(lectura.propuesta ? { propuestaPatron: lectura.propuesta } : {}),
-      ...(configurarEnCarga && lectura.sinPropuesta ? { propuestaPatronMotivo: lectura.sinPropuesta } : {}),
       // Archivo manual: el formato propio que se guarda (o cuyo uso se cuenta) al confirmar.
       ...(propuestaFormatoManual ? { propuestaFormatoManual } : {}),
       // «Corregir lectura»: con qué se leyó, para abrir la carga como quedó (`correccion-lectura.ts`).
@@ -1846,7 +1833,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
         hoja: hoja.nombre,
         configurada: configurarEnCarga,
         sinFormatoManual: String(formData.get("formatoManual") ?? "") === "ninguno",
-        // El mapeo del modal (sin patrón o formato propio), antes de las respuestas de la carga.
+        // El mapeo del modal (columnas del patrón ajustadas o formato propio), antes de las respuestas de la carga.
         spec: origen === "patron" ? null : lectura.spec,
         respuestas: respuestasCargaDeFormulario(formData),
       }),
@@ -1867,7 +1854,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     const detallePatron = (patron
       ? ` · patrón ${aplicativo.name} v${patron.version} (${patron.porcentaje} %)${patron.versionPropuesta != null ? `, escogida en la carga (se proponía la v${patron.versionPropuesta})` : ""}${clasificadorDelCargue}${patron.totalDelCargue ? ` · ${patron.totalDelCargue}` : ""}`
       : configurarEnCarga
-        ? ` · ${aplicativo.name} sin patrón · lectura configurada en la carga`
+        ? ` · ${aplicativo.name} · columnas del patrón ajustadas al corregir la lectura (solo este cargue)`
         : ` · ${aplicativo.name}${detalleFormatoManual}`) + detalleCentro + detalleAuditoriaAgruparPor(mapeo.agruparPor);
 
     try {
@@ -2369,8 +2356,6 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
     const cargaCerrada = await bloqueoCargaPorCierre({ clienteId: lote.clienteId, moduloCodigo: lote.moduloCodigo, periodo });
     if (cargaCerrada) return { ok: false, message: cargaCerrada };
     const user = await getCurrentUser();
-    // «Guardar este formato como patrón del aplicativo» (casilla del borrador).
-    const guardarPatron = debeGuardarPatron(lote.moduloCodigo, formData.get("guardarComoPatron"));
 
     const resultado = await transaccionSerializable(async (tx) => {
       await tomarCandadoTransaccion(tx, `modulo-promocion:${loteId}`);
@@ -2379,7 +2364,7 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
         where: { loteId },
         select: { id: true, version: true, filas: true, total: true },
       });
-      if (existente) return { encabezadoId: existente.id, version: existente.version, filas: existente.filas, total: Number(existente.total), aportados: existente.filas, reutilizado: true, modo: "version" as const, patronAprendido: null };
+      if (existente) return { encabezadoId: existente.id, version: existente.version, filas: existente.filas, total: Number(existente.total), aportados: existente.filas, reutilizado: true, modo: "version" as const };
 
       await tomarCandadoTransaccion(tx, `modulo-borrador:${loteId}`);
       const loteActual = await tx.moduloImportacionLote.findUnique({
@@ -2403,12 +2388,12 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
       if (!loteActual || loteActual.clienteId == null || loteActual.clienteId !== lote.clienteId || loteActual.moduloCodigo !== lote.moduloCodigo) {
         throw new ErrorCargueModulo("El borrador cambió durante la carga o ya no existe; no se creó ninguna versión.");
       }
-      // El formato como patrón del aplicativo: Inventarios por su asistencia, los demás por la
-      // lectura configurada en la carga. Se llama después de marcar el original como cargado.
-      const usuarioPatron = { id: user?.id ?? null, nombre: user?.name ?? null };
-      const guardarPatronDelCargue = (tx2: typeof tx, encabezadoId: number) => loteActual.moduloCodigo === "INV"
-        ? confirmarAprendizajeInventario(tx2, { loteId, encabezadoId, usuario: usuarioPatron, aprender: guardarPatron })
-        : proponerPatronDesdeCarga(tx2, { loteId, encabezadoId, specLote: loteActual.specJson, aprender: guardarPatron, usuario: usuarioPatron });
+      // Confirmar un cargue nunca guarda su formato como patrón: los patrones se crean solo en
+      // «Patrones». Inventarios cierra aquí su asistencia y enlaza el patrón con que se leyó. Se
+      // llama después de marcar el original como cargado.
+      const cerrarAsistenciaDelCargue = async (tx2: typeof tx, encabezadoId: number) => {
+        if (loteActual.moduloCodigo === "INV") await confirmarAsistenciaInventario(tx2, { loteId, encabezadoId });
+      };
 
       if (loteActual.moduloCodigo === "INV") {
         const original = await tx.archivoOriginalModulo.findUnique({
@@ -2724,7 +2709,7 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
           throw new Error("No se encontró la bitácora del archivo original; la promoción fue revertida.");
         }
 
-        const patronAprendido = await guardarPatronDelCargue(tx, vigente.id);
+        await cerrarAsistenciaDelCargue(tx, vigente.id);
 
         const stagingEliminado = await tx.moduloImportacionStaging.deleteMany({ where: { loteId } });
         if (stagingEliminado.count === 0) throw new Error("No se pudo consumir el detalle del borrador; la promoción fue revertida.");
@@ -2739,7 +2724,6 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
           aportados: promocion.filas,
           reutilizado: false,
           modo: "agregar" as const,
-          patronAprendido,
         };
       }
 
@@ -2835,32 +2819,15 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
       if (originalActualizado.count !== 1) {
         throw new Error("No se encontró la bitácora del archivo original; la promoción fue revertida.");
       }
-      const patronAprendido = await guardarPatronDelCargue(tx, enc.id);
+      await cerrarAsistenciaDelCargue(tx, enc.id);
       const stagingEliminado = await tx.moduloImportacionStaging.deleteMany({ where: { loteId } });
       if (stagingEliminado.count === 0) throw new Error("No se pudo consumir el detalle del borrador; la promoción fue revertida.");
       const loteEliminado = await tx.moduloImportacionLote.deleteMany({ where: { loteId } });
       if (loteEliminado.count !== 1) throw new Error("No se pudo consumir el encabezado del borrador; la promoción fue revertida.");
 
-      return { encabezadoId: enc.id, version, filas: promocion.filas, total: promocion.total, aportados: promocion.filas, reutilizado: false, modo: "version" as const, patronAprendido };
+      return { encabezadoId: enc.id, version, filas: promocion.filas, total: promocion.total, aportados: promocion.filas, reutilizado: false, modo: "version" as const };
     }, { timeoutMs: TIMEOUT_TRANSACCION_MODULO_MS });
 
-    const patron = resultado.patronAprendido;
-    // Solo para el mensaje y la muestra: el cargue ya quedó confirmado y no depende de esta lectura.
-    const erpPatron = patron
-      ? await (async () => {
-        try {
-          return await prisma.versionPatronArchivoModulo.findUnique({ where: { id: patron.id }, select: { estado: true, erp: { select: { name: true } } } });
-        } catch (e) {
-          registrarError("cargarBorradorModulo.patronAprendido", e);
-          return null;
-        }
-      })()
-      : null;
-    const textoPatron = patron && erpPatron
-      ? erpPatron.estado === "aprobada"
-        ? ` El formato coincide con el patrón aprobado ${erpPatron.erp.name} v${patron.version}.`
-        : ` Formato guardado como patrón ${erpPatron.erp.name} v${patron.version}: se usará para ${cliente.name} hasta que un administrador lo apruebe para todos.`
-      : "";
     // «Formato propio»: el formato del cliente se guarda (o se cuenta su uso) al CONFIRMAR, después
     // de la promoción y al mejor esfuerzo: si falla, el cargue ya quedó y solo se avisa.
     const propuestaFormato = resultado.reutilizado ? null : leerPropuestaFormatoManualDeLote(lote.specJson);
@@ -2873,7 +2840,8 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
           clienteId: lote.clienteId,
           propuesta: propuestaFormato,
           archivoEjemplo: lote.archivoNombre,
-          casilla: formData.get("guardarFormatoManual"),
+          // Guardar un formato nuevo o reemplazar su mapeo: solo un administrador (un uso se cuenta siempre).
+          casilla: (await authorizePermiso("perfiles_carga:administrar")).ok ? formData.get("guardarFormatoManual") : null,
           usuario: user ? { id: user.id, name: user.name } : null,
         });
         if (guardado.hecho === "creó") textoFormato = ` Se guardó como formato propio de ${cliente.name}.`;
@@ -2891,35 +2859,7 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
     }
     const mensaje = (resultado.modo === "agregar"
       ? `Agregado a ${descriptor.label} del período ${periodo} (${resultado.aportados} ítems nuevos, total ${resultado.filas}).`
-      : `Nueva versión v${resultado.version} cargada (${resultado.filas} filas).`) + textoPatron + textoFormato;
-    if (patron && erpPatron && !patron.reutilizada) {
-      await logAudit({
-        user: user?.name ?? "Sistema",
-        action: "PROPUSO PATRÓN DE ARCHIVO",
-        entity: `${descriptor.label} · ${erpPatron.erp.name} v${patron.version}`,
-        detail: `Desde el cargue de ${periodo} de ${cliente.name}; sirve solo a ese cliente hasta que un administrador lo apruebe.`,
-        clientId: lote.clienteId,
-      });
-    }
-    // La muestra de una versión aprendida: copia del original (formato y nombre) con las personas ficticias, verificada. Va después
-    // de responder (leer el original entero puede tardar); si no sale, el administrador sube una.
-    if (patron && erpPatron?.estado === "validada_cliente") {
-      const clienteMuestra = { id: lote.clienteId, nombre: cliente.name };
-      after(async () => {
-        const muestra = await guardarMuestraRecortada(patron.id);
-        if (muestra.ok && muestra.yaTenia) return;
-        await logAudit({
-          user: user?.name ?? "Sistema",
-          action: muestra.ok ? "GENERÓ MUESTRA DE PATRÓN" : "SIN MUESTRA AUTOMÁTICA DE PATRÓN",
-          entity: `${descriptor.label} · ${erpPatron.erp.name} v${patron.version}`,
-          detail: muestra.ok
-            ? `${muestra.nombre} · copia de ${muestra.filasDatos} filas del original de ${clienteMuestra.nombre} con su formato y las personas ficticias, verificada contra el patrón`
-            : `${muestra.motivo} Un administrador debe subir una muestra para aprobarlo.`,
-          clientId: clienteMuestra.id,
-        });
-        revalidatePath(`/modulos/${descriptor.codigo.toLowerCase()}/patrones`);
-      });
-    }
+      : `Nueva versión v${resultado.version} cargada (${resultado.filas} filas).`) + textoFormato;
     if (!resultado.reutilizado) {
       await logAudit({
         user: user?.name ?? "Sistema",

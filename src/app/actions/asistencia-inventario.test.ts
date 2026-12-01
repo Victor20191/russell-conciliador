@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   permiso: vi.fn(), original: vi.fn(), actualizar: vi.fn(), lote: vi.fn(), filas: vi.fn(),
   guardarLote: vi.fn(), crearFilas: vi.fn(), borrarFilas: vi.fn(), tx: vi.fn(),
   objeto: vi.fn(), ingerir: vi.fn(), resolver: vi.fn(), porEjemplo: vi.fn(), validar: vi.fn(), consumo: vi.fn(), aplicativo: vi.fn(), versiones: vi.fn(),
+  mejor: vi.fn(), aplicarPatron: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ default: {
   archivoOriginalModulo: { findUnique: m.original, updateMany: m.actualizar },
@@ -29,6 +30,10 @@ vi.mock("@/lib/balance/extraccion/ingesta", () => ({ ingerir: m.ingerir }));
 vi.mock("@/lib/modulos/asistencia/resolver", () => ({ resolverLecturaInventario: m.resolver, resolverLecturaPorEjemplo: m.porEjemplo }));
 vi.mock("@/lib/modulos/asistencia/validar", () => ({ validarLecturaInventario: m.validar }));
 vi.mock("@/lib/modulos/patrones/servidor", () => ({ aplicativoConfirmadoDeCarga: m.aplicativo, versionesPatronCandidatas: m.versiones }));
+// El archivo coincide con un patrón del aplicativo salvo que la prueba diga otra cosa: sin patrón
+// la asistencia no lee (los patrones se crean solo en «Patrones»).
+vi.mock("@/lib/modulos/patrones/mejor-version", async (original) => ({ ...(await original<object>()), mejorVersion: m.mejor }));
+vi.mock("@/lib/modulos/patrones/aplicar", async (original) => ({ ...(await original<object>()), aplicarPatronASpec: m.aplicarPatron }));
 
 import prisma from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
@@ -79,6 +84,10 @@ beforeEach(() => {
   m.validar.mockReturnValue(structuredClone(resultado));
   m.aplicativo.mockResolvedValue({ ok: true, aplicativo: { id: 3, name: "SIESA", manual: false } });
   m.versiones.mockResolvedValue({ versiones: [], total: 0 });
+  m.mejor.mockImplementation((_d: unknown, _h: unknown, _v: unknown, opciones?: { hojaElegida?: string | null }) => (
+    { version: { id: 20, version: 1 }, hoja: opciones?.hojaElegida || "Inventario", coincidencia: { elegible: true, porcentaje: 100 } }
+  ));
+  m.aplicarPatron.mockImplementation((_d: unknown, ubicacion: { hoja: string }) => ({ spec: { ...structuredClone(spec), hoja: ubicacion.hoja }, advertencias: [] }));
   m.tx.mockImplementation(async (fn) => fn(prisma));
 });
 
@@ -259,10 +268,11 @@ describe("asistencia de inventario, autoridad del original y continuidad", () =>
     asistencia.respuestas = { columna_tipo: "4", total_archivo: "fila:90" };
     asistencia.resultado = { ...resultado, listoParaBorrador: false, preguntas: [duda] };
 
+    m.ingerir.mockResolvedValue({ modo: "tabular", hojas: [...hojas, { nombre: "Detalle", filas: hojas[0].filas }] });
     await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-10", revisionEsperada: 5, hoja: "Detalle", respuestas: {} });
 
     expect(m.resolver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      respuestas: { hoja: "Detalle" }, preguntasPendientes: undefined, specBase: null, origenBase: "patron", instrucciones: "", forzarIA: false,
+      respuestas: { hoja: "Detalle" }, preguntasPendientes: undefined, specBase: { ...spec, hoja: "Detalle" }, origenBase: "patron", instrucciones: "", forzarIA: false,
     }));
     expect(m.versiones).toHaveBeenCalledOnce();
     expect((original.asistenciaJson as AsistenciaInventarioGuardada).instrucciones).toBe("");
@@ -272,8 +282,37 @@ describe("asistencia de inventario, autoridad del original y continuidad", () =>
     const { asistencia } = configurarBorrador("error_recuperable");
     asistencia.resultado!.errorProveedorIA = true;
     asistencia.resultado!.listoParaBorrador = false;
+    m.ingerir.mockResolvedValue({ modo: "tabular", hojas: [...hojas, { nombre: "Detalle", filas: hojas[0].filas }] });
     await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-10", revisionEsperada: 5, hoja: "Detalle" });
-    expect(m.resolver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ forzarIA: false, instrucciones: "", specBase: null, respuestas: { hoja: "Detalle" } }));
+    expect(m.resolver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ forzarIA: false, instrucciones: "", specBase: { ...spec, hoja: "Detalle" }, respuestas: { hoja: "Detalle" } }));
+  });
+
+  it("sin un patrón que coincida no lee ni consulta la IA: pide crear el patrón en «Patrones»", async () => {
+    m.mejor.mockReturnValue(null);
+    const r = await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-09", erpId: 3 });
+    expect(r).toMatchObject({ ok: false, estado: "error_recuperable", message: expect.stringContaining("no coincide con ningún patrón de SIESA") });
+    expect(m.resolver).not.toHaveBeenCalled();
+    expect(m.guardarLote).not.toHaveBeenCalled();
+    expect(m.crearFilas).not.toHaveBeenCalled();
+    expect(original.estado).toBe("recibido");
+  });
+
+  it("otra hoja sin patrón tampoco se lee", async () => {
+    configurarBorrador("requiere_respuesta");
+    m.ingerir.mockResolvedValue({ modo: "tabular", hojas: [...hojas, { nombre: "Detalle", filas: hojas[0].filas }] });
+    m.mejor.mockReturnValue(null);
+    const r = await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-10", revisionEsperada: 5, hoja: "Detalle" });
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("no coincide con ningún patrón") });
+    expect(m.resolver).not.toHaveBeenCalled();
+  });
+
+  it("una lectura que empezó sin patrón no se ajusta a mano ni con un ejemplo", async () => {
+    const { asistencia } = configurarBorrador("requiere_respuesta");
+    asistencia.versionBaseId = null;
+    const r = await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-10", revisionEsperada: 5, specManual: spec });
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("no coincide con ningún patrón") });
+    expect(m.validar).not.toHaveBeenCalled();
+    expect(m.guardarLote).not.toHaveBeenCalled();
   });
 
   it("reenviar la hoja que ya se leyó conserva sus respuestas y su lectura", async () => {
@@ -355,9 +394,12 @@ describe("lectura por ejemplo en el cargue", () => {
     productos: [{ asignaciones: [{ rol: "tipo" as const, fila: 2, columna: 1 }, { rol: "referencia" as const, fila: 2, columna: 2 }, { rol: "valorTotal" as const, fila: 2, columna: 4 }] }] };
 
   it("prepara el borrador con la regla deducida del ejemplo y no repite IA con el mismo ejemplo", async () => {
-    const primera = await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-09", erpId: 3, modelo });
+    // La asistencia leyó con el patrón y tuvo dudas: el ejemplo ajusta esa lectura para este cargue.
+    m.resolver.mockResolvedValueOnce({ ...resultado, listoParaBorrador: false, preguntas: [{ id: "columna_tipo", etiqueta: "¿Cuál tipo?" }] });
+    await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-09", erpId: 3 });
+    const primera = await prepararBorradorInventario({ recepcionLoteId: ID, periodo: "2026-09", revisionEsperada: original.revisionAsistencia as number, modelo });
     expect(primera).toMatchObject({ ok: true, estado: "borrador_preparado" });
-    expect(m.resolver).not.toHaveBeenCalled();
+    expect(m.resolver).toHaveBeenCalledOnce();
     expect(m.porEjemplo).toHaveBeenCalledWith(expect.objectContaining({ modelo, respuestas: { hoja: "Inventario" }, repetido: false }));
     const guardada = original.asistenciaJson as AsistenciaInventarioGuardada;
     expect(guardada.huellaModelo).toMatch(/^[0-9a-f]{32}$/);

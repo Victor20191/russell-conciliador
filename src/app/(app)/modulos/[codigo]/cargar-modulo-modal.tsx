@@ -3,9 +3,10 @@
 // Modal de carga del motor genérico de módulos. El analista confirma de qué APLICATIVO es el
 // archivo (o elige otro, o «Formato propio») y el período; el servidor compara el archivo con los
 // patrones de ese aplicativo:
-//  - coincide ≥ 80 %: confirmación breve (solo datos del cargue) y borrador, sin mapear columnas;
-//  - Inventarios: prepara el borrador automáticamente y pide ayuda solo ante ambigüedades;
-//  - otros módulos sin coincidencia: un administrador crea el patrón;
+//  - coincide ≥ 80 %: confirmación breve (solo datos del cargue) y borrador, sin mapear columnas
+//    (Inventarios: su asistencia prepara el borrador y pide ayuda solo ante ambigüedades);
+//  - sin coincidencia, en todos los módulos: la carga se detiene hasta que un administrador cree el
+//    patrón en «Patrones»; la carga nunca configura ni guarda un patrón;
 //  - «Formato propio» (aplicativo MANUAL; antes «Archivo manual»): mapeo de columnas a mano, memorizado por cliente.
 
 import { useEffect, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
@@ -866,11 +867,12 @@ function CargarModal({
   const [signoVentas, setSignoVentas] = useState<SignoVentas | null>(null);
   const [contenidoActivos, setContenidoActivos] = useState<ContenidoActivos | null>(null);
   const [destinoCarga, setDestinoCarga] = useState<DestinoCarga | null>(null);
-  // El aplicativo no tiene patrón y quien carga configura la lectura en este modal (no Inventarios,
-  // que tiene su asistencia). Al confirmar el borrador podrá guardar el formato como patrón.
+  // «Corregir lectura»: las columnas del patrón se ajustan en este modal solo para este cargue (no
+  // cambian el patrón). Un archivo sin patrón no se configura aquí: se crea el patrón en «Patrones».
   const [configurando, setConfigurando] = useState(false);
   // «Formato propio»: «No usar este formato» del cliente (21/Oct/2026). Se respeta al cambiar de hoja y al leer.
-  const [sinFormatoManual, setSinFormatoManual] = useState(correccion?.sinFormatoManual ?? false);
+  // Solo un administrador lee sin el formato propio guardado (y mapea las columnas a mano).
+  const [sinFormatoManual, setSinFormatoManual] = useState(puedeAdministrarPatrones && (correccion?.sinFormatoManual ?? false));
   const etiquetaClasificador = roles.find((rol) => rol.nombre === clasificadorRol)?.etiqueta ?? "Clasificador";
   // Preferencias de carga del cliente (Configuración › Perfiles de carga): se muestran las notas.
   const [prefs, setPrefs] = useState<PrefsCarga | null>(null);
@@ -1057,19 +1059,25 @@ function CargarModal({
           notifyError(r.message ?? "No se pudo analizar el archivo.");
           return;
         }
+        // «Formato propio» sin un formato guardado que coincida: solo un administrador mapea el archivo.
+        const sinFormatoGuardado = r.modo === "manual" && !puedeAdministrarPatrones && !r.formatoManual;
         // Corregir lectura, primer análisis: la carga queda como se leyó el borrador.
         const restaurar = correccion != null && !correccionRestauradaRef.current;
         if (restaurar) correccionRestauradaRef.current = true;
-        if (restaurar && correccion.spec && r.spec && (r.modo !== "patron" || correccion.configurada)) {
+        if (restaurar && correccion.spec && r.spec && !sinFormatoGuardado && (r.modo === "manual" || (r.modo === "patron" && correccion.configurada))) {
           setSinFormatoManual(aplicativo.manual && sinFormato);
           reiniciarMarcaTotales();
           setAnalisis(r);
-          setSpec(correccion.spec);
+          // Quien no es administrador corrige con el mapeo del formato guardado; del borrador solo
+          // conserva la fecha de corte y la TRM.
+          setSpec(r.modo === "manual" && !puedeAdministrarPatrones
+            ? { ...r.spec, fechaCorte: correccion.spec.fechaCorte, trmCierre: correccion.spec.trmCierre }
+            : correccion.spec);
           setClasificadorPatron(null);
           setClasificadorConfirmado(false);
           setTotalArchivo(null);
-          // Sin patrón o con las columnas del patrón ajustadas, se sigue configurando la lectura.
-          setConfigurando(r.modo !== "manual");
+          // Con las columnas del patrón ajustadas, se sigue ajustando la lectura.
+          setConfigurando(r.modo === "patron");
           setFase("mapeo");
           restaurarRespuestas(correccion.respuestas, correccion.spec, r, false);
           return;
@@ -1077,7 +1085,7 @@ function CargarModal({
         setSinFormatoManual(aplicativo.manual && sinFormato);
         reiniciarMarcaTotales();
         setAnalisis(r);
-        if (moduloCodigo === "INV" && !aplicativo.manual && r.recepcionLoteId) {
+        if (moduloCodigo === "INV" && !aplicativo.manual && r.recepcionLoteId && r.modo !== "sin_patron") {
           setFase("asistencia");
           setAsistencia(null);
           try {
@@ -1098,14 +1106,15 @@ function CargarModal({
           }
           return;
         }
-        // Configurando la lectura, otra hoja sin patrón sigue en el editor con su propia sugerencia.
-        const seguirConfigurando = configurando && r.modo === "sin_patron" && r.spec != null;
-        if (!seguirConfigurando && (r.modo === "sin_patron" || !r.spec)) {
+        // Sin patrón (o sin formato propio, para quien no es administrador) la carga se detiene,
+        // también al cambiar de hoja mientras se ajustan columnas.
+        if (r.modo === "sin_patron" || !r.spec || sinFormatoGuardado) {
           setSpec(null);
+          setConfigurando(false);
           setFase("sin_patron");
           return;
         }
-        if (r.modo !== "sin_patron") setConfigurando(false);
+        setConfigurando(false);
         if (!r.spec) return;
         // Ni el perfil ni el patrón traen la fila del total: se ubica de nuevo en cada archivo.
         setSpec(sinCoordenadaDeArchivo(r.spec));
@@ -1215,7 +1224,7 @@ function CargarModal({
         const sinConfirmar = impedimentoValorSinConfirmar({ valor: rolValor, confirmarValorSinImpuestos }, spec, analisis.encabezado ?? []);
         if (sinConfirmar) { notifyError(sinConfirmar); return; }
       }
-      // Sin patrón, el formato configurado aquí podrá guardarse como patrón: su tipo es obligatorio.
+      // Con las columnas del patrón ajustadas, el tipo de formato decide los controles de este cargue.
       if (configurando && conNivelCartera && !spec.tipoFormato) { notifyError("Elige el tipo de formato del archivo: por documento, por edades o por documento y edades."); return; }
     }
     if (conNivelCartera && spec.monedaArchivo && spec.monedaArchivo !== "COP" && !(spec.trmCierre && spec.trmCierre > 0)) {
@@ -1533,23 +1542,6 @@ function CargarModal({
   const aplicativoAnalizado = analisis?.aplicativo;
   const rutaPatrones = `/modulos/${moduloCodigo.toLowerCase()}/patrones`;
   const nombreCliente = clientes.find((c) => c.id === clienteId)?.name ?? "este cliente";
-  // Sin patrón, quien carga puede configurar la lectura en el modal (Inventarios usa su asistencia).
-  const puedeConfigurarAqui = moduloCodigo !== "INV" && analisis?.modo === "sin_patron" && analisis.spec != null;
-  const configurarAqui = () => {
-    if (!analisis?.spec) return;
-    reiniciarMarcaTotales();
-    setSpec(sinCoordenadaDeArchivo(analisis.spec));
-    setClasificadorPatron(null);
-    setClasificadorConfirmado(false);
-    setTotalArchivo(null);
-    setSepararCentro(null);
-    setAgruparElegido(null);
-    setContenido(null);
-    setContenidoActivos(null);
-    setDestinoCarga(null);
-    setConfigurando(true);
-    setFase("mapeo");
-  };
   const probarEnCarga = (fd: FormData) => {
     fd.set("clienteId", String(clienteId ?? ""));
     return probarMapeoCarga(fd);
@@ -1753,7 +1745,26 @@ function CargarModal({
         )
       )}
 
-      {fase === "sin_patron" && analisis && (
+      {fase === "sin_patron" && analisis?.modo === "manual" && (
+        <div className="flex flex-col gap-3 text-[12.5px]">
+          <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2.5 text-[12px] leading-relaxed text-warn-700">
+            <p className="font-semibold">
+              Este archivo no coincide con ningún formato propio de {nombreCliente} para {moduloLabel.toLowerCase()}.
+            </p>
+            <p className="mt-1.5">
+              Solo un administrador mapea las columnas de un formato propio: debe cargar este archivo con «Formato propio» y guardar el
+              formato al confirmar. Después cualquiera lo carga con ese formato. No se creó ningún borrador y el original quedó conservado.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/modulos/${moduloCodigo.toLowerCase()}/formatos-propios`} className="rounded-md border border-ink-200 px-3 py-1.5 text-[12px] font-semibold text-ink-700 hover:bg-ink-50">
+              Ver formatos propios
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {fase === "sin_patron" && analisis && analisis.modo !== "manual" && (
         <div className="flex flex-col gap-3 text-[12.5px]">
           <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2.5 text-[12px] leading-relaxed text-warn-700">
             <p className="font-semibold">
@@ -1778,9 +1789,9 @@ function CargarModal({
               <p className="mt-1">Rótulos del patrón que no están en el archivo: {analisis.sinPatron!.mejor!.faltantes.join(", ")}.</p>
             )}
             <p className="mt-1.5">
-              {puedeConfigurarAqui
-                ? "Puedes indicar aquí mismo qué es cada columna y crear el borrador; al confirmarlo podrás guardar el formato como patrón del aplicativo. "
-                : "Un administrador debe crear el patrón para este formato; después vuelve a cargar el archivo. "}
+              {puedeAdministrarPatrones
+                ? "Crea el patrón para este formato en «Patrones» (con «Crear patrón» este archivo queda de muestra); después vuelve a cargar el archivo. "
+                : "Un administrador debe crear el patrón para este formato en «Patrones»; después vuelve a cargar el archivo. "}
               No se creó ningún borrador y el original quedó conservado.
             </p>
           </div>
@@ -1788,20 +1799,13 @@ function CargarModal({
             <p className="rounded-md border border-err-200 bg-err-50 px-3 py-2 text-[11.5px] font-medium leading-relaxed text-err-700">{analisis.advertenciaFormato}</p>
           )}
           <div className="flex flex-wrap gap-2">
-            {puedeConfigurarAqui && (
-              <button type="button" onClick={configurarAqui} className="rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600">
-                Configurar la lectura aquí
-              </button>
-            )}
             <Link href={rutaPatrones} className="rounded-md border border-ink-200 px-3 py-1.5 text-[12px] font-semibold text-ink-700 hover:bg-ink-50">
               Ver patrones de archivo
             </Link>
             {puedeAdministrarPatrones && aplicativoAnalizado && (
               <Link
                 href={`${rutaPatrones}/nueva?erp=${aplicativoAnalizado.id}${recepcionLoteId ? `&recepcion=${recepcionLoteId}` : ""}`}
-                className={puedeConfigurarAqui
-                  ? "rounded-md border border-ink-200 px-3 py-1.5 text-[12px] font-semibold text-ink-700 hover:bg-ink-50"
-                  : "rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600"}
+                className="rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600"
               >
                 Crear patrón
               </Link>
@@ -1835,8 +1839,8 @@ function CargarModal({
           {correccion && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-ink-200 bg-white px-3 py-2 text-[11.5px] leading-relaxed text-ink-600">
               <span className="min-w-0 flex-1">
-                ¿Las columnas del patrón están mal para este archivo? Ajústalas solo para este cargue. Al confirmarlo podrás guardar el
-                mapeo como patrón: se usará solo para {nombreCliente} hasta que un administrador lo apruebe.
+                ¿Las columnas del patrón están mal para este archivo? Ajústalas solo para este cargue: el patrón no cambia. Si el
+                formato del aplicativo cambió, un administrador debe crear una versión nueva del patrón en «Patrones».
               </span>
               <button type="button" onClick={ajustarColumnasPatron} className="shrink-0 rounded-md border border-navy-200 bg-white px-3 py-1.5 text-[11.5px] font-semibold text-navy-700 hover:bg-blue-50">
                 Ajustar las columnas
@@ -1998,11 +2002,8 @@ function CargarModal({
           {prefs?.observaciones && <NotasCargaModulo notas={prefs.observaciones} />}
           {configurando ? (
             <p className="rounded-md border border-blue-300 bg-blue-50 px-3 py-1.5 text-[11.5px] leading-relaxed text-blue-800">
-              {analisis.modo === "patron" && analisis.coincidencia
-                ? `Ajustas las columnas del patrón ${aplicativoAnalizado?.nombre ?? ""} v${analisis.coincidencia.version} solo para este cargue: indica qué es cada columna y prueba el mapeo.`
-                : `${aplicativoAnalizado?.nombre ?? "El aplicativo"} no tiene patrón para este formato: indica qué es cada columna y prueba el mapeo.`}
-              {" "}Al confirmar el cargue podrás guardarlo como patrón de {aplicativoAnalizado?.nombre ?? "ese aplicativo"}; se usará solo
-              para {nombreCliente} hasta que un administrador lo apruebe.
+              Ajustas las columnas del patrón {aplicativoAnalizado?.nombre ?? ""}{analisis.coincidencia ? ` v${analisis.coincidencia.version}` : ""} solo para
+              este cargue: indica qué es cada columna y prueba el mapeo. El patrón no cambia.
             </p>
           ) : (
             <>
@@ -2010,6 +2011,7 @@ function CargarModal({
                 formato={analisis.formatoManual ?? null}
                 cliente={nombreCliente}
                 sinFormato={sinFormatoManual}
+                puedeMapear={puedeAdministrarPatrones}
                 ocupado={analizando}
                 onNoUsar={() => analizar(spec.hoja, { sinFormato: true })}
                 onUsar={() => analizar(undefined, { sinFormato: false })}
@@ -2047,6 +2049,7 @@ function CargarModal({
             onCambioMarcaTotales={reiniciarMarcaTotales}
             marcaTotalesCarga={marcaTotalesCargaDe("marca")}
             exigirTipoFormato={configurando}
+            mapeoBloqueado={analisis.modo === "manual" && !puedeAdministrarPatrones}
           />
           {/* Nómina: el mismo aviso que con patrón, sobre la columna de la cuenta que quedó en el mapeo. */}
           {avisaCuentaArchivo && (spec.columnas[ROL_CUENTA] ?? 0) >= 1 && (
