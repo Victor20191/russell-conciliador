@@ -259,6 +259,19 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
           queHace: "Filtra por cliente, código, concepto, grupo, centro de costo o cuenta.",
           regla: REGLAS.verConceptosNomina,
         },
+        {
+          nombre: "Filtros",
+          queHace:
+            "Con un cliente elegido, filtra por grupo (o «Sin grupo»), centro de costo (o los que valen «Para todos los centros»), cuenta Russell (o «Sin cuenta Russell» / «De control»), origen y, si hay varias, la llave con que se guardó. Se combinan con la búsqueda; «Limpiar filtros» los quita.",
+          regla: REGLAS.verConceptosNomina,
+          condiciones: ["Las opciones son las del cliente elegido; al cambiar de cliente los filtros se limpian."],
+        },
+        {
+          nombre: "Ordenar por una columna",
+          queHace:
+            "Clic en el título de una columna: primero de menor a mayor, luego de mayor a menor y luego vuelve al orden original. Los vacíos (sin nombre, sin grupo, para todos los centros) quedan al final.",
+          regla: REGLAS.verConceptosNomina,
+        },
       ],
     },
     {
@@ -337,7 +350,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
           regla: REGLAS.editarModulo,
           condiciones: [
             "Solo se pueden marcar los conceptos de clientes que puedes editar.",
-            "La selección se vacía al cambiar de cliente o de búsqueda.",
+            "La selección se vacía al cambiar de cliente, de búsqueda o de filtro.",
             "Todo o nada: si un cliente no se puede tocar, no se elimina ninguno.",
             BLOQUEO_NOMINA_EN_FIRME,
           ],

@@ -12,6 +12,22 @@ import { eliminarConceptoNomina, eliminarConceptosNomina } from "@/app/actions/i
 import { ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
 import { EditarConceptoModal } from "./editar-concepto-modal";
 import type { AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
+import {
+  DE_CONTROL,
+  FILTROS_VACIOS,
+  SIN_CENTRO,
+  SIN_GRUPO,
+  SIN_RUSSELL,
+  esCuentaControl,
+  filtrarConceptos,
+  hayFiltros,
+  opcionesFiltros,
+  ordenarConceptos,
+  siguienteOrden,
+  type ColumnaOrden,
+  type FiltrosConceptos,
+  type Orden,
+} from "@/lib/modulos/nomina/tabla-conceptos";
 
 /** Chip de la llave cuando no es el código: lo guardado agrupando por nombre o por cuenta. */
 const CHIP_AGRUPAR_POR: Partial<Record<AgruparPorNomina, { texto: string; titulo: string }>> = {
@@ -72,7 +88,45 @@ function normalizarBusqueda(valor: string) {
 }
 
 /** ¿La cuenta del cliente es de control (pasivo/activo/ingreso) y no del gasto? */
-const esControl = (cuentaCliente: string) => /^[1-4]/.test(cuentaCliente);
+const esControl = esCuentaControl;
+
+const ETIQUETA_LLAVE: Record<string, string> = { codigo: "Código", concepto: "Nombre", cuenta: "Cuenta del cliente" };
+const etiquetaOrigen = (origen: string) => ETIQUETA_ORIGEN[origen] ?? origen;
+
+const CLASE_FILTRO =
+  "min-w-0 rounded-md border border-ink-200 bg-white px-2 py-1.5 text-[12px] text-ink-700 outline-none focus:border-blue-400";
+
+/** Encabezado que ordena la tabla: clic = ascendente, otro = descendente, otro = orden original. */
+function EncabezadoOrdenable({
+  columna,
+  titulo,
+  orden,
+  onOrdenar,
+}: {
+  columna: ColumnaOrden;
+  titulo: string;
+  orden: Orden;
+  onOrdenar: (c: ColumnaOrden) => void;
+}) {
+  const activo = orden?.columna === columna ? orden.dir : null;
+  return (
+    <th className="px-4 py-2 font-semibold" aria-sort={activo === "asc" ? "ascending" : activo === "desc" ? "descending" : "none"}>
+      <button
+        type="button"
+        onClick={() => onOrdenar(columna)}
+        title={activo === "asc" ? "Ordenado de menor a mayor: clic para invertir" : activo === "desc" ? "Ordenado de mayor a menor: clic para quitar el orden" : `Ordenar por ${titulo.toLowerCase()}`}
+        className={`inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-navy-700 ${activo ? "text-navy-700" : ""}`}
+      >
+        {titulo}
+        <Icon
+          name="chev-d"
+          size={11}
+          className={`shrink-0 transition ${activo ? "opacity-100" : "opacity-30"} ${activo === "asc" ? "rotate-180" : ""}`}
+        />
+      </button>
+    </th>
+  );
+}
 
 /** Llave de una fila de la tabla: cliente, dimensión, código y centro. */
 const llaveFila = (r: Pick<ConceptoRow, "clienteId" | "agruparPor" | "codigo" | "agrupador">) => `${r.clienteId}:${r.agruparPor}:${r.codigo}:${r.agrupador}`;
@@ -117,10 +171,12 @@ export default function ConceptosNominaClient({
   const [borrando, setBorrando] = useState<ConceptoRow | null>(null);
   const [editando, setEditando] = useState<ConceptoRow | null>(null);
   const [enProceso, iniciarBorrado] = useTransition();
-  // Selección para eliminar en bloque (llaves de fila). Se vacía al cambiar el cliente o la
-  // búsqueda: así nunca se borra algo que ya no está a la vista.
+  // Selección para eliminar en bloque (llaves de fila). Se vacía al cambiar el cliente, la
+  // búsqueda o un filtro: así nunca se borra algo que ya no está a la vista.
   const [seleccion, setSeleccion] = useState<ReadonlySet<string>>(new Set());
   const [confirmandoBloque, setConfirmandoBloque] = useState(false);
+  const [filtros, setFiltros] = useState<FiltrosConceptos>(FILTROS_VACIOS);
+  const [orden, setOrden] = useState<Orden>(null);
 
   // Conceptos del cliente elegido (o de todos): la base de la tabla Y de las tarjetas.
   const delCliente = useMemo(() => {
@@ -130,20 +186,37 @@ export default function ConceptosNominaClient({
     return rows.filter((r) => r.clienteId === id);
   }, [rows, cliente]);
 
+  // Opciones de los filtros: lo que tiene el cliente elegido.
+  const opciones = useMemo(() => opcionesFiltros(delCliente), [delCliente]);
+
+  // Búsqueda → filtros → orden. La paginación va sobre el resultado.
   const filtradas = useMemo(() => {
     const q = normalizarBusqueda(busqueda);
-    if (!q) return delCliente;
-    return delCliente.filter((r) =>
-      normalizarBusqueda(
-        `${r.clienteNombre} ${r.clienteCodigo} ${r.clienteNit} ${r.codigo} ${r.agrupador} ${r.concepto ?? ""} ${r.grupo ?? ""} ${r.cuentas
-          .map((c) => `${c.codigo} ${c.cuentaCliente}`)
-          .join(" ")}`,
-      ).includes(q),
-    );
-  }, [delCliente, busqueda]);
+    const buscadas = !q
+      ? delCliente
+      : delCliente.filter((r) =>
+          normalizarBusqueda(
+            `${r.clienteNombre} ${r.clienteCodigo} ${r.clienteNit} ${r.codigo} ${r.agrupador} ${r.concepto ?? ""} ${r.grupo ?? ""} ${r.cuentas
+              .map((c) => `${c.codigo} ${c.cuentaCliente}`)
+              .join(" ")}`,
+          ).includes(q),
+        );
+    return ordenarConceptos(filtrarConceptos(buscadas, filtros), orden, etiquetaOrigen);
+  }, [delCliente, busqueda, filtros, orden]);
 
   const pg = usePagination(filtradas);
   const buscando = busqueda.trim().length > 0;
+  const filtrando = hayFiltros(filtros);
+  // Cambiar un filtro vacía la selección (como la búsqueda) y vuelve a la primera página.
+  const cambiarFiltro = (campo: keyof FiltrosConceptos, valor: string) => {
+    setFiltros((previos) => ({ ...previos, [campo]: valor }));
+    setSeleccion(new Set());
+    pg.resetToFirstPage();
+  };
+  const ordenarPor = (columna: ColumnaOrden) => {
+    setOrden((actual) => siguienteOrden(actual, columna));
+    pg.resetToFirstPage();
+  };
 
   // Selección: solo filas de clientes que se pueden editar.
   const seleccionables = filtradas.filter((r) => puedeEditarCliente(r.clienteId));
@@ -286,6 +359,8 @@ export default function ConceptosNominaClient({
               onChange={(evento) => {
                 setCliente(evento.target.value);
                 setSeleccion(new Set());
+                // Las opciones de los filtros son del cliente: al cambiarlo se limpian.
+                setFiltros(FILTROS_VACIOS);
                 pg.resetToFirstPage();
               }}
               aria-label="Cliente cuyos conceptos se muestran"
@@ -333,6 +408,73 @@ export default function ConceptosNominaClient({
           <PageSizeSelect value={pg.pageSize} onChange={pg.setPageSize} />
         </div>
 
+        {delCliente.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-ink-100 bg-ink-50 px-4 py-2.5 text-[11px] font-medium text-ink-600">
+            <span className="inline-flex items-center gap-1 font-semibold text-ink-700">
+              <Icon name="filter" size={13} /> Filtros
+            </span>
+            <label className="flex items-center gap-1.5">
+              Grupo
+              <select value={filtros.grupo} onChange={(e) => cambiarFiltro("grupo", e.target.value)} className={CLASE_FILTRO}>
+                <option value="">Todos</option>
+                {opciones.grupos.map((g) => <option key={g} value={g}>{g}</option>)}
+                {opciones.sinGrupo && <option value={SIN_GRUPO}>Sin grupo</option>}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              Centro / clase
+              <select value={filtros.centro} onChange={(e) => cambiarFiltro("centro", e.target.value)} className={CLASE_FILTRO}>
+                <option value="">Todos</option>
+                {opciones.sinCentro && <option value={SIN_CENTRO}>Para todos los centros</option>}
+                {opciones.centros.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              Cuenta Russell
+              <select value={filtros.russell} onChange={(e) => cambiarFiltro("russell", e.target.value)} className={`${CLASE_FILTRO} tabular-nums`}>
+                <option value="">Todas</option>
+                {opciones.sinRussell && <option value={SIN_RUSSELL}>Sin cuenta Russell</option>}
+                {opciones.control && <option value={DE_CONTROL}>De control</option>}
+                {opciones.russell.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              Origen
+              <select value={filtros.origen} onChange={(e) => cambiarFiltro("origen", e.target.value)} className={CLASE_FILTRO}>
+                <option value="">Todos</option>
+                {opciones.origenes.map((o) => <option key={o} value={o}>{etiquetaOrigen(o)}</option>)}
+              </select>
+            </label>
+            {opciones.llaves.length > 1 && (
+              <label className="flex items-center gap-1.5">
+                Guardado por
+                <select value={filtros.llave} onChange={(e) => cambiarFiltro("llave", e.target.value)} className={CLASE_FILTRO}>
+                  <option value="">Todos</option>
+                  {opciones.llaves.map((l) => <option key={l} value={l}>{ETIQUETA_LLAVE[l] ?? l}</option>)}
+                </select>
+              </label>
+            )}
+            {(filtrando || buscando) && (
+              <span className="text-ink-500">
+                {filtradas.length} de {delCliente.length} concepto(s)
+              </span>
+            )}
+            {filtrando && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltros(FILTROS_VACIOS);
+                  setSeleccion(new Set());
+                  pg.resetToFirstPage();
+                }}
+                className="ml-auto inline-flex items-center gap-1 font-semibold text-blue-700 underline-offset-2 hover:underline"
+              >
+                <Icon name="x" size={12} /> Limpiar filtros
+              </button>
+            )}
+          </div>
+        )}
+
         {seleccionadas.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-blue-200 bg-blue-50 px-4 py-2 text-[12.5px] text-navy-700">
             <span className="font-semibold">
@@ -345,7 +487,7 @@ export default function ConceptosNominaClient({
                 onClick={() => setSeleccion(new Set(seleccionables.map(llaveFila)))}
                 className="font-semibold text-blue-700 underline-offset-2 hover:underline"
               >
-                Seleccionar los {seleccionables.length} {buscando ? "que coinciden con la búsqueda" : "de la lista"}
+                Seleccionar los {seleccionables.length} {buscando || filtrando ? "que coinciden con la búsqueda y los filtros" : "de la lista"}
               </button>
             )}
             <button
@@ -384,14 +526,14 @@ export default function ConceptosNominaClient({
                     />
                   )}
                 </th>
-                <th className="px-4 py-2 font-semibold">Cliente</th>
-                <th className="px-4 py-2 font-semibold">Código</th>
-                <th className="px-4 py-2 font-semibold">Concepto</th>
-                <th className="px-4 py-2 font-semibold">Grupo</th>
-                <th className="px-4 py-2 font-semibold">Centro / clase</th>
-                <th className="px-4 py-2 font-semibold">Cuenta del cliente → Russell</th>
-                <th className="px-4 py-2 font-semibold">Origen</th>
-                <th className="px-4 py-2 font-semibold">Actualizado</th>
+                <EncabezadoOrdenable columna="cliente" titulo="Cliente" orden={orden} onOrdenar={ordenarPor} />
+                <EncabezadoOrdenable columna="codigo" titulo="Código" orden={orden} onOrdenar={ordenarPor} />
+                <EncabezadoOrdenable columna="concepto" titulo="Concepto" orden={orden} onOrdenar={ordenarPor} />
+                <EncabezadoOrdenable columna="grupo" titulo="Grupo" orden={orden} onOrdenar={ordenarPor} />
+                <EncabezadoOrdenable columna="centro" titulo="Centro / clase" orden={orden} onOrdenar={ordenarPor} />
+                <EncabezadoOrdenable columna="cuenta" titulo="Cuenta del cliente → Russell" orden={orden} onOrdenar={ordenarPor} />
+                <EncabezadoOrdenable columna="origen" titulo="Origen" orden={orden} onOrdenar={ordenarPor} />
+                <EncabezadoOrdenable columna="actualizado" titulo="Actualizado" orden={orden} onOrdenar={ordenarPor} />
                 <th className="px-4 py-2 text-right font-semibold">Acciones</th>
               </tr>
             </thead>
@@ -401,8 +543,8 @@ export default function ConceptosNominaClient({
                   <td colSpan={10} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
                     {cliente === ""
                       ? "Elige un cliente para ver sus conceptos de nómina."
-                      : buscando
-                        ? "Ningún concepto coincide con esa búsqueda."
+                      : buscando || filtrando
+                        ? "Ningún concepto coincide con la búsqueda y los filtros."
                         : elegido
                           ? `${elegido.nombre} todavía no tiene conceptos cargados. Carga el catálogo del ERP o la plantilla.`
                           : "Todavía no hay conceptos de nómina cargados. Descarga la plantilla o carga el catálogo del ERP."}
