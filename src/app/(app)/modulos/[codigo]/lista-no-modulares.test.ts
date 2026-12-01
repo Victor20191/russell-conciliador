@@ -104,6 +104,17 @@ describe("ListaSinCuentaNoModulares y su resumen", () => {
     expect(html).toContain("No modular");
   });
 
+  it("muestra el nombre del concepto junto al código cuando se conoce", () => {
+    const html = renderToStaticMarkup(React.createElement(ListaSinCuentaNoModulares, {
+      hijos: sinCuenta,
+      seleccion: new Set<string>(),
+      descripcionDe: (c: string) => (c === "241205" ? "APORTE SALUD" : null),
+    }));
+    expect(html).toContain("APORTE SALUD");
+    expect(html).toContain("241205");
+    expect(html).toContain("COP");
+  });
+
   it("en edición ofrece «Seleccionar todos» los saldos sin cuenta", () => {
     const html = renderToStaticMarkup(
       React.createElement(ListaSinCuentaNoModulares, { hijos: sinCuenta, seleccion: new Set(["COP", "241205"]), onAlternar: vi.fn(), onSeleccionarTodas: vi.fn() }),

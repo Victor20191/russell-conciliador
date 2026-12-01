@@ -156,9 +156,12 @@ export function ListaSinCuentaNoModulares({
   seleccion,
   onAlternar,
   onSeleccionarTodas,
+  descripcionDe,
 }: {
   hijos: readonly HijoModuloSinCuenta[];
   seleccion: ReadonlySet<string>;
+  /** Nombre legible del clasificador (Nómina: el concepto detrás del código). Sin nombre, solo el código. */
+  descripcionDe?: (clasificador: string) => string | null;
   /** Ausente → solo lectura (sin checkboxes). */
   onAlternar?: (clasificador: string) => void;
   /** Con dos o más saldos en edición, agrega «Seleccionar todos» arriba. */
@@ -172,9 +175,17 @@ export function ListaSinCuentaNoModulares({
       )}
       {hijos.map((h) => {
         const marcado = seleccion.has(h.clasificador);
+        const descripcion = descripcionDe?.(h.clasificador)?.trim() || null;
         const contenido = (
           <>
-            <span className="min-w-0 flex-1 truncate text-[12px] text-ink-700" title={h.clasificador}>{h.clasificador}</span>
+            {descripcion ? (
+              <>
+                <span className="shrink-0 tabular-nums text-[11.5px] text-ink-600 sm:w-[110px]" title={h.clasificador}>{h.clasificador}</span>
+                <span className={`min-w-0 flex-1 truncate text-[12px] ${marcado ? "text-ink-400" : "text-ink-700"}`} title={descripcion}>{descripcion}</span>
+              </>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-[12px] text-ink-700" title={h.clasificador}>{h.clasificador}</span>
+            )}
             <span className={`shrink-0 tabular-nums text-[12px] ${marcado ? "text-ink-400 line-through" : "text-ink-800"}`}>{fmtContable(h.total)}</span>
           </>
         );

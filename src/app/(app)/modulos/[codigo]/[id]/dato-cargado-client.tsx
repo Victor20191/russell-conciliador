@@ -3214,7 +3214,7 @@ function CruceContableTab({
                                 )}
                               </div>
                             </div>
-                            <ListaSinCuentaNoModulares hijos={hijosSinCuenta} seleccion={excluidosSinCuenta} />
+                            <ListaSinCuentaNoModulares hijos={hijosSinCuenta} seleccion={excluidosSinCuenta} descripcionDe={descripcionDeClasificador} />
                             <p className="text-[11px] text-ink-500">
                               Asígnales cuenta en el Consolidado para cruzarlos contra la contabilidad.
                               {excluidosSinCuenta.size > 0 && " Lo tachado no hace parte de la conciliación: se resta del lado del módulo para calcular la diferencia ajustada. El detalle está en la marca, al pie."}
@@ -4971,6 +4971,7 @@ function ModalMarca({
               seleccion={noModulares}
               onAlternar={alternarNoModular}
               onSeleccionarTodas={seleccionarTodasNoModulares}
+              descripcionDe={descripcionDeClasificador}
             />
           </div>
         ) : (
