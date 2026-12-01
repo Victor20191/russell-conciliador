@@ -29,7 +29,7 @@ import {
 } from "@/app/actions/modulos-datos";
 import { SelectorBalanceCruce } from "@/components/selector-balance-cruce";
 import type { EleccionBalanceVista } from "@/lib/modulos/compuerta-cruce";
-import { aplicarAsignacionMasiva, contarConCuentas, cuentasDeSeleccion, quitarCuentasMasivo, type ModoAsignacionMasiva } from "@/lib/modulos/consolidacion-masiva";
+import { aplicarAsignacionMasiva, contarConCuentas, cuentasDeSeleccion, quitarCuentasMasivo, separarResueltosPorArchivo, type ModoAsignacionMasiva } from "@/lib/modulos/consolidacion-masiva";
 import { resolverCuenta4, mensajeResolucion, type ResolucionCuenta4 } from "@/lib/modulos/resolver-cuenta4";
 import type { NivelCruce } from "@/lib/modulos/cuentas-modulo";
 import { resumenCuentaArchivo, type SugerenciaConsolidado } from "@/lib/modulos/nomina/consolidado-nomina";
@@ -1369,14 +1369,28 @@ function ConsolidadoTab({
     );
   };
 
+  // Nómina: la asignación en bloque no toca los renglones que ya resuelve la cuenta del archivo.
+  const separacionMasiva = useMemo(() => separarResueltosPorArchivo(seleccionados, resueltosPorArchivo), [seleccionados, resueltosPorArchivo]);
+  const avisoOmitidosPorArchivo = (n: number) =>
+    `${n} ${n === 1 ? "renglón no se tocó" : "renglones no se tocaron"}: su cuenta la resuelve la cuenta contable que trae el archivo. Si hace falta, edítalos uno por uno.`;
+  const abrirMasivo = () => {
+    if (separacionMasiva.asignables.length === 0) {
+      notifyInfo("Ninguno de los seleccionados se asigna en bloque: su cuenta la resuelve la cuenta contable que trae el archivo. Si hace falta, edítalos uno por uno.");
+      return;
+    }
+    setMasivoAbierto(true);
+  };
+
   // La asignación masiva es una edición explícita: el autoguardado la persiste sola.
   const aplicarMasivo = (cuentas4: string[], modo: ModoAsignacionMasiva) => {
-    const siguiente = aplicarAsignacionMasiva(valores, seleccionados, cuentas4, modo);
+    const { asignables, porArchivo } = separacionMasiva;
+    const siguiente = aplicarAsignacionMasiva(valores, asignables, cuentas4, modo);
     setValores(siguiente);
-    for (const clasificador of seleccionados) anotarAutoguardado(clasificador, siguiente[clasificador] ?? []);
+    for (const clasificador of asignables) anotarAutoguardado(clasificador, siguiente[clasificador] ?? []);
     setMasivoAbierto(false);
     notifyInfo(
-      `${cuentas4.length} cuenta${cuentas4.length === 1 ? "" : "s"} ${modo === "reemplazar" ? "reemplazan las de" : "aplicadas a"} ${nSel} ${etiquetaPlural}. Se guardan solas en un momento.`,
+      `${cuentas4.length} cuenta${cuentas4.length === 1 ? "" : "s"} ${modo === "reemplazar" ? "reemplazan las de" : "aplicadas a"} ${asignables.length} ${etiquetaPlural}. Se guardan solas en un momento.` +
+        (porArchivo.length > 0 ? ` ${avisoOmitidosPorArchivo(porArchivo.length)}` : ""),
     );
   };
 
@@ -1634,7 +1648,7 @@ function ConsolidadoTab({
               <button
                 type="button"
                 disabled={nSel === 0 || ocupado}
-                onClick={() => setMasivoAbierto(true)}
+                onClick={abrirMasivo}
                 className="rounded-md border border-blue-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
                 title={nSel === 0 ? `Marca ${etiquetaPlural} en la tabla para asignarles cuentas en bloque` : undefined}
               >
@@ -1968,11 +1982,12 @@ function ConsolidadoTab({
           onClose={() => setBuscando(null)}
         />
       )}
-      {masivoAbierto && nSel > 0 && (
+      {masivoAbierto && separacionMasiva.asignables.length > 0 && (
         <ModalAsignacionMasiva
-          seleccionados={seleccionados}
+          seleccionados={separacionMasiva.asignables}
+          omitidosPorArchivo={separacionMasiva.porArchivo.length}
           etiquetaPlural={etiquetaPlural}
-          conCuentas={contarConCuentas(valores, seleccionados)}
+          conCuentas={contarConCuentas(valores, separacionMasiva.asignables)}
           cuentas={cuentas}
           homologacionCliente={homologacionCliente}
           onAplicar={aplicarMasivo}
@@ -2359,8 +2374,20 @@ function ModalQuitarCuentas({
   );
 }
 
+/** Nómina: aviso de los seleccionados que la asignación en bloque deja como están. */
+function AvisoOmitidosPorArchivo({ n }: { n: number }) {
+  return (
+    <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] leading-snug text-navy-700">
+      <b>{n} {n === 1 ? "renglón seleccionado no se toca" : "renglones seleccionados no se tocan"}</b>: su cuenta la resuelve la
+      cuenta contable del cliente que trae el archivo. Asignarles cuentas de otras clases uniría esa cuenta del cliente con
+      todas. Si hace falta cambiar alguno, edítalo uno por uno.
+    </p>
+  );
+}
+
 function ModalAsignacionMasiva({
   seleccionados,
+  omitidosPorArchivo = 0,
   etiquetaPlural,
   conCuentas,
   cuentas,
@@ -2369,6 +2396,8 @@ function ModalAsignacionMasiva({
   onClose,
 }: {
   seleccionados: string[];
+  /** Nómina: seleccionados que no se tocan porque su cuenta la resuelve la cuenta del archivo. */
+  omitidosPorArchivo?: number;
   etiquetaPlural: string;
   conCuentas: number;
   cuentas: CuentaOpt[];
@@ -2425,6 +2454,7 @@ function ModalAsignacionMasiva({
           <p className="text-[12px] text-ink-600">
             Las cuentas que marques se aplicarán a <b>{seleccionados.length}</b> {etiquetaPlural} seleccionados en la tabla.
           </p>
+          {omitidosPorArchivo > 0 && <AvisoOmitidosPorArchivo n={omitidosPorArchivo} />}
           <TodasLasCuentas cuentas={cuentas} marcadas={todasMarcadas} onTodas={(on) => setSel(on ? new Set(cuentas.map((c) => c.codigo)) : new Set())} />
           <ListaCuentasRussell cuentas={cuentas} homologacionCliente={homologacionCliente} asignadas={sel} onToggle={alternar} />
         </div>
@@ -2450,6 +2480,7 @@ function ModalAsignacionMasiva({
               </p>
             )}
           </div>
+          {omitidosPorArchivo > 0 && <AvisoOmitidosPorArchivo n={omitidosPorArchivo} />}
           <p className="text-[11px] text-ink-400">
             Los cambios se guardan solos al aplicarlos, como cualquier cambio del Consolidado.
           </p>

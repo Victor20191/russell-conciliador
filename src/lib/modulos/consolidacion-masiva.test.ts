@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { aplicarAsignacionMasiva, contarConCuentas, cuentasDeSeleccion, parseModoAsignacionMasiva, quitarCuentasMasivo } from "./consolidacion-masiva";
+import { aplicarAsignacionMasiva, contarConCuentas, cuentasDeSeleccion, parseModoAsignacionMasiva, quitarCuentasMasivo, separarResueltosPorArchivo } from "./consolidacion-masiva";
+
+describe("asignación en bloque en Nómina: renglones que resuelve la cuenta del archivo", () => {
+  it("los separa de la selección; los demás se asignan como siempre", () => {
+    // MUMA: DESCANSO DOMINICAL/FESTIVO partido por cuenta del cliente + el renglón sin cuenta.
+    const seleccion = ["DESCANSO", "DESCANSO # 5105060000", "DESCANSO # 5205060000", "SUELDO BASICO", "DESCANSO"];
+    const resueltos = { "DESCANSO # 5105060000": ["510506"], "DESCANSO # 5205060000": ["520506"] };
+    expect(separarResueltosPorArchivo(seleccion, resueltos)).toEqual({
+      asignables: ["DESCANSO", "SUELDO BASICO"],
+      porArchivo: ["DESCANSO # 5105060000", "DESCANSO # 5205060000"],
+    });
+    expect(separarResueltosPorArchivo(["A"], {})).toEqual({ asignables: ["A"], porArchivo: [] });
+    // Un clasificador que se llama como una propiedad de Object no se toma por resuelto.
+    expect(separarResueltosPorArchivo(["toString"], {})).toEqual({ asignables: ["toString"], porArchivo: [] });
+  });
+});
 
 const VALORES = {
   "MERCANCIA A": ["1435"],

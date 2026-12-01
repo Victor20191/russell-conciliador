@@ -665,7 +665,18 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
                 regla: REGLAS.editarModulo,
                 condiciones: ["No con la conciliación en firme."],
               },
-              { nombre: "Asignar cuentas (N)…", queHace: "Asigna cuentas a varios renglones seleccionados a la vez.", regla: REGLAS.editarModulo },
+              {
+                nombre: "Asignar cuentas (N)…",
+                queHace: "Asigna cuentas a varios renglones seleccionados a la vez.",
+                regla: REGLAS.editarModulo,
+                ...(d.nomina
+                  ? {
+                      condiciones: [
+                        "No toca los renglones cuya cuenta resuelve la cuenta contable que trae el archivo: la ventana dice cuántos quedan fuera. Esos se editan uno por uno.",
+                      ],
+                    }
+                  : {}),
+              },
               {
                 nombre: "Quitar cuentas (N)…",
                 queHace:
