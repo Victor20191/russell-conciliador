@@ -218,7 +218,7 @@ export function PreguntaModoClasificador({
     {
       valor: "seccion",
       titulo: "En un renglón de título",
-      cuando: "Va en un renglón propio, sin valores, encima de los renglones que agrupa.",
+      cuando: "Va en un renglón propio encima de los renglones que agrupa; puede traer su total.",
       dibujo: (
         <TablaDibujo encabezados={enc} filas={[g1, g2].flatMap((g) => [
           { tipo: "titulo" as const, celdas: [{ texto: g.titulo, colSpan: 3, clase: "clave" as const }] },

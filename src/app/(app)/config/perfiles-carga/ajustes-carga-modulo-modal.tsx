@@ -32,6 +32,14 @@ import { avisosColumnaDoble } from "@/lib/modulos/columna-doble";
 import { AvisosColumnaDoble } from "@/app/(app)/modulos/[codigo]/avisos-columna-doble";
 import { PreguntaModoClasificador, PreguntaModoTercero, PreguntaTotales } from "@/app/(app)/modulos/[codigo]/dibujos-formato";
 import { familiaDibujo } from "@/lib/modulos/dibujos-formato";
+import {
+  SENAL_NEGRITA,
+  conSenalSeccion,
+  descripcionSenalSeccion,
+  opcionesSenalSeccion,
+  sinSenalSeccion,
+  valorSenalSeccion,
+} from "@/lib/modulos/senal-seccion";
 import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 
 const TIPO_LEGIBLE: Record<string, string> = {
@@ -397,7 +405,9 @@ function PerfilCargaModuloDetalle({
   const esNomina = roles.some((r) => r.nombre === "devengo");
   const modo = modoClasificadorDe(estructura);
   const modoGuardado = modoClasificadorDe(perfil.estructura);
-  const rolSenal = estructura.seccionColumnaVaciaRol ?? "descripcion";
+  // Cómo se reconoce el renglón de título: la negrita o una columna mapeada que venga vacía en él.
+  const opcionesSenal = opcionesSenalSeccion(roles, estructura, clasificadorRol, letraColumnaModulo);
+  const valorSenal = valorSenalSeccion(estructura, opcionesSenal);
   const modoSubtotales: ModoSubtotales = estructura.subtotales ?? "auto";
   const cambiarModoSubtotales = (siguiente: ModoSubtotales) =>
     setEstructura((actual) => ({
@@ -434,14 +444,13 @@ function PerfilCargaModuloDetalle({
     setEstructura((actual) => ({ ...actual, columnas: { ...actual.columnas, [rol]: normalizado } }));
   };
   const cambiarModo = (siguiente: ModoClasificador) => {
-    setEstructura((actual) => ({
-      ...actual,
-      clasificadorModo: siguiente,
-      arrastrarClasificador: undefined,
-      seccionColumnaVaciaRol: siguiente === "seccion"
-        ? actual.seccionColumnaVaciaRol ?? roles.find((r) => r.nombre !== clasificadorRol)?.nombre
-        : undefined,
-    }));
+    setEstructura((actual) => {
+      const conModo = { ...actual, clasificadorModo: siguiente, arrastrarClasificador: undefined };
+      if (siguiente !== "seccion") return sinSenalSeccion(conModo);
+      // Se conserva la señal que siga valiendo; si no, la negrita (aquí no hay muestra que mirar).
+      const opciones = opcionesSenalSeccion(roles, conModo, clasificadorRol, letraColumnaModulo);
+      return valorSenalSeccion(conModo, opciones) ? conModo : conSenalSeccion(conModo, SENAL_NEGRITA);
+    });
   };
 
   const cancelar = () => {
@@ -586,9 +595,9 @@ function PerfilCargaModuloDetalle({
             </div>
             {modoGuardado === "seccion" && (
               <div className="rounded-md border border-ink-150 bg-white px-3 py-2.5">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Señal del renglón de sección</div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">Cómo se reconoce el renglón de título</div>
                 <div className="mt-1 text-[11.5px] font-semibold leading-relaxed text-ink-700">
-                  Columna «{roles.find((r) => r.nombre === perfil.estructura.seccionColumnaVaciaRol)?.etiqueta ?? perfil.estructura.seccionColumnaVaciaRol ?? "sin definir"}» vacía
+                  {descripcionSenalSeccion(perfil.estructura, roles)}
                 </div>
               </div>
             )}
@@ -694,19 +703,25 @@ function PerfilCargaModuloDetalle({
             </div>
             {modo === "seccion" && (
               <label className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-ink-600">El renglón de sección se reconoce porque está vacía la columna:</span>
+                <span className="text-[11px] font-medium text-ink-600">¿Cómo se distingue el renglón de título de los renglones que agrupa?</span>
                 <select
-                  value={rolSenal}
-                  onChange={(evento) => setEstructura((actual) => ({ ...actual, seccionColumnaVaciaRol: evento.target.value }))}
+                  value={valorSenal}
+                  onChange={(evento) => setEstructura((actual) => conSenalSeccion(actual, evento.target.value))}
                   className={CLASE_INPUT}
                 >
-                  {roles.filter((r) => r.nombre !== clasificadorRol).map((r) => (
-                    <option key={r.nombre} value={r.nombre}>{r.etiqueta}</option>
+                  {!valorSenal && <option value="" disabled>— Elige una opción —</option>}
+                  {opcionesSenal.map((o) => (
+                    <option key={o.valor} value={o.valor}>{o.etiqueta}</option>
                   ))}
                 </select>
                 <span className="text-[10.5px] leading-relaxed text-ink-400">
-                  El {etiquetaClasificador.toLowerCase()} va en la misma columna que otro campo (p. ej. el código): esa otra columna debe venir vacía en los renglones de sección.
+                  Si el título va en negrita y los renglones de abajo no, elige «Por la negrita». Elige una columna solo si en el título viene vacía y en todos los renglones de abajo trae dato. La negrita se reconoce siempre que el archivo la traiga.
                 </span>
+                {!valorSenal && (
+                  <span className="text-[10.5px] font-medium leading-relaxed text-err-600">
+                    Elige cómo se reconoce el renglón de título: sin esto el perfil no se puede guardar.
+                  </span>
+                )}
               </label>
             )}
             {conTercero && (

@@ -55,6 +55,7 @@ import { avisosColumnaDoble, type AvisoColumnaDoble, type SumaDelRol } from "@/l
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
 import { conModoTercero, modoTerceroDe, muestraPareceCabecera, type ModoTercero } from "@/lib/modulos/cartera/modo-tercero";
 import { familiaDibujo, muestraPareceSeccion } from "@/lib/modulos/dibujos-formato";
+import { conSenalSeccion, opcionesSenalSeccion, sinSenalSeccion, sugerirSenalSeccion, valorSenalSeccion } from "@/lib/modulos/senal-seccion";
 import { etiquetaAgrupador, mensajeAgrupadorObligatorio } from "@/lib/modulos/etiqueta-agrupador";
 import { CampoFilaExcel } from "./campo-fila-excel";
 import { MuestraDeColumnas, PreguntaModoClasificador, PreguntaModoTercero, PreguntaTipoFormato, PreguntaTotales } from "./dibujos-formato";
@@ -371,15 +372,27 @@ export function EditorMapeoModulo({
   const setEnc = (v: number) => setSpec((s) => (s ? { ...s, filaEncabezado: v } : s));
   const setDat = (v: number) => setSpec((s) => (s ? { ...s, primeraFilaDatos: v } : s));
   const modo: ModoClasificador = spec.clasificadorModo ?? (spec.arrastrarClasificador ? "arrastrar" : "columna");
+  // Cómo se reconoce el renglón de título: la negrita o una columna mapeada que venga vacía en él.
+  const letraSenal = (col: number) => columnaLetra(col - 1 + (analisis.columnaInicial ?? 0));
+  const opcionesSenal = opcionesSenalSeccion(roles, spec, clasificadorRol, letraSenal);
+  const valorSenal = valorSenalSeccion(spec, opcionesSenal);
   const setModo = (m: ModoClasificador) =>
-    setSpec((s) => (s ? { ...s, clasificadorModo: m, arrastrarClasificador: m === "arrastrar" ? true : undefined, seccionColumnaVaciaRol: m === "seccion" ? s.seccionColumnaVaciaRol ?? "descripcion" : undefined } : s));
+    setSpec((s) => {
+      if (!s) return s;
+      const siguiente = { ...s, clasificadorModo: m, arrastrarClasificador: m === "arrastrar" ? true : undefined };
+      if (m !== "seccion") return sinSenalSeccion(siguiente);
+      // Al entrar al modo se conserva la señal que siga valiendo; si no, se propone desde la muestra.
+      const opciones = opcionesSenalSeccion(roles, siguiente, clasificadorRol, letraSenal);
+      if (valorSenalSeccion(siguiente, opciones)) return siguiente;
+      return conSenalSeccion(siguiente, sugerirSenalSeccion(analisis.muestraFilas ?? [], siguiente, clasificadorRol, opciones));
+    });
   // Selección del clasificador: -1 = un solo valor global; ≥1 = columna.
   const onSelectClasificador = (v: number) => {
     if (v === -1) { setModo("global"); return; }
     setCol(clasificadorRol, v);
     if (modo === "global") setModo("columna");
   };
-  const setSeccionRol = (rol: string) => setSpec((s) => (s ? { ...s, seccionColumnaVaciaRol: rol } : s));
+  const setSenalSeccion = (valor: string) => setSpec((s) => (s ? conSenalSeccion(s, valor) : s));
   // Qué representa una fila de ESTE archivo y de dónde viene su cartera. El archivo no siempre
   // lo dice: un mismo cliente entrega un mes el resumen por tercero y otro el detalle por
   // documento, y de eso depende qué suma y qué es control.
@@ -795,22 +808,20 @@ export function EditorMapeoModulo({
           <CodigosDeduccionNomina analisis={analisis} spec={spec} setSpec={setSpec} />
         )}
         {modo === "seccion" && (
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-[11px] font-medium text-ink-600">El renglón de sección se reconoce porque está vacía la columna:</span>
-            <select value={spec.seccionColumnaVaciaRol ?? "descripcion"} onChange={(e) => setSeccionRol(e.target.value)} className={claseCampo}>
-              {roles.filter((r) => r.nombre !== clasificadorRol).map((r) => <option key={r.nombre} value={r.nombre}>{r.etiqueta}</option>)}
+          <label className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
+            <span className="text-[11px] font-medium text-ink-600">¿Cómo se distingue el renglón de título de los renglones que agrupa?</span>
+            <select value={valorSenal} onChange={(e) => setSenalSeccion(e.target.value)} className={claseCampo}>
+              {!valorSenal && <option value="" disabled>— Elige una opción —</option>}
+              {opcionesSenal.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
             </select>
-            <span className="text-[11px] leading-snug text-ink-500">El tipo va en la misma columna que otro campo (p. ej. el código): mapea ese campo a la misma columna del tipo. Si el archivo trae negrita, también se detecta por negrita.</span>
-            {(() => {
-              const rolSenal = spec.seccionColumnaVaciaRol ?? "descripcion";
-              const colSenal = spec.columnas[rolSenal] ?? 0;
-              const colTipo = spec.columnas[clasificadorRol] ?? 0;
-              if (colSenal < 1)
-                return <span className="text-[11px] font-semibold leading-snug text-err-700"><IconoEnTexto name="warn" />Esa columna está «sin mapear»: mapéala arriba, o elige otra que esté vacía en los renglones de sección. Si no, no se detectaría ninguna sección.</span>;
-              if (colSenal === colTipo)
-                return <span className="text-[11px] font-semibold leading-snug text-err-700"><IconoEnTexto name="warn" />Esa es la MISMA columna del tipo (nunca está vacía): elige otra —normalmente la Descripción— que sí venga vacía en los renglones de sección.</span>;
-              return null;
-            })()}
+            <span className="text-[11px] leading-snug text-ink-500">
+              Si el título va en negrita y los renglones de abajo no, elige «Por la negrita». Elige una columna solo si en el título viene vacía y en todos los renglones de abajo trae dato: un renglón de abajo con esa columna vacía se tomaría como título. La negrita se reconoce siempre que el archivo la traiga; revisa el resultado en la prueba del mapeo.
+            </span>
+            {!valorSenal && (
+              <span className="text-[11px] font-semibold leading-snug text-err-700">
+                <IconoEnTexto name="warn" />Elige cómo se reconoce el renglón de título: sin esto el mapeo no se puede guardar.
+              </span>
+            )}
           </label>
         )}
         <div className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">

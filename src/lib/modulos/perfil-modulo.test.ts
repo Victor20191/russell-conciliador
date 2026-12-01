@@ -120,15 +120,26 @@ describe("validarSpecModulo", () => {
 
   it("en modo sección exige una columna señal mapeada y distinta a la del clasificador", () => {
     const sinSenal = normalizarSpecModulo(INV, specInv({ clasificadorModo: "seccion" }));
-    expect(validarSpecModulo(INV, sinSenal)).toMatch(/renglones de sección/);
+    expect(validarSpecModulo(INV, sinSenal)).toMatch(/renglón de título: por la negrita/);
     const senalEsClasificador = normalizarSpecModulo(INV, specInv({ clasificadorModo: "seccion", seccionColumnaVaciaRol: "tipo" }));
-    expect(validarSpecModulo(INV, senalEsClasificador)).toMatch(/no puede ser la del clasificador/);
+    expect(validarSpecModulo(INV, senalEsClasificador)).toMatch(/no la del agrupador/);
     const senalSinMapear = normalizarSpecModulo(INV, specInv({ clasificadorModo: "seccion", seccionColumnaVaciaRol: "descripcion", columnas: { tipo: 2, valorTotal: 6 } }));
-    expect(validarSpecModulo(INV, senalSinMapear)).toBe("La columna «Descripción» que identifica los renglones de sección está sin mapear.");
+    expect(validarSpecModulo(INV, senalSinMapear)).toBe("La columna «Descripción» que identifica el renglón de título está sin mapear.");
     const mismaColumna = normalizarSpecModulo(INV, specInv({ clasificadorModo: "seccion", seccionColumnaVaciaRol: "descripcion", columnas: { tipo: 2, descripcion: 2, valorTotal: 6 } }));
-    expect(validarSpecModulo(INV, mismaColumna)).toMatch(/no puede ser la misma del clasificador/);
+    expect(validarSpecModulo(INV, mismaColumna)).toMatch(/no puede ser la misma del agrupador/);
     const valido = normalizarSpecModulo(INV, specInv({ clasificadorModo: "seccion", seccionColumnaVaciaRol: "descripcion" }));
     expect(validarSpecModulo(INV, valido)).toBeNull();
+  });
+
+  it("en modo sección basta la negrita: ninguna columna viene vacía en el título (NATUFAR)", () => {
+    const porNegrita = normalizarSpecModulo(INV, specInv({ clasificadorModo: "seccion", seccionSenal: ["negrita"] }));
+    expect(porNegrita.seccionSenal).toEqual(["negrita"]);
+    expect(validarSpecModulo(INV, porNegrita)).toBeNull();
+    // Un campo que en Nómina no existe («descripcion», el valor de antes por defecto) no vale.
+    const NOM = MODULOS_IMPORT.NOM;
+    const nomina: SpecModulo = { hoja: "Sheet", filaEncabezado: 4, primeraFilaDatos: 5, columnas: { codigo: 1, concepto: 3, cedula: 1, empleado: 3, valor: 8 } };
+    expect(validarSpecModulo(NOM, normalizarSpecModulo(NOM, { ...nomina, clasificadorModo: "seccion", seccionColumnaVaciaRol: "descripcion" }))).toMatch(/renglón de título/);
+    expect(validarSpecModulo(NOM, normalizarSpecModulo(NOM, { ...nomina, clasificadorModo: "seccion", seccionSenal: ["negrita"] }))).toBeNull();
   });
 
   it("funciona con cualquier descriptor (Cartera solo exige el NIT del tercero)", () => {
@@ -203,7 +214,7 @@ describe("mismoSpecModuloNormalizado y descripcionModoClasificador", () => {
   it("describe cada modo con la etiqueta del clasificador", () => {
     expect(descripcionModoClasificador("columna", "Tipo de inventario")).toMatch(/propia columna/);
     expect(descripcionModoClasificador("arrastrar", "Tipo de inventario")).toMatch(/tipo de inventario aparece una vez por bloque/);
-    expect(descripcionModoClasificador("seccion", "Tipo de cartera")).toMatch(/renglones de sección/);
+    expect(descripcionModoClasificador("seccion", "Tipo de cartera")).toMatch(/renglón de título/);
     expect(descripcionModoClasificador("global", "Tipo de inventario")).toMatch(/único tipo de inventario global/);
   });
 });

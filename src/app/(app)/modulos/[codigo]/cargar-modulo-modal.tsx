@@ -167,7 +167,7 @@ function ConfirmarClasificadorCarga({
   const describir = ({ columna: c, modo: m }: ClasificadorPatron) =>
     m === "global"
       ? "un único valor para todo el archivo"
-      : `la columna ${c > 0 ? letra(c) : "sin definir"}${m === "arrastrar" ? " (agrupado, se arrastra)" : m === "seccion" ? " (renglones de sección)" : ""}`;
+      : `la columna ${c > 0 ? letra(c) : "sin definir"}${m === "arrastrar" ? " (agrupado, se arrastra)" : m === "seccion" ? " (en un renglón de título)" : ""}`;
   const cambiado = modo !== patron.modo || (modo !== "global" && columna !== patron.columna);
   const valores = modo === "global" || columna < 1
     ? []
@@ -223,7 +223,7 @@ function ConfirmarClasificadorCarga({
           >
             <option value="columna">Con valor en cada fila</option>
             <option value="arrastrar">Agrupado: una vez por bloque (se arrastra)</option>
-            {patron.modo === "seccion" && <option value="seccion">En renglones de sección</option>}
+            {patron.modo === "seccion" && <option value="seccion">En un renglón de título</option>}
           </select>
         )}
       </div>

@@ -347,18 +347,21 @@ export function validarSpecModulo(descriptor: DescriptorModulo, spec: SpecModulo
       return "El texto que marca las filas de subtotal es demasiado largo (máx. 80 caracteres).";
     }
   }
-  if (modoClasificadorDe(spec) === "seccion" && !spec.lecturaEstructurada?.seccion) {
+  // Renglón de título: se reconoce por la negrita sola (`seccionSenal: ["negrita"]`, sin columna) o
+  // además por una columna mapeada que venga vacía en él (`senal-seccion.ts`).
+  const soloNegrita = !spec.seccionColumnaVaciaRol?.trim() && (spec.seccionSenal ?? []).includes("negrita");
+  if (modoClasificadorDe(spec) === "seccion" && !spec.lecturaEstructurada?.seccion && !soloNegrita) {
     const rolSenal = spec.seccionColumnaVaciaRol ?? "";
     const definicion = descriptor.columnas.find((rc) => rc.nombre === rolSenal);
     if (!definicion || rolSenal === descriptor.clasificador) {
-      return "En el modo de renglones de sección indica qué otra columna viene vacía en esos renglones (no puede ser la del clasificador).";
+      return "Indica cómo se reconoce el renglón de título: por la negrita, o porque viene vacía una columna que en los renglones de abajo siempre trae dato (no la del agrupador).";
     }
     const colSenal = spec.columnas[rolSenal] ?? 0;
     if (colSenal < 1) {
-      return `La columna «${definicion.etiqueta}» que identifica los renglones de sección está sin mapear.`;
+      return `La columna «${definicion.etiqueta}» que identifica el renglón de título está sin mapear.`;
     }
     if (colSenal === (spec.columnas[descriptor.clasificador] ?? 0)) {
-      return `La columna «${definicion.etiqueta}» no puede ser la misma del clasificador: en los renglones de sección nunca estaría vacía.`;
+      return `La columna «${definicion.etiqueta}» no puede ser la misma del agrupador: en el renglón de título nunca vendría vacía.`;
     }
   }
   const errorFamilias = validarFamiliasSpec(descriptor, spec);
@@ -473,7 +476,7 @@ export function descripcionModoClasificador(modo: ModoClasificador, etiquetaClas
     case "arrastrar":
       return `Agrupado en su columna: el ${etiqueta} aparece una vez por bloque y las filas de abajo lo heredan`;
     case "seccion":
-      return `En renglones de sección intercalados con los ítems: cada sección hereda su ${etiqueta}`;
+      return `En un renglón de título encima de los renglones que agrupa: cada renglón toma su ${etiqueta} del título`;
     case "global":
       return `Sin columna: todo el archivo se carga como un único ${etiqueta} global`;
     default:
