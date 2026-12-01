@@ -26,7 +26,11 @@ export type ResultadoGuardarMuestra =
  * cliente) o la acción del administrador. Con `reemplazar`, rehace una muestra que ya era copia
  * del original (nunca una que subió alguien).
  */
-export async function guardarMuestraRecortada(versionId: number, opciones: { reemplazar?: boolean } = {}): Promise<ResultadoGuardarMuestra> {
+export async function guardarMuestraRecortada(
+  versionId: number,
+  /** `reemplazar`: cambia un recorte anterior; con `reemplazarSubida`, también una muestra subida a mano. */
+  opciones: { reemplazar?: boolean; reemplazarSubida?: boolean } = {},
+): Promise<ResultadoGuardarMuestra> {
   let claveSubida: string | null = null;
   try {
     if (!almacenamientoDisponible()) return { ok: false, motivo: "El almacenamiento de objetos no está configurado." };
@@ -36,7 +40,7 @@ export async function guardarMuestraRecortada(versionId: number, opciones: { ree
     });
     if (!version) return { ok: false, motivo: "La versión ya no existe." };
     const claveAnterior = version.muestraClaveObjeto;
-    if (claveAnterior && !(opciones.reemplazar && version.muestraOrigen === "recorte_original")) {
+    if (claveAnterior && !(opciones.reemplazar && (opciones.reemplazarSubida || version.muestraOrigen === "recorte_original"))) {
       return { ok: true, nombre: version.muestraNombre ?? "", filasDatos: 0, yaTenia: true };
     }
     if (version.archivoOrigenId == null || version.clienteOrigenId == null) return { ok: false, motivo: "La versión no salió de un cargue." };

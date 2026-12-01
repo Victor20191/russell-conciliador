@@ -4,6 +4,7 @@
 // Flujo: leer archivo → staging editable (borrador) → promover a oficial (detalle) →
 // purga. Todo dirigido por el descriptor del módulo. Sin PUC ni partida doble.
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { randomUUID } from "crypto";
 import * as z from "zod";
 import prisma from "@/lib/prisma";
@@ -49,6 +50,11 @@ import { sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
 import { confirmarAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-confirmacion";
 import { leerPropuestaPatronDeLote } from "@/lib/modulos/patrones/propuesta-lote";
 import { mensajeSinPatron, rechazoFormatoPropio } from "@/lib/modulos/patrones/sin-patron";
+import { leerDestinoAjuste, MENSAJE_AJUSTE_SOLO_ADMIN, motivoNoModificable } from "@/lib/modulos/patrones/ajuste-correccion";
+import { motivoNoVersionable, notaVersionDeCorreccion } from "@/lib/modulos/patrones/ajuste-correccion-mapeo";
+import { ErrorAjustePatron, guardarAjusteEnPatron, type AjusteGuardado, type AjusteParaPatron } from "@/lib/modulos/patrones/ajuste-correccion-servidor";
+import { guardarMuestraRecortada } from "@/lib/modulos/patrones/muestra-recortada-servidor";
+import { filaExcelDe } from "@/lib/modulos/filas-excel";
 import { agrupadorDeDescriptor, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { procesoErpDeModulo } from "@/lib/erp-procesos";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
@@ -1249,7 +1255,7 @@ export async function ubicarCeldaArchivoModulo(
 // ============================================================
 // LEER: archivo → staging (borrador). Cliente OBLIGATORIO (los módulos no detectan NIT).
 // ============================================================
-export async function leerDatosModulo(_prev: ActionState | undefined, formData: FormData): Promise<ActionState & { loteId?: string }> {
+export async function leerDatosModulo(_prev: ActionState | undefined, formData: FormData): Promise<ActionState & { loteId?: string; patronGuardado?: string }> {
   const moduloCodigo = String(formData.get("moduloCodigo") ?? "").trim().toUpperCase();
   const descriptor = descriptorModulo(moduloCodigo);
   if (!descriptor) return { ok: false, message: "Módulo no soportado." };
@@ -1555,6 +1561,8 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       spec: SpecModulo;
       origen: "manual" | "perfil" | "ia" | "patron";
       patron: { versionId: number; version: number; porcentaje: number; versionPropuesta?: number | null } | null;
+      /** «Corregir lectura» de un administrador: el ajuste de columnas también se guarda en el patrón. */
+      ajuste?: AjusteParaPatron;
       /** Archivo manual: el formato propio del cliente con que coincide el archivo (o el perfil anterior). */
       formatoManual?: Pick<PropuestaFormatoManual, "formatoUsadoId" | "perfilLegadoId" | "porcentaje">;
     };
@@ -1651,7 +1659,30 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       if (!ubicacion?.coincidencia.elegible) return { rechazo: mensajeSinPatron(aplicativo.name) };
       // Cartera y CxP: el tipo de formato decide los controles de ESTE cargue; sin él no se lee.
       if (descriptor.crucePorTercero.detalleTercero && !editado.tipoFormato) return { rechazo: MENSAJE_TIPO_FORMATO };
-      return { hoja, spec: editado, origen: "manual", patron: null };
+      // Qué se hace con el ajuste: solo esta lectura (cualquiera) o guardarlo en el patrón —versión
+      // nueva o la pendiente modificada—, que es de administradores (`ajuste-correccion.ts`).
+      const destino = leerDestinoAjuste(formData.get("destinoAjuste"));
+      if (destino === "lectura") return { hoja, spec: editado, origen: "manual", patron: null };
+      if (!(await authorizePermiso("perfiles_carga:administrar")).ok) return { rechazo: MENSAJE_AJUSTE_SOLO_ADMIN };
+      const base = versiones.find((v) => v.id === Number(formData.get("patronAjustadoId"))) ?? ubicacion.version;
+      if (destino === "modificar_version") {
+        const motivo = motivoNoModificable(base);
+        if (motivo) return { rechazo: motivo };
+      }
+      const specVersion = normalizarSpecModulo(descriptor, editado);
+      const encabezado = encabezadoParaGuardar(hoja.filas[editado.filaEncabezado - 1] ?? []);
+      const motivo = motivoNoVersionable(descriptor, specVersion, encabezado);
+      if (motivo) return { rechazo: motivo };
+      return {
+        hoja, spec: editado, origen: "manual", patron: null,
+        ajuste: {
+          destino, base: { id: base.id, version: base.version },
+          desactivarAnterior: destino === "version_nueva" && formData.get("desactivarAnterior") === "1",
+          spec: specVersion, encabezado, columnaInicial: hoja.columnaInicial ?? 0,
+          filaEncabezadoExcel: filaExcelDe(hoja.filasFisicas, editado.filaEncabezado),
+          primeraFilaDatosExcel: filaExcelDe(hoja.filasFisicas, editado.primeraFilaDatos),
+        },
+      };
     };
     const configurarEnCarga = !aplicativo.manual && formData.get("configurarEnCarga") === "1";
 
@@ -1854,9 +1885,12 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     const detallePatron = (patron
       ? ` · patrón ${aplicativo.name} v${patron.version} (${patron.porcentaje} %)${patron.versionPropuesta != null ? `, escogida en la carga (se proponía la v${patron.versionPropuesta})` : ""}${clasificadorDelCargue}${patron.totalDelCargue ? ` · ${patron.totalDelCargue}` : ""}`
       : configurarEnCarga
-        ? ` · ${aplicativo.name} · columnas del patrón ajustadas al corregir la lectura (solo este cargue)`
+        ? lectura.ajuste
+          ? ` · ${aplicativo.name} · columnas de la v${lectura.ajuste.base.version} ajustadas al corregir la lectura y guardadas en el patrón`
+          : ` · ${aplicativo.name} · columnas del patrón ajustadas al corregir la lectura (solo este cargue)`
         : ` · ${aplicativo.name}${detalleFormatoManual}`) + detalleCentro + detalleAuditoriaAgruparPor(mapeo.agruparPor);
 
+    let ajusteGuardado: AjusteGuardado | null = null;
     try {
       await prisma.$transaction(async (tx) => {
         for (let i = 0; i < resultado.filas.length; i += LOTE_STAGING_MODULO) {
@@ -1875,6 +1909,14 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
             })),
           });
         }
+        // «Corregir lectura» de un administrador: el ajuste se guarda en el patrón junto con el borrador.
+        if (lectura.ajuste) {
+          ajusteGuardado = await guardarAjusteEnPatron(tx, {
+            moduloCodigo, erpId: aplicativo.id, clienteId, clienteNombre: cliente.name, loteId, ajuste: lectura.ajuste,
+            nota: notaVersionDeCorreccion({ archivo: nombreArchivo, cliente: cliente.name, periodo: periodoArchivo, versionBase: lectura.ajuste.base.version }),
+            usuario: { id: user?.id ?? null, nombre: user?.name ?? null },
+          });
+        }
         await tx.moduloImportacionLote.create({
           data: {
             moduloCodigo, loteId, clienteId, archivoNombre: nombreArchivo, archivoTam: tamArchivo(contenidoOriginal.byteLength),
@@ -1882,7 +1924,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
             anexoEncabezadoId,
             filasLeidas: resultado.filasLeidas, filasExcluidas: resultado.filasExcluidas,
             huella, origenExtraccion: origen, specJson: specConReconciliacion,
-            patronVersionId: patron?.versionId ?? null, patronCoincidencia: patron?.porcentaje ?? null,
+            patronVersionId: patron?.versionId ?? ajusteGuardado?.id ?? null, patronCoincidencia: patron?.porcentaje ?? null,
             cargadoPor: user?.name ?? null, cargadoPorId: user?.id ?? null,
           },
         });
@@ -1911,10 +1953,54 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       });
     } catch (e) {
       return marcarNoProcesable(
-        e instanceof BorradorYaRetirado ? e.message : mensajeErrorBD("leerDatosModulo.crearBorrador", e),
+        e instanceof BorradorYaRetirado || e instanceof ErrorAjustePatron ? e.message : mensajeErrorBD("leerDatosModulo.crearBorrador", e),
       );
     }
     loteOriginalRecibido = null;
+    // El ajuste guardado en el patrón: su auditoría y su muestra —copia de este original con las
+    // personas ficticias—, que se genera después de responder (leer el original entero puede tardar).
+    let textoAjuste = "";
+    if (ajusteGuardado) {
+      const guardado: AjusteGuardado = ajusteGuardado;
+      const baseAjuste = lectura.ajuste?.base.version;
+      const rutaPatrones = `/modulos/${moduloCodigo.toLowerCase()}/patrones`;
+      await logAudit({
+        user: user?.name ?? "Sistema",
+        action: guardado.accion === "creó" ? "CREÓ PATRÓN DE ARCHIVO" : "EDITÓ PATRÓN DE ARCHIVO",
+        entity: `${descriptor.label} · ${aplicativo.name} v${guardado.version}`,
+        detail: guardado.accion === "creó"
+          ? `Desde «Corregir lectura» de ${nombreArchivo} (${cliente.name}): columnas de la v${baseAjuste} ajustadas · pendiente: sirve solo a ${cliente.name} hasta aprobarla`
+          : `Desde «Corregir lectura» de ${nombreArchivo} (${cliente.name}): mapeo ajustado; la muestra pasa a ser copia de este archivo`,
+        clientId: clienteId,
+      });
+      if (guardado.desactivada) {
+        await logAudit({
+          user: user?.name ?? "Sistema",
+          action: "DESACTIVÓ PATRÓN DE ARCHIVO",
+          entity: `${descriptor.label} · ${aplicativo.name} v${guardado.desactivada.version}`,
+          detail: `${guardado.desactivada.estado} → inactiva · la reemplaza la v${guardado.version}, creada desde «Corregir lectura»`,
+          clientId: clienteId,
+        });
+      }
+      after(async () => {
+        const muestra = await guardarMuestraRecortada(guardado.id, { reemplazar: true, reemplazarSubida: true });
+        if (muestra.ok && muestra.yaTenia) return;
+        await logAudit({
+          user: user?.name ?? "Sistema",
+          action: muestra.ok ? "GENERÓ MUESTRA DE PATRÓN" : "SIN MUESTRA AUTOMÁTICA DE PATRÓN",
+          entity: `${descriptor.label} · ${aplicativo.name} v${guardado.version}`,
+          detail: muestra.ok
+            ? `${muestra.nombre} · copia de ${muestra.filasDatos} filas del original de ${cliente.name} con su formato y las personas ficticias`
+            : `${muestra.motivo} Sube una muestra antes de aprobarla.`,
+          clientId: clienteId,
+        });
+        revalidatePath(rutaPatrones);
+      });
+      revalidatePath(rutaPatrones);
+      textoAjuste = guardado.accion === "creó"
+        ? ` Se creó la v${guardado.version} de ${aplicativo.name}, pendiente: sirve solo a ${cliente.name} hasta que la apruebes en «Patrones»${guardado.desactivada ? `; la v${guardado.desactivada.version} quedó inactiva` : ""}.`
+        : ` Se modificó la v${guardado.version} de ${aplicativo.name}; su muestra pasa a ser una copia de este archivo.`;
+    }
     if (reemplazo) {
       await logAudit({
         user: user?.name ?? "Sistema",
@@ -1933,7 +2019,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       clientId: clienteId,
     });
     revalidarListadosModulo(moduloCodigo);
-    return { ok: true, loteId, message: "Archivo leído. Revisa el borrador." };
+    return { ok: true, loteId, message: `Archivo leído.${textoAjuste} Revisa el borrador.`, ...(textoAjuste ? { patronGuardado: textoAjuste.trim() } : {}) };
   } catch (e) {
     if (loteOriginalRecibido) {
       await prisma.archivoOriginalModulo.updateMany({

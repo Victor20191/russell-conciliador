@@ -70,6 +70,8 @@ import {
 } from "@/app/actions/aplicativos-cliente";
 import { NotasCargaModulo } from "./notas-carga-modulo";
 import { AvisoFormatoPropio, ElegirFormatoPropio } from "./aviso-formato-propio";
+import { DestinoAjustePatron } from "./destino-ajuste-patron";
+import type { DestinoAjuste } from "@/lib/modulos/patrones/ajuste-correccion";
 import { ConfirmacionFecha } from "@/components/confirmacion-fecha";
 import { CamposCargueCartera, EditorMapeoModulo, avisosColumnaDobleAnalisis, celdaTxt, opcionesColumnaAnalisis, rolDerivado, type RolModulo } from "./editor-mapeo-modulo";
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
@@ -870,6 +872,9 @@ function CargarModal({
   // «Corregir lectura»: las columnas del patrón se ajustan en este modal solo para este cargue (no
   // cambian el patrón). Un archivo sin patrón no se configura aquí: se crea el patrón en «Patrones».
   const [configurando, setConfigurando] = useState(false);
+  // Administrador: qué se hace con las columnas ajustadas (solo esta lectura, versión nueva o modificar la pendiente).
+  const [destinoAjuste, setDestinoAjuste] = useState<DestinoAjuste>("lectura");
+  const [desactivarAnterior, setDesactivarAnterior] = useState(false);
   // «Formato propio»: «No usar este formato» del cliente (21/Oct/2026). Se respeta al cambiar de hoja y al leer.
   // Solo un administrador lee sin el formato propio guardado (y mapea las columnas a mano).
   const [sinFormatoManual, setSinFormatoManual] = useState(puedeAdministrarPatrones && (correccion?.sinFormatoManual ?? false));
@@ -1283,7 +1288,14 @@ function CargarModal({
       if (correccion) {
         // Corregir lectura: el servidor vuelve a leer el original del borrador y lo reemplaza.
         fd.set("reemplazaLoteId", correccion.loteId);
-        if (configurando && analisis.modo === "patron") fd.set("ajustarColumnasPatron", "1");
+        if (configurando && analisis.modo === "patron") {
+          fd.set("ajustarColumnasPatron", "1");
+          if (puedeAdministrarPatrones && destinoAjuste !== "lectura" && analisis.coincidencia) {
+            fd.set("destinoAjuste", destinoAjuste);
+            fd.set("patronAjustadoId", String(analisis.coincidencia.versionId));
+            if (destinoAjuste === "version_nueva" && desactivarAnterior) fd.set("desactivarAnterior", "1");
+          }
+        }
       } else {
         if (recepcionLoteId) fd.set("recepcionLoteId", recepcionLoteId);
         fd.set("archivo", archivoRef.current!);
@@ -1291,7 +1303,7 @@ function CargarModal({
       try {
         const r = await leerDatosModulo(undefined, fd);
         if (r.ok && r.loteId) {
-          if (correccion) notifySuccess("Lectura corregida", "El borrador anterior se reemplazó por este. Revisa y confirma la carga para finalizar.");
+          if (correccion) notifySuccess("Lectura corregida", `El borrador anterior se reemplazó por este.${r.patronGuardado ? ` ${r.patronGuardado}` : ""} Revisa y confirma la carga para finalizar.`);
           else notifySuccess("Borrador guardado", "El archivo quedó guardado como borrador. Revisa y confirma la carga para finalizar.");
           router.push(`/modulos/${moduloCodigo.toLowerCase()}/borradores/${r.loteId}`);
         } else {
@@ -1475,6 +1487,8 @@ function CargarModal({
     // total de la carga no aplica: en el editor el total se declara con «Indicarlas yo»), y con la
     // fecha de corte y la TRM que ya se respondieron.
     setSpec({ ...sinCoordenadaDeArchivo(analisis.spec), fechaCorte: spec.fechaCorte, trmCierre: spec.trmCierre });
+    setDestinoAjuste("lectura");
+    setDesactivarAnterior(false);
     setConfigurando(true);
     setFase("mapeo");
     // La marca de las filas de total del patrón (INDAER: la E con «Total cliente») se conserva: se
@@ -1839,8 +1853,9 @@ function CargarModal({
           {correccion && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-ink-200 bg-white px-3 py-2 text-[11.5px] leading-relaxed text-ink-600">
               <span className="min-w-0 flex-1">
-                ¿Las columnas del patrón están mal para este archivo? Ajústalas solo para este cargue: el patrón no cambia. Si el
-                formato del aplicativo cambió, un administrador debe crear una versión nueva del patrón en «Patrones».
+                {puedeAdministrarPatrones
+                  ? "¿Las columnas del patrón están mal para este archivo? Ajústalas; al leer de nuevo eliges si el ajuste vale solo para este cargue, si crea una versión nueva del patrón o, si la versión está pendiente, si la modifica."
+                  : "¿Las columnas del patrón están mal para este archivo? Ajústalas solo para este cargue: el patrón no cambia. Si el formato del aplicativo cambió, un administrador debe crear una versión nueva del patrón."}
               </span>
               <button type="button" onClick={ajustarColumnasPatron} className="shrink-0 rounded-md border border-navy-200 bg-white px-3 py-1.5 text-[11.5px] font-semibold text-navy-700 hover:bg-blue-50">
                 Ajustar las columnas
@@ -2002,8 +2017,8 @@ function CargarModal({
           {prefs?.observaciones && <NotasCargaModulo notas={prefs.observaciones} />}
           {configurando ? (
             <p className="rounded-md border border-blue-300 bg-blue-50 px-3 py-1.5 text-[11.5px] leading-relaxed text-blue-800">
-              Ajustas las columnas del patrón {aplicativoAnalizado?.nombre ?? ""}{analisis.coincidencia ? ` v${analisis.coincidencia.version}` : ""} solo para
-              este cargue: indica qué es cada columna y prueba el mapeo. El patrón no cambia.
+              Ajustas las columnas del patrón {aplicativoAnalizado?.nombre ?? ""}{analisis.coincidencia ? ` v${analisis.coincidencia.version}` : ""}: indica qué es
+              cada columna y prueba el mapeo.{puedeAdministrarPatrones ? " Al final eliges qué hacer con el ajuste." : " Vale solo para este cargue: el patrón no cambia."}
             </p>
           ) : (
             <>
@@ -2066,6 +2081,19 @@ function CargarModal({
             />
           )}
           {preguntaAgruparPor}
+          {configurando && correccion && puedeAdministrarPatrones && analisis.modo === "patron" && analisis.coincidencia && (
+            <DestinoAjustePatron
+              aplicativo={aplicativoAnalizado?.nombre ?? "el aplicativo"}
+              version={analisis.coincidencia.version}
+              estado={analisis.coincidencia.estado}
+              cliente={nombreCliente}
+              valor={destinoAjuste}
+              onCambiar={setDestinoAjuste}
+              desactivarAnterior={desactivarAnterior}
+              onDesactivarAnterior={setDesactivarAnterior}
+              ocupado={leyendo || analizando}
+            />
+          )}
           {(configurando || correccion) && (
             <PruebaMapeoPatron
               key={`${recepcionLoteId ?? ""}:${spec.hoja}`}
