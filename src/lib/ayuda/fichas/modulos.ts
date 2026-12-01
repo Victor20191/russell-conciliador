@@ -663,7 +663,12 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
                 queHace:
                   "Asigna una o varias cuentas al renglón. Una cuenta fuera de las del módulo vale solo para este período (lleva la marca «Solo» con el período) y no queda en la memoria del cliente.",
                 regla: REGLAS.editarModulo,
-                condiciones: ["No con la conciliación en firme."],
+                condiciones: [
+                  "No con la conciliación en firme.",
+                  ...(d.nomina
+                    ? ["Lo guardado aquí es la asignación a mano del concepto: no borra su catálogo cargado, lo reemplaza mientras exista (se puede volver con «Usar el catálogo»)."]
+                    : []),
+                ],
               },
               {
                 nombre: "Asignar cuentas (N)…",
@@ -684,6 +689,21 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
                 regla: REGLAS.editarModulo,
                 condiciones: ["Al menos un renglón seleccionado tiene cuentas.", "No con la conciliación en firme."],
               },
+              ...(d.nomina
+                ? [
+                    {
+                      nombre: "Usar el catálogo · Usar el catálogo (N)",
+                      queHace:
+                        "En un concepto asignado a mano que también está en el catálogo de conceptos cargado («Asignada a mano · reemplaza al catálogo»), borra lo asignado a mano para que vuelva a regir el catálogo; por renglón o con los seleccionados. Lo que sale del catálogo dice «Del catálogo de conceptos».",
+                      regla: REGLAS.editarModulo,
+                      condiciones: [
+                        "Actúa sobre el concepto en su centro, con todas sus cuentas.",
+                        "Solo donde hay catálogo cargado debajo y el renglón no tiene cambios sin guardar.",
+                        "No con la conciliación en firme.",
+                      ],
+                    },
+                  ]
+                : []),
               {
                 nombre: "Guardar propuestas (N)",
                 queHace: "Graba las cuentas que propone el sistema; mientras no se guarden, no cruzan.",

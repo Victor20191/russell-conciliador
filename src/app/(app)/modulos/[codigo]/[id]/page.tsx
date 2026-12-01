@@ -276,6 +276,7 @@ export default async function DatoModuloPage({
         cuentasRussell6: cuentasCedula6(descriptor, cuentasPeriodo),
         agruparPor,
         nombrePorCuentaCliente,
+        catalogoDebajo: new Set(insumosPeriodo.consolidacion.catalogoDebajo ?? []),
       })
     : null;
   const consolidado = consolidarPorClasificador(detalleVm.map((d) => ({ clasificador: d.clasificador, valor: d.valor })));
@@ -292,6 +293,8 @@ export default async function DatoModuloPage({
         cuentas4: c.cuentas.map((cod) => ({ codigo: cod, nombre: nombrePorCuenta.get(cod) ?? null })),
         sugerencia: c.sugerencia,
         soloPeriodo: renglonesSoloPeriodo.has(llaveAsignacion(c.codigo, c.agrupador)),
+        capaMemoria: c.capa,
+        catalogoDebajo: c.catalogoDebajo,
       }))
     : consolidado.map((c) => {
         const propuesta = propuestasArchivo.get(c.clasificador);

@@ -33,7 +33,11 @@ export type CierreFirmePeriodo = {
 
 export type InsumosPeriodo = {
   cierre: CierreFirmePeriodo | null;
-  consolidacion: { filas: FilaConsolidacionPeriodo[]; filasPeriodo: FilaAsignacionPeriodo[] };
+  /**
+   * `catalogoDebajo` (Nómina, en vivo): conceptos cuya capa manual tapa un catálogo cargado
+   * (`clasificador|agrupador`). Ausente con la copia congelada: ahí no se cambia nada.
+   */
+  consolidacion: { filas: FilaConsolidacionPeriodo[]; filasPeriodo: FilaAsignacionPeriodo[]; catalogoDebajo?: string[] };
   catalogoPrevalidador: FilaCatalogoPrevalidador[];
   /** Solo Nómina. */
   nomina: { reglasClase: Map<string, ClaseNomina>; mapeoCliente: Map<string, string> } | null;

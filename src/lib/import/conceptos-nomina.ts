@@ -29,6 +29,7 @@ import { celdaTexto, normalizar, cargarWorkbook } from "./xlsx";
 import type { ErrorImport } from "./maestros";
 import { normalizarGrupoConcepto } from "@/lib/modulos/nomina/grupos-concepto";
 import { clasificadorCanonico, codigoConceptoCanonico, digitosCuenta } from "@/lib/modulos/nomina/homologacion";
+import { CAPA_CATALOGO } from "@/lib/modulos/nomina/memoria-capas";
 
 export const HOJA_CONCEPTOS = "Conceptos";
 
@@ -371,7 +372,7 @@ export function planEscrituraConceptos(
   actor: string | null,
 ): {
   claves: { clienteId: number; agruparPor: AgruparPorConcepto; clasificador: string; agrupador: string }[];
-  data: (Omit<FilaConceptoAEscribir, "clienteId"> & { clienteId: number; moduloCodigo: string; origen: string; actualizadoPor: string | null })[];
+  data: (Omit<FilaConceptoAEscribir, "clienteId"> & { clienteId: number; moduloCodigo: string; origen: string; capa: string; actualizadoPor: string | null })[];
 } {
   const claves = new Map<string, { clienteId: number; agruparPor: AgruparPorConcepto; clasificador: string; agrupador: string }>();
   const vistas = new Set<string>();
@@ -382,7 +383,8 @@ export function planEscrituraConceptos(
     const cuenta = `${clave}|${f.cuenta6}|${f.cuentaCliente}`;
     if (vistas.has(cuenta)) continue;
     vistas.add(cuenta);
-    data.push({ ...f, moduloCodigo: MODULO_CONCEPTOS_NOMINA, origen: ORIGEN_CARGA_MASIVA, actualizadoPor: actor });
+    // La carga masiva escribe en la capa del CATÁLOGO: no toca lo asignado a mano en el Consolidado.
+    data.push({ ...f, moduloCodigo: MODULO_CONCEPTOS_NOMINA, origen: ORIGEN_CARGA_MASIVA, capa: CAPA_CATALOGO, actualizadoPor: actor });
   }
   return { claves: [...claves.values()], data };
 }

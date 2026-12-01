@@ -1953,15 +1953,21 @@ model ConsolidacionModuloCliente {
   /// concepto) o `cuenta` (cuenta contable del cliente)—. Un cargue solo lee las filas de su
   /// dimensión; `codigo` en los demás módulos. Entra en la llave única.
   agruparPor     String   @default("codigo") @map("agrupar_por")
-  /// carga_masiva | manual | sugerido_nombre | sugerido_balance | archivo (Nómina: la cuenta la trajo el archivo)
+  /// De dónde salió la cuenta: carga_masiva (plantilla o catálogo del ERP) | manual | archivo
+  /// (Nómina: la cuenta la trajo el archivo).
   origen         String   @default("manual") @map("origen")
+  /// Nómina: CAPA de la memoria (`docs/nomina/catalogo-y-memoria-manual.md`). `catalogo` = lo cargado
+  /// con la plantilla o el catálogo del ERP; `manual` = lo guardado en el Consolidado o con el lápiz.
+  /// Por concepto y centro rige la manual si existe; si no, la del catálogo. Una no borra a la otra.
+  /// Los demás módulos solo tienen `manual`. Entra en la llave única.
+  capa           String   @default("manual") @map("capa")
   actualizadoPor String?  @map("actualizado_por")
   creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   // Un clasificador puede cruzar con UNA o VARIAS cuentas de 4 díg (p. ej. el inventario
   // globalizado contra 1405+1430+1435). La unicidad incluye la cuenta: una fila por par.
-  @@unique([clienteId, moduloCodigo, agruparPor, clasificador, agrupador, cuenta4, cuenta6, cuentaCliente], map: "consolidacion_modulo_cliente_clasif_agrupador_cuenta_key")
+  @@unique([clienteId, moduloCodigo, agruparPor, clasificador, agrupador, cuenta4, cuenta6, cuentaCliente, capa], map: "consolidacion_modulo_cliente_clasif_agrupador_cuenta_key")
   @@index([moduloCodigo, clienteId])
   @@index([clienteId, moduloCodigo, clasificador], map: "consolidacion_modulo_cliente_cliente_id_modulo_codigo_clasi_idx")
   @@map("consolidacion_modulo_cliente")

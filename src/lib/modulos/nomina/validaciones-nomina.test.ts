@@ -24,7 +24,7 @@ describe("cédula con varios nombres (exige comentario para cerrar)", () => {
 });
 
 const renglon = (clasificador: string, total: number, s: Partial<RenglonConsolidadoNomina["sugerencia"]>): RenglonConsolidadoNomina => ({
-  clasificador, codigo: clasificador, agrupador: "", cuentaArchivo: null, descripcion: null, total, filas: 1, cuentas: [],
+  clasificador, codigo: clasificador, agrupador: "", cuentaArchivo: null, capa: null, catalogoDebajo: false, descripcion: null, total, filas: 1, cuentas: [],
   sugerencia: { cuentas: [], via: "sin_cuenta", motivo: "", destino: "gasto", grupo: null, subcuentaPuc: null, cuentaCliente: null, clase: null, origenCuentaArchivo: null, memoriaDistinta: null, cuentaArchivoReemplazada: null, ...s },
 });
 

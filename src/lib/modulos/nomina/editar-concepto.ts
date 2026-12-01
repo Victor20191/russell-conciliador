@@ -30,6 +30,8 @@ export type EditarConceptoNominaInput = {
   /** Llave del concepto: no cambia. */
   codigo: string;
   agruparPor: "codigo" | "concepto" | "cuenta";
+  /** Capa de la memoria que se edita: el catálogo cargado o lo asignado en el Consolidado. */
+  capa: "catalogo" | "manual";
   /** Centro de costo de hoy ('' = a todos): identifica el concepto. */
   agrupadorActual: string;
   /** Centro de costo nuevo ('' = a todos). */

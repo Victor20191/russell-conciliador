@@ -243,12 +243,20 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
     "Qué cuenta contable del cliente —y su cuenta Russell— corresponde a cada concepto de la nómina de cada cliente. El código del concepto es la llave con la que se homologa el archivo de nómina.",
   antesDeEmpezar: [
     "Se consultan los conceptos de todos los clientes; se cargan, editan y eliminan en los clientes donde estás asignado como staff o senior.",
-    "Un solo concepto se corrige con el lápiz de su fila o desde el Consolidado de un cargue de Nómina: los dos guardan en la misma memoria.",
+    "Hay dos pestañas: «Catálogo cargado» (lo cargado con la plantilla o el catálogo del ERP) y «Asignado en el Consolidado» (lo guardado a mano en el Consolidado de un cargue). Una no borra a la otra.",
+    "En cada concepto y centro rige lo asignado en el Consolidado si existe; si no, el catálogo. Desde el Consolidado se puede volver al catálogo con «Usar el catálogo».",
   ],
   etapas: [
     {
       titulo: "Consultar",
       acciones: [
+        {
+          nombre: "Pestañas",
+          queHace:
+            "«Catálogo cargado» y «Asignado en el Consolidado», cada una con su número de conceptos. Un concepto que está en las dos lleva «rige la manual» en el catálogo y «reemplaza al catálogo» en la otra.",
+          regla: REGLAS.verConceptosNomina,
+          condiciones: ["Cambiar de pestaña limpia los filtros y la selección."],
+        },
         {
           nombre: "Cliente",
           queHace: "Elige de qué cliente ver los conceptos, o todos. El botón del aviso de catálogo en Nómina abre la pantalla con su cliente ya elegido.",
@@ -283,8 +291,9 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
             "Importa la plantilla: cliente, grupo, código, nombre (opcional), cuenta del cliente o Russell (varias separadas con «;») y centro de costo. Una fila sin código pero con nombre se guarda por nombre. El cliente se elige de la lista («NOMBRE · NIT») o se escribe su NIT, código o nombre exacto.",
           regla: REGLAS.editarModulo,
           condiciones: [
+            "Está en la pestaña «Catálogo cargado» y escribe solo en el catálogo: lo asignado en el Consolidado no se toca.",
             "Todo o nada: con un solo error no se importa nada.",
-            "Cada concepto y centro reemplaza sus cuentas; lo que no viene en el archivo queda igual, salvo con «Reemplazar el catálogo completo».",
+            "Cada concepto y centro reemplaza sus cuentas del catálogo; lo que no viene en el archivo queda igual, salvo con «Reemplazar el catálogo completo».",
             BLOQUEO_NOMINA_EN_FIRME,
           ],
           fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "importarConceptosNomina" },
@@ -292,7 +301,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         {
           nombre: "Reemplazar el catálogo completo",
           queHace:
-            "Casilla de las dos cargas. Marcada, borra todos los conceptos de nómina de cada cliente del archivo (también los guardados desde el Consolidado y los guardados por nombre o por cuenta) y deja solo los del archivo. En el catálogo del ERP dice cuántos conceptos tiene hoy el cliente elegido.",
+            "Casilla de las dos cargas. Marcada, borra todo el catálogo cargado de cada cliente del archivo y deja solo los conceptos del archivo. Lo asignado en el Consolidado se conserva. En el catálogo del ERP dice cuántos conceptos tiene hoy el catálogo del cliente elegido.",
           regla: REGLAS.editarModulo,
           condiciones: [
             "Los clientes que no vienen en el archivo no cambian.",
@@ -331,7 +340,8 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
           condiciones: [
             "Las cuentas que no cambias se guardan como están. Una cuenta nueva en «automática» se lleva a Russell como en la carga; una cuenta Russell elegida tiene que ser de Nómina.",
             "Al menos una cuenta; para quitar el concepto se usa la papelera.",
-            "No se puede mover a un centro de costo donde el mismo concepto ya existe.",
+            "No se puede mover a un centro de costo donde el mismo concepto ya existe en esa pestaña.",
+            "Edita la capa de la pestaña donde estás: en «Catálogo cargado», el catálogo; en «Asignado en el Consolidado», lo manual.",
             "Las cuentas del concepto quedan con origen «Manual».",
             BLOQUEO_NOMINA_EN_FIRME,
           ],
@@ -339,7 +349,8 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         },
         {
           nombre: "Eliminar concepto (papelera)",
-          queHace: "Elimina el concepto de ese centro de costo con todas sus cuentas. Los cargues ya hechos no cambian.",
+          queHace:
+            "Elimina el concepto de ese centro de costo con todas sus cuentas, en la pestaña donde estás. Borrar lo asignado en el Consolidado hace que vuelva a regir el catálogo, si lo hay. Los cargues ya hechos no cambian.",
           regla: REGLAS.editarModulo,
           condiciones: [BLOQUEO_NOMINA_EN_FIRME],
           fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "eliminarConceptoNomina" },
@@ -350,8 +361,8 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
             "Marca las casillas de los conceptos (la del encabezado marca los de la página; la barra ofrece seleccionar todos los de la lista) y elimínalos juntos, con todas sus cuentas, tras confirmar la lista.",
           regla: REGLAS.editarModulo,
           condiciones: [
-            "Solo se pueden marcar los conceptos de clientes que puedes editar.",
-            "La selección se vacía al cambiar de cliente, de búsqueda o de filtro.",
+            "Solo se pueden marcar los conceptos de clientes que puedes editar, y se borran en la pestaña donde estás.",
+            "La selección se vacía al cambiar de pestaña, de cliente, de búsqueda o de filtro.",
             "Todo o nada: si un cliente no se puede tocar, no se elimina ninguno.",
             BLOQUEO_NOMINA_EN_FIRME,
           ],
@@ -364,11 +375,12 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
     { etiqueta: "por nombre · por cuenta", significado: "Concepto guardado por su nombre o por la cuenta del cliente: aplica a los cargues que agrupan así." },
     { etiqueta: "control", significado: "Cuenta de pasivo o activo (deducciones): no cruza contra el gasto." },
     { etiqueta: "sin Russell", significado: "La cuenta del cliente no tiene cuenta Russell; por ejemplo, la clase «00», que decide el centro de costo." },
+    { etiqueta: "rige la manual · reemplaza al catálogo", significado: "El concepto está en las dos pestañas: rige lo asignado en el Consolidado." },
     { etiqueta: "Carga masiva", significado: "La cuenta se cargó con la plantilla Excel o con el catálogo del ERP." },
     {
       etiqueta: "Manual",
       significado:
-        "La guardó una persona: desde el Consolidado de un cargue de Nómina (también al aceptar las propuestas) o con el lápiz de esta pantalla. Queda en la memoria del cliente y se aplica a sus cargues siguientes.",
+        "La guardó una persona: desde el Consolidado de un cargue de Nómina (también al aceptar las propuestas) o con el lápiz de esta pantalla. Se aplica a los cargues siguientes del cliente.",
     },
     {
       etiqueta: "Del archivo de nómina",

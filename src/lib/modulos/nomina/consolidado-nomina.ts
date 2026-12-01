@@ -34,7 +34,13 @@ export type FilaDetalleNomina = {
   datos: Record<string, unknown>;
 };
 
-export type MemoriaConceptoRow = FilaHomologacion & { descripcion?: string | null; agrupador: string; cuenta6: string };
+export type MemoriaConceptoRow = FilaHomologacion & {
+  descripcion?: string | null;
+  agrupador: string;
+  cuenta6: string;
+  /** Capa de la memoria de la que sale (catálogo o manual); ausente en la copia congelada. */
+  capa?: string | null;
+};
 
 export type SugerenciaConsolidado = Pick<
   ResolucionConcepto,
@@ -56,6 +62,13 @@ export type RenglonConsolidadoNomina = {
   filas: number;
   /** Cuentas Russell GUARDADAS para (concepto, agrupador) —y esa cuenta del cliente, si la trae—. */
   cuentas: string[];
+  /**
+   * De qué capa de la memoria salen las cuentas guardadas del concepto: el catálogo cargado o lo
+   * asignado a mano (`docs/nomina/catalogo-y-memoria-manual.md`). null sin memoria o sin el dato.
+   */
+  capa: "catalogo" | "manual" | null;
+  /** La capa manual tapa un catálogo cargado del concepto: se puede volver a él. */
+  catalogoDebajo: boolean;
   sugerencia: SugerenciaConsolidado;
 };
 
@@ -190,6 +203,8 @@ export function construirConsolidadoNominaDeGrupos(input: {
   agruparPor?: AgruparPorNomina;
   /** Agrupando por cuenta: nombre de cada cuenta del cliente (dígitos → nombre), para el renglón. */
   nombrePorCuentaCliente?: ReadonlyMap<string, string>;
+  /** Conceptos cuya capa manual tapa un catálogo cargado (`clasificador|agrupador`). */
+  catalogoDebajo?: ReadonlySet<string>;
 }): { renglones: RenglonConsolidadoNomina[]; agrupadores: AgrupadorConsolidado[] } {
   const consolidado = input.grupos;
   const agruparPor = input.agruparPor ?? "codigo";
@@ -210,6 +225,14 @@ export function construirConsolidadoNominaDeGrupos(input: {
       .filter((m) => !c.cuenta || m.soloPeriodo || digitosCuenta(m.cuentaCliente) === c.cuenta);
     return [...new Set(filas.map((m) => claveCruceContable(m.cuenta6, 6)).filter((c6): c6 is string => !!c6))].sort();
   };
+  // Capa de la memoria que rige el concepto (la memoria ya llega efectiva: una sola capa por concepto).
+  const capaDe = (c: GrupoNominaAgregado): "catalogo" | "manual" | null => {
+    const filas = (memoriaPorPar.get(claveConsolidado(canonico(c.codigo ?? c.clasificador), c.agrupador ?? "")) ?? []).filter((m) => !m.soloPeriodo);
+    if (filas.length === 0 || filas.every((m) => m.capa == null)) return null;
+    return filas.some((m) => m.capa === "catalogo") ? "catalogo" : "manual";
+  };
+  const catalogoDebajoDe = (c: GrupoNominaAgregado): boolean =>
+    input.catalogoDebajo?.has(`${canonico(c.codigo ?? c.clasificador)}|${c.agrupador ?? ""}`) ?? false;
   // El nombre es del CONCEPTO, no de la cuenta ni del centro: un renglón partido cuyas filas no lo
   // traen lo toma de sus hermanos del mismo código (el de más peso primero).
   const nombrePorCodigo = new Map<string, string>();
@@ -261,6 +284,8 @@ export function construirConsolidadoNominaDeGrupos(input: {
       total: c.total,
       filas: c.filas,
       cuentas: guardadasDe(c),
+      capa: capaDe(c),
+      catalogoDebajo: catalogoDebajoDe(c),
       sugerencia: {
         cuentas: r.cuentas,
         via: r.via,

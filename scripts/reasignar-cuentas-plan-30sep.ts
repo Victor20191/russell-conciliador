@@ -156,7 +156,8 @@ function choques(estado: Awaited<ReturnType<typeof leerEstado>>, consolidacionCl
 async function llavesFinales(db: Db) {
   const mapa = JSON.stringify(MAPA);
   const consolidacion = await db.$queryRawUnsafe<{ k: string[] }[]>(
-    `SELECT ARRAY["cliente_id"::text, "modulo_codigo", "clasificador", "agrupador", "cuenta_4", COALESCE($1::jsonb ->> "cuenta_6", "cuenta_6"), "cuenta_cliente"] AS k FROM "consolidacion_modulo_cliente"`, mapa);
+    // La llave única de hoy incluye la dimensión («Agrupar por», 11/Oct) y la capa (1/Dic/2026).
+    `SELECT ARRAY["cliente_id"::text, "modulo_codigo", "agrupar_por", "clasificador", "agrupador", "cuenta_4", COALESCE($1::jsonb ->> "cuenta_6", "cuenta_6"), "cuenta_cliente", "capa"] AS k FROM "consolidacion_modulo_cliente"`, mapa);
   const reparto = await db.$queryRawUnsafe<{ k: string[] }[]>(
     `SELECT ARRAY["cliente_id"::text, "modulo_codigo", "periodo", "clasificador", COALESCE($1::jsonb ->> "cuenta_russell", "cuenta_russell")] AS k FROM "reparto_cruce_modulo"`, mapa);
   const alertas = await db.$queryRawUnsafe<{ k: string[] }[]>(

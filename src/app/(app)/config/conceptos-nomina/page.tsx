@@ -7,6 +7,7 @@ import { descriptorVigente } from "@/lib/parametros/cuentas-conciliacion";
 import { cargarCuentasEstandarDeCedula } from "@/lib/modulos/cruce-contable-servidor";
 import { grupoConcepto } from "@/lib/modulos/nomina/grupos-concepto";
 import { esAgruparPor } from "@/lib/modulos/nomina/agrupar-por";
+import { CAPA_CATALOGO, CAPA_MANUAL, capasPorConcepto, llaveConceptoCapa } from "@/lib/modulos/nomina/memoria-capas";
 import ConceptosNominaClient, { type ConceptoRow } from "./conceptos-nomina-client";
 
 /**
@@ -44,7 +45,7 @@ export default async function ConceptosNominaPage({ searchParams }: { searchPara
       where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA },
       select: {
         clienteId: true, agruparPor: true, clasificador: true, agrupador: true, descripcion: true, cuenta4: true, cuenta6: true,
-        grupo: true, subcuentaPuc: true, cuentaCliente: true, origen: true, actualizadoEn: true,
+        grupo: true, subcuentaPuc: true, cuentaCliente: true, origen: true, capa: true, actualizadoEn: true,
       },
       orderBy: [{ agruparPor: "asc" }, { clasificador: "asc" }, { agrupador: "asc" }, { cuenta6: "asc" }, { cuentaCliente: "asc" }],
     }),
@@ -58,14 +59,18 @@ export default async function ConceptosNominaPage({ searchParams }: { searchPara
   const nombreCuenta = new Map([...subgrupos, ...cuentasEstandar].map((s) => [s.codigo, s.nombre]));
   const cuentaDe = (f: { cuenta4: string; cuenta6: string }) => f.cuenta6 || f.cuenta4;
 
-  // Una fila por (cliente, código, centro): sus cuentas se agrupan, porque en BD cada par
+  // Una fila por (cliente, código, centro, capa): sus cuentas se agrupan, porque en BD cada par
   // concepto↔cuenta es una fila propia. Lo guardado agrupando por nombre o por cuenta del cliente
-  // («Agrupar por» del Consolidado) es otra llave: no se mezcla con el código.
+  // («Agrupar por» del Consolidado) es otra llave: no se mezcla con el código. El catálogo cargado y
+  // lo asignado en el Consolidado son capas distintas (dos pestañas); `enOtraCapa` dice si el mismo
+  // concepto está también en la otra.
+  const capas = capasPorConcepto(filas.map((f) => ({ ...f, clasificador: `${f.clienteId}|${f.clasificador}` })));
   const agrupadas = new Map<string, ConceptoRow>();
   for (const f of filas) {
     const cliente = porCliente.get(f.clienteId);
     if (!cliente) continue; // FK suave: el cliente pudo borrarse
-    const clave = `${f.clienteId}|${f.agruparPor}|${f.clasificador}|${f.agrupador}`;
+    const capa = f.capa === CAPA_CATALOGO ? CAPA_CATALOGO : CAPA_MANUAL;
+    const clave = `${f.clienteId}|${f.agruparPor}|${f.clasificador}|${f.agrupador}|${capa}`;
     const russell = cuentaDe(f);
     const cuenta = { codigo: russell, nombre: russell ? nombreCuenta.get(russell) ?? null : null, cuentaCliente: f.cuentaCliente, subcuentaPuc: f.subcuentaPuc };
     const previa = agrupadas.get(clave);
@@ -83,7 +88,10 @@ export default async function ConceptosNominaPage({ searchParams }: { searchPara
       }
       continue;
     }
+    const enCapas = capas.get(llaveConceptoCapa({ ...f, clasificador: `${f.clienteId}|${f.clasificador}` }));
     agrupadas.set(clave, {
+      capa,
+      enOtraCapa: capa === CAPA_CATALOGO ? enCapas?.manual === true : enCapas?.catalogo === true,
       clienteId: f.clienteId,
       clienteCodigo: cliente.code,
       clienteNombre: cliente.name,

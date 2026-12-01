@@ -5,6 +5,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { fusionarAsignaciones, type FilaAsignacionPeriodo } from "./asignacion-periodo";
 import { AGRUPAR_POR_DEFECTO, type AgruparPorNomina } from "./nomina/agrupar-por";
+import { esCapaMemoria, llaveConceptoCapa, memoriaEfectiva, type CapaMemoria } from "./nomina/memoria-capas";
 
 export type FilaConsolidacionPeriodo = {
   clasificador: string;
@@ -17,6 +18,8 @@ export type FilaConsolidacionPeriodo = {
   cuentaCliente: string;
   /** La fila viene de la asignación del período, no de la memoria del cliente. */
   soloPeriodo: boolean;
+  /** Nómina: capa de la memoria de la que sale (catálogo o manual). Ausente en el período y en la copia congelada. */
+  capa?: CapaMemoria;
 };
 
 type DbLectura = Pick<PrismaClient, "consolidacionModuloCliente" | "asignacionPeriodoModulo">;
@@ -52,7 +55,9 @@ export async function leerAsignacionPeriodo(
 
 /**
  * El Consolidado con que se concilia el período (la memoria del cliente con la asignación del período
- * encima) y las filas de su asignación propia, leídos EN VIVO.
+ * encima) y las filas de su asignación propia, leídos EN VIVO. De la memoria rige, por concepto, la
+ * capa manual si existe y si no la del catálogo (`memoriaEfectiva`); `catalogoDebajo` dice qué
+ * conceptos tienen catálogo tapado por la capa manual (llaves `clasificador|agrupador`).
  */
 export async function leerConsolidacionDelPeriodo(
   db: DbLectura,
@@ -60,13 +65,23 @@ export async function leerConsolidacionDelPeriodo(
   moduloCodigo: string,
   periodo: string,
   agruparPor: AgruparPorNomina = AGRUPAR_POR_DEFECTO,
-): Promise<{ filas: FilaConsolidacionPeriodo[]; filasPeriodo: FilaAsignacionPeriodo[] }> {
-  const [memoria, filasPeriodo] = await Promise.all([
+): Promise<{ filas: FilaConsolidacionPeriodo[]; filasPeriodo: FilaAsignacionPeriodo[]; catalogoDebajo: string[] }> {
+  const [guardada, filasPeriodo] = await Promise.all([
     db.consolidacionModuloCliente.findMany({
       where: { clienteId, moduloCodigo, agruparPor },
-      select: { clasificador: true, cuenta4: true, cuenta6: true, agrupador: true, descripcion: true, grupo: true, subcuentaPuc: true, cuentaCliente: true },
+      select: { clasificador: true, cuenta4: true, cuenta6: true, agrupador: true, descripcion: true, grupo: true, subcuentaPuc: true, cuentaCliente: true, capa: true },
     }),
     leerAsignacionPeriodo(db, clienteId, moduloCodigo, periodo, agruparPor),
   ]);
-  return { filas: fusionarAsignaciones(memoria, filasPeriodo, vacia), filasPeriodo };
+  const efectiva = memoriaEfectiva(guardada);
+  const memoria = efectiva.filas.map((f) => ({ ...f, capa: esCapaMemoria(f.capa) ? f.capa : undefined }));
+  const catalogoDebajo = guardada
+    .filter((f) => efectiva.catalogoDebajo.has(llaveConceptoCapa(f)))
+    .map((f) => llaveCatalogoDebajo(f.clasificador, f.agrupador));
+  return { filas: fusionarAsignaciones(memoria, filasPeriodo, vacia), filasPeriodo, catalogoDebajo: [...new Set(catalogoDebajo)] };
+}
+
+/** Llave de `catalogoDebajo`: el concepto (clasificador tal como se guardó) y su centro. */
+export function llaveCatalogoDebajo(clasificador: string, agrupador: string | null | undefined): string {
+  return `${clasificador}|${agrupador ?? ""}`;
 }

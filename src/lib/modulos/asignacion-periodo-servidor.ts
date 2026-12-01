@@ -35,7 +35,7 @@ export async function cargarConsolidacionDelPeriodo(
   moduloCodigo: string,
   periodo: string,
   opciones?: { agruparPor?: AgruparPorNomina },
-): Promise<{ filas: FilaConsolidacionPeriodo[]; filasPeriodo: FilaAsignacionPeriodo[] }> {
+): Promise<{ filas: FilaConsolidacionPeriodo[]; filasPeriodo: FilaAsignacionPeriodo[]; catalogoDebajo: string[] }> {
   return leerConsolidacionDelPeriodo(prisma, clienteId, moduloCodigo, periodo, opciones?.agruparPor ?? AGRUPAR_POR_DEFECTO);
 }
 

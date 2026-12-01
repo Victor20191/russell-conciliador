@@ -21,6 +21,8 @@ const renglon = (codigo: string, total: number, s: Partial<RenglonConsolidadoNom
   codigo,
   agrupador,
   cuentaArchivo: null,
+  capa: null,
+  catalogoDebajo: false,
   descripcion: null,
   total,
   filas: 1,

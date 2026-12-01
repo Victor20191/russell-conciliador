@@ -12,6 +12,7 @@ import { eliminarConceptoNomina, eliminarConceptosNomina } from "@/app/actions/i
 import { DescargarPlantillaConceptosButton, ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
 import { EditarConceptoModal } from "./editar-concepto-modal";
 import type { AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
+import { CAPA_CATALOGO, CAPA_MANUAL, type CapaMemoria } from "@/lib/modulos/nomina/memoria-capas";
 import {
   DE_CONTROL,
   FILTROS_VACIOS,
@@ -37,6 +38,10 @@ const CHIP_AGRUPAR_POR: Partial<Record<AgruparPorNomina, { texto: string; titulo
 
 /** Un concepto de nómina de un cliente (y centro de costo), con TODAS las cuentas contra las que cruza. */
 export type ConceptoRow = {
+  /** Capa de la memoria: el catálogo cargado o lo asignado en el Consolidado (una pestaña cada una). */
+  capa: CapaMemoria;
+  /** El mismo concepto (y centro) está también en la otra capa. */
+  enOtraCapa: boolean;
   clienteId: number;
   clienteCodigo: string;
   clienteNombre: string;
@@ -150,8 +155,22 @@ function EncabezadoOrdenable({
   );
 }
 
-/** Llave de una fila de la tabla: cliente, dimensión, código y centro. */
-const llaveFila = (r: Pick<ConceptoRow, "clienteId" | "agruparPor" | "codigo" | "agrupador">) => `${r.clienteId}:${r.agruparPor}:${r.codigo}:${r.agrupador}`;
+/** Llave de una fila de la tabla: cliente, dimensión, código, centro y capa. */
+const llaveFila = (r: Pick<ConceptoRow, "clienteId" | "agruparPor" | "codigo" | "agrupador" | "capa">) => `${r.clienteId}:${r.agruparPor}:${r.codigo}:${r.agrupador}:${r.capa}`;
+
+/** Las dos pestañas: una por capa de la memoria (`docs/nomina/catalogo-y-memoria-manual.md`). */
+const PESTANAS: { capa: CapaMemoria; titulo: string; ayuda: string }[] = [
+  {
+    capa: CAPA_CATALOGO,
+    titulo: "Catálogo cargado",
+    ayuda: "Lo cargado con la plantilla o con el catálogo del ERP. Rige en cada concepto que no tenga una asignación en el Consolidado.",
+  },
+  {
+    capa: CAPA_MANUAL,
+    titulo: "Asignado en el Consolidado",
+    ayuda: "Lo guardado a mano en el Consolidado de un cargue de Nómina. En cada concepto rige sobre el catálogo; desde el Consolidado se puede volver a él.",
+  },
+];
 
 /**
  * Tablero de los conceptos de nómina cargados, por cliente: se carga en bloque, se revisa el
@@ -199,14 +218,20 @@ export default function ConceptosNominaClient({
   const [confirmandoBloque, setConfirmandoBloque] = useState(false);
   const [filtros, setFiltros] = useState<FiltrosConceptos>(FILTROS_VACIOS);
   const [orden, setOrden] = useState<Orden>(null);
+  // Pestaña = capa de la memoria: el catálogo cargado (abre primero) o lo asignado en el Consolidado.
+  const [pestana, setPestana] = useState<CapaMemoria>(CAPA_CATALOGO);
+  const rowsPestana = useMemo(() => rows.filter((r) => r.capa === pestana), [rows, pestana]);
 
-  // Conceptos del cliente elegido (o de todos): la base de la tabla Y de las tarjetas.
+  // Conceptos del cliente elegido (o de todos) en la pestaña: la base de la tabla Y de las tarjetas.
   const delCliente = useMemo(() => {
     if (cliente === "") return [];
-    if (cliente === TODOS) return rows;
+    if (cliente === TODOS) return rowsPestana;
     const id = Number(cliente);
-    return rows.filter((r) => r.clienteId === id);
-  }, [rows, cliente]);
+    return rowsPestana.filter((r) => r.clienteId === id);
+  }, [rowsPestana, cliente]);
+  // Cuántos conceptos tiene cada pestaña para el cliente elegido (o todos).
+  const conteoPestana = (capa: CapaMemoria) =>
+    rows.filter((r) => r.capa === capa && (cliente === "" || cliente === TODOS || r.clienteId === Number(cliente))).length;
 
   // Opciones de los filtros: lo que tiene el cliente elegido.
   const opciones = useMemo(() => opcionesFiltros(delCliente), [delCliente]);
@@ -239,6 +264,14 @@ export default function ConceptosNominaClient({
     setOrden((actual) => siguienteOrden(actual, columna));
     pg.resetToFirstPage();
   };
+  // Cambiar de pestaña vacía la selección y los filtros (sus opciones son de la otra capa).
+  const cambiarPestana = (capa: CapaMemoria) => {
+    if (capa === pestana) return;
+    setPestana(capa);
+    setSeleccion(new Set());
+    setFiltros(FILTROS_VACIOS);
+    pg.resetToFirstPage();
+  };
 
   // Selección: solo filas de clientes que se pueden editar.
   const seleccionables = filtradas.filter((r) => puedeEditarCliente(r.clienteId));
@@ -269,7 +302,7 @@ export default function ConceptosNominaClient({
     if (objetivo.length === 0) return;
     iniciarBorrado(async () => {
       const res = await eliminarConceptosNomina({
-        conceptos: objetivo.map((r) => ({ clienteId: r.clienteId, codigo: r.codigo, agruparPor: r.agruparPor, agrupador: r.agrupador })),
+        conceptos: objetivo.map((r) => ({ clienteId: r.clienteId, codigo: r.codigo, agruparPor: r.agruparPor, agrupador: r.agrupador, capa: r.capa })),
       });
       if (res.ok) {
         notifySuccess(res.message);
@@ -282,8 +315,8 @@ export default function ConceptosNominaClient({
     });
   };
 
-  // Las tarjetas cuentan lo del cliente elegido; sin elegir, todo lo que el usuario alcanza.
-  const base = cliente === "" ? rows : delCliente;
+  // Las tarjetas cuentan lo del cliente elegido en la pestaña; sin elegir, todo lo de la pestaña.
+  const base = cliente === "" ? rowsPestana : delCliente;
   const totales = useMemo(
     () => ({
       conceptos: base.length,
@@ -295,12 +328,15 @@ export default function ConceptosNominaClient({
     [base],
   );
 
-  // Cuántos conceptos (por centro) tiene hoy cada cliente: el selector y el aviso del reemplazo.
-  const conceptosPorCliente = useMemo(() => {
+  // Cuántos conceptos (por centro) tiene hoy cada cliente en la pestaña (el selector) y en el
+  // catálogo cargado (el aviso del reemplazo, que solo borra el catálogo).
+  const contarPorCliente = (lista: readonly ConceptoRow[]) => {
     const conteo: Record<number, number> = {};
-    for (const r of rows) conteo[r.clienteId] = (conteo[r.clienteId] ?? 0) + 1;
+    for (const r of lista) conteo[r.clienteId] = (conteo[r.clienteId] ?? 0) + 1;
     return conteo;
-  }, [rows]);
+  };
+  const conceptosPorCliente = useMemo(() => contarPorCliente(rowsPestana), [rowsPestana]);
+  const catalogoPorCliente = useMemo(() => contarPorCliente(rows.filter((r) => r.capa === CAPA_CATALOGO)), [rows]);
   // Clientes del selector: los que ya tienen catálogo primero, con cuántos conceptos tiene cada uno.
   const opcionesCliente = useMemo(() => {
     return clientes
@@ -318,6 +354,7 @@ export default function ConceptosNominaClient({
         codigo: objetivo.codigo,
         agrupador: objetivo.agrupador,
         agruparPor: objetivo.agruparPor,
+        capa: objetivo.capa,
       });
       if (res.ok) {
         notifySuccess(res.message);
@@ -338,10 +375,10 @@ export default function ConceptosNominaClient({
           hint={elegido ? `de ${elegido.nombre}, por centro` : "códigos con cuenta asignada (por centro)"}
         />
         {elegido ? (
-          <StatCard label="Centros de costo" value={String(totales.centros)} hint="además del catálogo que vale para todos" />
+          <StatCard label="Centros de costo" value={String(totales.centros)} hint="además de lo que vale para todos los centros" />
         ) : (
           <StatCard
-            label="Clientes con catálogo"
+            label={pestana === CAPA_CATALOGO ? "Clientes con catálogo" : "Clientes con asignaciones"}
             value={`${totales.clientes} de ${totalClientes}`}
             hint="de todos los clientes"
           />
@@ -360,12 +397,12 @@ export default function ConceptosNominaClient({
           title="Conceptos por cliente"
           right={
             // Cargar solo tiene sentido para quien escribe en algún cliente; el catálogo del ERP
-            // se carga por cliente y ofrece solo esos.
-            clientesEditables.length > 0 ? (
+            // se carga por cliente y ofrece solo esos. Las cargas son de la pestaña del catálogo.
+            clientesEditables.length > 0 && pestana === CAPA_CATALOGO ? (
               <div className="flex flex-wrap items-center gap-2">
                 <ImportCatalogoErpButton
                   clientes={clientesEditables}
-                  conceptosPorCliente={conceptosPorCliente}
+                  conceptosPorCliente={catalogoPorCliente}
                   clienteInicial={elegido?.id ?? null}
                 />
                 <ImportConceptosNominaButton />
@@ -374,6 +411,31 @@ export default function ConceptosNominaClient({
             ) : undefined
           }
         />
+        {/* Pestañas: una por capa de la memoria (docs/nomina/catalogo-y-memoria-manual.md). */}
+        <div role="tablist" aria-label="Capa de la memoria" className="flex flex-wrap items-end gap-1 border-b border-ink-100 px-4 pt-2">
+          {PESTANAS.map((p) => {
+            const activa = p.capa === pestana;
+            return (
+              <button
+                key={p.capa}
+                type="button"
+                role="tab"
+                aria-selected={activa}
+                onClick={() => cambiarPestana(p.capa)}
+                title={p.ayuda}
+                className={`-mb-px rounded-t-md border px-3 py-2 text-[12.5px] font-semibold transition ${
+                  activa ? "border-ink-100 border-b-white bg-white text-navy-700" : "border-transparent text-ink-500 hover:text-navy-700"
+                }`}
+              >
+                {p.titulo}
+                <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10.5px] tabular-nums ${activa ? "bg-blue-50 text-navy-700" : "bg-ink-50 text-ink-500"}`}>
+                  {conteoPestana(p.capa)}
+                </span>
+              </button>
+            );
+          })}
+          <p className="mb-2 ml-auto max-w-[520px] text-[11px] leading-snug text-ink-500">{PESTANAS.find((p) => p.capa === pestana)?.ayuda}</p>
+        </div>
         <div className="flex flex-wrap items-center gap-3 border-b border-ink-100 px-4 py-3">
           <label className="flex min-w-[260px] items-center gap-2 text-[11px] font-medium text-ink-600">
             Cliente
@@ -390,10 +452,10 @@ export default function ConceptosNominaClient({
               className="min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-2.5 py-2 text-[12.5px] text-ink-700 outline-none focus:border-blue-400"
             >
               <option value="">— elige un cliente —</option>
-              <option value={TODOS}>Todos los clientes ({rows.length})</option>
+              <option value={TODOS}>Todos los clientes ({rowsPestana.length})</option>
               {opcionesCliente.map((c) => (
                 <option key={c.id} value={String(c.id)}>
-                  {c.nombre}{c.conceptos > 0 ? ` · ${c.conceptos}` : " · sin catálogo"}
+                  {c.nombre}{c.conceptos > 0 ? ` · ${c.conceptos}` : pestana === CAPA_CATALOGO ? " · sin catálogo" : " · sin asignaciones"}
                 </option>
               ))}
             </select>
@@ -622,9 +684,13 @@ export default function ConceptosNominaClient({
                       ? "Elige un cliente para ver sus conceptos de nómina."
                       : buscando || filtrando
                         ? "Ningún concepto coincide con la búsqueda y los filtros."
-                        : elegido
-                          ? `${elegido.nombre} todavía no tiene conceptos cargados. Carga el catálogo del ERP o la plantilla.`
-                          : "Todavía no hay conceptos de nómina cargados. Descarga la plantilla o carga el catálogo del ERP."}
+                        : pestana === CAPA_MANUAL
+                          ? elegido
+                            ? `${elegido.nombre} no tiene conceptos asignados a mano en el Consolidado.`
+                            : "Todavía no hay conceptos asignados a mano en el Consolidado."
+                          : elegido
+                            ? `${elegido.nombre} no tiene catálogo de conceptos cargado. Carga el catálogo del ERP o la plantilla.`
+                            : "Todavía no hay catálogos de conceptos cargados. Descarga la plantilla o carga el catálogo del ERP."}
                   </td>
                 </tr>
               )}
@@ -657,6 +723,18 @@ export default function ConceptosNominaClient({
                       <span className="ml-1.5 rounded border border-ink-200 bg-ink-50 px-1 py-0.5 font-sans text-[10.5px] font-semibold text-ink-600" title={CHIP_AGRUPAR_POR[r.agruparPor]!.titulo}>
                         {CHIP_AGRUPAR_POR[r.agruparPor]!.texto}
                       </span>
+                    )}
+                    {/* El mismo concepto está en la otra capa: cuál rige. */}
+                    {r.enOtraCapa && (
+                      r.capa === CAPA_CATALOGO ? (
+                        <span className="ml-1.5 rounded border border-warn-200 bg-warn-100 px-1 py-0.5 font-sans text-[10.5px] font-semibold text-navy-700" title="Este concepto también tiene cuentas asignadas a mano en el Consolidado: rigen esas, no estas. Desde el Consolidado se puede volver al catálogo.">
+                          rige la manual
+                        </span>
+                      ) : (
+                        <span className="ml-1.5 rounded border border-blue-200 bg-blue-50 px-1 py-0.5 font-sans text-[10.5px] font-semibold text-navy-700" title="Este concepto también está en el catálogo cargado: rige esta asignación. Desde el Consolidado se puede volver al catálogo.">
+                          reemplaza al catálogo
+                        </span>
+                      )
                     )}
                   </td>
                   <td className="px-4 py-2.5 text-ink-700">

@@ -99,6 +99,7 @@ import { formatosManualesDelCliente, guardarFormatoManualConfirmado } from "@/li
 import { aplicativoConfirmadoDeCarga, versionesPatronCandidatas } from "@/lib/modulos/patrones/servidor";
 import type { ResumenPeriodo } from "@/lib/modulos/nomina/periodo";
 import { claveConsolidado, partirClaveConsolidado } from "@/lib/modulos/nomina/clave-consolidado";
+import { CAPA_CATALOGO, CAPA_MANUAL } from "@/lib/modulos/nomina/memoria-capas";
 import { CLASES_NOMINA, cuentaArchivoValida } from "@/lib/modulos/nomina/homologacion";
 import {
   AGRUPAR_POR_DEFECTO,
@@ -3466,12 +3467,14 @@ async function guardarConsolidacion(args: {
     await prisma.$transaction(
       async (tx) => {
         if (periodo) await exigirPeriodoAbierto(tx, { clienteId, moduloCodigo, periodo }, { operacion: OPERACION_CONSOLIDADO, enTransaccion: true });
+        // Capa MANUAL: lo guardado aquí no borra el catálogo cargado del concepto; lo tapa
+        // (`docs/nomina/catalogo-y-memoria-manual.md`). Los demás módulos solo tienen esta capa.
         if (plan.memoriaBorrar.length > 0) {
-          await tx.consolidacionModuloCliente.deleteMany({ where: { clienteId, moduloCodigo, agruparPor, OR: plan.memoriaBorrar } });
+          await tx.consolidacionModuloCliente.deleteMany({ where: { clienteId, moduloCodigo, agruparPor, capa: CAPA_MANUAL, OR: plan.memoriaBorrar } });
         }
         if (plan.memoriaCrear.length > 0) {
           await tx.consolidacionModuloCliente.createMany({
-            data: plan.memoriaCrear.map((fila) => ({ ...fila, clienteId, moduloCodigo, agruparPor, actualizadoPor: actor, origen: fila.origen ?? "manual" })),
+            data: plan.memoriaCrear.map((fila) => ({ ...fila, clienteId, moduloCodigo, agruparPor, capa: CAPA_MANUAL, actualizadoPor: actor, origen: fila.origen ?? "manual" })),
           });
         }
         if (periodo && plan.periodoBorrar.length > 0) {
@@ -3568,6 +3571,78 @@ export async function guardarConsolidacionModuloLote(input: {
     filas,
     contexto: "guardarConsolidacionModuloLote",
   });
+}
+
+/**
+ * Nómina, «Usar el catálogo»: borra la capa MANUAL de los conceptos de esos renglones para que vuelva
+ * a regir su catálogo cargado (`docs/nomina/catalogo-y-memoria-manual.md`). Actúa sobre el concepto en
+ * su centro, con todas sus cuentas, y solo donde hay catálogo debajo: sin él, el renglón quedaría sin
+ * cuenta. No con la conciliación del período en firme.
+ */
+export async function usarCatalogoConsolidado(input: {
+  clienteId: number;
+  moduloCodigo: string;
+  clasificadores: string[];
+  encabezadoId: number;
+}): Promise<ActionState> {
+  const moduloCodigo = String(input.moduloCodigo ?? "").trim().toUpperCase();
+  const descriptor = descriptorModulo(moduloCodigo);
+  if (!descriptor?.nomina) return { ok: false, message: "Solo Nómina tiene catálogo de conceptos." };
+  const authz = await authorizePermiso("modulos_datos:editar", { clientId: input.clienteId });
+  if (!authz.ok) return { ok: false, message: authz.message };
+  const periodo = await periodoDelCargue(input.encabezadoId, input.clienteId, moduloCodigo);
+  if (!periodo.ok) return periodo;
+  const { agruparPor } = periodo;
+  const conceptos = [
+    ...new Map(
+      (input.clasificadores ?? [])
+        .map((c) => partirClaveRenglon(descriptor, String(c ?? "").trim(), agruparPor))
+        .filter((p) => p.clasificador)
+        .map((p) => [`${p.clasificador}|${p.agrupador}`, { clasificador: p.clasificador, agrupador: p.agrupador }]),
+    ).values(),
+  ];
+  if (conceptos.length === 0) return { ok: false, message: "No hay conceptos seleccionados." };
+
+  try {
+    if (periodo.periodo) await exigirPeriodoAbierto(prisma, { clienteId: input.clienteId, moduloCodigo, periodo: periodo.periodo }, { operacion: OPERACION_CONSOLIDADO });
+    const base = { clienteId: input.clienteId, moduloCodigo, agruparPor };
+    // Solo los conceptos que tienen catálogo debajo.
+    const conCatalogo = await prisma.consolidacionModuloCliente.findMany({
+      where: { ...base, capa: CAPA_CATALOGO, OR: conceptos },
+      select: { clasificador: true, agrupador: true },
+      distinct: ["clasificador", "agrupador"],
+    });
+    if (conCatalogo.length === 0) return { ok: false, message: "Esos conceptos no tienen catálogo cargado: no hay a qué volver." };
+    const { count } = await prisma.$transaction(async (tx) => {
+      if (periodo.periodo) await exigirPeriodoAbierto(tx, { clienteId: input.clienteId, moduloCodigo, periodo: periodo.periodo }, { operacion: OPERACION_CONSOLIDADO, enTransaccion: true });
+      return tx.consolidacionModuloCliente.deleteMany({ where: { ...base, capa: CAPA_MANUAL, OR: conCatalogo } });
+    });
+
+    const [user, cliente] = await Promise.all([
+      getCurrentUser(),
+      prisma.client.findUnique({ where: { id: input.clienteId }, select: { name: true } }),
+    ]);
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: "ACTUALIZÓ consolidación de módulo",
+      entity: cliente?.name ?? `Cliente ${input.clienteId}`,
+      detail: `${moduloCodigo} · volvió al catálogo: ${conCatalogo.length} concepto(s) · ${count} cuenta(s) manuales retiradas · ${conCatalogo.slice(0, 15).map((c) => `${c.clasificador}${c.agrupador ? ` (${c.agrupador})` : ""}`).join(", ")}`,
+      clientId: input.clienteId,
+      documento: documentoAuditoria("consolidado", `${input.clienteId}-${moduloCodigo}`),
+    });
+    revalidatePath(rutaModulo(moduloCodigo));
+    const omitidos = conceptos.length - conCatalogo.length;
+    return {
+      ok: true,
+      message:
+        `${conCatalogo.length} concepto(s) vuelven a su catálogo.` +
+        (omitidos > 0 ? ` ${omitidos} no tienen catálogo cargado y quedan como estaban.` : ""),
+    };
+  } catch (e) {
+    const enFirme = await respuestaPeriodoEnFirme(e);
+    if (enFirme) return enFirme;
+    return { ok: false, message: mensajeErrorBD("usarCatalogoConsolidado", e) };
+  }
 }
 
 /**

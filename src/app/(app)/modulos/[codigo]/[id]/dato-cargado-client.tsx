@@ -15,6 +15,7 @@ import ComentarioAncla from "@/components/comentario-ancla";
 import {
   guardarConsolidacionModulo,
   guardarConsolidacionModuloLote,
+  usarCatalogoConsolidado,
   cambiarAgruparPorConsolidado,
   guardarClaseAgrupador,
   guardarMarcaCruce,
@@ -291,6 +292,13 @@ export type ConsolidadoVm = {
   sugerencia?: SugerenciaConsolidado;
   /** Sus cuentas valen solo para el período del cargue (llevan una cuenta fuera de la cédula). */
   soloPeriodo?: boolean;
+  /**
+   * Nómina: de qué capa de la memoria salen sus cuentas guardadas —el catálogo cargado o lo asignado
+   * a mano— (`docs/nomina/catalogo-y-memoria-manual.md`). null sin memoria o con la copia congelada.
+   */
+  capaMemoria?: "catalogo" | "manual" | null;
+  /** Nómina: lo manual tapa un catálogo cargado del concepto (se puede volver con «Usar el catálogo»). */
+  catalogoDebajo?: boolean;
   /**
    * Activos fijos: la cuenta que el archivo trae pegada al grupo, ya homologada como se homologó
    * el balance. Se PROPONE (queda «sin guardar») y no cruza hasta que el auditor la apruebe; si no
@@ -722,6 +730,22 @@ export default function DatoCargadoClient({
     if (tabActual.current === "consolidado") consolidadoGuardo.current = true;
     else router.refresh();
   };
+  // Nómina, «Usar el catálogo»: se recarga y, cuando llega el Consolidado nuevo, la pestaña se remonta
+  // para tomar las cuentas del catálogo como guardadas (estado derivado de las props, sin efecto).
+  const [versionConsolidado, setVersionConsolidado] = useState(0);
+  const [remontarConsolidado, setRemontarConsolidado] = useState(false);
+  const [consolidadoVisto, setConsolidadoVisto] = useState(consolidado);
+  if (consolidado !== consolidadoVisto) {
+    setConsolidadoVisto(consolidado);
+    if (remontarConsolidado) {
+      setRemontarConsolidado(false);
+      setVersionConsolidado((v) => v + 1);
+    }
+  }
+  const alVolverAlCatalogo = () => {
+    setRemontarConsolidado(true);
+    router.refresh();
+  };
   // Nombre legible de cada clasificador, para que el desglose del cruce diga «1050 · Salario» y
   // no solo el código.
   const descripcionPorClasificador = useMemo(
@@ -863,7 +887,7 @@ export default function DatoCargadoClient({
       {tab === "consolidado" ? (
         // Al cambiar «Agrupar por» las claves de los renglones son otras: la pestaña se remonta para
         // que lo editado, lo guardado y la selección no arrastren claves de la agrupación anterior.
-        <ConsolidadoTab key={moduloCodigo === "INV" ? encabezadoId : agruparPorNomina?.actual} comprobarSalidaRef={comprobarSalidaConsolidado} onGuardado={alGuardarConsolidado} moduloCodigo={moduloCodigo} clienteId={clienteId} clasificadorEtiqueta={agruparPorNomina?.etiqueta ?? clasificadorEtiqueta} clasificadorEtiquetaPlural={agruparPorNomina?.etiquetaPlural ?? clasificadorEtiquetaPlural} agruparPorNomina={agruparPorNomina} enFirme={cruceContable.conciliacion?.cierre?.enFirme === true} consolidado={consolidado} cuentas={cuentas} cuentasPeriodo={cuentasPeriodo} periodo={cruceContable.periodo} nivelCruce={nivelCruce} homologacionCliente={homologacionCliente} resolucionCliente={resolucionCliente} agrupadores={agrupadores} moduloLabel={moduloLabel} puedeEditar={puedeEditar} encabezadoId={encabezadoId} comentarios={comentarios} />
+        <ConsolidadoTab key={`${moduloCodigo === "INV" ? encabezadoId : agruparPorNomina?.actual}:${versionConsolidado}`} comprobarSalidaRef={comprobarSalidaConsolidado} onGuardado={alGuardarConsolidado} onVolverAlCatalogo={alVolverAlCatalogo} moduloCodigo={moduloCodigo} clienteId={clienteId} clasificadorEtiqueta={agruparPorNomina?.etiqueta ?? clasificadorEtiqueta} clasificadorEtiquetaPlural={agruparPorNomina?.etiquetaPlural ?? clasificadorEtiquetaPlural} agruparPorNomina={agruparPorNomina} enFirme={cruceContable.conciliacion?.cierre?.enFirme === true} consolidado={consolidado} cuentas={cuentas} cuentasPeriodo={cuentasPeriodo} periodo={cruceContable.periodo} nivelCruce={nivelCruce} homologacionCliente={homologacionCliente} resolucionCliente={resolucionCliente} agrupadores={agrupadores} moduloLabel={moduloLabel} puedeEditar={puedeEditar} encabezadoId={encabezadoId} comentarios={comentarios} />
       ) : tab === "detalle" ? (
         <DetalleTab columnas={columnas} columnasVisibles={columnasVisiblesDetalle} totalFilas={totalFilasDetalle} clasificadorEtiqueta={clasificadorEtiqueta} negativosFilas={filasNovedad} encabezadoId={encabezadoId} comentarios={comentarios} />
       ) : tab === "cruce" ? (
@@ -1107,6 +1131,7 @@ function PanelClasesAgrupador({ agrupadores, clienteId, moduloCodigo, encabezado
 function ConsolidadoTab({
   comprobarSalidaRef,
   onGuardado,
+  onVolverAlCatalogo,
   moduloCodigo,
   clienteId,
   clasificadorEtiqueta,
@@ -1129,6 +1154,8 @@ function ConsolidadoTab({
   comprobarSalidaRef: RefObject<((continuar: () => void) => void) | null>;
   /** Se grabó algo: la página se recarga al salir del Consolidado para que los cruces lo usen. */
   onGuardado?: () => void;
+  /** Nómina: se volvió al catálogo de conceptos; la página se recarga y la pestaña se remonta. */
+  onVolverAlCatalogo?: () => void;
   moduloCodigo: string;
   clienteId: number;
   clasificadorEtiqueta: string;
@@ -1393,6 +1420,36 @@ function ConsolidadoTab({
         (porArchivo.length > 0 ? ` ${avisoOmitidosPorArchivo(porArchivo.length)}` : ""),
     );
   };
+
+  // Nómina, capas de la memoria: «Usar el catálogo» borra lo asignado a mano del concepto para que
+  // vuelva a regir su catálogo cargado. No en un renglón con cambios sin guardar (el autoguardado lo
+  // volvería a escribir) ni con la conciliación en firme.
+  const renglonPorClave = useMemo(() => new Map(consolidado.map((c) => [c.clasificador, c])), [consolidado]);
+  const [volviendoAlCatalogo, iniciarVolverAlCatalogo] = useTransition();
+  const puedeVolverAlCatalogo = (clave: string): boolean => {
+    const c = renglonPorClave.get(clave);
+    return (
+      puedeEditar && !enFirme && c?.capaMemoria === "manual" && c.catalogoDebajo === true &&
+      claveSet(valores[clave] ?? []) === claveSet(guardados[clave] ?? [])
+    );
+  };
+  const usarCatalogo = (claves: string[]) => {
+    const validas = claves.filter(puedeVolverAlCatalogo);
+    if (validas.length === 0) {
+      notifyInfo("Ninguno de esos renglones tiene un catálogo cargado debajo, o tienen cambios sin guardar.");
+      return;
+    }
+    iniciarVolverAlCatalogo(async () => {
+      const r = await usarCatalogoConsolidado({ clienteId, moduloCodigo, clasificadores: validas, encabezadoId });
+      if (!r.ok) {
+        notifyError(r.message ?? "No se pudo volver al catálogo.");
+        return;
+      }
+      notifySuccess(r.message ?? "Listo: rige el catálogo.");
+      onVolverAlCatalogo?.();
+    });
+  };
+  const seleccionVolvible = seleccionados.filter(puedeVolverAlCatalogo);
 
   // El campo acepta la cuenta Russell (1435) o la del cliente (143505), que se resuelve
   // por su homologación — NUNCA truncando, que es lo que hacía antes y daba otra cuenta
@@ -1667,6 +1724,18 @@ function ConsolidadoTab({
               >
                 Quitar cuentas{nSel > 0 ? ` (${nSel})` : ""}…
               </button>
+              {/* Nómina: entre los marcados hay conceptos asignados a mano que tapan un catálogo cargado. */}
+              {seleccionVolvible.length > 0 && (
+                <button
+                  type="button"
+                  disabled={ocupado || volviendoAlCatalogo}
+                  onClick={() => usarCatalogo(seleccionVolvible)}
+                  className="rounded-md border border-ok-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-ok-700 hover:bg-ok-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  title="Borra lo asignado a mano en esos conceptos para que vuelva a regir su catálogo de conceptos cargado"
+                >
+                  {volviendoAlCatalogo ? "Volviendo…" : `Usar el catálogo (${seleccionVolvible.length})`}
+                </button>
+              )}
               {propuestas.length > 0 && (
                 <button
                   type="button"
@@ -1844,6 +1913,30 @@ function ConsolidadoTab({
                             : `Asignación guardada solo para ${periodo}.`}
                         </div>
                       ) : null}
+                      {/* Nómina: de qué capa de la memoria salen las cuentas guardadas del concepto. */}
+                      {!sucia && !c.soloPeriodo && c.capaMemoria === "catalogo" && (
+                        <div className="text-[10.5px] leading-snug text-ok-700" title="Estas cuentas salen del catálogo de conceptos cargado (plantilla o catálogo del ERP)">
+                          Del catálogo de conceptos
+                        </div>
+                      )}
+                      {!sucia && !c.soloPeriodo && c.capaMemoria === "manual" && c.catalogoDebajo && (
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] leading-snug text-navy-700">
+                          <span title="Lo asignado a mano en este concepto rige en vez de su catálogo de conceptos cargado">
+                            Asignada a mano · reemplaza al catálogo
+                          </span>
+                          {puedeVolverAlCatalogo(c.clasificador) && (
+                            <button
+                              type="button"
+                              disabled={ocupado || volviendoAlCatalogo}
+                              onClick={() => usarCatalogo([c.clasificador])}
+                              className="font-semibold text-ok-700 underline-offset-2 hover:underline disabled:opacity-60"
+                              title="Borra lo asignado a mano en este concepto (en este centro, con todas sus cuentas) para que vuelva a regir el catálogo"
+                            >
+                              Usar el catálogo
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {c.propuestaArchivo && (
                         <PropuestaDelArchivo
                           propuesta={c.propuestaArchivo}

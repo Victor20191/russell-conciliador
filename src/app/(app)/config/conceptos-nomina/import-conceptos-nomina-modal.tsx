@@ -84,8 +84,8 @@ function OpcionReemplazarCatalogo({ activo, onChange, aviso }: { activo: boolean
           className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-navy-700"
         />
         <span>
-          <span className="font-semibold">Reemplazar el catálogo completo</span>: borra los conceptos que el
-          cliente ya tiene y deja solo los del archivo.
+          <span className="font-semibold">Reemplazar el catálogo completo</span>: borra el catálogo cargado del
+          cliente y deja solo los conceptos del archivo. Lo asignado en el Consolidado no se toca.
         </span>
       </label>
       {activo && <p className="mt-1.5 pl-5.5 text-[12px] leading-relaxed text-warn-700">{aviso}</p>}
@@ -172,8 +172,8 @@ function ImportConceptosNominaModal({ onClose }: { onClose: () => void }) {
             onChange={setReemplazar}
             aviso={
               <>
-                A <span className="font-semibold">cada cliente que aparezca en el archivo</span> se le borran todos
-                sus conceptos de nómina, también los guardados desde el Consolidado, y quedan solo los del archivo.
+                A <span className="font-semibold">cada cliente que aparezca en el archivo</span> se le borra todo su
+                catálogo cargado y quedan solo los conceptos del archivo. Lo asignado en el Consolidado se conserva.
                 Los clientes que no aparecen no cambian. No se puede deshacer.
               </>
             }
@@ -285,14 +285,14 @@ function ImportCatalogoErpModal({
             onChange={setReemplazar}
             aviso={
               !elegido ? (
-                <>Se borran todos los conceptos de nómina que hoy tiene el cliente y quedan solo los del archivo. No se puede deshacer.</>
+                <>Se borra todo el catálogo cargado del cliente y quedan solo los conceptos del archivo. Lo asignado en el Consolidado se conserva. No se puede deshacer.</>
               ) : actuales === 0 ? (
-                <>{elegido.name} no tiene conceptos de nómina todavía: no se borra nada.</>
+                <>{elegido.name} no tiene catálogo cargado todavía: no se borra nada.</>
               ) : (
                 <>
-                  Se borran los <span className="font-semibold">{actuales} concepto(s)</span> que hoy tiene{" "}
-                  <span className="font-semibold">{elegido.name}</span>, también los guardados desde el Consolidado, y
-                  quedan solo los del archivo. No se puede deshacer.
+                  Se borran los <span className="font-semibold">{actuales} concepto(s)</span> del catálogo cargado de{" "}
+                  <span className="font-semibold">{elegido.name}</span> y quedan solo los del archivo. Lo asignado en el
+                  Consolidado se conserva. No se puede deshacer.
                 </>
               )
             }

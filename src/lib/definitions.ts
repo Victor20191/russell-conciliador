@@ -666,6 +666,8 @@ export const EditarConceptoNominaSchema = z.object({
   clienteId: z.coerce.number({ error: "Cliente inválido." }).int().positive({ error: "Cliente inválido." }),
   codigo: z.string().trim().min(1, { error: "Concepto inválido." }).max(200),
   agruparPor: z.enum(["codigo", "concepto", "cuenta"], { error: "Concepto inválido." }),
+  // Capa de la pestaña desde la que se edita (docs/nomina/catalogo-y-memoria-manual.md).
+  capa: z.enum(["catalogo", "manual"], { error: "Concepto inválido." }),
   agrupadorActual: TextoOpcionalSchema(120, "Centro de costo inválido."),
   agrupador: TextoOpcionalSchema(120, "El centro de costo no puede superar 120 caracteres."),
   descripcion: TextoOpcionalSchema(200, "El nombre no puede superar 200 caracteres."),
@@ -691,6 +693,7 @@ export const EliminarConceptosNominaSchema = z.object({
         codigo: z.string().trim().min(1, { error: "Concepto inválido." }).max(200),
         agruparPor: z.enum(["codigo", "concepto", "cuenta"], { error: "Concepto inválido." }),
         agrupador: TextoOpcionalSchema(120, "Centro de costo inválido."),
+        capa: z.enum(["catalogo", "manual"], { error: "Concepto inválido." }),
       }),
     )
     .min(1, { error: "Selecciona al menos un concepto." })

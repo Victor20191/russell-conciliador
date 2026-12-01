@@ -51,6 +51,7 @@ export function EditarConceptoModal({
         clienteId: concepto.clienteId,
         codigo: concepto.codigo,
         agruparPor: concepto.agruparPor,
+        capa: concepto.capa,
         agrupadorActual: concepto.agrupador,
         agrupador,
         descripcion,
@@ -71,7 +72,7 @@ export function EditarConceptoModal({
     <Modal
       open
       onClose={onClose}
-      title="Editar concepto de nómina"
+      title={concepto.capa === "manual" ? "Editar concepto · asignado en el Consolidado" : "Editar concepto · catálogo cargado"}
       size="2xl"
       footer={
         <button

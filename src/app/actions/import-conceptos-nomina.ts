@@ -24,9 +24,10 @@
 //  - Cada (concepto, agrupador) REEMPLAZA sus cuentas anteriores; lo que el archivo no
 //    menciona queda intacto (RF-NOM-09: la memoria persiste).
 //  - Salvo con «Reemplazar el catálogo completo» (`reemplazarCatalogo` del formulario): entonces
-//    se borra TODA la memoria de Nómina de cada cliente del archivo —también lo guardado desde el
-//    Consolidado y por nombre o cuenta— y queda solo lo del archivo. Los clientes que el archivo
-//    no trae no cambian.
+//    se borra TODO el catálogo cargado de cada cliente del archivo y queda solo lo del archivo. Los
+//    clientes que el archivo no trae no cambian.
+//  - Todo esto es la capa del CATÁLOGO (`docs/nomina/catalogo-y-memoria-manual.md`): lo asignado a
+//    mano en el Consolidado (capa manual) no se toca y, por concepto, sigue rigiendo sobre el catálogo.
 //  - Alcance por cliente: se exige `modulos_datos:editar` sobre CADA cliente del archivo.
 
 import { revalidatePath } from "next/cache";
@@ -57,6 +58,7 @@ import { construirConfigMapeoCliente } from "@/lib/balance/mapeo-cliente-config"
 import { cedulaModulo, cuentaAsignableCedula, cuentasCedula6, prefijosCuentaModulo } from "@/lib/modulos/cuentas-modulo";
 import { descriptorVigente } from "@/lib/parametros/cuentas-conciliacion";
 import { grupoConcepto, grupoPorSubcuentaPuc, sugerirGrupoConcepto } from "@/lib/modulos/nomina/grupos-concepto";
+import { CAPA_CATALOGO, CAPA_MANUAL, esCapaMemoria, type CapaMemoria } from "@/lib/modulos/nomina/memoria-capas";
 import { planEdicionConcepto, sinFilasRepetidas, type EditarConceptoNominaInput } from "@/lib/modulos/nomina/editar-concepto";
 import { EditarConceptoNominaSchema, EliminarConceptosNominaSchema } from "@/lib/definitions";
 import {
@@ -230,20 +232,23 @@ async function escribirFilas(
   const plan = planEscrituraConceptos(filas, actor);
   const { claves } = plan;
   const clienteIds = [...new Set(claves.map((c) => c.clienteId))];
+  // Los nombres se toman de cualquier capa (el nombre es del concepto); lo «actualizado» y lo que el
+  // reemplazo borra son solo del CATÁLOGO: lo asignado en el Consolidado no se toca.
   const previas = await prisma.consolidacionModuloCliente.findMany({
     where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, clienteId: { in: clienteIds }, clasificador: { in: [...new Set(claves.map((c) => c.clasificador))] } },
-    select: { clienteId: true, agruparPor: true, clasificador: true, agrupador: true, descripcion: true },
+    select: { clienteId: true, agruparPor: true, clasificador: true, agrupador: true, descripcion: true, capa: true },
   });
   // El nombre es opcional: una fila sin él conserva el que ya tenía el concepto.
   const data = completarNombresConceptos(plan.data, previas);
   const llave = (c: { clienteId: number; agruparPor: string; clasificador: string; agrupador: string }) => `${c.clienteId}|${c.agruparPor}|${c.clasificador}|${c.agrupador}`;
-  const yaExistian = new Set(previas.map(llave));
+  const yaExistian = new Set(previas.filter((p) => p.capa === CAPA_CATALOGO).map(llave));
   const actualizados = claves.filter((c) => yaExistian.has(llave(c))).length;
-  // Reemplazo: cuántos conceptos de hoy no vienen en el archivo y desaparecen (para el resumen).
+  const delCatalogo = { moduloCodigo: MODULO_CONCEPTOS_NOMINA, capa: CAPA_CATALOGO };
+  // Reemplazo: cuántos conceptos del catálogo de hoy no vienen en el archivo y desaparecen (para el resumen).
   const eliminados = reemplazarCatalogo
     ? conceptosFueraDelArchivo(
         await prisma.consolidacionModuloCliente.findMany({
-          where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, clienteId: { in: clienteIds } },
+          where: { ...delCatalogo, clienteId: { in: clienteIds } },
           select: { clienteId: true, agruparPor: true, clasificador: true, agrupador: true },
           distinct: ["clienteId", "agruparPor", "clasificador", "agrupador"],
         }),
@@ -254,13 +259,11 @@ async function escribirFilas(
   await prisma.$transaction(
     async (tx) => {
       if (reemplazarCatalogo) {
-        await tx.consolidacionModuloCliente.deleteMany({
-          where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, clienteId: { in: clienteIds } },
-        });
+        await tx.consolidacionModuloCliente.deleteMany({ where: { ...delCatalogo, clienteId: { in: clienteIds } } });
       } else {
         for (let i = 0; i < claves.length; i += CLAVES_POR_BORRADO) {
           await tx.consolidacionModuloCliente.deleteMany({
-            where: { moduloCodigo: MODULO_CONCEPTOS_NOMINA, OR: claves.slice(i, i + CLAVES_POR_BORRADO) },
+            where: { ...delCatalogo, OR: claves.slice(i, i + CLAVES_POR_BORRADO) },
           });
         }
       }
@@ -455,12 +458,14 @@ export async function editarConceptoNomina(input: EditarConceptoNominaInput): Pr
     const enFirme = await bloqueoMemoriaConceptosNomina([d.clienteId]);
     if (enFirme) return { ok: false, message: enFirme };
 
+    // La capa de la pestaña desde la que se edita: el catálogo cargado o lo asignado en el Consolidado.
     const llaveActual = {
       clienteId: d.clienteId,
       moduloCodigo: MODULO_CONCEPTOS_NOMINA,
       agruparPor: d.agruparPor,
       clasificador: d.codigo,
       agrupador: d.agrupadorActual,
+      capa: d.capa,
     };
     const actuales = await prisma.consolidacionModuloCliente.findMany({
       where: llaveActual,
@@ -548,6 +553,7 @@ export async function editarConceptoNomina(input: EditarConceptoNominaInput): Pr
       agrupador: d.agrupador,
       descripcion,
       origen: "manual",
+      capa: d.capa,
       actualizadoPor: actor,
     }));
     await prisma.$transaction(
@@ -564,6 +570,7 @@ export async function editarConceptoNomina(input: EditarConceptoNominaInput): Pr
       entity: nombreCliente,
       detail:
         `${d.codigo}${d.agruparPor !== "codigo" ? ` (por ${d.agruparPor === "cuenta" ? "cuenta" : "nombre"})` : ""}` +
+        ` · ${d.capa === CAPA_MANUAL ? "asignado en el Consolidado" : "catálogo"}` +
         (cambiaCentro ? ` · centro «${d.agrupadorActual || "todos"}» → «${d.agrupador || "todos"}»` : d.agrupador ? ` · ${d.agrupador}` : "") +
         ` · ${actuales.length} → ${data.length} cuenta(s)`,
       clientId: d.clienteId,
@@ -582,14 +589,14 @@ export async function editarConceptoNomina(input: EditarConceptoNominaInput): Pr
  * el bloqueo de las conciliaciones en firme; todo o nada, en una transacción.
  */
 export async function eliminarConceptosNomina(input: {
-  conceptos: { clienteId: number; codigo: string; agruparPor: string; agrupador: string }[];
+  conceptos: { clienteId: number; codigo: string; agruparPor: string; agrupador: string; capa: string }[];
 }): Promise<{ ok: boolean; message: string }> {
   const permiso = await authorizePermiso("modulos_datos:editar");
   if (!permiso.ok) return { ok: false, message: permiso.message };
   const parsed = EliminarConceptosNominaSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Selección inválida." };
-  // Una llave repetida en la selección cuenta una vez.
-  const porLlave = new Map(parsed.data.conceptos.map((c) => [`${c.clienteId}|${c.agruparPor}|${c.codigo}|${c.agrupador}`, c]));
+  // Una llave repetida en la selección cuenta una vez. Cada concepto se borra en SU capa (la pestaña).
+  const porLlave = new Map(parsed.data.conceptos.map((c) => [`${c.clienteId}|${c.agruparPor}|${c.codigo}|${c.agrupador}|${c.capa}`, c]));
   const porCliente = new Map<number, (typeof parsed.data.conceptos)[number][]>();
   for (const c of porLlave.values()) porCliente.set(c.clienteId, [...(porCliente.get(c.clienteId) ?? []), c]);
   const clienteIds = [...porCliente.keys()];
@@ -613,7 +620,7 @@ export async function eliminarConceptosNomina(input: {
               where: {
                 clienteId,
                 moduloCodigo: MODULO_CONCEPTOS_NOMINA,
-                OR: conceptos.slice(i, i + CLAVES_POR_BORRADO).map((c) => ({ agruparPor: c.agruparPor, clasificador: c.codigo, agrupador: c.agrupador })),
+                OR: conceptos.slice(i, i + CLAVES_POR_BORRADO).map((c) => ({ agruparPor: c.agruparPor, clasificador: c.codigo, agrupador: c.agrupador, capa: c.capa })),
               },
             });
             borradas.set(clienteId, (borradas.get(clienteId) ?? 0) + count);
@@ -632,7 +639,7 @@ export async function eliminarConceptosNomina(input: {
     const nombre = new Map(clientes.map((c) => [c.id, c.name]));
     // Una entrada por cliente: misma acción que la papelera, para que el reporte de uso la cuente igual.
     for (const [clienteId, conceptos] of porCliente) {
-      const codigos = conceptos.map((c) => `${c.codigo}${c.agrupador ? ` (${c.agrupador})` : ""}`);
+      const codigos = conceptos.map((c) => `${c.codigo}${c.agrupador ? ` (${c.agrupador})` : ""}${c.capa === CAPA_MANUAL ? " [manual]" : " [catálogo]"}`);
       await logAudit({
         user: user?.name ?? "Sistema",
         action: "ELIMINÓ concepto de nómina",
@@ -651,7 +658,7 @@ export async function eliminarConceptosNomina(input: {
   }
 }
 
-/** Borra un concepto (todas sus cuentas, en todos sus centros) de un cliente. */
+/** Borra un concepto (todas sus cuentas) de un cliente, en la capa de la pestaña desde la que se pide. */
 export async function eliminarConceptoNomina(input: {
   clienteId: number;
   codigo: string;
@@ -659,6 +666,8 @@ export async function eliminarConceptoNomina(input: {
   agrupador?: string | null;
   /** Dimensión de la llave (`agrupar_por`): el código, el nombre o la cuenta. Ausente = código. */
   agruparPor?: string | null;
+  /** Capa de la memoria: el catálogo cargado o lo asignado en el Consolidado. */
+  capa: CapaMemoria;
 }): Promise<{ ok: boolean; message: string }> {
   const authz = await authorizePermiso("modulos_datos:editar", { clientId: input.clienteId });
   if (!authz.ok) return { ok: false, message: authz.message };
@@ -666,13 +675,14 @@ export async function eliminarConceptoNomina(input: {
   if (!codigo) return { ok: false, message: "Indica el código del concepto." };
   const agrupador = input.agrupador == null ? null : String(input.agrupador).trim();
   if (input.agruparPor != null && !esAgruparPor(input.agruparPor)) return { ok: false, message: "Concepto inválido." };
+  if (!esCapaMemoria(input.capa)) return { ok: false, message: "Concepto inválido." };
   const agruparPor = input.agruparPor ?? "codigo";
 
   try {
     const enFirme = await bloqueoMemoriaConceptosNomina([input.clienteId]);
     if (enFirme) return { ok: false, message: enFirme };
     const { count } = await prisma.consolidacionModuloCliente.deleteMany({
-      where: { clienteId: input.clienteId, moduloCodigo: MODULO_CONCEPTOS_NOMINA, agruparPor, clasificador: codigo, ...(agrupador == null ? {} : { agrupador }) },
+      where: { clienteId: input.clienteId, moduloCodigo: MODULO_CONCEPTOS_NOMINA, agruparPor, clasificador: codigo, capa: input.capa, ...(agrupador == null ? {} : { agrupador }) },
     });
     if (count === 0) return { ok: false, message: "El concepto ya no existe." };
 
@@ -684,7 +694,7 @@ export async function eliminarConceptoNomina(input: {
       user: user?.name ?? "Sistema",
       action: "ELIMINÓ concepto de nómina",
       entity: cliente?.name ?? `Cliente ${input.clienteId}`,
-      detail: `${codigo}${agruparPor !== "codigo" ? ` (por ${agruparPor === "cuenta" ? "cuenta" : "nombre"})` : ""}${agrupador ? ` · ${agrupador}` : ""} · ${count} cuenta(s)`,
+      detail: `${codigo}${agruparPor !== "codigo" ? ` (por ${agruparPor === "cuenta" ? "cuenta" : "nombre"})` : ""}${agrupador ? ` · ${agrupador}` : ""} · ${input.capa === CAPA_MANUAL ? "asignado en el Consolidado" : "catálogo"} · ${count} cuenta(s)`,
       clientId: input.clienteId,
     });
 
