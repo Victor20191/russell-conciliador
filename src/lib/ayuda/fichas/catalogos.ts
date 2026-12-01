@@ -364,7 +364,16 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
     { etiqueta: "por nombre · por cuenta", significado: "Concepto guardado por su nombre o por la cuenta del cliente: aplica a los cargues que agrupan así." },
     { etiqueta: "control", significado: "Cuenta de pasivo o activo (deducciones): no cruza contra el gasto." },
     { etiqueta: "sin Russell", significado: "La cuenta del cliente no tiene cuenta Russell; por ejemplo, la clase «00», que decide el centro de costo." },
-    { etiqueta: "Carga masiva · Manual · Sugerido", significado: "De dónde salió la cuenta del concepto." },
+    { etiqueta: "Carga masiva", significado: "La cuenta se cargó con la plantilla Excel o con el catálogo del ERP." },
+    {
+      etiqueta: "Manual",
+      significado:
+        "La guardó una persona: desde el Consolidado de un cargue de Nómina (también al aceptar las propuestas) o con el lápiz de esta pantalla. Queda en la memoria del cliente y se aplica a sus cargues siguientes.",
+    },
+    {
+      etiqueta: "Del archivo de nómina",
+      significado: "Se guardó desde el Consolidado de un cargue cuyo archivo traía la cuenta contable del cliente.",
+    },
   ],
   preguntas: [
     {

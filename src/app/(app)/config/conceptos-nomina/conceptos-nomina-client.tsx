@@ -47,13 +47,13 @@ export type ConceptoRow = {
   agruparPor: AgruparPorNomina;
   /** Centro de costo / clase del archivo ('' = aplica a todos). */
   agrupador: string;
-  /** Nombre legible. Null en los mapeos que se crearon a mano antes de la carga masiva. */
+  /** Nombre legible. Null cuando ni la carga ni el Consolidado lo guardaron (es opcional). */
   concepto: string | null;
   /** Etiqueta del grupo de cuenta contable (RF-NOM-02), si se conoce. */
   grupo: string | null;
   /** Id del grupo (el que se guarda), para editarlo. */
   grupoId: string | null;
-  /** carga_masiva | manual | sugerido_nombre | sugerido_balance */
+  /** carga_masiva | manual | archivo: el de su cuenta guardada más reciente. */
   origen: string;
   cuentas: {
     /** Cuenta Russell de 6 ('' cuando la cuenta del cliente no llegó a Russell: clase «00» o control). */
@@ -72,11 +72,18 @@ const TODOS = "todos";
 const BOTON_ACCION =
   "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition";
 
+/** De dónde salió la cuenta del concepto (`consolidacion_modulo_cliente.origen`). */
 const ETIQUETA_ORIGEN: Record<string, string> = {
   carga_masiva: "Carga masiva",
   manual: "Manual",
-  sugerido_nombre: "Sugerido por nombre",
-  sugerido_balance: "Sugerido por balance",
+  archivo: "Del archivo de nómina",
+};
+
+const EXPLICACION_ORIGEN: Record<string, string> = {
+  carga_masiva: "Cargado con la plantilla Excel o con el catálogo del ERP.",
+  manual:
+    "Guardado por una persona: desde el Consolidado de un cargue de Nómina (también al aceptar las propuestas) o con el lápiz de esta pantalla.",
+  archivo: "Guardado desde el Consolidado de un cargue cuyo archivo de nómina traía la cuenta contable del cliente.",
 };
 
 function normalizarBusqueda(valor: string) {
@@ -624,7 +631,11 @@ export default function ConceptosNominaClient({
                     )}
                   </td>
                   <td className="px-4 py-2.5 text-ink-700">
-                    {r.concepto ?? <span className="text-ink-400">Sin nombre (mapeo manual)</span>}
+                    {r.concepto ?? (
+                      <span className="text-ink-400" title="El catálogo no tiene su nombre: el Consolidado muestra el que trae el archivo de nómina.">
+                        Sin nombre
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 text-ink-600">{r.grupo ?? <span className="text-ink-400">—</span>}</td>
                   <td className="px-4 py-2.5 text-ink-600">{r.agrupador || <span className="text-ink-400">todos</span>}</td>
@@ -665,7 +676,9 @@ export default function ConceptosNominaClient({
                       ))}
                     </div>
                   </td>
-                  <td className="px-4 py-2.5 text-[11.5px] text-ink-500">{ETIQUETA_ORIGEN[r.origen] ?? r.origen}</td>
+                  <td className="px-4 py-2.5 text-[11.5px] text-ink-500" title={EXPLICACION_ORIGEN[r.origen]}>
+                    {ETIQUETA_ORIGEN[r.origen] ?? r.origen}
+                  </td>
                   <td className="px-4 py-2.5 text-ink-500">{fmtDate(new Date(r.actualizadoEn))}</td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center justify-end gap-1">

@@ -76,7 +76,11 @@ export default async function ConceptosNominaPage({ searchParams }: { searchPara
         previa.grupo = grupoConcepto(f.grupo)?.etiqueta ?? f.grupo;
         previa.grupoId = f.grupo;
       }
-      if (f.actualizadoEn.getTime() > previa.actualizadoEn) previa.actualizadoEn = f.actualizadoEn.getTime();
+      // Fecha y origen: los de la cuenta guardada más reciente (quién lo tocó por última vez).
+      if (f.actualizadoEn.getTime() > previa.actualizadoEn) {
+        previa.actualizadoEn = f.actualizadoEn.getTime();
+        previa.origen = f.origen;
+      }
       continue;
     }
     agrupadas.set(clave, {
