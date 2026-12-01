@@ -259,7 +259,8 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         },
         {
           nombre: "Cliente",
-          queHace: "Elige de qué cliente ver los conceptos, o todos. El botón del aviso de catálogo en Nómina abre la pantalla con su cliente ya elegido.",
+          queHace:
+            "Elige de qué cliente ver los conceptos, o todos: escribe parte del nombre o del NIT y la lista muestra solo los que coinciden, con cuántos conceptos tiene cada uno. El botón del aviso de catálogo en Nómina abre la pantalla con su cliente ya elegido.",
           regla: REGLAS.verConceptosNomina,
         },
         {

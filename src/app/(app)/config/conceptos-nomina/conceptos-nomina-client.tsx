@@ -11,6 +11,7 @@ import { fmtDate } from "@/lib/format";
 import { eliminarConceptoNomina, eliminarConceptosNomina } from "@/app/actions/import-conceptos-nomina";
 import { DescargarPlantillaConceptosButton, ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
 import { EditarConceptoModal } from "./editar-concepto-modal";
+import { SelectBuscable } from "@/components/select-buscable";
 import type { AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import { CAPA_CATALOGO, CAPA_MANUAL, type CapaMemoria } from "@/lib/modulos/nomina/memoria-capas";
 import {
@@ -340,9 +341,21 @@ export default function ConceptosNominaClient({
   // Clientes del selector: los que ya tienen catálogo primero, con cuántos conceptos tiene cada uno.
   const opcionesCliente = useMemo(() => {
     return clientes
-      .map((c) => ({ id: c.id, nombre: c.name, conceptos: conceptosPorCliente[c.id] ?? 0 }))
+      .map((c) => ({ id: c.id, nombre: c.name, nit: c.nit, conceptos: conceptosPorCliente[c.id] ?? 0 }))
       .sort((a, b) => (b.conceptos > 0 ? 1 : 0) - (a.conceptos > 0 ? 1 : 0) || a.nombre.localeCompare(b.nombre, "es"));
   }, [conceptosPorCliente, clientes]);
+  // El selector se busca escribiendo parte del nombre o del NIT, como los demás filtros de cliente.
+  const opcionesSelectorCliente = useMemo(
+    () => [
+      { value: TODOS, label: "Todos los clientes", sublabel: `${rowsPestana.length} concepto(s)` },
+      ...opcionesCliente.map((c) => ({
+        value: String(c.id),
+        label: c.nombre,
+        sublabel: `NIT ${c.nit} · ${c.conceptos > 0 ? `${c.conceptos} concepto(s)` : pestana === CAPA_CATALOGO ? "sin catálogo" : "sin asignaciones"}`,
+      })),
+    ],
+    [opcionesCliente, rowsPestana.length, pestana],
+  );
   const elegido = cliente !== "" && cliente !== TODOS ? opcionesCliente.find((c) => String(c.id) === cliente) ?? null : null;
 
   const confirmarBorrado = () => {
@@ -437,29 +450,24 @@ export default function ConceptosNominaClient({
           <p className="mb-2 ml-auto max-w-[520px] text-[11px] leading-snug text-ink-500">{PESTANAS.find((p) => p.capa === pestana)?.ayuda}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 border-b border-ink-100 px-4 py-3">
-          <label className="flex min-w-[260px] items-center gap-2 text-[11px] font-medium text-ink-600">
-            Cliente
-            <select
+          <div className="flex min-w-[300px] flex-1 items-center gap-2 text-[11px] font-medium text-ink-600">
+            <span className="shrink-0">Cliente</span>
+            <SelectBuscable
+              ariaLabel="Cliente cuyos conceptos se muestran"
+              opciones={opcionesSelectorCliente}
               value={cliente}
-              onChange={(evento) => {
-                setCliente(evento.target.value);
+              onChange={(valor) => {
+                setCliente(valor);
                 setSeleccion(new Set());
                 // Las opciones de los filtros son del cliente: al cambiarlo se limpian.
                 setFiltros(FILTROS_VACIOS);
                 pg.resetToFirstPage();
               }}
-              aria-label="Cliente cuyos conceptos se muestran"
-              className="min-w-0 flex-1 rounded-md border border-ink-200 bg-white px-2.5 py-2 text-[12.5px] text-ink-700 outline-none focus:border-blue-400"
-            >
-              <option value="">— elige un cliente —</option>
-              <option value={TODOS}>Todos los clientes ({rowsPestana.length})</option>
-              {opcionesCliente.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.nombre}{c.conceptos > 0 ? ` · ${c.conceptos}` : pestana === CAPA_CATALOGO ? " · sin catálogo" : " · sin asignaciones"}
-                </option>
-              ))}
-            </select>
-          </label>
+              placeholder="Escribe parte del nombre o del NIT del cliente…"
+              sinResultados="Ningún cliente con ese nombre o NIT."
+              className="min-w-0 flex-1"
+            />
+          </div>
           <div className="flex min-w-[240px] flex-1 items-center gap-2 rounded-md border border-ink-200 bg-white px-3 py-2 text-ink-400 shadow-sm focus-within:border-blue-400">
             <Icon name="search" size={15} />
             <input
