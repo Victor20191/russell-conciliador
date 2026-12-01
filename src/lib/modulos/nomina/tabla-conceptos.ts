@@ -14,8 +14,10 @@ export type FilaTablaConcepto = {
   cuentas: { codigo: string; cuentaCliente: string }[];
 };
 
-/** Valor de un filtro: '' = todos. */
+/** Valor de un filtro: '' = todos. Código y concepto son texto que se busca DENTRO del valor. */
 export type FiltrosConceptos = {
+  codigo: string;
+  concepto: string;
   grupo: string;
   centro: string;
   russell: string;
@@ -23,7 +25,19 @@ export type FiltrosConceptos = {
   llave: string;
 };
 
-export const FILTROS_VACIOS: FiltrosConceptos = { grupo: "", centro: "", russell: "", origen: "", llave: "" };
+export const FILTROS_VACIOS: FiltrosConceptos = { codigo: "", concepto: "", grupo: "", centro: "", russell: "", origen: "", llave: "" };
+
+/** Sin tildes, minúsculas y espacios colapsados: «Prima» encuentra «PRIMA DE SERVICIOS». */
+const normalizarTexto = (v: string) =>
+  v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * El nombre del concepto para filtrar: el guardado o, en un concepto guardado POR NOMBRE que no
+ * tiene otro, su llave (que es el nombre).
+ */
+const nombreParaFiltro = (f: FilaTablaConcepto) => f.concepto || (f.agruparPor === "concepto" ? f.codigo : "");
+
+const contiene = (valor: string, buscado: string) => normalizarTexto(valor).includes(normalizarTexto(buscado));
 
 /** Valores especiales de los filtros (no chocan con datos reales: llevan «@»). */
 export const SIN_GRUPO = "@sin-grupo";
@@ -43,6 +57,8 @@ function cumpleRussell(f: FilaTablaConcepto, valor: string): boolean {
 export function filtrarConceptos<T extends FilaTablaConcepto>(filas: readonly T[], filtros: FiltrosConceptos): T[] {
   return filas.filter(
     (f) =>
+      (!filtros.codigo.trim() || contiene(f.codigo, filtros.codigo)) &&
+      (!filtros.concepto.trim() || contiene(nombreParaFiltro(f), filtros.concepto)) &&
       (!filtros.grupo || (filtros.grupo === SIN_GRUPO ? !f.grupo : f.grupo === filtros.grupo)) &&
       (!filtros.centro || (filtros.centro === SIN_CENTRO ? !f.agrupador : f.agrupador === filtros.centro)) &&
       (!filtros.russell || cumpleRussell(f, filtros.russell)) &&
@@ -52,13 +68,15 @@ export function filtrarConceptos<T extends FilaTablaConcepto>(filas: readonly T[
 }
 
 export function hayFiltros(filtros: FiltrosConceptos): boolean {
-  return Object.values(filtros).some(Boolean);
+  return Object.values(filtros).some((v) => v.trim() !== "");
 }
 
 const porTexto = (a: string, b: string) => a.localeCompare(b, "es", { numeric: true, sensitivity: "base" });
 
 /** Opciones de cada filtro con lo que hay en las filas, ordenadas. */
 export function opcionesFiltros(filas: readonly FilaTablaConcepto[]) {
+  const codigos = new Set<string>();
+  const conceptos = new Set<string>();
   const grupos = new Set<string>();
   const centros = new Set<string>();
   const russell = new Set<string>();
@@ -69,6 +87,9 @@ export function opcionesFiltros(filas: readonly FilaTablaConcepto[]) {
   let sinRussell = false;
   let control = false;
   for (const f of filas) {
+    codigos.add(f.codigo);
+    const nombre = nombreParaFiltro(f);
+    if (nombre) conceptos.add(nombre);
     if (f.grupo) grupos.add(f.grupo);
     else sinGrupo = true;
     if (f.agrupador) centros.add(f.agrupador);
@@ -82,6 +103,9 @@ export function opcionesFiltros(filas: readonly FilaTablaConcepto[]) {
     llaves.add(f.agruparPor);
   }
   return {
+    /** Sugerencias para escribir el código y el nombre (los filtros aceptan cualquier texto). */
+    codigos: [...codigos].sort(porTexto),
+    conceptos: [...conceptos].sort(porTexto),
     grupos: [...grupos].sort(porTexto),
     sinGrupo,
     centros: [...centros].sort(porTexto),

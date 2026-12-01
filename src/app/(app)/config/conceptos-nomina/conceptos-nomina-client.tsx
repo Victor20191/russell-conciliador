@@ -436,6 +436,35 @@ export default function ConceptosNominaClient({
             <span className="inline-flex items-center gap-1 font-semibold text-ink-700">
               <Icon name="filter" size={13} /> Filtros
             </span>
+            {/* Código y concepto: texto libre que se busca dentro, con la lista del cliente como sugerencia. */}
+            <label className="flex items-center gap-1.5">
+              Código
+              <input
+                type="text"
+                list="filtro-conceptos-codigos"
+                value={filtros.codigo}
+                onChange={(e) => cambiarFiltro("codigo", e.target.value)}
+                placeholder="Todos"
+                className={`${CLASE_FILTRO} w-28 tabular-nums placeholder:text-ink-400`}
+              />
+              <datalist id="filtro-conceptos-codigos">
+                {opciones.codigos.map((c) => <option key={c} value={c} />)}
+              </datalist>
+            </label>
+            <label className="flex items-center gap-1.5">
+              Concepto
+              <input
+                type="text"
+                list="filtro-conceptos-nombres"
+                value={filtros.concepto}
+                onChange={(e) => cambiarFiltro("concepto", e.target.value)}
+                placeholder="Todos"
+                className={`${CLASE_FILTRO} w-44 placeholder:text-ink-400`}
+              />
+              <datalist id="filtro-conceptos-nombres">
+                {opciones.conceptos.map((c) => <option key={c} value={c} />)}
+              </datalist>
+            </label>
             <label className="flex items-center gap-1.5">
               Grupo
               <select value={filtros.grupo} onChange={(e) => cambiarFiltro("grupo", e.target.value)} className={CLASE_FILTRO}>

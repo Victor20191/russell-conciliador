@@ -48,6 +48,16 @@ describe("filtrarConceptos", () => {
     expect(filtrarConceptos(filas, { ...FILTROS_VACIOS, centro: SIN_CENTRO }).map((f) => f.codigo)).toEqual(["1", "10", "4", "SALARIO"]);
   });
 
+  test("por código y por concepto: texto que se busca dentro, sin tildes ni mayúsculas", () => {
+    expect(filtrarConceptos(filas, { ...FILTROS_VACIOS, codigo: "1" }).map((f) => f.codigo)).toEqual(["1", "1", "10"]);
+    expect(filtrarConceptos(filas, { ...FILTROS_VACIOS, codigo: " 10 " }).map((f) => f.codigo)).toEqual(["10"]);
+    expect(filtrarConceptos(filas, { ...FILTROS_VACIOS, concepto: "salario básico" }).map((f) => f.codigo)).toEqual(["1", "1", "2", "4", "SALARIO"]);
+    // Sin nombre guardado no coincide; guardado POR NOMBRE, su llave es el nombre.
+    const porNombre = [fila("DESCANSO DOMINICAL", { agruparPor: "concepto", concepto: null }), fila("7", { concepto: null })];
+    expect(filtrarConceptos(porNombre, { ...FILTROS_VACIOS, concepto: "dominical" }).map((f) => f.codigo)).toEqual(["DESCANSO DOMINICAL"]);
+    expect(hayFiltros({ ...FILTROS_VACIOS, concepto: "   " })).toBe(false);
+  });
+
   test("por cuenta Russell, sin Russell y de control; por origen y llave; se combinan", () => {
     expect(filtrarConceptos(filas, { ...FILTROS_VACIOS, russell: "510506" })).toHaveLength(4);
     expect(filtrarConceptos(filas, { ...FILTROS_VACIOS, russell: SIN_RUSSELL }).map((f) => f.codigo)).toEqual(["2"]);
@@ -60,6 +70,8 @@ describe("filtrarConceptos", () => {
 
 test("opcionesFiltros: lo que hay en las filas, ordenado, y si hay vacíos", () => {
   const o = opcionesFiltros(filas);
+  expect(o.codigos).toEqual(["1", "2", "4", "10", "SALARIO"]);
+  expect(o.conceptos).toEqual(["SALARIO BASICO"]);
   expect(o.grupos).toEqual(["Otros", "Sueldos"]);
   expect(o.centros).toEqual(["5", "10"]); // orden numérico
   expect(o.russell).toEqual(["510506"]);

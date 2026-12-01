@@ -262,7 +262,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         {
           nombre: "Filtros",
           queHace:
-            "Con un cliente elegido, filtra por grupo (o «Sin grupo»), centro de costo (o los que valen «Para todos los centros»), cuenta Russell (o «Sin cuenta Russell» / «De control»), origen y, si hay varias, la llave con que se guardó. Se combinan con la búsqueda; «Limpiar filtros» los quita.",
+            "Con un cliente elegido, filtra por código y por concepto (texto que se busca dentro, sin importar tildes ni mayúsculas, con la lista del cliente como sugerencia; un concepto guardado por nombre se encuentra por su nombre), por grupo (o «Sin grupo»), centro de costo (o los que valen «Para todos los centros»), cuenta Russell (o «Sin cuenta Russell» / «De control»), origen y, si hay varias, la llave con que se guardó. Se combinan con la búsqueda; «Limpiar filtros» los quita.",
           regla: REGLAS.verConceptosNomina,
           condiciones: ["Las opciones son las del cliente elegido; al cambiar de cliente los filtros se limpian."],
         },
