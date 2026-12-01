@@ -304,7 +304,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         {
           nombre: "Descargar plantilla Excel",
           queHace:
-            "Descarga la plantilla, con las listas de tus clientes y de las cuentas de Nómina. La lista de clientes dice «NOMBRE · NIT» y va por nombre: en Excel de Microsoft 365, escribir parte del nombre o del NIT en la celda filtra la lista.",
+            "Botón propio junto a «Cargar plantilla Excel» (también está dentro de su ventana). Descarga la plantilla, con las listas de tus clientes y de las cuentas de Nómina. La lista de clientes dice «NOMBRE · NIT» y va por nombre: en Excel de Microsoft 365, escribir parte del nombre o del NIT en la celda filtra la lista.",
           regla: REGLAS.descargarPlantillaConceptos,
         },
         {

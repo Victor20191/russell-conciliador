@@ -17,6 +17,15 @@ export type ClienteOpcionConceptos = { id: number; name: string; nit: string };
 const CLASE_BOTON = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-700 transition hover:bg-ink-50";
 const CLASE_ARCHIVO = "rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white";
 
+/** Descarga la plantilla Excel sin abrir la ventana de carga. */
+export function DescargarPlantillaConceptosButton() {
+  return (
+    <a href="/config/conceptos-nomina/plantilla" download="Plantilla_Conceptos_Nomina.xlsx" className={CLASE_BOTON}>
+      <Icon name="download" size={13} /> Descargar plantilla Excel
+    </a>
+  );
+}
+
 export function ImportConceptosNominaButton() {
   const [open, setOpen] = useState(false);
   return (

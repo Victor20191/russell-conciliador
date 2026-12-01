@@ -9,7 +9,7 @@ import { PageSizeSelect, PaginationFooter, usePagination } from "@/components/pa
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmtDate } from "@/lib/format";
 import { eliminarConceptoNomina, eliminarConceptosNomina } from "@/app/actions/import-conceptos-nomina";
-import { ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
+import { DescargarPlantillaConceptosButton, ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
 import { EditarConceptoModal } from "./editar-concepto-modal";
 import type { AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import {
@@ -361,6 +361,7 @@ export default function ConceptosNominaClient({
                   clienteInicial={elegido?.id ?? null}
                 />
                 <ImportConceptosNominaButton />
+                <DescargarPlantillaConceptosButton />
               </div>
             ) : undefined
           }
