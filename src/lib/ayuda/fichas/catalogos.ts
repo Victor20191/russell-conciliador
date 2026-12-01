@@ -330,6 +330,19 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
           condiciones: [BLOQUEO_NOMINA_EN_FIRME],
           fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "eliminarConceptoNomina" },
         },
+        {
+          nombre: "Eliminar seleccionados",
+          queHace:
+            "Marca las casillas de los conceptos (la del encabezado marca los de la página; la barra ofrece seleccionar todos los de la lista) y elimínalos juntos, con todas sus cuentas, tras confirmar la lista.",
+          regla: REGLAS.editarModulo,
+          condiciones: [
+            "Solo se pueden marcar los conceptos de clientes que puedes editar.",
+            "La selección se vacía al cambiar de cliente o de búsqueda.",
+            "Todo o nada: si un cliente no se puede tocar, no se elimina ninguno.",
+            BLOQUEO_NOMINA_EN_FIRME,
+          ],
+          fuente: { archivo: `${ACCIONES}/import-conceptos-nomina.ts`, funcion: "eliminarConceptosNomina" },
+        },
       ],
     },
   ],

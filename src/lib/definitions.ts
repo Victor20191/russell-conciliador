@@ -681,6 +681,22 @@ export const EditarConceptoNominaSchema = z.object({
     .max(200, { error: "Demasiadas cuentas para un concepto." }),
 });
 
+// Eliminación en bloque de los conceptos de nómina seleccionados en la tabla: cada uno es su llave
+// exacta (cliente, código, dimensión y centro de costo).
+export const EliminarConceptosNominaSchema = z.object({
+  conceptos: z
+    .array(
+      z.object({
+        clienteId: z.coerce.number({ error: "Cliente inválido." }).int().positive({ error: "Cliente inválido." }),
+        codigo: z.string().trim().min(1, { error: "Concepto inválido." }).max(200),
+        agruparPor: z.enum(["codigo", "concepto", "cuenta"], { error: "Concepto inválido." }),
+        agrupador: TextoOpcionalSchema(120, "Centro de costo inválido."),
+      }),
+    )
+    .min(1, { error: "Selecciona al menos un concepto." })
+    .max(2000, { error: "Son demasiados conceptos para eliminar de una vez (máximo 2.000)." }),
+});
+
 /** Pareja activo → depreciación de la cédula de Activos fijos (4 dígitos → 6 dígitos). */
 export const ParDepreciacionSchema = z.object({
   moduloCodigo: z.string().trim().toUpperCase().min(2, { error: "Selecciona el módulo." }).max(10),

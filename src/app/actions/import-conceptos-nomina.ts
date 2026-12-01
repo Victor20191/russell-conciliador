@@ -58,7 +58,7 @@ import { cedulaModulo, cuentaAsignableCedula, cuentasCedula6, prefijosCuentaModu
 import { descriptorVigente } from "@/lib/parametros/cuentas-conciliacion";
 import { grupoConcepto, grupoPorSubcuentaPuc, sugerirGrupoConcepto } from "@/lib/modulos/nomina/grupos-concepto";
 import { planEdicionConcepto, sinFilasRepetidas, type EditarConceptoNominaInput } from "@/lib/modulos/nomina/editar-concepto";
-import { EditarConceptoNominaSchema } from "@/lib/definitions";
+import { EditarConceptoNominaSchema, EliminarConceptosNominaSchema } from "@/lib/definitions";
 import {
   claseDeCuentaCliente,
   destinoDeCuentaCliente,
@@ -563,6 +563,81 @@ export async function editarConceptoNomina(input: EditarConceptoNominaInput): Pr
     return { ok: true, message: "Concepto actualizado.", ...(avisos.length > 0 ? { avisos } : {}) };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("editarConceptoNomina", e) };
+  }
+}
+
+/**
+ * Borra en bloque los conceptos seleccionados en la tabla (cada uno por su llave exacta: cliente,
+ * código, dimensión y centro), con todas sus cuentas. Exige alcance sobre CADA cliente y respeta
+ * el bloqueo de las conciliaciones en firme; todo o nada, en una transacción.
+ */
+export async function eliminarConceptosNomina(input: {
+  conceptos: { clienteId: number; codigo: string; agruparPor: string; agrupador: string }[];
+}): Promise<{ ok: boolean; message: string }> {
+  const permiso = await authorizePermiso("modulos_datos:editar");
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  const parsed = EliminarConceptosNominaSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Selección inválida." };
+  // Una llave repetida en la selección cuenta una vez.
+  const porLlave = new Map(parsed.data.conceptos.map((c) => [`${c.clienteId}|${c.agruparPor}|${c.codigo}|${c.agrupador}`, c]));
+  const porCliente = new Map<number, (typeof parsed.data.conceptos)[number][]>();
+  for (const c of porLlave.values()) porCliente.set(c.clienteId, [...(porCliente.get(c.clienteId) ?? []), c]);
+  const clienteIds = [...porCliente.keys()];
+
+  const sinAlcance = await clientesSinAlcance(clienteIds);
+  if (sinAlcance.size > 0) {
+    const nombres = await prisma.client.findMany({ where: { id: { in: [...sinAlcance] } }, select: { name: true } });
+    return { ok: false, message: `No tienes permiso para configurar ${nombres.map((n) => `«${n.name}»`).join(", ") || "uno de los clientes"}. No se eliminó nada.` };
+  }
+
+  try {
+    const enFirme = await bloqueoMemoriaConceptosNomina(clienteIds);
+    if (enFirme) return { ok: false, message: enFirme };
+
+    const borradas = new Map<number, number>();
+    await prisma.$transaction(
+      async (tx) => {
+        for (const [clienteId, conceptos] of porCliente) {
+          for (let i = 0; i < conceptos.length; i += CLAVES_POR_BORRADO) {
+            const { count } = await tx.consolidacionModuloCliente.deleteMany({
+              where: {
+                clienteId,
+                moduloCodigo: MODULO_CONCEPTOS_NOMINA,
+                OR: conceptos.slice(i, i + CLAVES_POR_BORRADO).map((c) => ({ agruparPor: c.agruparPor, clasificador: c.codigo, agrupador: c.agrupador })),
+              },
+            });
+            borradas.set(clienteId, (borradas.get(clienteId) ?? 0) + count);
+          }
+        }
+      },
+      { maxWait: 5_000, timeout: TIMEOUT_ESCRITURA_MS },
+    );
+    const totalCuentas = [...borradas.values()].reduce((s, n) => s + n, 0);
+    if (totalCuentas === 0) return { ok: false, message: "Los conceptos seleccionados ya no existen. Recarga la página." };
+
+    const [user, clientes] = await Promise.all([
+      getCurrentUser(),
+      prisma.client.findMany({ where: { id: { in: clienteIds } }, select: { id: true, name: true } }),
+    ]);
+    const nombre = new Map(clientes.map((c) => [c.id, c.name]));
+    // Una entrada por cliente: misma acción que la papelera, para que el reporte de uso la cuente igual.
+    for (const [clienteId, conceptos] of porCliente) {
+      const codigos = conceptos.map((c) => `${c.codigo}${c.agrupador ? ` (${c.agrupador})` : ""}`);
+      await logAudit({
+        user: user?.name ?? "Sistema",
+        action: "ELIMINÓ concepto de nómina",
+        entity: nombre.get(clienteId) ?? `Cliente ${clienteId}`,
+        detail: `En bloque: ${conceptos.length} concepto(s) · ${borradas.get(clienteId) ?? 0} cuenta(s) · ${codigos.slice(0, 20).join(", ")}${codigos.length > 20 ? "…" : ""}`,
+        clientId: clienteId,
+      });
+    }
+
+    revalidatePath(PATH);
+    revalidatePath(RUTA_MODULO);
+    const conceptos = porLlave.size;
+    return { ok: true, message: `${conceptos} concepto(s) eliminado(s), con ${totalCuentas} cuenta(s).` };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("eliminarConceptosNomina", e) };
   }
 }
 

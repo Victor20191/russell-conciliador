@@ -8,7 +8,7 @@ import { Card, CardHeader, StatCard } from "@/components/ui";
 import { PageSizeSelect, PaginationFooter, usePagination } from "@/components/pagination-controls";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmtDate } from "@/lib/format";
-import { eliminarConceptoNomina } from "@/app/actions/import-conceptos-nomina";
+import { eliminarConceptoNomina, eliminarConceptosNomina } from "@/app/actions/import-conceptos-nomina";
 import { ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
 import { EditarConceptoModal } from "./editar-concepto-modal";
 import type { AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
@@ -74,6 +74,9 @@ function normalizarBusqueda(valor: string) {
 /** ¿La cuenta del cliente es de control (pasivo/activo/ingreso) y no del gasto? */
 const esControl = (cuentaCliente: string) => /^[1-4]/.test(cuentaCliente);
 
+/** Llave de una fila de la tabla: cliente, dimensión, código y centro. */
+const llaveFila = (r: Pick<ConceptoRow, "clienteId" | "agruparPor" | "codigo" | "agrupador">) => `${r.clienteId}:${r.agruparPor}:${r.codigo}:${r.agrupador}`;
+
 /**
  * Tablero de los conceptos de nómina cargados, por cliente: se carga en bloque, se revisa el
  * catálogo completo, se corrige un concepto suelto (nombre, grupo, centro y cuentas; también se
@@ -114,6 +117,10 @@ export default function ConceptosNominaClient({
   const [borrando, setBorrando] = useState<ConceptoRow | null>(null);
   const [editando, setEditando] = useState<ConceptoRow | null>(null);
   const [enProceso, iniciarBorrado] = useTransition();
+  // Selección para eliminar en bloque (llaves de fila). Se vacía al cambiar el cliente o la
+  // búsqueda: así nunca se borra algo que ya no está a la vista.
+  const [seleccion, setSeleccion] = useState<ReadonlySet<string>>(new Set());
+  const [confirmandoBloque, setConfirmandoBloque] = useState(false);
 
   // Conceptos del cliente elegido (o de todos): la base de la tabla Y de las tarjetas.
   const delCliente = useMemo(() => {
@@ -137,6 +144,48 @@ export default function ConceptosNominaClient({
 
   const pg = usePagination(filtradas);
   const buscando = busqueda.trim().length > 0;
+
+  // Selección: solo filas de clientes que se pueden editar.
+  const seleccionables = filtradas.filter((r) => puedeEditarCliente(r.clienteId));
+  const seleccionablesPagina = pg.pageItems.filter((r) => puedeEditarCliente(r.clienteId));
+  const seleccionadas = seleccionables.filter((r) => seleccion.has(llaveFila(r)));
+  const clientesSeleccionados = new Set(seleccionadas.map((r) => r.clienteId)).size;
+  const paginaCompleta = seleccionablesPagina.length > 0 && seleccionablesPagina.every((r) => seleccion.has(llaveFila(r)));
+  const paginaParcial = !paginaCompleta && seleccionablesPagina.some((r) => seleccion.has(llaveFila(r)));
+  const alternarFila = (r: ConceptoRow) =>
+    setSeleccion((previa) => {
+      const nueva = new Set(previa);
+      const llave = llaveFila(r);
+      if (nueva.has(llave)) nueva.delete(llave);
+      else nueva.add(llave);
+      return nueva;
+    });
+  const alternarPagina = () =>
+    setSeleccion((previa) => {
+      const nueva = new Set(previa);
+      for (const r of seleccionablesPagina) {
+        if (paginaCompleta) nueva.delete(llaveFila(r));
+        else nueva.add(llaveFila(r));
+      }
+      return nueva;
+    });
+  const confirmarBorradoBloque = () => {
+    const objetivo = seleccionadas;
+    if (objetivo.length === 0) return;
+    iniciarBorrado(async () => {
+      const res = await eliminarConceptosNomina({
+        conceptos: objetivo.map((r) => ({ clienteId: r.clienteId, codigo: r.codigo, agruparPor: r.agruparPor, agrupador: r.agrupador })),
+      });
+      if (res.ok) {
+        notifySuccess(res.message);
+        setConfirmandoBloque(false);
+        setSeleccion(new Set());
+        router.refresh();
+      } else {
+        notifyError(res.message);
+      }
+    });
+  };
 
   // Las tarjetas cuentan lo del cliente elegido; sin elegir, todo lo que el usuario alcanza.
   const base = cliente === "" ? rows : delCliente;
@@ -236,6 +285,7 @@ export default function ConceptosNominaClient({
               value={cliente}
               onChange={(evento) => {
                 setCliente(evento.target.value);
+                setSeleccion(new Set());
                 pg.resetToFirstPage();
               }}
               aria-label="Cliente cuyos conceptos se muestran"
@@ -257,6 +307,7 @@ export default function ConceptosNominaClient({
               value={busqueda}
               onChange={(evento) => {
                 setBusqueda(evento.target.value);
+                setSeleccion(new Set());
                 pg.resetToFirstPage();
               }}
               placeholder="Buscar por cliente, código, concepto, grupo, centro o cuenta…"
@@ -268,6 +319,7 @@ export default function ConceptosNominaClient({
                 type="button"
                 onClick={() => {
                   setBusqueda("");
+                  setSeleccion(new Set());
                   pg.resetToFirstPage();
                 }}
                 aria-label="Limpiar búsqueda"
@@ -281,10 +333,57 @@ export default function ConceptosNominaClient({
           <PageSizeSelect value={pg.pageSize} onChange={pg.setPageSize} />
         </div>
 
+        {seleccionadas.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-blue-200 bg-blue-50 px-4 py-2 text-[12.5px] text-navy-700">
+            <span className="font-semibold">
+              {seleccionadas.length} concepto(s) seleccionado(s)
+              {clientesSeleccionados > 1 ? ` de ${clientesSeleccionados} clientes` : ""}
+            </span>
+            {paginaCompleta && seleccionadas.length < seleccionables.length && (
+              <button
+                type="button"
+                onClick={() => setSeleccion(new Set(seleccionables.map(llaveFila)))}
+                className="font-semibold text-blue-700 underline-offset-2 hover:underline"
+              >
+                Seleccionar los {seleccionables.length} {buscando ? "que coinciden con la búsqueda" : "de la lista"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSeleccion(new Set())}
+              className="font-semibold text-ink-600 underline-offset-2 hover:underline"
+            >
+              Quitar selección
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmandoBloque(true)}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-err-600 px-3 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-err-400"
+            >
+              <Icon name="trash" size={13} /> Eliminar seleccionados
+            </button>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full min-w-[980px] text-[12.5px]">
             <thead>
               <tr className="border-b border-ink-100 text-left text-[11px] uppercase tracking-wider text-ink-500">
+                <th className="w-10 py-2 pl-4 pr-0">
+                  {seleccionablesPagina.length > 0 && (
+                    <input
+                      type="checkbox"
+                      checked={paginaCompleta}
+                      ref={(el) => {
+                        if (el) el.indeterminate = paginaParcial;
+                      }}
+                      onChange={alternarPagina}
+                      title={paginaCompleta ? "Quitar la selección de esta página" : "Seleccionar los conceptos de esta página"}
+                      aria-label={paginaCompleta ? "Quitar la selección de esta página" : "Seleccionar los conceptos de esta página"}
+                      className="h-3.5 w-3.5 cursor-pointer accent-navy-700"
+                    />
+                  )}
+                </th>
                 <th className="px-4 py-2 font-semibold">Cliente</th>
                 <th className="px-4 py-2 font-semibold">Código</th>
                 <th className="px-4 py-2 font-semibold">Concepto</th>
@@ -299,7 +398,7 @@ export default function ConceptosNominaClient({
             <tbody>
               {pg.pageItems.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
+                  <td colSpan={10} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
                     {cliente === ""
                       ? "Elige un cliente para ver sus conceptos de nómina."
                       : buscando
@@ -312,9 +411,20 @@ export default function ConceptosNominaClient({
               )}
               {pg.pageItems.map((r) => (
                 <tr
-                  key={`${r.clienteId}:${r.agruparPor}:${r.codigo}:${r.agrupador}`}
-                  className="border-b border-ink-50 last:border-0 hover:bg-ink-50"
+                  key={llaveFila(r)}
+                  className={`border-b border-ink-50 last:border-0 ${seleccion.has(llaveFila(r)) ? "bg-blue-50" : "hover:bg-ink-50"}`}
                 >
+                  <td className="w-10 py-2.5 pl-4 pr-0 align-middle">
+                    {puedeEditarCliente(r.clienteId) && (
+                      <input
+                        type="checkbox"
+                        checked={seleccion.has(llaveFila(r))}
+                        onChange={() => alternarFila(r)}
+                        aria-label={`Seleccionar el concepto ${r.codigo}${r.agrupador ? ` (${r.agrupador})` : ""} de ${r.clienteNombre}`}
+                        className="h-3.5 w-3.5 cursor-pointer accent-navy-700"
+                      />
+                    )}
+                  </td>
                   <td className="px-4 py-2.5">
                     <div className="font-medium text-ink-800">{r.clienteNombre}</div>
                     <div className="flex flex-wrap gap-x-2 tabular-nums text-[11px] text-ink-400">
@@ -415,6 +525,59 @@ export default function ConceptosNominaClient({
             router.refresh();
           }}
         />
+      )}
+
+      {confirmandoBloque && seleccionadas.length > 0 && (
+        <Modal
+          open
+          onClose={() => setConfirmandoBloque(false)}
+          title="Eliminar conceptos seleccionados"
+          size="md"
+          footer={
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmandoBloque(false)}
+                className="rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-700 transition hover:bg-ink-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarBorradoBloque}
+                disabled={enProceso}
+                className="rounded-md bg-err-600 px-3 py-1.5 text-[12.5px] font-semibold text-white transition hover:bg-err-400 disabled:opacity-60"
+              >
+                {enProceso ? "Eliminando…" : `Eliminar ${seleccionadas.length}`}
+              </button>
+            </div>
+          }
+        >
+          <div className="flex flex-col gap-2 text-[12.5px] leading-relaxed text-ink-600">
+            <p>
+              Se retirarán <span className="font-semibold text-ink-800">{seleccionadas.length} concepto(s)</span>
+              {clientesSeleccionados > 1 ? (
+                <> de <span className="font-semibold text-ink-800">{clientesSeleccionados} clientes</span></>
+              ) : (
+                <> de <span className="font-semibold text-ink-800">{seleccionadas[0].clienteNombre}</span></>
+              )}{" "}
+              con sus {seleccionadas.reduce((n, r) => n + r.cuentas.length, 0)} cuenta(s) asignada(s). Las filas de nómina
+              con esos conceptos dejarán de cruzar contra el balance hasta que vuelvas a asignarles cuenta. Los datos ya
+              cargados no se tocan. No se puede deshacer.
+            </p>
+            <div className="max-h-40 overflow-y-auto rounded-md border border-ink-150 bg-ink-50 px-3 py-2 text-[12px] tabular-nums text-ink-700">
+              {seleccionadas.slice(0, 30).map((r) => (
+                <div key={llaveFila(r)}>
+                  {r.codigo}
+                  {r.concepto ? ` · ${r.concepto}` : ""}
+                  {r.agrupador ? ` · centro ${r.agrupador}` : ""}
+                  {clientesSeleccionados > 1 ? ` · ${r.clienteNombre}` : ""}
+                </div>
+              ))}
+              {seleccionadas.length > 30 && <div className="text-ink-500">y {seleccionadas.length - 30} más…</div>}
+            </div>
+          </div>
+        </Modal>
       )}
 
       {borrando && (
