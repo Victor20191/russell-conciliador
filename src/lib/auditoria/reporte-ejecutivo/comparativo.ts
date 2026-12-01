@@ -21,6 +21,7 @@
 // Las dos listas que se comparan vienen SIN las cuentas de prueba ni genéricas
 // (`usuariosDelComparativo`); de eso se encarga `comparativo-servidor.ts`.
 import type { ConteoNombrado, ResumenUsoFactual } from "./metricas";
+import { parseRangoReporte } from "./rango";
 
 export type DireccionVariacion = "subio" | "bajo" | "igual";
 
@@ -235,6 +236,29 @@ export function periodoAnteriorIgual(params: {
     hasta: new Date(hastaPrevio),
     corte: abierto ? new Date(corte - desfase) : null,
   };
+}
+
+/** Un reporte medido con su período aún abierto: hasta dónde llegó y dónde se cortó el anterior. */
+export type CorteAbierto = {
+  /** Hasta dónde llegan las cifras del reporte (cuando se generó). */
+  corte: Date;
+  /** El período anterior de igual duración y el punto en que se cortó. */
+  anterior: { desde: Date; hasta: Date; corte: Date };
+};
+
+/**
+ * ¿El reporte generado en `generadoEn` midió un período que todavía no había terminado? Entonces
+ * su comparativo corta el período anterior en el mismo punto (`periodoAnteriorIgual`), y la
+ * pantalla lo avisa antes de mostrarlo. Misma cuenta que el servidor (días de `parseRangoReporte`);
+ * null si el período ya había terminado al generarlo.
+ */
+export function corteAbiertoDelReporte(params: { desde: string; hasta: string; generadoEn: string }): CorteAbierto | null {
+  const rango = parseRangoReporte(params.desde, params.hasta);
+  const corte = new Date(params.generadoEn);
+  if (!rango || Number.isNaN(corte.getTime())) return null;
+  const anterior = periodoAnteriorIgual({ desde: rango.desde, hasta: rango.hasta, corte });
+  if (!anterior?.corte) return null;
+  return { corte, anterior: { desde: anterior.desde, hasta: anterior.hasta, corte: anterior.corte } };
 }
 
 const formatoFechaHora = new Intl.DateTimeFormat("es-CO", {

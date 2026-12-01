@@ -7,6 +7,7 @@ import {
   basePersonasPequena,
   compararUso,
   concentracionOperaciones,
+  corteAbiertoDelReporte,
   diasDePeriodo,
   NOTA_SIN_CUENTAS_DE_PRUEBA,
   notaCorteMismoPunto,
@@ -519,5 +520,31 @@ describe("período anterior de igual duración", () => {
     expect(nota).toContain("se midió hasta el 23/11/2026");
     expect(nota).toContain("el anterior hasta el mismo punto (16/11/2026");
     expect(nota).toMatch(/6:40/);
+  });
+});
+
+describe("corteAbiertoDelReporte: aviso antes de ver un reporte con el período abierto", () => {
+  it("con el período terminando hoy, dice hasta dónde llegan las cifras y dónde se cortó el anterior", () => {
+    // El caso del usuario: 25-nov al 1-dic generado el 1-dic a las 10:28 a. m. de Colombia (15:28 UTC).
+    const aviso = corteAbiertoDelReporte({ desde: "2026-11-25", hasta: "2026-12-01", generadoEn: "2026-12-01T15:28:00.000Z" });
+    expect(aviso).not.toBeNull();
+    expect(aviso!.corte.toISOString()).toBe("2026-12-01T15:28:00.000Z");
+    expect(aviso!.anterior.desde.toISOString()).toBe("2026-11-18T00:00:00.000Z");
+    expect(aviso!.anterior.hasta.toISOString()).toBe("2026-11-24T23:59:59.999Z");
+    // El anterior, hasta la misma hora de su último día: 24-nov a las 10:28 a. m.
+    expect(aviso!.anterior.corte.toISOString()).toBe("2026-11-24T15:28:00.000Z");
+  });
+
+  it("con el período ya terminado al generarlo, no hay aviso", () => {
+    expect(corteAbiertoDelReporte({ desde: "2026-11-18", hasta: "2026-11-24", generadoEn: "2026-12-01T15:28:00.000Z" })).toBeNull();
+  });
+
+  it("un reporte guardado cuando el período seguía abierto conserva el aviso aunque hoy ya haya terminado", () => {
+    expect(corteAbiertoDelReporte({ desde: "2026-11-25", hasta: "2026-12-01", generadoEn: "2026-12-01T15:28:00.000Z" })).not.toBeNull();
+  });
+
+  it("fechas que no sirven no producen aviso", () => {
+    expect(corteAbiertoDelReporte({ desde: "2026-12-01", hasta: "2026-11-25", generadoEn: "2026-12-01T15:28:00.000Z" })).toBeNull();
+    expect(corteAbiertoDelReporte({ desde: "2026-11-25", hasta: "2026-12-01", generadoEn: "no-es-fecha" })).toBeNull();
   });
 });

@@ -15,6 +15,8 @@ import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { fmtCalendarDate, fmtDate, fmtDateTimeLong, fmtNum } from "@/lib/format";
 import { periodoAnteriorEnFechas } from "@/lib/auditoria/reporte-ejecutivo/rango";
+import { corteAbiertoDelReporte, type CorteAbierto } from "@/lib/auditoria/reporte-ejecutivo/comparativo";
+import { AvisoCorteAbierto } from "./aviso-corte-abierto";
 import { chevronDivulgacion } from "@/lib/ui/chevron-divulgacion";
 import type { SeccionNovedad } from "@/lib/auditoria/reporte-ejecutivo/omitir-novedades";
 import { NovedadesAOmitir, type CambioAOmitir } from "./novedades-a-omitir";
@@ -285,6 +287,15 @@ export function ReporteEjecutivoClient({
   const [meta, setMeta] = useState<MetaReporte | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
+  // Aviso del corte (período aún abierto al generar): se muestra antes del reporte y se acepta una vez.
+  const [avisoCorte, setAvisoCorte] = useState<CorteAbierto | null>(null);
+  const [avisoAbierto, setAvisoAbierto] = useState(false);
+  const [avisoAceptado, setAvisoAceptado] = useState(false);
+  /** Abre el reporte generado; si su período estaba abierto y no se ha aceptado el aviso, antes el aviso. */
+  const verReporteGenerado = () => {
+    if (avisoCorte && !avisoAceptado) setAvisoAbierto(true);
+    else setModalAbierto(true);
+  };
   const [configAbierto, setConfigAbierto] = useState(false);
   const [pdfPendiente, setPdfPendiente] = useState(false);
   const [correoPendiente, setCorreoPendiente] = useState(false);
@@ -400,7 +411,12 @@ export function ReporteEjecutivoClient({
       });
       setEnvioRegistrado(null);
       setConfigAbierto(false);
-      setModalAbierto(true);
+      // Con el período aún abierto, primero el aviso del corte; al aceptarlo, el reporte.
+      const aviso = corteAbiertoDelReporte({ desde, hasta, generadoEn: res.generatedAt });
+      setAvisoCorte(aviso);
+      setAvisoAceptado(false);
+      if (aviso) setAvisoAbierto(true);
+      else setModalAbierto(true);
     } catch (e) {
       if (!solicitud.signal.aborted && solicitudRef.current === solicitud) {
         setError(e instanceof Error ? e.message : "No se pudo generar el reporte.");
@@ -571,7 +587,7 @@ export function ReporteEjecutivoClient({
       <div className="flex flex-wrap items-center gap-2">
         {reporteVigente ? (
           <>
-            <button type="button" onClick={() => setModalAbierto(true)} className={BTN_PRIMARIO}>
+            <button type="button" onClick={verReporteGenerado} className={BTN_PRIMARIO}>
               <Icon name="eye" size={14} />
               Ver reporte
             </button>
@@ -1007,6 +1023,31 @@ export function ReporteEjecutivoClient({
           {error && <p className="text-[12.5px] text-err-700">{error}</p>}
         </div>
       </Modal>
+
+      {avisoCorte && (
+        <Modal
+          open={avisoAbierto}
+          onClose={() => setAvisoAbierto(false)}
+          title="Antes de ver el reporte"
+          size="2xl"
+          footer={
+            <button
+              type="button"
+              onClick={() => {
+                setAvisoAceptado(true);
+                setAvisoAbierto(false);
+                setModalAbierto(true);
+              }}
+              className={BTN_PRIMARIO}
+            >
+              <Icon name="check" size={14} />
+              Aceptar y ver el reporte
+            </button>
+          }
+        >
+          <AvisoCorteAbierto aviso={avisoCorte} />
+        </Modal>
+      )}
 
       {reporte && meta && (
         <Modal

@@ -146,6 +146,11 @@ destinatarios activos.
   quedan deshabilitados y la pantalla lo dice. Van en recuadros separados: «Enviar una
   prueba» (el campo del correo y su botón), «Enviar a la lista» (los correos activos y
   su botón), para que no se confunda a quién va cada uno, y «Ver o descargar».
+- **Aviso del corte:** si el período del reporte todavía no había terminado cuando se generó
+  (p. ej. termina hoy), antes de mostrarlo —en «Ver o descargar» y en «Enviar a la lista»— sale
+  «Antes de ver el reporte»: las cifras llegan hasta esa hora y el período anterior se mide solo
+  hasta la misma hora de su último día (`corteAbiertoDelReporte`), por eso puede verse menor que
+  en el tablero. Con «Aceptar y ver el reporte» aparece el reporte. La prueba se envía sin aviso.
 - **«Ver o descargar»** (tercer recuadro de «Enviar ahora»): «Ver reporte» genera el mismo
   reporte (período de arriba, sin lo marcado «Omitir») y abre la vista previa con «Copiar
   formato correo», «Descargar HTML», «Descargar PDF» y «Marcar como enviado» (constancia de una

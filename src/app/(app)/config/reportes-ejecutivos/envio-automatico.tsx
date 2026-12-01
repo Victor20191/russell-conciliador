@@ -23,6 +23,8 @@ import { Modal } from "@/components/modal";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { MAX_DIAS_RANGO, parseRangoReporte, periodoAnteriorEnFechas } from "@/lib/auditoria/reporte-ejecutivo/rango";
 import { chevronDivulgacion } from "@/lib/ui/chevron-divulgacion";
+import { corteAbiertoDelReporte } from "@/lib/auditoria/reporte-ejecutivo/comparativo";
+import { AvisoCorteAbierto } from "@/app/(app)/auditoria/adopcion/aviso-corte-abierto";
 import { fmtCalendarDate, fmtDateTime, fmtNum } from "@/lib/format";
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/client-notifications";
 import { destinatariosDeEnvio } from "@/lib/notificaciones/destinatarios";
@@ -875,6 +877,8 @@ function Envios({
   const [actualizarDatos, setActualizarDatos] = useState(false);
   const [generando, setGenerando] = useState(false);
   const [generado, setGenerado] = useState<ReporteManualGenerado | null>(null);
+  // Si el período seguía abierto al generarlo, primero se acepta el aviso del corte y luego se ve.
+  const [avisoAceptado, setAvisoAceptado] = useState(false);
   const [errorModal, setErrorModal] = useState<string | null>(null);
   // A dónde va la prueba: arranca con el correo de quien mira la pantalla y se puede cambiar.
   const [correoPrueba, setCorreoPrueba] = useState(panel.correoPrueba ?? "");
@@ -893,6 +897,10 @@ function Envios({
   const periodoComparado = !errorPeriodo ? periodoAnteriorEnFechas(desde, hasta) : null;
   // Volver a enviar días ya enviados se permite (p. ej. para corregir), pero se avisa.
   const repiteUltimo = Boolean(ultimoHasta && desde <= ultimoHasta && (!ultimoDesde || hasta >= ultimoDesde));
+  const avisoCorte = generado
+    ? corteAbiertoDelReporte({ desde: generado.desde, hasta: generado.hasta, generadoEn: generado.generatedAt })
+    : null;
+  const mostrarAviso = avisoCorte !== null && !avisoAceptado;
 
   const cancelarGeneracion = () => {
     solicitudRef.current?.abort();
@@ -938,6 +946,7 @@ function Envios({
         setErrorModal(res.message);
         return;
       }
+      setAvisoAceptado(false);
       setGenerado({ ...res, desde, hasta });
     } catch (e) {
       if (!solicitud.signal.aborted && solicitudRef.current === solicitud) {
@@ -1101,10 +1110,21 @@ function Envios({
       <Modal
         open={modalAbierto}
         onClose={cerrarModal}
-        title={generado ? "Revisar y enviar reporte para gerencia" : "Generar reporte para gerencia"}
-        size={generado ? "4xl" : "2xl"}
+        title={
+          generado
+            ? mostrarAviso
+              ? "Antes de ver el reporte"
+              : "Revisar y enviar reporte para gerencia"
+            : "Generar reporte para gerencia"
+        }
+        size={generado && !mostrarAviso ? "4xl" : "2xl"}
         footer={
-          generado ? (
+          generado && mostrarAviso ? (
+            <button type="button" onClick={() => setAvisoAceptado(true)} className={BTN_PRIMARIO}>
+              <Icon name="check" size={14} />
+              Aceptar y ver el reporte
+            </button>
+          ) : generado ? (
             <>
               <button
                 type="button"
@@ -1151,7 +1171,9 @@ function Envios({
           )
         }
       >
-        {generado ? (
+        {generado && avisoCorte && mostrarAviso ? (
+          <AvisoCorteAbierto aviso={avisoCorte} />
+        ) : generado ? (
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500">
               <span className="font-medium text-ink-700">Período: {textoPeriodo(generado.desde, generado.hasta)}</span>
