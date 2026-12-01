@@ -5,7 +5,7 @@ describe("enfoqueDeSubtotal", () => {
   it("subtotal al pie: muestra su bloque de arriba hasta el subtotal y lo resalta", () => {
     const e = enfoqueDeSubtotal({ filaSubtotal: 376, bloque: { desde: 370, hasta: 375, items: 6 } });
     expect(e).toMatchObject({ desde: 370, hasta: 376, destacada: 376 });
-    expect(e.etiqueta).toBe("Fila 376 y su bloque (filas 370 a 376)");
+    expect(e.etiqueta).toBe("Fila 376 del Excel y su bloque (filas 370 a 376)");
   });
 
   it("subtotal en cabeza: el tramo empieza en el subtotal", () => {

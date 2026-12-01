@@ -219,7 +219,7 @@ function DetalleObligaciones({ fila }: { fila: FilaObligacionesAntiguasMarcada }
       <table className="w-full text-[12px]">
         <thead className="bg-ink-50 text-left text-ink-500">
           <tr>
-            <th className="px-2.5 py-1.5 font-semibold">Fila</th>
+            <th className="px-2.5 py-1.5 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th>
             <th className="px-2.5 py-1.5 font-semibold">Documento</th>
             <th className="px-2.5 py-1.5 font-semibold">Vencimiento</th>
             <th className="px-2.5 py-1.5 text-right font-semibold">Días al corte</th>

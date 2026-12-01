@@ -43,7 +43,7 @@ export function ValidacionesActivosCard({ v }: { v: ValidacionesActivos }) {
               <table className="w-full text-[12px]">
                 <thead className="bg-ink-50 text-left text-ink-500">
                   <tr>
-                    <th className="px-2.5 py-1.5 font-semibold">Fila</th>
+                    <th className="px-2.5 py-1.5 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th>
                     <th className="px-2.5 py-1.5 font-semibold">Placa</th>
                     <th className="px-2.5 py-1.5 font-semibold">Descripción</th>
                     <th className="px-2.5 py-1.5 text-right font-semibold">Costo de adquisición</th>
@@ -75,7 +75,7 @@ export function ValidacionesActivosCard({ v }: { v: ValidacionesActivos }) {
               <table className="w-full text-[12px]">
                 <thead className="bg-ink-50 text-left text-ink-500">
                   <tr>
-                    <th className="px-2.5 py-1.5 font-semibold">Fila</th>
+                    <th className="px-2.5 py-1.5 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th>
                     <th className="px-2.5 py-1.5 font-semibold">Placa</th>
                     <th className="px-2.5 py-1.5 text-right font-semibold">Neto del archivo</th>
                     <th className="px-2.5 py-1.5 text-right font-semibold">Neto calculado</th>

@@ -3,7 +3,7 @@
 // alerta y la acción del detalle lo valida antes de consultar.
 //
 // Las filas se nombran por su número en la hoja original (`filaNum`), el mismo que ve el
-// usuario en Excel y en la columna «#» del detalle.
+// usuario en Excel y en la columna «Fila Excel» del detalle.
 import type { ControlGrupo } from "./subtotales";
 
 /** Lo que la tabla del borrador muestra al tocar una fila en una alerta. */
@@ -32,7 +32,7 @@ const esFila = (n: unknown): n is number => typeof n === "number" && Number.isIn
 
 /** Una sola fila del archivo. */
 export function enfoqueDeFila(fila: number): EnfoqueFilas {
-  return { filas: [fila], destacada: fila, etiqueta: `Fila ${fila} del archivo` };
+  return { filas: [fila], destacada: fila, etiqueta: `Fila ${fila} del Excel` };
 }
 
 /** Varias filas sueltas, en el orden del archivo y sin repetir. */
@@ -52,7 +52,7 @@ export function enfoqueDeSubtotal(g: Pick<ControlGrupo, "filaSubtotal" | "bloque
   const inicio = Math.min(g.bloque.desde, fila);
   const fin = Math.max(g.bloque.hasta, fila);
   if (fin - inicio + 1 <= MAX_FILAS_ENFOQUE) {
-    return { desde: inicio, hasta: fin, destacada: fila, etiqueta: `Fila ${fila} y su bloque (filas ${inicio} a ${fin})` };
+    return { desde: inicio, hasta: fin, destacada: fila, etiqueta: `Fila ${fila} del Excel y su bloque (filas ${inicio} a ${fin})` };
   }
   const alPie = fila === fin;
   const desde = alPie ? fin - MAX_FILAS_ENFOQUE + 1 : inicio;
@@ -61,7 +61,7 @@ export function enfoqueDeSubtotal(g: Pick<ControlGrupo, "filaSubtotal" | "bloque
     desde,
     hasta,
     destacada: fila,
-    etiqueta: `Fila ${fila} y las ${MAX_FILAS_ENFOQUE - 1} filas ${alPie ? "anteriores" : "siguientes"} de su bloque (el bloque va de la fila ${inicio} a la ${fin})`,
+    etiqueta: `Fila ${fila} del Excel y las ${MAX_FILAS_ENFOQUE - 1} filas ${alPie ? "anteriores" : "siguientes"} de su bloque (el bloque va de la fila ${inicio} a la ${fin})`,
   };
 }
 

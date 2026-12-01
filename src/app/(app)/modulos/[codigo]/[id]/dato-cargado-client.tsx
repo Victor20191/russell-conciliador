@@ -2682,7 +2682,7 @@ function DetalleTab({ columnas: columnasDelCargue, columnasVisibles, totalFilas,
         <table className="tabla-encabezado-fijo tabla-encabezado-doble w-full text-[12px]">
           <thead className="bg-ink-50 text-left text-ink-500">
             <tr>
-              <th className="px-2.5 py-2 font-semibold" title="Fila del archivo original, la misma que muestra Excel">#</th>
+              <th className="px-2.5 py-2 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th>
               {columnas.map((c) => (
                 <th key={c.nombre} className={`px-2.5 py-2 font-semibold ${esNum(c.tipo) ? "text-right" : ""}`}>
                   <EncabezadoOrdenable etiqueta={c.etiqueta} columna={c.nombre} orden={orden} onOrdenar={ordenarPor} numerica={esNum(c.tipo)} />
@@ -3828,7 +3828,7 @@ function NovedadesNominaPanel({ v }: { v: ValidacionesNomina }) {
         {v.netos.length === 0 ? <div className={ok}><IconoEnTexto name="check" />En las filas que traen devengo, deducción y neto, el neto cuadra.</div> : (
           <div className="overflow-x-auto rounded-md border border-ink-150">
             <table className="w-full text-[12px]">
-              <thead className="bg-ink-50 text-left text-ink-500"><tr><th className="px-2.5 py-1.5 font-semibold">Fila</th><th className="px-2.5 py-1.5 font-semibold">Cédula</th><th className="px-2.5 py-1.5 text-right font-semibold">Devengo</th><th className="px-2.5 py-1.5 text-right font-semibold">Deducción</th><th className="px-2.5 py-1.5 text-right font-semibold">Neto</th><th className="px-2.5 py-1.5 text-right font-semibold">Esperado</th></tr></thead>
+              <thead className="bg-ink-50 text-left text-ink-500"><tr><th className="px-2.5 py-1.5 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th><th className="px-2.5 py-1.5 font-semibold">Cédula</th><th className="px-2.5 py-1.5 text-right font-semibold">Devengo</th><th className="px-2.5 py-1.5 text-right font-semibold">Deducción</th><th className="px-2.5 py-1.5 text-right font-semibold">Neto</th><th className="px-2.5 py-1.5 text-right font-semibold">Esperado</th></tr></thead>
               <tbody>
                 {v.netos.slice(0, 200).map((n) => (
                   <tr key={n.filaNum} className="border-t border-ink-100">
@@ -5206,7 +5206,7 @@ function NovedadesTab({
             <div className="text-[12.5px] font-semibold text-err-700"><IconoEnTexto name="warn" />{novedades.negativos.length} {novedades.negativos.length === 1 ? "ítem" : "ítems"} con existencias o costos negativos</div>
             <div className="overflow-x-auto rounded-md border border-ink-150">
               <table className="w-full text-[12px]">
-                <thead className="bg-ink-50 text-left text-ink-500"><tr><th className="px-2.5 py-1.5 font-semibold">Fila</th><th className="px-2.5 py-1.5 font-semibold">Referencia</th><th className="px-2.5 py-1.5 font-semibold">Campo</th><th className="px-2.5 py-1.5 text-right font-semibold">Valor</th></tr></thead>
+                <thead className="bg-ink-50 text-left text-ink-500"><tr><th className="px-2.5 py-1.5 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th><th className="px-2.5 py-1.5 font-semibold">Referencia</th><th className="px-2.5 py-1.5 font-semibold">Campo</th><th className="px-2.5 py-1.5 text-right font-semibold">Valor</th></tr></thead>
                 <tbody>
                   {novedades.negativos.map((n, i) => (
                     <tr key={i} className="border-t border-ink-100">
@@ -5230,7 +5230,7 @@ function NovedadesTab({
         ) : (
           <div className="overflow-x-auto rounded-md border border-ink-150">
             <table className="w-full text-[12px]">
-              <thead className="bg-ink-50 text-left text-ink-500"><tr><th className="px-2.5 py-1.5 font-semibold">Fila</th><th className="px-2.5 py-1.5 font-semibold">Referencia</th><th className="px-2.5 py-1.5 text-right font-semibold">Esperado</th><th className="px-2.5 py-1.5 text-right font-semibold">Declarado</th></tr></thead>
+              <thead className="bg-ink-50 text-left text-ink-500"><tr><th className="px-2.5 py-1.5 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th><th className="px-2.5 py-1.5 font-semibold">Referencia</th><th className="px-2.5 py-1.5 text-right font-semibold">Esperado</th><th className="px-2.5 py-1.5 text-right font-semibold">Declarado</th></tr></thead>
               <tbody>
                 {novedades.descuadres.map((d, i) => (
                   <tr key={i} className="border-t border-ink-100">
@@ -5433,7 +5433,7 @@ function AlertasCostoCard({ alertas }: { alertas: NonNullable<NovedadesVm["alert
             <table className="w-full text-[12px]">
               <thead className="bg-ink-50 text-left text-ink-500">
                 <tr>
-                  <th className="px-2.5 py-1.5 font-semibold">Fila</th>
+                  <th className="px-2.5 py-1.5 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th>
                   <th className="px-2.5 py-1.5 font-semibold">Referencia</th>
                   <th className="px-2.5 py-1.5 font-semibold">Alerta</th>
                   <th className="px-2.5 py-1.5 text-right font-semibold">Cantidad</th>

@@ -86,7 +86,7 @@ function ModalAyuda({ onClose }: { onClose: () => void }) {
           mismo grupo que tiene justo encima (o debajo, si el subtotal va en cabeza). Solo se listan los que no cuadran.
           En Nómina solo se comparan los «Total» de un concepto; los de un empleado («TOTALES», «Total &lt;cédula&gt;»)
           quedan fuera del consolidado sin compararse.
-          «Fila N» es la fila de la hoja original, la misma que muestra Excel; en el borrador, al tocarla, el detalle
+          «Fila N del Excel» es el número de fila de la hoja original, el mismo que muestra Excel; en el borrador, al tocarla, el detalle
           muestra esa fila junto con su bloque.
         </p>
         <p>
@@ -200,8 +200,8 @@ export function ValidacionArchivo({
                 ? `declarado por los ${origen.archivos} archivos de la versión`
                 : gran.filaNum > 0
                   ? onVerFilas
-                    ? <><EnlaceFila texto={`fila ${gran.filaNum}`} titulo="Ver esta fila en el detalle" onClick={() => onVerFilas(enfoqueDeFila(gran.filaNum))} /> del archivo, fuera del consolidado</>
-                    : `fila ${gran.filaNum} del archivo, fuera del consolidado`
+                    ? <><EnlaceFila texto={`fila ${gran.filaNum} del Excel`} titulo="Ver esta fila en el detalle" onClick={() => onVerFilas(enfoqueDeFila(gran.filaNum))} />, fuera del consolidado</>
+                    : `fila ${gran.filaNum} del Excel, fuera del consolidado`
                   : "declarado por el archivo, fuera del consolidado"}{" · "}{itemsTxt})
             </span>
           </>
@@ -222,14 +222,14 @@ export function ValidacionArchivo({
                 <Fragment key={g.filaSubtotal}>
                   {`${i > 0 ? "; " : ""}${g.clasificador} — `}
                   <EnlaceFila
-                    texto={`fila ${g.filaSubtotal}`}
+                    texto={`fila ${g.filaSubtotal} del Excel`}
                     titulo="Ver esta fila en el detalle, con las filas que se le sumaron"
                     onClick={() => onVerFilas(enfoqueDeSubtotal(g))}
                   />
                   {`, archivo ${fmtContable(g.subtotalArchivo)} vs Σ ${fmtContable(g.sumaMovimientos)} (Δ ${fmtContable(g.diferencia ?? 0)})`}
                 </Fragment>
               ))
-            : gruposDescuadrados.slice(0, 6).map((g) => `${g.clasificador} — fila ${g.filaSubtotal}, archivo ${fmtContable(g.subtotalArchivo)} vs Σ ${fmtContable(g.sumaMovimientos)} (Δ ${fmtContable(g.diferencia ?? 0)})`).join("; ")}
+            : gruposDescuadrados.slice(0, 6).map((g) => `${g.clasificador} — fila ${g.filaSubtotal} del Excel, archivo ${fmtContable(g.subtotalArchivo)} vs Σ ${fmtContable(g.sumaMovimientos)} (Δ ${fmtContable(g.diferencia ?? 0)})`).join("; ")}
           {gruposDescuadrados.length > 6 ? "…" : "."}
           {onVerFilas && gruposDescuadrados.length > 1 && (
             <>

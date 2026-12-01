@@ -798,7 +798,7 @@ export default function BorradorModuloClient({
             <EfectoCarga efecto="informativa" />
             <span className="font-semibold"><IconoEnTexto name="warn" />{reconciliacion.filasOmitidasArriba} fila(s) con valor se excluyeron al leer (posible fila de datos por encima del inicio detectado).</span>
             {reconciliacion.muestra.length > 0 && (
-              <span className="ml-1">Filas: {reconciliacion.muestra.map((f) => `${f.filaNum} (${fmtContable(f.valor)})`).join(", ")}{reconciliacion.filasOmitidasArriba > reconciliacion.muestra.length ? "…" : ""}.</span>
+              <span className="ml-1">{reconciliacion.filasOmitidasArriba === 1 ? "Fila" : "Filas"} del Excel: {reconciliacion.muestra.map((f) => `${f.filaNum} (${fmtContable(f.valor)})`).join(", ")}{reconciliacion.filasOmitidasArriba > reconciliacion.muestra.length ? "…" : ""}.</span>
             )}
             <span className="ml-1">Revisa el archivo o el perfil de carga en Administración › Perfiles de carga.</span>
           </div>
@@ -862,6 +862,7 @@ export default function BorradorModuloClient({
               <IconoEnTexto name="warn" />{totalizadoras.length === 1 ? "Hay 1 fila que parece el TOTAL del archivo" : `Hay ${totalizadoras.length} filas que parecen el TOTAL del archivo`}, no un ítem.
             </span>
             <span className="ml-1">
+              {totalizadoras.length === 1 ? "Fila del Excel: " : "Filas del Excel: "}
               {totalizadoras.slice(0, 4).map((t) => `${t.filaNum} (${fmtContable(t.valor)} ≈ suma de las demás, ${fmtContable(t.resto)})`).join(", ")}
               {totalizadoras.length > 4 ? "…" : ""}.
             </span>
@@ -878,7 +879,7 @@ export default function BorradorModuloClient({
           <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
             <EfectoCarga efecto={negativosPidenComentario ? "cierre" : "informativa"} />
             <span className="font-semibold"><IconoEnTexto name="warn" />{resumen.negativosFilas} ítem(s) con existencias o costos negativos.</span>
-            <span className="ml-1">Filas: {[...new Set(negativos.slice(0, 8).map((n) => `${n.filaNum} (${n.etiqueta})`))].join(", ")}{resumen.negativosFilas > 8 ? "…" : ""}.</span>
+            <span className="ml-1">{resumen.negativosFilas === 1 ? "Fila" : "Filas"} del Excel: {[...new Set(negativos.slice(0, 8).map((n) => `${n.filaNum} (${n.etiqueta})`))].join(", ")}{resumen.negativosFilas > 8 ? "…" : ""}.</span>
             {negativosPidenComentario && <span className="ml-1">{AVISO_COMENTARIO_CIERRE}</span>}
           </div>
         )}
@@ -897,7 +898,7 @@ export default function BorradorModuloClient({
               <IconoEnTexto name="warn" />{a.referencias} {a.referencias === 1 ? "referencia" : "referencias"} · {a.etiqueta.toLowerCase()}
               {a.valorTotal !== 0 ? ` (valor total ${fmtContable(a.valorTotal)})` : ""}.
             </span>
-            <span className="ml-1">Filas: {a.filas.join(", ")}{a.referencias > a.filas.length ? "…" : ""}.</span>
+            <span className="ml-1">{a.referencias === 1 && a.filas.length === 1 ? "Fila" : "Filas"} del Excel: {a.filas.join(", ")}{a.referencias > a.filas.length ? "…" : ""}.</span>
             {alertasConComentario.includes(a.tipo) && <span className="ml-1">{AVISO_COMENTARIO_CIERRE}</span>}
           </div>
         ))}
@@ -1143,7 +1144,7 @@ export default function BorradorModuloClient({
           <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-navy-600 bg-blue-50 px-3 py-2 text-[12px] text-navy-800">
             <span>
               Viendo: <span className="font-semibold">{enfoque.etiqueta}</span>
-              {enfoque.destacada != null && <span className="text-navy-700"> · la fila {enfoque.destacada} va resaltada en la columna «#»</span>}.
+              {enfoque.destacada != null && <span className="text-navy-700"> · la fila {enfoque.destacada} va resaltada en la columna «Fila Excel»</span>}.
             </span>
             <button
               type="button"
@@ -1172,7 +1173,7 @@ export default function BorradorModuloClient({
                 <th className="w-8 px-2.5 py-2 text-center">
                   <input type="checkbox" checked={todasVistaSeleccionadas} onChange={alternarTodasVista} title="Seleccionar todo lo visible" className="cursor-pointer align-middle" />
                 </th>
-                <th className="px-2.5 py-2 font-semibold" title="Fila del archivo original, la misma que muestra Excel">#</th>
+                <th className="px-2.5 py-2 font-semibold" title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th>
                 {verMotivos && <th className="px-2.5 py-2 font-semibold">Novedad</th>}
                 {columnas.map((c) => (
                   <th key={c.nombre} title={c.calculada ? TITULO_DIFERENCIA : undefined} className={`px-2.5 py-2 font-semibold ${esNum(c.tipo) ? "text-right" : ""}`}>
@@ -1497,7 +1498,7 @@ function ReporteConErroresAviso({ reporte }: { reporte: ReporteConErrores }) {
           <ul className="ml-4 mt-0.5 list-disc">
             {d.grupos.slice(0, 5).map((g) => (
               <li key={`${g.documento}|${g.valor}`}>
-                {g.documento} · {fmtContable(g.valor)} en {g.terceros.map((t) => `${t.nombre ?? t.clave} (fila ${t.filas.join(", ")})`).join("; ")}
+                {g.documento} · {fmtContable(g.valor)} en {g.terceros.map((t) => `${t.nombre ?? t.clave} (${t.filas.length === 1 ? "fila" : "filas"} del Excel ${t.filas.join(", ")})`).join("; ")}
               </li>
             ))}
           </ul>
@@ -1523,7 +1524,8 @@ function VencimientosImposiblesAviso({ v }: { v: ReporteConErrores["vencimientos
         {v.cantidad.toLocaleString("es-CO")} {v.cantidad === 1 ? "documento tiene" : "documentos tienen"} un vencimiento imposible (antes de 1990 o más de 30 años después del corte)
       </span>
       <span>
-        {v.filas.slice(0, 8).map((f) => `fila ${f.filaNum} (${f.vencimiento})`).join(", ")}{v.cantidad > 8 ? "…" : ""}.
+        {v.cantidad === 1 ? "Fila del Excel: " : "Filas del Excel: "}
+        {v.filas.slice(0, 8).map((f) => `${f.filaNum} (${f.vencimiento})`).join(", ")}{v.cantidad > 8 ? "…" : ""}.
       </span>
       <span className="text-[11.5px]">
         No impide aprobar el borrador. Para cerrar la conciliación, el senior o gerente asignado al cliente tiene que aprobarlo con un comentario en Novedades.

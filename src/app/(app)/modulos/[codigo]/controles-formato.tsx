@@ -194,7 +194,7 @@ export function ControlesFormato({
               {!detalle && (
                 <>
                   {" "}
-                  {edades.diferencias.filas.slice(0, EN_RESUMEN).map((f) => `fila ${f.filaNum} (${f.tercero}${documentosDelBloque(f.documentos)}): total ${fmtContable(f.total)} vs Σ ${fmtContable(f.sumaEdades)}`).join("; ")}
+                  {edades.diferencias.filas.slice(0, EN_RESUMEN).map((f) => `fila ${f.filaNum} del Excel (${f.tercero}${documentosDelBloque(f.documentos)}): total ${fmtContable(f.total)} vs Σ ${fmtContable(f.sumaEdades)}`).join("; ")}
                   {edades.diferencias.cantidad > EN_RESUMEN ? "…" : "."}
                 </>
               )}
@@ -208,7 +208,7 @@ export function ControlesFormato({
             <table className="w-full text-[12px]">
               <thead className={encabezadoTabla}>
                 <tr>
-                  <th className={`${celda} font-semibold`}>Fila</th>
+                  <th className={`${celda} font-semibold`} title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th>
                   <th className={`${celda} font-semibold`}>Tercero</th>
                   <th className={`${celda} font-semibold`}>Documento</th>
                   <th className={`${celda} text-right font-semibold`}>Total</th>

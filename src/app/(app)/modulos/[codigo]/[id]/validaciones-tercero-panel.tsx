@@ -58,7 +58,7 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
               <div className="overflow-x-auto rounded-md border border-ink-150">
                 <table className="w-full text-[12px]">
                   <thead className={encabezadoTabla}>
-                    <tr><th className={`${celda} font-semibold`}>Fila</th><th className={`${celda} font-semibold`}>Tercero</th><th className={`${celda} font-semibold`}>Documento</th><th className={`${celda} font-semibold`}>Vencimiento</th><th className={`${celda} text-right font-semibold`}>Días en el archivo</th><th className={`${celda} text-right font-semibold`}>Días al corte</th></tr>
+                    <tr><th className={`${celda} font-semibold`} title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th><th className={`${celda} font-semibold`}>Tercero</th><th className={`${celda} font-semibold`}>Documento</th><th className={`${celda} font-semibold`}>Vencimiento</th><th className={`${celda} text-right font-semibold`}>Días en el archivo</th><th className={`${celda} text-right font-semibold`}>Días al corte</th></tr>
                   </thead>
                   <tbody>
                     {diasVsCorte.filas.map((f) => (
@@ -86,7 +86,7 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
               <div className="overflow-x-auto rounded-md border border-ink-150">
                 <table className="w-full text-[12px]">
                   <thead className={encabezadoTabla}>
-                    <tr><th className={`${celda} font-semibold`}>Fila</th><th className={`${celda} font-semibold`}>Tercero</th><th className={`${celda} font-semibold`}>Documento</th><th className={`${celda} font-semibold`}>Rango del archivo</th><th className={`${celda} text-right font-semibold`}>Días al corte</th></tr>
+                    <tr><th className={`${celda} font-semibold`} title="Número de fila en el archivo original, el mismo que muestra Excel">Fila Excel</th><th className={`${celda} font-semibold`}>Tercero</th><th className={`${celda} font-semibold`}>Documento</th><th className={`${celda} font-semibold`}>Rango del archivo</th><th className={`${celda} text-right font-semibold`}>Días al corte</th></tr>
                   </thead>
                   <tbody>
                     {edadVsCorte.filas.map((f) => (
@@ -113,7 +113,7 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
               <p className="mb-1 text-[11.5px] text-ink-500">Antes de 1990 o más de 30 años después del corte. Para cerrar la conciliación, el senior o gerente asignado al cliente lo aprueba con un comentario.</p>
               <ul className="flex flex-col gap-0.5 text-[12px] text-ink-700">
                 {vencimientosAtipicos.filas.map((f) => (
-                  <li key={f.filaNum}>Fila {f.filaNum} · {f.tercero}{f.documento ? ` · ${f.documento}` : ""}: vence el {fechaLegible(f.vencimiento)}.</li>
+                  <li key={f.filaNum}>Fila del Excel {f.filaNum} · {f.tercero}{f.documento ? ` · ${f.documento}` : ""}: vence el {fechaLegible(f.vencimiento)}.</li>
                 ))}
               </ul>
               <Mas cantidad={vencimientosAtipicos.cantidad} mostradas={vencimientosAtipicos.filas.length} />

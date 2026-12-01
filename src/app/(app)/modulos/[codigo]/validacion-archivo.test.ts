@@ -79,11 +79,12 @@ describe("ValidacionArchivo", () => {
     expect(html).toContain("2 subtotales de grupo no cuadran");
     // El panel y el aviso de subtotales lo dicen: 2 etiquetas.
     expect(html.match(/Informativa · no bloquea la carga/g)).toHaveLength(2);
-    expect(html).toMatch(/1500 — <button[^>]*title="Ver esta fila en el detalle, con las filas que se le sumaron"[^>]*>fila 376<\/button>, archivo/);
-    expect(html).toMatch(/<button[^>]*>fila 801<\/button>/);
+    // La fila se nombra como la ve el usuario en Excel.
+    expect(html).toMatch(/1500 — <button[^>]*title="Ver esta fila en el detalle, con las filas que se le sumaron"[^>]*>fila 376 del Excel<\/button>, archivo/);
+    expect(html).toMatch(/<button[^>]*>fila 801 del Excel<\/button>/);
     expect(html).toMatch(/<button[^>]*>Ver las 2 filas en el detalle<\/button>/);
     // El total del archivo también lleva a su fila.
-    expect(html).toMatch(/<button[^>]*title="Ver esta fila en el detalle"[^>]*>fila 26957<\/button> del archivo/);
+    expect(html).toMatch(/<button[^>]*title="Ver esta fila en el detalle"[^>]*>fila 26957 del Excel<\/button>, fuera del consolidado/);
   });
 });
 
@@ -100,7 +101,7 @@ describe("ValidacionArchivo · modo «cargado»", () => {
     expect(html).toContain("Cuadra:");
     expect(html).toContain("1.343 ítems cargados");
     expect(html).not.toContain("se cargarán");
-    expect(html).toContain("fila 1345 del archivo");
+    expect(html).toContain("fila 1345 del Excel");
     // Ya cargado no hay carga que bloquear: sin la etiqueta.
     expect(html).not.toContain("no bloquea la carga");
   });
