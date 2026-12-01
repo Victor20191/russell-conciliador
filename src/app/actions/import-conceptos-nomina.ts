@@ -349,22 +349,32 @@ export async function importarConceptosNomina(
       return { ok: false, message: "No hay conceptos para importar (¿quedaron solo los ejemplos?)." };
     }
 
-    // ---- Resolver el cliente de cada fila (por NIT o por código) ----
+    // ---- Resolver el cliente de cada fila (por NIT, código o, si es único, nombre exacto) ----
     const clientes = await prisma.client.findMany({ select: { id: true, code: true, name: true, nit: true } });
     const porNit = new Map<string, { id: number; name: string }>();
     const porCodigo = new Map<string, { id: number; name: string }>();
+    // Nombre → cliente; null si dos clientes se llaman igual (entonces el nombre no basta).
+    const porNombre = new Map<string, { id: number; name: string } | null>();
     for (const c of clientes) {
       const nit = claveNit(c.nit);
       if (nit) porNit.set(nit, { id: c.id, name: c.name });
       porCodigo.set(normalizar(c.code), { id: c.id, name: c.name });
+      const nombre = normalizar(c.name);
+      porNombre.set(nombre, porNombre.has(nombre) ? null : { id: c.id, name: c.name });
     }
     const problemas: ErrorImport[] = [];
     const entradas: EntradaResuelta[] = [];
     for (const f of filas) {
       const digitos = claveNit(f.cliente);
-      const cliente = (digitos ? porNit.get(digitos) : undefined) ?? porCodigo.get(normalizar(f.cliente));
+      const cliente = (digitos ? porNit.get(digitos) : undefined) ?? porCodigo.get(normalizar(f.cliente)) ?? porNombre.get(normalizar(f.cliente));
       if (!cliente) {
-        problemas.push({ hoja: HOJA_CONCEPTOS, fila: f.fila, mensaje: `No existe un cliente con NIT o código «${f.cliente}».` });
+        problemas.push({
+          hoja: HOJA_CONCEPTOS,
+          fila: f.fila,
+          mensaje: porNombre.get(normalizar(f.cliente)) === null
+            ? `Hay varios clientes llamados «${f.cliente}»: elígelo de la lista o escribe su NIT.`
+            : `No existe un cliente con NIT, código o nombre «${f.cliente}».`,
+        });
         continue;
       }
       entradas.push({ ...f, clienteId: cliente.id, nombreCliente: cliente.name, hoja: HOJA_CONCEPTOS });

@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import ExcelJS from "exceljs";
-import { completarNombresConceptos, conceptosFueraDelArchivo, parseConceptosNominaWorkbook, partirCuentas, planEscrituraConceptos, HOJA_CONCEPTOS, type FilaConceptoAEscribir } from "./conceptos-nomina";
+import { completarNombresConceptos, conceptosFueraDelArchivo, opcionClientePlantilla, valorClientePlantilla, parseConceptosNominaWorkbook, partirCuentas, planEscrituraConceptos, HOJA_CONCEPTOS, type FilaConceptoAEscribir } from "./conceptos-nomina";
 
 /** Encabezados de la plantilla RF-NOM-08 (cliente / grupo / código / nombre / cuenta del cliente + centro opcional). */
 const HEADERS = [
@@ -33,6 +33,20 @@ test("parsea conceptos de varios clientes con grupo, cuenta del cliente y centro
   expect(filas[0]).toMatchObject({ fila: 2, cliente: "900.451.227-3", grupo: "sueldos", codigo: "1", concepto: "Sueldo básico", cuentas: ["51050601"], agrupador: "" });
   expect(filas[1]).toMatchObject({ cliente: "C-1042", grupo: "auxilio_transporte", codigo: "2", cuentas: ["510595"], agrupador: "GYA" });
   expect(filas[2]).toMatchObject({ grupo: null, codigo: "2", cuentas: ["72052701"], agrupador: "MOD" });
+});
+
+test("cliente elegido de la lista («NOMBRE · NIT»): se lee el NIT; a mano, el valor tal cual", async () => {
+  expect(opcionClientePlantilla({ name: "KAKARAKA S.A.S.", nit: "800070771", code: "C-1127" })).toBe("KAKARAKA S.A.S. · 800070771");
+  expect(opcionClientePlantilla({ name: "SIN NIT", nit: "", code: "C-9" })).toBe("SIN NIT · C-9");
+  expect(valorClientePlantilla("KAKARAKA S.A.S. · 800070771")).toBe("800070771");
+  expect(valorClientePlantilla("INVERSIONES 2020 · C-9")).toBe("C-9");
+  expect(valorClientePlantilla(" 900.451.227-3 ")).toBe("900.451.227-3");
+  expect(valorClientePlantilla("KAKARAKA S.A.S.")).toBe("KAKARAKA S.A.S.");
+
+  const buf = await construir([["KAKARAKA S.A.S. · 800070771", "Sueldos", "001", "Sueldo básico", "51050601", null]]);
+  const { filas, errores } = await parseConceptosNominaWorkbook(buf);
+  expect(errores).toEqual([]);
+  expect(filas[0].cliente).toBe("800070771");
 });
 
 test("una fila admite varias cuentas separadas con «;» y las deduplica", async () => {

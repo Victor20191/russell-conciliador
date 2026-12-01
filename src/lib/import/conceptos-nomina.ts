@@ -3,7 +3,8 @@
 // la fila 2). Devuelve las filas crudas + errores de ESTRUCTURA.
 //
 // Columnas de la plantilla (las del documento de requisitos, en ese orden):
-//   cliente    → `cliente_id` (se resuelve por NIT o código en la Server Action)          *
+//   cliente    → `cliente_id`: la opción de la lista («NOMBRE · NIT»), el NIT, el código o   *
+//                el nombre exacto (se resuelve en la Server Action)
 //   grupo      → `grupo` (grupo de cuenta contable RF-NOM-02: sueldos, prima, cesantías…)
 //   código     → `clasificador` (la llave: en Nómina el clasificador ES el código)        (*)
 //   concepto   → `descripcion` (el nombre legible). Opcional desde el 5/Oct/2026: vacío, se
@@ -129,6 +130,25 @@ export function normalizarCodigoConcepto(v: string): string {
   return codigoConceptoCanonico(v);
 }
 
+/**
+ * Opción de la lista de clientes de la plantilla: «NOMBRE · NIT» (o el código, sin NIT). El nombre
+ * va primero para que, en Excel, escribir parte del nombre filtre la lista desplegable.
+ */
+export function opcionClientePlantilla(c: { name: string; nit: string; code: string }): string {
+  return `${c.name.trim()} · ${c.nit.trim() || c.code.trim()}`;
+}
+
+/**
+ * Lo que identifica al cliente en la celda de la plantilla: de una opción de la lista
+ * («KAKARAKA S.A.S. · 800070771») queda lo que va después del último «·» (el NIT o el código);
+ * un NIT, un código o un nombre escritos a mano quedan como vienen.
+ */
+export function valorClientePlantilla(texto: string): string {
+  const t = String(texto ?? "").trim();
+  const i = t.lastIndexOf("·");
+  return i >= 0 ? t.slice(i + 1).trim() : t;
+}
+
 /** Separa «510530 ; 720510» en cuentas normalizadas, sin repetir. Devuelve errores por parte. */
 export function partirCuentas(cuentaRaw: string): { cuentas: string[]; errores: string[] } {
   const partes = String(cuentaRaw ?? "").split(/[;|]/).map((c) => c.trim()).filter(Boolean);
@@ -227,7 +247,8 @@ export async function parseConceptosNominaWorkbook(
     const textoFila = ((row.values as ExcelJS.CellValue[]) ?? []).map((v) => celdaTexto(v)).join(" ");
     if (/EJEMPLO/i.test(textoFila)) continue;
 
-    const cliente = val(row, cols.cliente).trim();
+    // Elegido de la lista viene «NOMBRE · NIT»: se toma el NIT (o el código).
+    const cliente = valorClientePlantilla(val(row, cols.cliente));
     const codigo = normalizarCodigoConcepto(val(row, cols.codigo));
     const concepto = val(row, cols.concepto).trim();
     const cuentaRaw = val(row, cols.cuenta).trim();

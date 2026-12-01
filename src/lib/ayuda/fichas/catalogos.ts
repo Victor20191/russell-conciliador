@@ -280,7 +280,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         {
           nombre: "Cargar plantilla Excel",
           queHace:
-            "Importa la plantilla: cliente, grupo, código, nombre (opcional), cuenta del cliente o Russell (varias separadas con «;») y centro de costo. Una fila sin código pero con nombre se guarda por nombre.",
+            "Importa la plantilla: cliente, grupo, código, nombre (opcional), cuenta del cliente o Russell (varias separadas con «;») y centro de costo. Una fila sin código pero con nombre se guarda por nombre. El cliente se elige de la lista («NOMBRE · NIT») o se escribe su NIT, código o nombre exacto.",
           regla: REGLAS.editarModulo,
           condiciones: [
             "Todo o nada: con un solo error no se importa nada.",
@@ -303,7 +303,8 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         },
         {
           nombre: "Descargar plantilla Excel",
-          queHace: "Descarga la plantilla, con las listas de tus clientes y de las cuentas de Nómina.",
+          queHace:
+            "Descarga la plantilla, con las listas de tus clientes y de las cuentas de Nómina. La lista de clientes dice «NOMBRE · NIT» y va por nombre: en Excel de Microsoft 365, escribir parte del nombre o del NIT en la celda filtra la lista.",
           regla: REGLAS.descargarPlantillaConceptos,
         },
         {
