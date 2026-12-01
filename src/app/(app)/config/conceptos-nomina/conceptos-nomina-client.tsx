@@ -96,7 +96,22 @@ const etiquetaOrigen = (origen: string) => ETIQUETA_ORIGEN[origen] ?? origen;
 const CLASE_FILTRO =
   "min-w-0 rounded-md border border-ink-200 bg-white px-2 py-1.5 text-[12px] text-ink-700 outline-none focus:border-blue-400";
 
-/** Encabezado que ordena la tabla: clic = ascendente, otro = descendente, otro = orden original. */
+/** Columnas que se pueden ordenar, con su título (encabezados y selector «Ordenar por»). */
+const COLUMNAS_ORDEN: { id: ColumnaOrden; titulo: string }[] = [
+  { id: "cliente", titulo: "Cliente" },
+  { id: "codigo", titulo: "Código" },
+  { id: "concepto", titulo: "Concepto" },
+  { id: "grupo", titulo: "Grupo" },
+  { id: "centro", titulo: "Centro / clase" },
+  { id: "cuenta", titulo: "Cuenta del cliente → Russell" },
+  { id: "origen", titulo: "Origen" },
+  { id: "actualizado", titulo: "Actualizado" },
+];
+
+/**
+ * Encabezado que ordena la tabla: clic = de menor a mayor, otro = de mayor a menor, otro = orden
+ * original. Las dos flechas están siempre a la vista; la del sentido activo se resalta.
+ */
 function EncabezadoOrdenable({
   columna,
   titulo,
@@ -115,14 +130,13 @@ function EncabezadoOrdenable({
         type="button"
         onClick={() => onOrdenar(columna)}
         title={activo === "asc" ? "Ordenado de menor a mayor: clic para invertir" : activo === "desc" ? "Ordenado de mayor a menor: clic para quitar el orden" : `Ordenar por ${titulo.toLowerCase()}`}
-        className={`inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-navy-700 ${activo ? "text-navy-700" : ""}`}
+        className={`group inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 -mx-1 text-left uppercase tracking-wider transition hover:bg-ink-100 hover:text-navy-700 ${activo ? "bg-blue-50 text-navy-700" : ""}`}
       >
+        <span aria-hidden className="flex shrink-0 flex-col items-center leading-none">
+          <Icon name="chev-d" size={10} stroke={2.5} className={`rotate-180 ${activo === "asc" ? "text-navy-700" : "text-ink-300 group-hover:text-ink-500"}`} />
+          <Icon name="chev-d" size={10} stroke={2.5} className={`-mt-1 ${activo === "desc" ? "text-navy-700" : "text-ink-300 group-hover:text-ink-500"}`} />
+        </span>
         {titulo}
-        <Icon
-          name="chev-d"
-          size={11}
-          className={`shrink-0 transition ${activo ? "opacity-100" : "opacity-30"} ${activo === "asc" ? "rotate-180" : ""}`}
-        />
       </button>
     </th>
   );
@@ -454,6 +468,36 @@ export default function ConceptosNominaClient({
                 </select>
               </label>
             )}
+            <span aria-hidden className="h-5 w-px bg-ink-200" />
+            <label className="flex items-center gap-1.5">
+              <span className="font-semibold text-ink-700">Ordenar por</span>
+              <select
+                value={orden?.columna ?? ""}
+                onChange={(e) => {
+                  const columna = e.target.value as ColumnaOrden | "";
+                  setOrden(columna ? { columna, dir: orden?.dir ?? "asc" } : null);
+                  pg.resetToFirstPage();
+                }}
+                className={CLASE_FILTRO}
+              >
+                <option value="">Orden original</option>
+                {COLUMNAS_ORDEN.map((c) => <option key={c.id} value={c.id}>{c.titulo}</option>)}
+              </select>
+            </label>
+            {orden && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOrden({ ...orden, dir: orden.dir === "asc" ? "desc" : "asc" });
+                  pg.resetToFirstPage();
+                }}
+                title="Invertir el sentido"
+                className="inline-flex items-center gap-1 rounded-md border border-ink-200 bg-white px-2 py-1.5 text-[12px] text-ink-700 transition hover:bg-ink-100"
+              >
+                <Icon name="chev-d" size={11} stroke={2.5} className={orden.dir === "asc" ? "rotate-180" : ""} />
+                {orden.dir === "asc" ? "De menor a mayor" : "De mayor a menor"}
+              </button>
+            )}
             {(filtrando || buscando) && (
               <span className="text-ink-500">
                 {filtradas.length} de {delCliente.length} concepto(s)
@@ -526,14 +570,9 @@ export default function ConceptosNominaClient({
                     />
                   )}
                 </th>
-                <EncabezadoOrdenable columna="cliente" titulo="Cliente" orden={orden} onOrdenar={ordenarPor} />
-                <EncabezadoOrdenable columna="codigo" titulo="Código" orden={orden} onOrdenar={ordenarPor} />
-                <EncabezadoOrdenable columna="concepto" titulo="Concepto" orden={orden} onOrdenar={ordenarPor} />
-                <EncabezadoOrdenable columna="grupo" titulo="Grupo" orden={orden} onOrdenar={ordenarPor} />
-                <EncabezadoOrdenable columna="centro" titulo="Centro / clase" orden={orden} onOrdenar={ordenarPor} />
-                <EncabezadoOrdenable columna="cuenta" titulo="Cuenta del cliente → Russell" orden={orden} onOrdenar={ordenarPor} />
-                <EncabezadoOrdenable columna="origen" titulo="Origen" orden={orden} onOrdenar={ordenarPor} />
-                <EncabezadoOrdenable columna="actualizado" titulo="Actualizado" orden={orden} onOrdenar={ordenarPor} />
+                {COLUMNAS_ORDEN.map((c) => (
+                  <EncabezadoOrdenable key={c.id} columna={c.id} titulo={c.titulo} orden={orden} onOrdenar={ordenarPor} />
+                ))}
                 <th className="px-4 py-2 text-right font-semibold">Acciones</th>
               </tr>
             </thead>

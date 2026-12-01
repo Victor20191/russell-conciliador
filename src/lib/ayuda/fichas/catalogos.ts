@@ -269,7 +269,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
         {
           nombre: "Ordenar por una columna",
           queHace:
-            "Clic en el título de una columna: primero de menor a mayor, luego de mayor a menor y luego vuelve al orden original. Los vacíos (sin nombre, sin grupo, para todos los centros) quedan al final.",
+            "Clic en el título de una columna (las flechas a su izquierda marcan el sentido): primero de menor a mayor, luego de mayor a menor y luego vuelve al orden original. También con «Ordenar por» en la franja de filtros, con su botón para invertir el sentido. Los vacíos (sin nombre, sin grupo, para todos los centros) quedan al final.",
           regla: REGLAS.verConceptosNomina,
         },
       ],
