@@ -19,6 +19,7 @@ import { grupoSinNombreDe, opcionesNombreClasificador, type GrupoSinNombre } fro
 import { agruparPorDisponiblesLote, cargarResumenBorrador, filasDelLote } from "@/lib/modulos/borrador-servidor";
 import { agruparPorDeLote, agruparPorMapeadas, etiquetaAgruparPor } from "@/lib/modulos/nomina/agrupar-por";
 import { leerContenidoDeLote } from "@/lib/modulos/ingresos/contenido-archivo";
+import { respondioSinTotal, totalReconocido } from "@/lib/modulos/total-reconocido";
 import { leerContenidoActivosDeLote } from "@/lib/modulos/activos/contenido-archivo";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
 import { leerPropuestaFormatoManualDeLote } from "@/lib/modulos/formatos-manuales";
@@ -227,6 +228,20 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
     // Nómina: una cédula con más de un nombre de empleado también bloquea aprobar.
     descriptor.nomina ? cedulasConVariosNombresDelLote(loteId) : Promise.resolve([]),
   ]);
+  // «No trae total» en la carga y, aun así, la lectura reconoció una fila que es el total: el control
+  // se conserva y el borrador avisa de qué fila salió. Solo entonces se trae esa fila con sus textos.
+  const filaGranTotal = resumen.control.granTotal?.filaNum ?? null;
+  const filaDelTotal = filaGranTotal != null && respondioSinTotal(lote.specJson, lote.origenExtraccion)
+    ? await prisma.moduloImportacionStaging.findFirst({
+        where: { loteId, filaNum: filaGranTotal, tipoFila: "total" },
+        select: { filaNum: true, clasificador: true, datos: true, motivoTipoFila: true, tipoFilaForzado: true },
+      })
+    : null;
+  const avisoTotalReconocido = totalReconocido(
+    descriptor,
+    lote,
+    filaDelTotal && { ...filaDelTotal, datos: (filaDelTotal.datos ?? {}) as Record<string, unknown>, motivo: filaDelTotal.motivoTipoFila },
+  );
   const columnasLote = (lote.specJson as { columnas?: Record<string, number> } | null)?.columnas;
   const mapeadas = agruparPorMapeadas(columnasLote);
   const agruparPorVm = descriptor.consolidado && agruparPor && agruparPorConDatos
@@ -284,6 +299,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
         reconciliacion={reconciliacion}
         anexo={anexo}
         contenido={descriptor.confirmarContenidoEnCarga ? leerContenidoDeLote(lote.specJson) : null}
+        totalReconocido={avisoTotalReconocido}
         contenidoActivos={descriptor.confirmarContenidoActivosEnCarga ? leerContenidoActivosDeLote(lote.specJson) : null}
         sinNombre={[...gruposSinNombre].map(([grupo, g]) => ({ grupo, filas: g.filas, total: Math.round(g.total * 100) / 100 }))}
         opcionesNombre={opcionesNombre}

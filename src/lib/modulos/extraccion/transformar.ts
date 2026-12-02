@@ -186,6 +186,38 @@ function esAgrupadoraPorNegrita(negritaFila: boolean[] | undefined, spec: SpecMo
 }
 
 /**
+ * Con el valor por FÓRMULA no hay una celda del valor: la negrita se mira en las columnas que la
+ * forman. La fila cuenta si TODAS sus celdas de la fórmula con número van en negrita, salvo que
+ * traiga su propio documento (una factura resaltada sigue siendo una factura; «Nro. Clientes» en
+ * esa columna no es un documento). Si más de la mitad de las filas van así, la negrita es el
+ * estilo del reporte y no separa nada. `esDato` descarta encabezados y pies. Devuelve los índices
+ * de la hoja.
+ */
+function filasEnNegritaPorFormula(
+  hoja: GridHoja,
+  spec: SpecModulo,
+  formula: readonly { columna: number }[],
+  esDato: (fila: CeldaCruda[], r: number) => boolean,
+): Set<number> {
+  const enNegrita = new Set<number>();
+  if (!hoja.negrita) return enNegrita;
+  const colDocumento = spec.columnas.documento ?? 0;
+  let conValor = 0;
+  let resaltadas = 0;
+  for (let r = Math.max(0, spec.primeraFilaDatos - 1); r < hoja.filas.length; r++) {
+    const fila = hoja.filas[r] ?? [];
+    const conNumero = formula.filter((t) => aNumero(celda(fila, t.columna)) != null);
+    if (conNumero.length === 0 || !esDato(fila, r)) continue;
+    conValor++;
+    if (!conNumero.every((t) => hoja.negrita?.[r]?.[t.columna - 1] === true)) continue;
+    resaltadas++;
+    if (/\d/.test(aTexto(celda(fila, colDocumento)) ?? "")) continue;
+    enNegrita.add(r);
+  }
+  return resaltadas * 2 > conValor ? new Set() : enNegrita;
+}
+
+/**
  * Aplica un spec a una hoja y devuelve las filas del módulo. Puro y determinista.
  */
 export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo, hoja: GridHoja): ResultadoTransformModulo {
@@ -443,7 +475,8 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   // lee en todas las filas, pero solo se usa en las que la detección deja como total.
   const colImporteTotal = spec.subtotales !== "nunca" ? (spec.subtotalesImporteColumna ?? 0) : 0;
   // Filas en negrita cuya clasificación se decide DESPUÉS de detectar subtotales (ver
-  // «negrita diferida» más abajo). Solo en módulos con `usarNegritaComoEstructura`.
+  // «negrita diferida» más abajo). En los módulos con `usarNegritaComoEstructura` y, en todos,
+  // con el valor por fórmula.
   const negritaDiferida = new Set<number>();
   // Modo "manual" de subtotales: columna (1-based del ARCHIVO, no necesariamente mapeada a
   // un rol) cuyo contenido marca las filas de subtotal.
@@ -529,6 +562,9 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   // Cada término se lee como un importe más —con el signo del archivo y su divisa— y el resultado
   // ocupa el lugar de la columna del valor; los términos quedan en `datos._formula` como evidencia.
   const formulaValor = tieneValorFormula(spec) ? spec.valorFormula : null;
+  const negritaDeFormula = formulaValor
+    ? filasEnNegritaPorFormula(hoja, spec, formulaValor, (fila, r) => !esPieDeReporte(fila) && !esFilaDeEncabezado(fila) && !repiteElEncabezado(fila, r))
+    : new Set<number>();
   const encabezadoHoja = hoja.filas[spec.filaEncabezado - 1] ?? [];
   const letraHoja = (columna: number): string => letraColumnaModulo(columna + (hoja.columnaInicial ?? 0));
   const claveTermino = (columna: number): string => claveTerminoFormula(columna, letraHoja, encabezadoHoja);
@@ -557,7 +593,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
       const fila = hoja.filas[r] ?? [];
       if (esPieDeReporte(fila) || esFilaDeEncabezado(fila) || repiteElEncabezado(fila, r)) continue;
       if ((spec.subtotalesColumna ?? 0) >= 1 && spec.subtotalesFila === filaFisicaDe(r)) continue;
-      if (esAgrupadoraPorNegrita(hoja.negrita?.[r], spec, descriptor, fila)) continue;
+      if (esAgrupadoraPorNegrita(hoja.negrita?.[r], spec, descriptor, fila) || negritaDeFormula.has(r)) continue;
       const rotulo = clasCol >= 1 ? aTexto(celda(fila, clasCol)) : null;
       if (rotulo != null && esTotal(rotulo)) continue;
       if (formulaValor) {
@@ -1201,13 +1237,17 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
       continue;
     }
 
-    const enNegrita = !marcaManualExacta && esAgrupadoraPorNegrita(hoja.negrita?.[r], spec, descriptor, fila);
+    const enNegritaClave = !marcaManualExacta && esAgrupadoraPorNegrita(hoja.negrita?.[r], spec, descriptor, fila);
+    const enNegritaFormula = !marcaManualExacta && !enNegritaClave && negritaDeFormula.has(r);
+    const enNegrita = enNegritaClave || enNegritaFormula;
     const omitidaPorNegrita = enNegrita && descriptor.negritaComoOmitida === true;
     // Con `usarNegritaComoEstructura` la negrita NO decide aquí. La fila entra como
     // CANDIDATA —movimiento con la señal de negrita— para que la detección de subtotales
     // pueda reconocer el gran total que el ERP imprime en negrita al pie. Si no resulta
     // subtotal, recupera su clasificación de siempre justo después de detectar.
-    const diferir = (enNegrita && !omitidaPorNegrita && descriptor.usarNegritaComoEstructura === true)
+    // Con el valor por fórmula se difiere en todos los módulos: excluirla de una vez dejaba sin
+    // control el «TOTAL GENERAL» en negrita que la lectura sí reconoce por su rótulo.
+    const diferir = (enNegrita && !omitidaPorNegrita && (descriptor.usarNegritaComoEstructura === true || enNegritaFormula))
       // El «Total» suelto también espera a la detección; si no resulta subtotal, vuelve a ser
       // lo que era —una fila sin dueño— y nunca imputa.
       || rotuloTotalSuelto != null || rotuloTotalInventario != null;
@@ -1217,6 +1257,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     if (enNegrita && !diferir) filasExcluidas++;
     else filasLeidas++;
     if (diferir) negritaDiferida.add(filas.length);
+    if (enNegritaFormula) motivoAlDegradar.set(filas.length, "negrita");
     if (rotuloTotalSuelto != null) motivoAlDegradar.set(filas.length, "sin_identificador");
     if (rotuloTotalInventario != null) motivoAlDegradar.set(filas.length, "sin_producto");
     // Saldo del proveedor impreso en la 1.ª fila de su bloque (SIIGO): control, nunca imputa.

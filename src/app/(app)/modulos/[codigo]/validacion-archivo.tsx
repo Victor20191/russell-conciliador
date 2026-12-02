@@ -24,6 +24,7 @@ import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { fmtContable, fmtNum } from "@/lib/format";
 import { TOLERANCIA_CONTROL, type ControlSubtotales } from "@/lib/modulos/subtotales";
+import type { TotalReconocido } from "@/lib/modulos/total-reconocido";
 import type { OrigenTotalDeclarado } from "@/lib/modulos/validacion-cargue";
 import { ControlesFormato } from "./controles-formato";
 import { EfectoCarga } from "@/components/efecto-carga";
@@ -58,6 +59,29 @@ function EnlaceFila({ texto, titulo, onClick }: { texto: string; titulo: string;
   );
 }
 
+/** «No trae total» en la carga, y la lectura reconoció una fila que sí lo es: qué fila y con qué cuenta. */
+function AvisoTotalReconocido({ total, onVerFilas }: { total: TotalReconocido; onVerFilas?: (enfoque: EnfoqueFilas) => void }) {
+  const fila = `fila ${total.filaNum} del Excel`;
+  return (
+    <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] text-warn-700">
+      <span className="font-semibold">Total reconocido por el aplicativo.</span>{" "}
+      En la carga se respondió «No trae total», pero la{" "}
+      {onVerFilas
+        ? <EnlaceFila texto={fila} titulo="Ver esta fila en el detalle" onClick={() => onVerFilas(enfoqueDeFila(total.filaNum))} />
+        : fila}{" "}
+      {total.por === "texto"
+        ? <>dice <span className="font-semibold">«{total.rotulo}»</span></>
+        : total.por === "rotulo"
+          ? "está rotulada como total"
+          : "tiene un importe que corresponde a la suma de las filas"}
+      : se compara como control y no se suma al detalle.
+      {total.formula && (
+        <> Su importe no está en una sola celda: se calcula como en cada fila (<span className="font-semibold">{total.formula}</span>).</>
+      )}
+    </div>
+  );
+}
+
 function ModalAyuda({ onClose }: { onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="Cómo leer la validación del archivo" size="lg">
@@ -67,7 +91,8 @@ function ModalAyuda({ onClose }: { onClose: () => void }) {
           propio archivo trae con el total de su detalle. Se reconoce por rótulo («Total», «Subtotal») o, cuando el
           archivo cierra con un cuadro sin rótulos, porque su cifra equivale exactamente a la suma del detalle que tiene
           encima. Esa fila y el resto del cuadro de cierre quedan <span className="font-semibold">fuera del consolidado</span>:
-          si entraran como ítems, el módulo quedaría al doble.
+          si entraran como ítems, el módulo quedaría al doble. Si en la carga se respondió «No trae total» y aun así se
+          reconoce una, se compara igual y el borrador avisa de qué fila salió.
         </p>
         <p>
           <span className="font-semibold text-ink-800">«Σ movimientos»</span> — lo que realmente se carga: los
@@ -112,6 +137,7 @@ export function ValidacionArchivo({
   modo = "borrador",
   origen,
   controlesFormato,
+  totalReconocido,
   onVerFilas,
 }: {
   control: ControlSubtotales;
@@ -126,6 +152,11 @@ export function ValidacionArchivo({
    * verifican que el detalle se repartió bien, no solo que suma lo mismo.
    */
   controlesFormato?: ControlesFormatoCartera | null;
+  /**
+   * Borrador: en la carga se respondió «No trae total» y la lectura reconoció una fila que sí lo es.
+   * El control se conserva; el aviso dice de dónde salió el total.
+   */
+  totalReconocido?: TotalReconocido | null;
   /**
    * Borrador: «fila N» lleva a esa fila en el detalle (un subtotal, junto con su bloque). Sin ella
    * —el cargue ya promovido— la fila se nombra como texto.
@@ -207,6 +238,10 @@ export function ValidacionArchivo({
           </>
         )}
       </div>
+
+      {totalReconocido && gran != null && totalReconocido.filaNum === gran.filaNum && (
+        <AvisoTotalReconocido total={totalReconocido} onVerFilas={onVerFilas} />
+      )}
 
       {controlesFormato && <ControlesFormato controles={controlesFormato} />}
 

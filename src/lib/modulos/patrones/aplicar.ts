@@ -451,9 +451,10 @@ const MAX_FILA_HOJA = 1_048_576;
  * - **Sí**: la celda (columna + fila) que ubicó el analista es el gran total del archivo. El modo
  *   de detección del patrón se conserva, así los subtotales por grupo se siguen reconociendo; el
  *   servidor vuelve a leer esa celda del original antes de transformar.
- * - **No**: sin coordenada ni control del total. Un patrón «manual» exige coordenada, así que ese
- *   cargue se lee «por rótulo»: solo las filas rotuladas «Total/Subtotal» salen del detalle, para
- *   no contarlas dos veces.
+ * - **No**: sin coordenada. Un patrón «manual» exige coordenada, así que ese cargue se lee «por
+ *   rótulo»: solo las filas rotuladas «Total/Subtotal» salen del detalle, para no contarlas dos
+ *   veces. Si la lectura reconoce por sí misma el total del archivo, el borrador igual lo compara y
+ *   avisa de qué fila salió (`total-reconocido.ts`).
  *
  * En los dos casos, si el patrón «manual» marca sus filas de total con un rótulo («la columna D
  * cuando contiene "Total cliente"»), esa marcadora se conserva aparte (`subtotalesMarcaColumna`):

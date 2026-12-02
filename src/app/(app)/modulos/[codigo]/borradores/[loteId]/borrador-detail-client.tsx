@@ -27,6 +27,8 @@ import { rolDeAgruparPor, type AgruparPorNomina } from "@/lib/modulos/nomina/agr
 import type { ReconciliacionModulo } from "@/lib/modulos/extraccion/transformar";
 import { aplicarCambiosBorradorModulo, cambiarAgruparPorBorrador, cargarBorradorModulo, descartarBorradorModulo, filasBorradorModulo } from "@/app/actions/modulos-datos";
 import { NotasCargaModulo } from "../../notas-carga-modulo";
+import { inflacionPorTotales } from "@/lib/modulos/fila-totalizadora";
+import type { TotalReconocido } from "@/lib/modulos/total-reconocido";
 import { ValidacionArchivo } from "../../validacion-archivo";
 import type { EnfoqueFilas } from "@/lib/modulos/enfoque-filas";
 import { EfectoCarga } from "@/components/efecto-carga";
@@ -160,6 +162,7 @@ export default function BorradorModuloClient({
   anexo,
   contenidoActivos,
   contenido = null,
+  totalReconocido = null,
   sinNombre = [],
   opcionesNombre = [],
   version,
@@ -206,6 +209,8 @@ export default function BorradorModuloClient({
   contenidoActivos?: ContenidoActivos | null;
   /** Ingresos: qué declaró el analista que trae el archivo y qué se hizo con el signo. */
   contenido?: SignoContenido | null;
+  /** En la carga se respondió «No trae total» y la lectura reconoció la fila que sí lo es. */
+  totalReconocido?: TotalReconocido | null;
   /** Filas «(sin clasificar)» y «GLOBAL» (nombradas por el sistema), a las que se les puede poner nombre. */
   sinNombre?: GrupoSinNombreVm[];
   /** Nombres que se ofrecen: los del cargue destino del anexo y los de la memoria del cliente. */
@@ -425,6 +430,7 @@ export default function BorradorModuloClient({
   // costo, filas que parecen el gran total y subtotales que no cuadran): las calcula el servidor
   // al abrir. `alertasCosto` es null en los módulos que no las calculan.
   const { negativos, descuadres, totalizadoras } = resumen;
+  const totalesRepetidos = Math.max(0, ...totalizadoras.map((t) => t.repetidas));
   const alertasCosto = (resumen.alertasCosto ?? []).filter((a) => a.referencias > 0);
   const resumenValidacion = { items: totalItems, sumaMovimientos: total };
   // Los negativos piden comentario al cerrar: «Valores negativos» en Inventarios, «Activos con costo o
@@ -860,10 +866,14 @@ export default function BorradorModuloClient({
               {totalizadoras.slice(0, 4).map((t) => `${t.filaNum} (${fmtContable(t.valor)} ≈ suma de las demás, ${fmtContable(t.resto)})`).join(", ")}
               {totalizadoras.length > 4 ? "…" : ""}.
             </span>
-            <span className="ml-1">Se está sumando al total: si es el gran total del ERP, omítela con «Omitir» o el módulo quedará al doble.</span>
+            <span className="ml-1">
+              {totalesRepetidos > 1
+                ? `El mismo total viene ${totalesRepetidos} veces y se está sumando: si es el gran total del ERP, omite todas con «Omitir» o el módulo quedará ${inflacionPorTotales(totalesRepetidos)}.`
+                : `Se está sumando al total: si es el gran total del ERP, omítela con «Omitir» o el módulo quedará ${inflacionPorTotales(1)}.`}
+            </span>
           </div>
         )}
-        <ValidacionArchivo control={control} resumen={resumenValidacion} controlesFormato={controlesFormato} onVerFilas={verFilas} />
+        <ValidacionArchivo control={control} resumen={resumenValidacion} controlesFormato={controlesFormato} totalReconocido={totalReconocido} onVerFilas={verFilas} />
         {hayCambiosFilas && (
           <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-1.5 text-[11.5px] text-warn-700">
             Los controles del archivo y las novedades se calcularon sobre lo guardado: guarda los cambios para recalcularlos.

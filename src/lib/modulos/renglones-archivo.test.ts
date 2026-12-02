@@ -78,6 +78,7 @@ describe("incluir a mano una fila apartada", () => {
 describe("por qué una fila o un grupo no suma", () => {
   it("el rótulo de la fila nombra el motivo de nómina en vez de decir agrupadora", () => {
     expect(etiquetaRenglonNoSuma("neto")).toBe("neto del empleado · no suma");
+    expect(etiquetaRenglonNoSuma("negrita")).toBe("fila en negrita · no suma");
     expect(etiquetaRenglonNoSuma("fuera_de_periodo")).toBe("fuera del período del cargue · no suma");
     expect(etiquetaRenglonNoSuma("subtotal:rotulo")).toBe("subtotal · no suma");
     expect(etiquetaRenglonNoSuma("seccion_cuenta")).toBe("cuenta del archivo · no suma");

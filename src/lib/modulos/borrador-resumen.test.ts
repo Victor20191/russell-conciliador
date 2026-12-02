@@ -136,6 +136,12 @@ describe("resumirBorrador · lo que la pantalla ve sin recibir las filas", () =>
     expect([r.negativosFilas, r.descuadresFilas]).toEqual([1, 1]);
   });
 
+  it("el total impreso dos veces es novedad en sus dos filas", () => {
+    const r = resumir([fila(2, "VENTAS", 100), fila(3, "VENTAS", 250), fila(4, "VENTAS", 50), fila(5, "VENTAS", 400), fila(6, "VENTAS", 400)]);
+    expect(r.totalizadoras.map((t) => [t.filaNum, t.resto, t.repetidas])).toEqual([[5, 400, 2], [6, 400, 2]]);
+    expect(r.novedades).toEqual([5, 6]);
+  });
+
   it("un subtotal del archivo que no cuadra con su bloque también es novedad", () => {
     const r = resumir([
       fila(2, "MERCANCÍA", 100),

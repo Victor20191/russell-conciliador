@@ -617,7 +617,11 @@ export function detectarSubtotales(
   const sumaRestantes = redondear(restantes.reduce((s, { f }) => s + f.valor, 0));
   // Candidatos: (a) movimientos restantes con señal de total (rótulo/sin detalle/negrita) que
   // valgan la Σ del resto; (b) subtotales ya marcados que valgan la Σ de TODOS los restantes.
-  const totalizadoras = new Set(detectarFilasTotalizadoras(restantes.map(({ f }) => ({ filaNum: f.filaNum, valor: f.valor }))).map((t) => t.filaNum));
+  const halladas = detectarFilasTotalizadoras(restantes.map(({ f }) => ({ filaNum: f.filaNum, valor: f.valor })));
+  const totalizadoras = new Set(halladas.map((t) => t.filaNum));
+  // El mismo total impreso dos o tres veces: se marcan todas sus copias —dejar una imputaría el
+  // archivo dos veces—; `resolverGranTotalUnico` deja una sola como gran total.
+  const totalRepetido = halladas.some((t) => t.repetidas > 1);
   // En modo "manual" NADA se marca por cuenta propia: si el gran total no trae la marca,
   // no es un subtotal (esa es la promesa del modo).
   for (const { f, i } of modo === "manual" ? [] : restantes) {
@@ -631,7 +635,7 @@ export function detectarSubtotales(
     senales.push("aritmetica");
     marcados.add(i);
     resultado.push({ indice: i, filaNum: f.filaNum, esSubtotal: true, clase: "gran_total", senales, grupo: grupoGranTotal(f), bloque: null });
-    break;
+    if (!totalRepetido) break;
   }
   if (!resultado.some((r) => r.clase === "gran_total") && restantes.length >= MINIMO_FILAS_BLOQUE) {
     // Un subtotal marcado por rótulo (fuerte o débil: «Total cartera») que en realidad suma

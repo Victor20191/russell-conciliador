@@ -96,7 +96,8 @@ export type ResumenBorrador = {
   descuadresFilas: number;
   /** Inventarios: costo cero con existencias, sin existencias y con costo, costo 1. `null` = el módulo no las calcula. */
   alertasCosto: ResumenAlertaCosto[] | null;
-  totalizadoras: { filaNum: number; valor: number; resto: number }[];
+  /** `repetidas`: cuántas filas traen ese mismo total (1 = una sola). */
+  totalizadoras: { filaNum: number; valor: number; resto: number; repetidas: number }[];
   control: ControlSubtotales;
   controlesFormato: ControlesFormatoCartera | null;
 };
@@ -236,7 +237,7 @@ export function resumirBorrador(input: InsumosResumen): ResumenBorrador {
     descuadres: input.descuadres.slice(0, MAX_DETALLE_NOVEDAD),
     descuadresFilas: input.descuadres.length,
     alertasCosto: input.alertasCosto ? resumirAlertasCosto(input.alertasCosto) : null,
-    totalizadoras: totalizadoras.map((t) => ({ filaNum: t.filaNum, valor: t.valor, resto: t.resto })),
+    totalizadoras: totalizadoras.map((t) => ({ filaNum: t.filaNum, valor: t.valor, resto: t.resto, repetidas: t.repetidas })),
     control,
     controlesFormato: input.controlesFormato,
   };

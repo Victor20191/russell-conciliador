@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { detectarFilasTotalizadoras, MINIMO_FILAS_TOTALIZADORA } from "./fila-totalizadora";
+import { detectarFilasTotalizadoras, inflacionPorTotales, MINIMO_FILAS_TOTALIZADORA } from "./fila-totalizadora";
 
 const fila = (filaNum: number, valor: number) => ({ filaNum, valor });
 
@@ -56,5 +56,30 @@ describe("detectarFilasTotalizadoras", () => {
   it("marca las dos filas cuando el archivo repite el gran total", () => {
     const r = detectarFilasTotalizadoras([fila(1, 100), fila(2, 100), fila(3, 0)]);
     expect(r.map((h) => h.filaNum)).toEqual([1, 2]);
+  });
+
+  it("marca el total impreso dos o tres veces, aunque ninguna copia valga lo que suman las demás", () => {
+    const items = [fila(1, 100), fila(2, 250), fila(3, 50), fila(4, 600)];
+    const dos = detectarFilasTotalizadoras([...items, fila(5, 1_000), fila(6, 1_000)]);
+    expect(dos.map((h) => [h.filaNum, h.resto, h.repetidas])).toEqual([[5, 1_000, 2], [6, 1_000, 2]]);
+    const tres = detectarFilasTotalizadoras([...items, fila(5, 1_000), fila(6, 1_000), fila(7, 1_000)]);
+    expect(tres.map((h) => [h.filaNum, h.repetidas])).toEqual([[5, 3], [6, 3], [7, 3]]);
+  });
+
+  it("caso real: «Total Mes» y «TOTAL GENERAL» de NATURFAR ($17 de redondeo frente a sus 325 facturas)", () => {
+    const facturas = Array.from({ length: 325 }, (_, i) => fila(i + 5, i === 0 ? 969_082_010 - 324 * 2_900_000 : 2_900_000));
+    const r = detectarFilasTotalizadoras([...facturas, fila(366, 969_082_027), fila(367, 969_082_027)]);
+    expect(r.map((h) => h.filaNum)).toEqual([366, 367]);
+    expect(r[0]).toMatchObject({ resto: 969_082_010, diferencia: 17, repetidas: 2 });
+  });
+
+  it("no toma por total repetido dos ítems iguales ni un archivo con muy pocas filas", () => {
+    expect(detectarFilasTotalizadoras([fila(1, 100), fila(2, 100), fila(3, 250), fila(4, 75)])).toEqual([]);
+    // Dos iguales que valen lo que las otras dos: sin filas suficientes no es una señal.
+    expect(detectarFilasTotalizadoras([fila(1, 100), fila(2, 100), fila(3, 60), fila(4, 40)])).toEqual([]);
+  });
+
+  it("dice cómo quedaría el módulo si se carga el total", () => {
+    expect([1, 2, 3].map(inflacionPorTotales)).toEqual(["al doble", "al triple", "al cuádruple"]);
   });
 });

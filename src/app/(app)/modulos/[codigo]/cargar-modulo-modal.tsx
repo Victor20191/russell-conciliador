@@ -1995,7 +1995,7 @@ function CargarModal({
                 <span className="text-[11px] leading-snug text-ink-500">
                   {spec.subtotales === "nunca"
                     ? "El borrador no tendrá control del total del archivo."
-                    : "No se fija ninguna celda: el borrador solo controlará el total del archivo si lo reconoce por sí mismo. Los subtotales y las filas rotuladas «Total» igual se excluyen del detalle."}
+                    : "No se fija ninguna celda. Si el archivo trae una fila que se reconoce como total (por ejemplo «TOTAL GENERAL»), el borrador igual compara contra ella y avisa cuál es. Los subtotales y las filas rotuladas «Total» no se suman al detalle."}
                 </span>
               )}
               <span className="text-[11px] leading-snug text-ink-500">Vale solo para este cargue: el patrón del aplicativo no se modifica.</span>

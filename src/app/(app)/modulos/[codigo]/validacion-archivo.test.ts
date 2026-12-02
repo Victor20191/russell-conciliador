@@ -67,6 +67,26 @@ describe("ValidacionArchivo", () => {
     expect(html).not.toContain("<button type=\"button\" title=\"Ver esta fila");
   });
 
+  it("«No trae total» en la carga: compara igual y avisa de qué fila y con qué fórmula salió", () => {
+    const control: ControlSubtotales = {
+      ...sinControl,
+      granTotal: { filaNum: 2_293, subtotalArchivo: 5_754_399_544, sumaMovimientos: 5_754_399_483, diferencia: 61, estado: "descuadre" },
+      descuadres: 1,
+    };
+    const total = { filaNum: 2_293, por: "texto" as const, rotulo: "TOTAL GENERAL", formula: "Subtotal − Dcto. Prods. − Dcto. Cial." };
+    const pintar = (totalReconocido: typeof total | null) =>
+      renderToStaticMarkup(createElement(ValidacionArchivo, { control, resumen: RESUMEN, totalReconocido, onVerFilas: () => {} }));
+    const html = pintar(total);
+    expect(html).toContain("No coincide:");
+    expect(html).toContain("Total reconocido por el aplicativo.");
+    expect(html).toContain("«No trae total»");
+    expect(html).toContain("«TOTAL GENERAL»");
+    expect(html).toContain("Subtotal − Dcto. Prods. − Dcto. Cial.");
+    // Sin la respuesta «No», o si el total comparado es otra fila, no hay aviso.
+    expect(pintar(null)).not.toContain("Total reconocido");
+    expect(pintar({ ...total, filaNum: 40 })).not.toContain("Total reconocido");
+  });
+
   it("en el borrador, «fila N» es un enlace al detalle y ofrece ver todas las filas", () => {
     const grupo = (clasificador: string, filaSubtotal: number) => ({
       clasificador, filaSubtotal, bloque: { desde: filaSubtotal - 5, hasta: filaSubtotal - 1, items: 5 }, sumaMovimientos: 127_778, subtotalArchivo: 0, diferencia: -127_778, estado: "descuadre" as const,

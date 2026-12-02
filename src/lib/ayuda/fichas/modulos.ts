@@ -111,7 +111,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "¿El archivo trae el total del archivo?",
-            queHace: "Es el total del final del archivo (por ejemplo M160), no los subtotales por cliente. Con «Sí, confirmo su ubicación» se ubica su celda para comprobar que el archivo cuadra; con «No trae total» se lee sin ese control. Con cualquiera de las dos, los subtotales que el patrón marca con un rótulo (por ejemplo «Total cliente») quedan fuera de los documentos.",
+            queHace: "Es el total del final del archivo (por ejemplo M160), no los subtotales por cliente. Con «Sí, confirmo su ubicación» se ubica su celda para comprobar que el archivo cuadra; con «No trae total» no se fija ninguna celda, pero si la lectura reconoce una fila que lo es (por ejemplo «TOTAL GENERAL») el borrador igual compara contra ella y lo avisa. Con cualquiera de las dos, los subtotales que el patrón marca con un rótulo (por ejemplo «Total cliente») quedan fuera de los documentos.",
             regla: REGLAS.cargarModulo,
             aplica: noInv,
           },
@@ -307,7 +307,19 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Validación del archivo",
-            queHace: "Compara la suma de las filas con el total del archivo: «Cuadra», «No cuadra», «Sin total en el archivo» o «No validado». Es informativa: ninguno de sus controles bloquea la carga.",
+            queHace: "Compara la suma de las filas con el total del archivo: «Cuadra», «No cuadra», «Sin total en el archivo» o «No validado». Si en la carga se respondió «No trae total» y la lectura reconoció una fila que lo es, «Total reconocido por el aplicativo» dice qué fila del Excel es y, si el valor sale de una fórmula, con qué columnas se calcula. Es informativa: ninguno de sus controles bloquea la carga.",
+            regla: REGLAS.cargarModulo,
+          },
+          {
+            nombre: "Filas que parecen el total del archivo",
+            queHace: "Aviso rojo: una fila que está sumando vale lo mismo que todas las demás juntas, o dos o tres filas traen ese mismo valor (por ejemplo «Total Mes» y «TOTAL GENERAL»). Dice las filas del Excel y cómo quedaría el módulo si se cargan: al doble con una, al triple con dos. Si son el total, se quitan con «Omitir»; es informativo y no bloquea la carga.",
+            regla: REGLAS.cargarModulo,
+          },
+          {
+            nombre: "Filas con el importe en negrita",
+            queHace: esInv(d)
+              ? "Suelen ser totales del reporte: entran omitidas, tachadas en el detalle, y «Incluir» las devuelve si son un producto. Si el valor es una fórmula, se mira que vayan en negrita todas sus columnas con cifra."
+              : "Suelen ser totales del reporte: si no se reconocen como subtotal o total del archivo, no suman. Siguen en el detalle y «Incluir» las devuelve si son un renglón. Si el valor es una fórmula, se mira que vayan en negrita todas sus columnas con cifra; ahí una fila con su propio número de documento sí suma, y si la mayoría del archivo va en negrita no se tiene en cuenta.",
             regla: REGLAS.cargarModulo,
           },
           {

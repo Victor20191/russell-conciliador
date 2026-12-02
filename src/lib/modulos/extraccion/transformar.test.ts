@@ -1120,3 +1120,70 @@ describe("transformarModulo (ING) · qué trae el archivo: facturas o notas cré
     expect(conCampo).toEqual(transformarModulo(INV, SPEC, grid));
   });
 });
+
+describe("valor por fórmula · la negrita se mira en las columnas de la fórmula", () => {
+  const ING = MODULOS_IMPORT.ING;
+  // NATURFAR (HGI): sin columna del valor (Subtotal − Dcto.) ni agrupador, y los totales en negrita.
+  const ENC_HGI: CeldaCruda[] = ["Cliente", "Nombre", "Número", "Subtotal", "Dcto. Prods.", "Dcto. Cial."];
+  const F = (cliente: string | null, nombre: string | null, numero: CeldaCruda, sub: number, d1 = 0, d2 = 0): CeldaCruda[] => [cliente, nombre, numero, sub, d1, d2];
+  const FACTURAS = [F("900", "Uno", 101, 1_000, 100), F("901", "Dos", 102, 2_000, 0, 50), F("902", "Tres", 103, 500), F("903", "Cuatro", 104, 700, 20)];
+  const VALORES = [900, 1_950, 500, 680];
+  const MES = F(null, "Total Mes:", null, 4_200, 120, 50);
+  const GENERAL = F(null, "TOTAL GENERAL", null, 4_200, 120, 50);
+  const SPEC_HGI: SpecModulo = {
+    hoja: "Ventas", filaEncabezado: 1, primeraFilaDatos: 2, clasificadorModo: "global",
+    columnas: { concepto: 0, documento: 3, tercero: 1, fecha: 0, valor: 0 },
+    valorFormula: [{ columna: 4, signo: "+" }, { columna: 5, signo: "-" }, { columna: 6, signo: "-" }],
+    contenidoArchivo: "facturas", signoVentas: "positivo", subtotales: "nunca",
+  };
+  const NEGRITA = [true, true, true, true, true, true];
+  const NORMAL = [false, false, false, false, false, false];
+  const leer = (filas: CeldaCruda[][], negrita: boolean[][], extra: Partial<SpecModulo> = {}) =>
+    transformarModulo(ING, { ...SPEC_HGI, ...extra }, { nombre: "Ventas", filas: [ENC_HGI, ...filas], negrita: [NEGRITA, ...negrita] });
+  const suman = (r: ReturnType<typeof leer>) => (r.filas as FilaStagingModulo[]).filter((f) => esImputable(f)).map((f) => f.valor);
+  const sinDocumento = FACTURAS.map((f) => [f[0], f[1], null, ...f.slice(3)]);
+
+  it("«No trae totales»: las filas de total en negrita no suman y quedan en el borrador", () => {
+    const r = leer([...FACTURAS, MES, GENERAL], [NORMAL, NORMAL, NORMAL, NORMAL, NEGRITA, NEGRITA]);
+    expect(suman(r)).toEqual(VALORES);
+    expect(r.filas.slice(4)).toMatchObject([{ tipoFila: "agrupadora", motivo: "negrita" }, { tipoFila: "agrupadora", motivo: "negrita" }]);
+    expect(r.contenido).toMatchObject({ positivos: 4 });
+  });
+
+  it("el total que la lectura reconoce por su rótulo conserva su control", () => {
+    const general = F("TOTAL GENERAL", null, null, 4_200, 120, 50);
+    const r = leer([...FACTURAS, MES, general], [NORMAL, NORMAL, NORMAL, NORMAL, NEGRITA, NEGRITA], { subtotales: "rotulo" });
+    expect(suman(r)).toEqual(VALORES);
+    expect(r.filas.map((f) => f.tipoFila).slice(4)).toEqual(["agrupadora", "total"]);
+    expect(r.filas[5].valor).toBe(4_030);
+  });
+
+  it("una factura resaltada suma: trae su documento, o solo una de sus cifras va en negrita", () => {
+    expect(suman(leer(FACTURAS, [NEGRITA, NORMAL, NORMAL, NORMAL]))).toEqual(VALORES);
+    expect(suman(leer(sinDocumento, [[true, true, true, true, false, false], NORMAL, NORMAL, NORMAL]))).toEqual(VALORES);
+    // Un texto sin número en la columna del documento («Nro. Clientes») no es un documento.
+    const conTexto = [...FACTURAS, [null, "TOTAL GENERAL", "Nro. Clientes", 4_200, 120, 50]];
+    expect(suman(leer(conTexto, [NORMAL, NORMAL, NORMAL, NORMAL, NEGRITA]))).toEqual(VALORES);
+  });
+
+  it("si la mayoría del archivo va en negrita, la negrita no separa nada", () => {
+    expect(suman(leer(sinDocumento, [NEGRITA, NEGRITA, NEGRITA, NORMAL]))).toEqual(VALORES);
+  });
+});
+
+describe("el mismo total impreso dos veces, sin negrita", () => {
+  it("«Automática»: ninguna de las dos copias suma y el archivo queda con un solo gran total", () => {
+    const filas: CeldaCruda[][] = [
+      ENC,
+      ["Materia prima", "REF-1", "Tornillo", 10, 100, 1000],
+      ["Producto terminado", "REF-2", "Mesa", 1, 900, 900],
+      ["Repuestos", "REF-3", "Motor", 1, 700, 700],
+      ["Empaques", "REF-4", "Caja", 4, 100, 400],
+      ["Total mes", null, null, null, null, 3000],
+      ["Total general", null, null, null, null, 3000],
+    ];
+    const r = transformarModulo(INV, SPEC, hoja(filas));
+    expect((r.filas as FilaStagingModulo[]).filter((f) => esImputable(f)).map((f) => f.valor)).toEqual([1000, 900, 700, 400]);
+    expect(r.filas.filter((f) => f.motivo?.startsWith("gran_total"))).toHaveLength(1);
+  });
+});
