@@ -118,7 +118,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           {
             nombre: "¿Qué trae este archivo?",
             queHace:
-              "«Facturas y notas crédito», «Solo facturas» o «Solo notas crédito», y con qué signo vienen las ventas y las notas crédito. Las notas crédito quedan en renglones propios «Notas crédito · …».",
+              "«Facturas y notas crédito», «Solo facturas», «Solo notas crédito», «Solo devoluciones» o «Solo notas débito», y con qué signo vienen. Las notas crédito y las devoluciones restan; las notas débito suman. Cada una queda en renglones propios del Consolidado («Notas crédito · …», «Devoluciones · …», «Notas débito · …»), para asignarlos a la cuenta donde el cliente las contabiliza. Si el período ya tiene cargue, con esos tres archivos se ofrece agregarlo a esa versión.",
             regla: REGLAS.cargarModulo,
             aplica: esIng,
           },
@@ -211,7 +211,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
         etiqueta: "Origen del mapeo",
         significado: "Cómo se leyó el archivo: patrón de archivo, perfil guardado, mapeo manual o sugerencia automática.",
       },
-      { etiqueta: "Facturas · Notas crédito", significado: "Qué trae cada archivo del cargue.", aplica: esIng },
+      { etiqueta: "Facturas · Notas crédito · Devoluciones · Notas débito", significado: "Qué trae cada archivo del cargue; en ámbar, lo que resta.", aplica: esIng },
     ],
     preguntas: [
       {

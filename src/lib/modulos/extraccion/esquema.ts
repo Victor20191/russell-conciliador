@@ -125,15 +125,16 @@ export const SpecModuloSchema = z.object({
   // no del formato, así que nunca se guardan en el perfil del cliente.
   trmCierre: z.number().positive().optional(),
   fechaCorte: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  // Qué trae ESTE archivo (Ingresos): facturas, notas crédito o ambas. Lo declara el analista en
-  // cada carga (`confirmarContenidoEnCarga`); es del cargue, no del formato, así que nunca se
-  // guarda en el perfil ni en el patrón. Con «notas_credito» el motor decide el signo del archivo
-  // entero y rotula sus renglones (`ingresos/contenido-archivo.ts`).
+  // Qué trae ESTE archivo (Ingresos): facturas, notas crédito o ambas, o solo devoluciones o notas
+  // débito. Lo declara el analista en cada carga (`confirmarContenidoEnCarga`); es del cargue, no del
+  // formato, así que nunca se guarda en el perfil ni en el patrón. Con notas crédito, devoluciones o
+  // notas débito el motor fija el signo del archivo entero y rotula sus renglones
+  // (`ingresos/contenido-archivo.ts`).
   contenidoArchivo: z.enum(CONTENIDOS_ARCHIVO).optional(),
-  // Con notas crédito en el archivo (mixto o solo notas): con qué signo vienen. Lo declara el
+  // Con notas crédito o devoluciones en el archivo: con qué signo vienen. Lo declara el
   // analista en cada carga (17/Oct/2026); como el contenido, es del cargue y no del formato.
   signoNotasCredito: z.enum(SIGNOS_NOTAS_CREDITO).optional(),
-  // Con facturas en el archivo (mixto o solo facturas): con qué signo vienen las ventas. «negativo»
+  // Con facturas (o solo notas débito) en el archivo: con qué signo vienen. «negativo»
   // = signo contable (los ingresos son créditos) y el motor invierte el archivo entero. Lo declara
   // el analista en cada carga (19/Oct/2026); es del cargue y no del formato.
   signoVentas: z.enum(SIGNOS_VENTAS).optional(),

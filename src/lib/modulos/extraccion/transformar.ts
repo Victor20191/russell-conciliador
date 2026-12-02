@@ -36,8 +36,9 @@ import { filaHastaElCorte, parsearAnio, parsearFechaCelda, rangoDeFila, type Mes
 import { letraColumnaModulo } from "../perfil-modulo";
 import { claveTerminoFormula, evaluarValorFormula, tieneValorFormula } from "./valor-formula";
 import {
-  clasificadorNotaCredito,
+  clasificadorRenglonPropio,
   contarSignos,
+  contenidoResta,
   esContenidoArchivo,
   invertirNotasCredito,
   esFilaNotaCredito,
@@ -46,6 +47,7 @@ import {
   exigeSignoNotasCredito,
   exigeSignoVentas,
   notasConSignoDeVentas,
+  tieneRenglonPropio,
   type ContenidoArchivo,
   type SignoContenido,
 } from "../ingresos/contenido-archivo";
@@ -86,7 +88,7 @@ export type FilaModulo = {
   saldoDivisa?: number;
   moneda?: string;
   trm?: number;
-  /** Ingresos: la fila vino de un archivo declarado «solo notas crédito» (y si se invirtió su signo). */
+  /** Ingresos: la fila vino de un archivo de solo notas crédito, devoluciones o notas débito (y si se invirtió su signo). */
   contenido?: ContenidoArchivo;
   signoInvertido?: boolean;
   /**
@@ -576,7 +578,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   };
 
   // ===== INGRESOS: qué trae el archivo (`spec.contenidoArchivo`, declarado en cada carga) =====
-  // Con «solo notas crédito» el SIGNO se decide mirando el archivo entero antes de leer las filas,
+  // Con «solo notas crédito» o «solo devoluciones» el SIGNO se decide mirando el archivo entero antes de leer las filas,
   // como la deducción de nómina: si la mayoría viene en positivo, el archivo se invierte por la
   // misma vía que la convención de signo (`conSigno`). Así el valor, los términos de la fórmula y
   // la fila del total quedan en la misma convención y el control de totales sigue cuadrando. Se
@@ -606,11 +608,11 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     const conteo = contarSignos(crudos);
     // El signo DECLARADO manda (17/Oct/2026); sin declaración (lotes anteriores) decide la mayoría.
     const declarado = exigeSignoNotasCredito(contenidoArchivo) && esSignoNotasCredito(spec.signoNotasCredito) ? spec.signoNotasCredito : undefined;
-    // Ventas declaradas en negativo (19/Oct/2026): el archivo trae el signo CONTABLE —los ingresos
+    // Ventas (o notas débito) declaradas en negativo (19/Oct/2026): el archivo trae el signo CONTABLE —los ingresos
     // son créditos— y se invierte ENTERO por la misma vía, como un archivo de notas crédito en
     // positivo. Sin declaración (lotes anteriores) se lee con el signo del archivo, como siempre.
     const ventas = exigeSignoVentas(contenidoArchivo) && esSignoVentas(spec.signoVentas) ? spec.signoVentas : undefined;
-    const invertido = contenidoArchivo === "notas_credito"
+    const invertido = contenidoResta(contenidoArchivo)
       ? (declarado ? declarado === "positivo" : invertirNotasCredito(conteo))
       : ventas === "negativo";
     if (invertido) factorSigno = -factorSigno;
@@ -1395,9 +1397,9 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     filas[i] = { ...sinDeclarado, tipoFila: "agrupadora", ...(motivo ? { motivo } : {}) };
   }
 
-  // INGRESOS · las filas de un archivo de SOLO notas crédito van a renglones PROPIOS del
-  // Consolidado («Notas crédito · <concepto>»), para asignarlas a la 417505 o a la cuenta de la
-  // venta. Se rotula al final, después de detectar subtotales —que comparan «Total <grupo>» con el
+  // INGRESOS · las filas de un archivo de SOLO notas crédito, devoluciones o notas débito van a
+  // renglones PROPIOS del Consolidado («Notas crédito · <concepto>»), para asignarlas a la 417505 o a
+  // la cuenta de la venta. Se rotula al final, después de detectar subtotales —que comparan «Total <grupo>» con el
   // clasificador del bloque—, y el subtotal de cada grupo junto con sus filas, así el control
   // del archivo sigue emparejándolos. El gran total no es de ningún grupo y no se rotula.
   // INGRESOS · archivo MIXTO: las notas crédito se reconocen por su concepto o su documento. Si se
@@ -1410,7 +1412,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   //
   // Con las ventas declaradas en negativo cada fila con valor quedó con el signo contrario al del
   // archivo: se marca (`_signoInvertido`) como en un archivo de notas crédito invertido.
-  if (signoContenido?.invertido && signoContenido.contenido !== "notas_credito") {
+  if (signoContenido?.invertido && !tieneRenglonPropio(signoContenido.contenido)) {
     for (let i = 0; i < filas.length; i++) {
       const f = filas[i];
       if (f.valor === 0 || (f.tipoFila !== "movimiento" && f.tipoFila !== "total")) continue;
@@ -1451,16 +1453,20 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     sinNotasCreditoReconocidas = cambiarNotas && reconocidas === 0;
   }
 
-  if (signoContenido?.contenido === "notas_credito") {
+  const renglonPropio = tieneRenglonPropio(signoContenido?.contenido) ? signoContenido.contenido : null;
+  if (signoContenido && renglonPropio) {
     for (let i = 0; i < filas.length; i++) {
       const f = filas[i];
       if (f.tipoFila !== "movimiento" && f.clasificador == null) continue;
-      const rotulado = clasificadorNotaCredito(f.clasificador);
+      // Con un agrupador único el renglón es «Devoluciones», sin «· GLOBAL». Las notas crédito lo
+      // conservan: una cuenta ya guardada para «Notas crédito · GLOBAL» debe seguir sirviendo.
+      const sinConcepto = renglonPropio !== "notas_credito" && f.clasificador === CLASIFICADOR_GLOBAL;
+      const rotulado = clasificadorRenglonPropio(renglonPropio, sinConcepto ? null : f.clasificador);
       filas[i] = {
         ...f,
         clasificador: rotulado,
         datos: { ...f.datos, [descriptor.clasificador]: rotulado },
-        contenido: "notas_credito",
+        contenido: renglonPropio,
         ...(signoContenido.invertido ? { signoInvertido: true } : {}),
       };
     }

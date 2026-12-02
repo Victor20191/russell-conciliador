@@ -15,7 +15,7 @@ import { Card, Chip, EmptyState } from "@/components/ui";
 import ConversacionesEntidad from "@/components/conversaciones-entidad";
 import { fmtContable } from "@/lib/format";
 import { archivosRotuladosDeVersion } from "@/lib/modulos/archivos-carga";
-import { INFO_CONTENIDO_ARCHIVO, type ContenidoArchivo, type ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
+import { contenidoResta, descripcionContenidoCargado, INFO_CONTENIDO_ARCHIVO, type ContenidoArchivo, type ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
 import {
   contarPeriodosPorEstado,
   ESTADOS_PERIODO_MODULO,
@@ -76,17 +76,12 @@ export type PeriodoModuloRow = {
   conciliacionCerrada: { cerradoPor: string; cerradoEn: string; encabezadoId: number } | null;
 };
 
-/** Qué trae un archivo del cargue (Ingresos): «Facturas», «Notas crédito» o ambas. */
+/** Qué trae un archivo del cargue (Ingresos): «Facturas», «Notas crédito», «Devoluciones»… En ámbar, lo que resta. */
 function RotuloContenido({ contenido, invertido }: { contenido: ContenidoArchivo; invertido: boolean }) {
-  const notas = contenido === "notas_credito";
   return (
     <span
-      className={`rounded px-1 text-[9.5px] font-medium uppercase tracking-wide ${notas ? "bg-warn-100 text-warn-700" : "bg-blue-50 text-navy-700"}`}
-      title={notas
-        ? invertido
-          ? "Archivo de notas crédito: venía en positivo y se cambió a negativo para que reste."
-          : "Archivo de notas crédito: ya venía en negativo y se dejó con su signo."
-        : `Archivo declarado como «${INFO_CONTENIDO_ARCHIVO[contenido].rotulo}» al cargarlo.${invertido ? " Las ventas venían en negativo (signo contable) y se invirtió el archivo entero." : ""}`}
+      className={`rounded px-1 text-[9.5px] font-medium uppercase tracking-wide ${contenidoResta(contenido) ? "bg-warn-100 text-warn-700" : "bg-blue-50 text-navy-700"}`}
+      title={`Declarado al cargarlo: ${descripcionContenidoCargado(contenido, invertido)}.`}
     >
       {INFO_CONTENIDO_ARCHIVO[contenido].rotulo}
     </span>

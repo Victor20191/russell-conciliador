@@ -531,8 +531,19 @@ describe("aplicarContenidoDeCarga (Ingresos: qué trae el archivo)", () => {
     expect(invalido.ok).toBe(false);
   });
 
+  it("devoluciones exige el signo de lo que resta y notas débito el de lo que suma (2/Dic/2026)", () => {
+    const dev = aplicarContenidoDeCarga(ING, specIng, "devoluciones", "positivo", "negativo");
+    expect(dev).toEqual({ ok: true, spec: { ...specIng, contenidoArchivo: "devoluciones", signoNotasCredito: "positivo" }, contenido: "devoluciones" });
+    const nd = aplicarContenidoDeCarga(ING, specIng, "notas_debito", "positivo", "negativo");
+    expect(nd).toEqual({ ok: true, spec: { ...specIng, contenidoArchivo: "notas_debito", signoVentas: "negativo" }, contenido: "notas_debito" });
+    const devSin = aplicarContenidoDeCarga(ING, specIng, "devoluciones", undefined, "positivo");
+    expect(devSin.ok ? "" : devSin.message).toMatch(/con qué signo vienen las devoluciones/);
+    const ndSin = aplicarContenidoDeCarga(ING, specIng, "notas_debito", "positivo");
+    expect(ndSin.ok ? "" : ndSin.message).toMatch(/con qué signo vienen las notas débito/);
+  });
+
   it("sin respuesta válida, pide que se indique", () => {
-    for (const respuesta of [null, "", "devoluciones"]) {
+    for (const respuesta of [null, "", "otra"]) {
       const r = aplicarContenidoDeCarga(ING, specIng, respuesta);
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.message).toMatch(/Indica qué trae este archivo/);

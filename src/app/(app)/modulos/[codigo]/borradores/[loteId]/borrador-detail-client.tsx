@@ -34,7 +34,7 @@ import type { EnfoqueFilas } from "@/lib/modulos/enfoque-filas";
 import { EfectoCarga } from "@/components/efecto-carga";
 import type { OpcionNombreClasificador } from "@/lib/modulos/nombre-clasificador";
 import { NombreAgrupador, type GrupoSinNombreVm } from "./nombre-agrupador";
-import { avisosContenido, INFO_CONTENIDO_ARCHIVO, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
+import { avisosContenido, INFO_CONTENIDO_ARCHIVO, nombreLoQueResta, nombreLoQueSuma, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
 import type { ContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
 import { CorregirLecturaInventario } from "../../corregir-lectura-inventario";
 import { CorregirLecturaButton } from "../../cargar-modulo-modal";
@@ -844,8 +844,8 @@ export default function BorradorModuloClient({
           <div className="flex flex-col gap-1 rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-[12px] text-blue-800">
             <span>
               <span className="font-semibold">Contenido declarado:</span> {INFO_CONTENIDO_ARCHIVO[contenido.contenido].rotulo}
-              {contenido.ventas ? ` · ventas en ${contenido.ventas}` : ""}
-              {contenido.declarado ? ` · notas crédito en ${contenido.declarado}` : ""}.
+              {contenido.ventas ? ` · ${nombreLoQueSuma(contenido.contenido)} en ${contenido.ventas}` : ""}
+              {contenido.declarado ? ` · ${nombreLoQueResta(contenido.contenido)} en ${contenido.declarado}` : ""}.
             </span>
             {avisosContenido(contenido).map((a) => (
               <span key={a.texto} className={a.tono === "aviso" ? "font-medium text-warn-700" : undefined}>

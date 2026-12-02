@@ -1114,6 +1114,42 @@ describe("transformarModulo (ING) · qué trae el archivo: facturas o notas cré
     expect(r.contenido).toMatchObject({ notasCredito: { reconocidas: 2, enPositivo: 1, invertidas: 0 } });
   });
 
+  it("solo devoluciones en positivo: restan, en su renglón propio, y el total sigue cuadrando", () => {
+    const r = transformarModulo(ING, { ...SPEC_ING, contenidoArchivo: "devoluciones", signoNotasCredito: "positivo" }, hojaIng([
+      ["DVM", "264", 50],
+      ["DVM", "265", 30],
+      ["Exportaciones", "266", 20],
+      ["Total", null, 100],
+    ]));
+    expect(imputables(r.filas).map((f) => [f.clasificador, f.valor])).toEqual([["Devoluciones · DVM", -50], ["Devoluciones · DVM", -30], ["Devoluciones · Exportaciones", -20]]);
+    expect(r.filas[0]).toMatchObject({ contenido: "devoluciones", signoInvertido: true });
+    expect(r.contenido).toEqual({ contenido: "devoluciones", invertido: true, positivos: 3, negativos: 0, declarado: "positivo" });
+    expect(control(r).granTotal).toMatchObject({ subtotalArchivo: -100, sumaMovimientos: -100, estado: "cuadra" });
+    const negativas = transformarModulo(ING, { ...SPEC_ING, contenidoArchivo: "devoluciones", signoNotasCredito: "negativo" }, hojaIng([["DVM", "264", -50]]));
+    expect(imputables(negativas.filas).map((f) => f.valor)).toEqual([-50]);
+  });
+
+  it("solo notas débito: suman en su renglón propio; en negativo se cambian a positivo", () => {
+    const positivas = transformarModulo(ING, { ...SPEC_ING, contenidoArchivo: "notas_debito", signoVentas: "positivo" }, hojaIng([["NDM", "49", 40], ["NDM", "50", 10]]));
+    expect(imputables(positivas.filas).map((f) => [f.clasificador, f.valor, f.contenido, f.signoInvertido])).toEqual([
+      ["Notas débito · NDM", 40, "notas_debito", undefined],
+      ["Notas débito · NDM", 10, "notas_debito", undefined],
+    ]);
+    const negativas = transformarModulo(ING, { ...SPEC_ING, contenidoArchivo: "notas_debito", signoVentas: "negativo" }, hojaIng([["NDM", "49", -40], ["Total", null, -40]]));
+    expect(imputables(negativas.filas).map((f) => [f.valor, f.signoInvertido])).toEqual([[40, true]]);
+    expect(negativas.contenido).toEqual({ contenido: "notas_debito", invertido: true, positivos: 0, negativos: 1, ventas: "negativo" });
+  });
+
+  it("con un agrupador único el renglón es «Devoluciones» o «Notas débito»; las notas crédito conservan su nombre", () => {
+    const grid = hojaIng([["x", "1", 40]]);
+    const global = { ...SPEC_ING, columnas: { ...SPEC_ING.columnas, concepto: 0 }, clasificadorModo: "global" as const };
+    const renglon = (extra: Partial<SpecModulo>) => imputables(transformarModulo(ING, { ...global, ...extra }, grid).filas).map((f) => f.clasificador);
+    expect(renglon({ contenidoArchivo: "devoluciones", signoNotasCredito: "positivo" })).toEqual(["Devoluciones"]);
+    expect(renglon({ contenidoArchivo: "notas_debito", signoVentas: "positivo" })).toEqual(["Notas débito"]);
+    expect(renglon({ contenidoArchivo: "notas_credito", signoNotasCredito: "positivo" })).toEqual(["Notas crédito · GLOBAL"]);
+    expect(renglon({ contenidoArchivo: "facturas", signoVentas: "positivo" })).toEqual(["GLOBAL"]);
+  });
+
   it("un módulo que no pregunta el contenido lo ignora", () => {
     const grid = hoja([ENC, ["Materia prima", "REF-1", "Tornillo", 10, 100, 1000]]);
     const conCampo = transformarModulo(INV, { ...SPEC, contenidoArchivo: "notas_credito" }, grid);

@@ -299,6 +299,12 @@ describe("las respuestas viajan con los mismos campos en la prueba y en la carga
     expect(campos).toEqual({ totalArchivo: "no", contenidoArchivo: "mixto", signoVentas: "positivo", signoNotasCredito: "negativo" });
   });
 
+  it("Ingresos: devoluciones y notas débito mandan solo el signo que les corresponde", () => {
+    const campos = (contenido: string) => camposRespuestasPrueba(preguntasCargaDeModulo(ING), PATRON_ING, { ...RESPUESTAS_PRUEBA_INICIALES, contenido });
+    expect(campos("devoluciones")).toEqual({ totalArchivo: "no", contenidoArchivo: "devoluciones", signoNotasCredito: "negativo" });
+    expect(campos("notas_debito")).toEqual({ totalArchivo: "no", contenidoArchivo: "notas_debito", signoVentas: "positivo" });
+  });
+
   it("la TRM se escribe como en Colombia y llega como número", () => {
     const campos = camposRespuestasPrueba(preguntasCargaDeModulo(CAR), { ...PATRON_CARTERA, monedaArchivo: "USD" }, { ...RESPUESTAS_PRUEBA_INICIALES, trm: "4.150,25" });
     const fd = new FormData();

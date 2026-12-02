@@ -269,9 +269,9 @@ export type DescriptorModulo = {
    */
   confirmarAgrupadorEnCarga?: boolean;
   /**
-   * La carga pregunta SIEMPRE qué trae el archivo —facturas y notas crédito, solo facturas o solo
-   * notas crédito— (Ingresos). Con «solo notas crédito» el motor invierte el signo del archivo si
-   * viene en positivo y lleva sus filas a renglones propios del Consolidado. Vale solo para ese
+   * La carga pregunta SIEMPRE qué trae el archivo —facturas y notas crédito, o solo facturas, notas
+   * crédito, devoluciones o notas débito— (Ingresos). Las notas crédito y las devoluciones restan, las
+   * notas débito suman, y las tres van a renglones propios del Consolidado. Vale solo para ese
    * cargue (`aplicarContenidoDeCarga`, `ingresos/contenido-archivo.ts`).
    */
   confirmarContenidoEnCarga?: boolean;
@@ -787,7 +787,8 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     // mapear la columna o la fórmula del valor, y queda en el patrón o en el perfil del cliente.
     confirmarValorSinImpuestos: true,
     // Facturas y notas crédito pueden venir juntas o en archivos aparte (29/Sep/2026): cada carga
-    // declara qué trae, y un archivo de solo notas crédito en positivo se invierte para que reste.
+    // declara qué trae, y un archivo de solo notas crédito en positivo se invierte para que reste. Lo
+    // mismo con las devoluciones; las notas débito suman en su propio renglón (2/Dic/2026).
     confirmarContenidoEnCarga: true,
     // Con patrón, si el archivo trae el valor total (Sí con su celda, o No), como Inventarios.
     confirmarTotalEnCarga: true,

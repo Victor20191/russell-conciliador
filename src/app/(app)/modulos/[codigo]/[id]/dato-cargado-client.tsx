@@ -8,7 +8,7 @@ import { AvisoMarcas, avisoDesdeResumenMarcas, IconoDiferencia, RanuraDiferencia
 import { Icon, IconoEnTexto } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { fmtContable } from "@/lib/format";
-import { INFO_CONTENIDO_ARCHIVO, type ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
+import { descripcionContenidoCargado, type ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
 import { ALERTAS_COSTO, resumirAlertasCosto, type TipoAlertaCosto } from "@/lib/modulos/validaciones";
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/client-notifications";
 import ComentarioAncla from "@/components/comentario-ancla";
@@ -5270,7 +5270,7 @@ function NovedadesTab({
                       {a.previo
                         ? "Cargado antes de registrar el contenido"
                         : a.contenido
-                          ? `${INFO_CONTENIDO_ARCHIVO[a.contenido].rotulo}${a.contenido === "notas_credito" ? (a.signoInvertido ? " · venían en positivo, se cambiaron a negativo" : " · ya venían en negativo") : a.signoInvertido ? " · las ventas venían en negativo, se invirtió el archivo" : ""}`
+                          ? descripcionContenidoCargado(a.contenido, a.signoInvertido)
                           : "No declarado"}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-ink-600">{a.filas.toLocaleString("es-CO")}</td>

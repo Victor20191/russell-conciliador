@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   avisosContenido as avisosSigno,
+  clasificadorRenglonPropio,
+  contenidoResta,
+  descripcionContenidoCargado,
   esFilaNotaCredito,
   exigeSignoNotasCredito,
   exigeSignoVentas,
   infoSignoNotasCredito,
+  infoSignoVentas,
   leerContenidoDeLote as leerSigno,
+  mensajeSignoNotasCredito,
+  mensajeSignoVentas,
+  nombraDevolucion,
+  nombraNotaDebito,
   notasConSignoDeVentas,
 } from "./contenido-archivo";
 import {
@@ -63,7 +71,9 @@ describe("renglón propio de las notas crédito", () => {
 describe("lectores tolerantes", () => {
   it("valida el contenido declarado", () => {
     expect(esContenidoArchivo("notas_credito")).toBe(true);
-    expect(esContenidoArchivo("devoluciones")).toBe(false);
+    expect(esContenidoArchivo("devoluciones")).toBe(true);
+    expect(esContenidoArchivo("notas_debito")).toBe(true);
+    expect(esContenidoArchivo("otra")).toBe(false);
     expect(esContenidoArchivo(null)).toBe(false);
   });
 
@@ -131,6 +141,22 @@ describe("oferta de agregar al cargue vigente", () => {
     expect(ofertaAnexo("facturas", { ...vigente, contenidos: ["notas_credito"] }).ofrecer).toBe(true);
     // Un cargue anterior (sin lista) no dice qué tenía: no se ofrece.
     expect(ofertaAnexo("facturas", { ...vigente, contenidos: null }).ofrecer).toBe(false);
+  });
+
+  it("ofrece agregar devoluciones y notas débito, que son parte del mismo cargue", () => {
+    expect(ofertaAnexo("devoluciones", vigente)).toEqual({ ofrecer: true, aviso: null });
+    expect(ofertaAnexo("notas_debito", vigente)).toEqual({ ofrecer: true, aviso: null });
+    expect(ofertaAnexo("devoluciones", { ...vigente, enFirme: true }).ofrecer).toBe(false);
+    expect(ofertaAnexo("notas_debito", { ...vigente, congelado: true }).aviso).toMatch(/congelada/);
+  });
+
+  it("ofrece agregar las facturas si el cargue todavía no las tiene", () => {
+    expect(ofertaAnexo("facturas", { ...vigente, contenidos: ["devoluciones", "notas_credito", "notas_debito"] }).ofrecer).toBe(true);
+    expect(ofertaAnexo("facturas", { ...vigente, contenidos: ["facturas", "devoluciones"] }).ofrecer).toBe(false);
+    expect(ofertaAnexo("facturas", { ...vigente, contenidos: ["devoluciones", null] }).ofrecer).toBe(false);
+    // Un archivo mixto puede traer las mismas notas crédito: solo se ofrece si el cargue no las tiene.
+    expect(ofertaAnexo("mixto", { ...vigente, contenidos: ["devoluciones"] }).ofrecer).toBe(true);
+    expect(ofertaAnexo("mixto", { ...vigente, contenidos: ["devoluciones", "notas_credito"] }).ofrecer).toBe(false);
   });
 
   it("sin cargue vigente o sin respuesta no hay oferta", () => {
@@ -262,5 +288,63 @@ describe("signo declarado de las ventas (19/Oct/2026)", () => {
     expect(leerSigno(lote)).toMatchObject({ ventas: "negativo", invertido: true });
     expect(leerSigno({ signoContenido: { ...lote.signoContenido, ventas: "al revés" } })).not.toHaveProperty("ventas");
     expect(detalleAuditoriaContenido(leerSigno(lote))).toBe(" · contenido: Facturas y notas crédito · ventas declaradas en negativo (archivo invertido) · notas crédito declaradas en positivo");
+  });
+});
+
+describe("devoluciones y notas débito en su propio archivo (2/Dic/2026)", () => {
+  it("las devoluciones restan con su signo declarado; las notas débito suman, con el suyo", () => {
+    expect([contenidoResta("notas_credito"), contenidoResta("devoluciones"), contenidoResta("notas_debito"), contenidoResta("facturas"), contenidoResta("mixto")])
+      .toEqual([true, true, false, false, false]);
+    expect([exigeSignoNotasCredito("devoluciones"), exigeSignoVentas("devoluciones")]).toEqual([true, false]);
+    expect([exigeSignoNotasCredito("notas_debito"), exigeSignoVentas("notas_debito")]).toEqual([false, true]);
+    expect(mensajeSignoNotasCredito("devoluciones")).toMatch(/vienen las devoluciones/);
+    expect(mensajeSignoVentas("notas_debito")).toMatch(/vienen las notas débito/);
+    expect(infoSignoVentas("negativo", "notas_debito").opcion).toBe("En negativo (hay que cambiarlas a positivo)");
+    expect(infoSignoVentas("negativo", "facturas").opcion).toMatch(/signo contable/);
+  });
+
+  it("cada una va a su renglón propio, sin repetir el nombre", () => {
+    expect(clasificadorRenglonPropio("devoluciones", "DVM")).toBe("Devoluciones · DVM");
+    expect(clasificadorRenglonPropio("notas_debito", "NDM")).toBe("Notas débito · NDM");
+    expect(clasificadorRenglonPropio("devoluciones", null)).toBe("Devoluciones");
+    expect(clasificadorRenglonPropio("devoluciones", "DEVOLUCIONES EN VENTAS")).toBe("DEVOLUCIONES EN VENTAS");
+    expect(clasificadorRenglonPropio("notas_debito", "Nota Débito")).toBe("Nota Débito");
+    const una = clasificadorRenglonPropio("notas_debito", "Intereses");
+    expect(clasificadorRenglonPropio("notas_debito", una)).toBe(una);
+    expect([nombraDevolucion("Devolución mercancía"), nombraDevolucion("Ventas")]).toEqual([true, false]);
+    expect([nombraNotaDebito("ND-12"), nombraNotaDebito("NDM"), nombraNotaDebito("Crédito")]).toEqual([true, false, false]);
+  });
+
+  it("devoluciones: el borrador cuenta el cambio de signo y avisa si lo declarado no coincide", () => {
+    const bien = avisosSigno({ contenido: "devoluciones", invertido: true, positivos: 41, negativos: 0, declarado: "positivo" });
+    expect(bien).toEqual([{ tono: "info", texto: expect.stringMatching(/como devoluciones .*41 filas.*se cambiaron a negativo.*«Devoluciones · …»/) }]);
+    const alReves = avisosSigno({ contenido: "devoluciones", invertido: true, positivos: 0, negativos: 41, declarado: "positivo" });
+    expect(alReves[0]).toEqual({ tono: "aviso", texto: expect.stringMatching(/las devoluciones vienen en positivo.*quedaron SUMANDO/) });
+  });
+
+  it("notas débito: informa que suman y avisa si quedaron restando", () => {
+    const bien = avisosSigno({ contenido: "notas_debito", invertido: false, positivos: 6, negativos: 0, ventas: "positivo" });
+    expect(bien).toEqual([{ tono: "info", texto: expect.stringMatching(/sus valores suman\. .*«Notas débito · …»/) }]);
+    const invertidas = avisosSigno({ contenido: "notas_debito", invertido: true, positivos: 1, negativos: 6, ventas: "negativo" });
+    expect(invertidas.map((a) => a.tono)).toEqual(["info", "aviso"]);
+    expect(invertidas[0].texto).toMatch(/se cambiaron a positivo: 6 filas/);
+    expect(invertidas[1].texto).toMatch(/1 fila venía en positivo y quedó restando/);
+    for (const s of [{ invertido: false, positivos: 1, negativos: 6, ventas: "positivo" }, { invertido: true, positivos: 6, negativos: 1, ventas: "negativo" }] as const) {
+      const avisos = avisosSigno({ contenido: "notas_debito", ...s });
+      expect(avisos).toEqual([{ tono: "aviso", texto: expect.stringMatching(/quedaron RESTANDO/) }]);
+    }
+  });
+
+  it("la bitácora y las pantallas las nombran por lo que son", () => {
+    expect(detalleAuditoriaContenido({ contenido: "devoluciones", invertido: true, positivos: 41, negativos: 0, declarado: "positivo" }))
+      .toBe(" · contenido: Devoluciones · devoluciones declaradas en positivo (signo invertido: 41 valores en positivo, 0 en negativo)");
+    expect(detalleAuditoriaContenido({ contenido: "notas_debito", invertido: false, positivos: 6, negativos: 0, ventas: "positivo" }))
+      .toBe(" · contenido: Notas débito · notas débito declaradas en positivo");
+    expect(descripcionContenidoCargado("devoluciones", true)).toBe("Devoluciones · venían en positivo, se cambiaron a negativo");
+    expect(descripcionContenidoCargado("notas_debito", false)).toBe("Notas débito · ya venían en positivo");
+    expect(descripcionContenidoCargado("notas_credito", false)).toBe("Notas crédito · ya venían en negativo");
+    expect(descripcionContenidoCargado("facturas", false)).toBe("Facturas");
+    expect(leerSigno({ signoContenido: { contenido: "notas_debito", invertido: false, positivos: 6, negativos: 0, ventas: "positivo" } }))
+      .toEqual({ contenido: "notas_debito", invertido: false, positivos: 6, negativos: 0, ventas: "positivo" });
   });
 });

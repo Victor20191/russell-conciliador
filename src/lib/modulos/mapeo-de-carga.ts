@@ -18,7 +18,7 @@ import type { SpecModulo } from "./extraccion/esquema";
 import { impedimentoValorSinConfirmar } from "./extraccion/valor-sin-impuestos";
 import { aCeldaMuestra, textoCeldaMuestra } from "./extraccion/vista-analisis";
 import { esMonedaExtranjera } from "./cartera/moneda";
-import { INFO_CONTENIDO_ARCHIVO, type ContenidoArchivo } from "./ingresos/contenido-archivo";
+import { INFO_CONTENIDO_ARCHIVO, nombreLoQueResta, nombreLoQueSuma, type ContenidoArchivo } from "./ingresos/contenido-archivo";
 import { INFO_CONTENIDO_ACTIVOS, type ContenidoActivos } from "./activos/contenido-archivo";
 import { etiquetaAgruparPor, type AgruparPorNomina } from "./nomina/agrupar-por";
 import { letraColumnaModulo, modoClasificadorDe, normalizarSpecModuloArchivo } from "./perfil-modulo";
@@ -256,8 +256,8 @@ export function mapeoDeCarga(
     contenido = contenidoCarga.contenido;
     if (contenido) {
       const signos = [
-        spec.signoVentas ? `ventas en ${spec.signoVentas}` : null,
-        spec.signoNotasCredito ? `notas crédito en ${spec.signoNotasCredito}` : null,
+        spec.signoVentas ? `${nombreLoQueSuma(contenido)} en ${spec.signoVentas}` : null,
+        spec.signoNotasCredito ? `${nombreLoQueResta(contenido)} en ${spec.signoNotasCredito}` : null,
       ].filter(Boolean);
       aplicadas.push(`¿Qué trae este archivo? ${INFO_CONTENIDO_ARCHIVO[contenido].rotulo}${signos.length ? ` · ${signos.join(" · ")}` : ""}`);
     }

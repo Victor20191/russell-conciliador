@@ -64,7 +64,7 @@ import { letraColumnaModulo, modoClasificadorDe, normalizarSpecModulo, normaliza
 import { CLASIFICADOR_GLOBAL, transformarModulo, resultadoAReconciliacion } from "@/lib/modulos/extraccion/transformar";
 import { ETIQUETA_GRUPO_SIN_NOMBRE, esGrupoSinNombre, normalizarNombreClasificador, type GrupoSinNombre } from "@/lib/modulos/nombre-clasificador";
 import { aCeldaMuestra, textoCeldaMuestra, vistaAnalisisHoja, type CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
-import { aplicarPatronASpec, MENSAJE_SIGNO_NOTAS_CREDITO, MENSAJE_SIGNO_VENTAS } from "@/lib/modulos/patrones/aplicar";
+import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
 import { mapeoDeCarga, respuestasCargaDeFormulario, type RespuestasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { datosCorreccionDeLote, lecturaParaCorregir } from "@/lib/modulos/correccion-lectura";
 import { esContenidoActivos, INFO_CONTENIDO_ACTIVOS } from "@/lib/modulos/activos/contenido-archivo";
@@ -79,6 +79,9 @@ import {
   INFO_CONTENIDO_ARCHIVO,
   leerContenidoArchivos,
   leerContenidoDeLote,
+  MENSAJE_CONTENIDO_ARCHIVO,
+  mensajeSignoNotasCredito,
+  mensajeSignoVentas,
   type ContenidoArchivoCargue,
   type VigentePeriodoModulo,
 } from "@/lib/modulos/ingresos/contenido-archivo";
@@ -451,7 +454,7 @@ export type AnalisisModulo = {
   periodosDetectados?: ResumenPeriodo[];
   /**
    * Ingresos: el cargue vigente del período elegido, si existe. Con él el modal ofrece agregar un
-   * archivo de notas crédito a ese cargue en vez de crear una versión nueva que lo reemplace.
+   * archivo de notas crédito, devoluciones o notas débito a ese cargue en vez de crear una versión nueva que lo reemplace.
    */
   vigentePeriodo?: VigentePeriodoModulo | null;
   /**
@@ -1296,9 +1299,9 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
   // una respuesta que falta en el modal, no un problema del archivo.
   const contenidoRespuesta = String(formData.get("contenidoArchivo") ?? "").trim();
   if (descriptor.confirmarContenidoEnCarga && !esContenidoArchivo(contenidoRespuesta)) {
-    return { ok: false, message: "Indica qué trae este archivo: facturas y notas crédito, solo facturas o solo notas crédito." };
+    return { ok: false, message: MENSAJE_CONTENIDO_ARCHIVO };
   }
-  // Con facturas en el archivo, con qué signo vienen las ventas (19/Oct/2026): se declara siempre.
+  // Con facturas o notas débito en el archivo, con qué signo vienen (19/Oct/2026): se declara siempre.
   const signoVentasRespuesta = String(formData.get("signoVentas") ?? "").trim();
   if (
     descriptor.confirmarContenidoEnCarga
@@ -1306,9 +1309,9 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     && exigeSignoVentas(contenidoRespuesta)
     && !esSignoVentas(signoVentasRespuesta)
   ) {
-    return { ok: false, message: MENSAJE_SIGNO_VENTAS };
+    return { ok: false, message: mensajeSignoVentas(contenidoRespuesta) };
   }
-  // Con notas crédito en el archivo, con qué signo vienen (17/Oct/2026): se declara siempre.
+  // Con notas crédito o devoluciones en el archivo, con qué signo vienen (17/Oct/2026): se declara siempre.
   const signoNotasCreditoRespuesta = String(formData.get("signoNotasCredito") ?? "").trim();
   if (
     descriptor.confirmarContenidoEnCarga
@@ -1316,7 +1319,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     && exigeSignoNotasCredito(contenidoRespuesta)
     && !esSignoNotasCredito(signoNotasCreditoRespuesta)
   ) {
-    return { ok: false, message: MENSAJE_SIGNO_NOTAS_CREDITO };
+    return { ok: false, message: mensajeSignoNotasCredito(contenidoRespuesta) };
   }
   // Activos fijos: lo mismo con el costo y la depreciación, que pueden venir en dos archivos.
   const contenidoActivosRespuesta = String(formData.get("contenidoActivos") ?? "").trim();

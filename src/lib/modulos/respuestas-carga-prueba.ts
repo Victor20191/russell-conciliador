@@ -7,6 +7,7 @@
 // que el modal de carga. El servidor las lee con el mismo lector (`respuestasCargaDeFormulario`).
 import type { SpecModulo } from "./extraccion/esquema";
 import type { PreguntasCarga } from "./mapeo-de-carga";
+import { esContenidoArchivo, exigeSignoNotasCredito, exigeSignoVentas } from "./ingresos/contenido-archivo";
 
 export type RespuestasPrueba = {
   /** «¿El archivo trae el valor total?» */
@@ -92,8 +93,9 @@ export function camposRespuestasPrueba(
   }
   if (visibles.contenido) {
     campos.contenidoArchivo = r.contenido;
-    if (r.contenido !== "notas_credito") campos.signoVentas = r.signoVentas;
-    if (r.contenido !== "facturas") campos.signoNotasCredito = r.signoNotasCredito;
+    const contenido = esContenidoArchivo(r.contenido) ? r.contenido : null;
+    if (exigeSignoVentas(contenido)) campos.signoVentas = r.signoVentas;
+    if (exigeSignoNotasCredito(contenido)) campos.signoNotasCredito = r.signoNotasCredito;
   }
   if (visibles.contenidoActivos) campos.contenidoActivos = r.contenidoActivos;
   if (visibles.mes && /^\d{4}-\d{2}$/.test(r.mes)) campos.periodoFin = `${r.mes}-01`;

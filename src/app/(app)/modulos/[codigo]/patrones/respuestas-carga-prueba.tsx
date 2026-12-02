@@ -8,9 +8,14 @@ import type { PreguntasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { preguntasVisibles, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
 import {
   CONTENIDOS_ARCHIVO,
+  esContenidoArchivo,
+  exigeSignoNotasCredito,
+  exigeSignoVentas,
   INFO_CONTENIDO_ARCHIVO,
   INFO_SIGNO_NOTAS_CREDITO,
-  INFO_SIGNO_VENTAS,
+  infoSignoVentas,
+  nombreLoQueResta,
+  nombreLoQueSuma,
   SIGNOS_NOTAS_CREDITO,
   SIGNOS_VENTAS,
 } from "@/lib/modulos/ingresos/contenido-archivo";
@@ -35,6 +40,7 @@ export function RespuestasCargaPrueba({
   const hayPreguntas = visibles.total || visibles.trm || visibles.centro || visibles.agruparPor.length > 0
     || visibles.contenido || visibles.contenidoActivos || visibles.mes;
   if (!hayPreguntas) return null;
+  const contenido = esContenidoArchivo(valor.contenido) ? valor.contenido : null;
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-ink-150 bg-ink-50 px-3 py-2.5">
@@ -103,17 +109,17 @@ export function RespuestasCargaPrueba({
                 {CONTENIDOS_ARCHIVO.map((c) => <option key={c} value={c}>{INFO_CONTENIDO_ARCHIVO[c].opcion}</option>)}
               </select>
             </label>
-            {valor.contenido !== "notas_credito" && (
+            {exigeSignoVentas(contenido) && (
               <label className={claseEtiqueta}>
-                <span>¿Con qué signo vienen las ventas?</span>
+                <span>¿Con qué signo vienen las {nombreLoQueSuma(contenido)}?</span>
                 <select value={valor.signoVentas} onChange={(e) => cambiar("signoVentas", e.target.value)} className={claseCampo}>
-                  {SIGNOS_VENTAS.map((s) => <option key={s} value={s}>{INFO_SIGNO_VENTAS[s].opcion}</option>)}
+                  {SIGNOS_VENTAS.map((s) => <option key={s} value={s}>{infoSignoVentas(s, contenido).opcion}</option>)}
                 </select>
               </label>
             )}
-            {valor.contenido !== "facturas" && (
+            {exigeSignoNotasCredito(contenido) && (
               <label className={claseEtiqueta}>
-                <span>¿Con qué signo vienen las notas crédito?</span>
+                <span>¿Con qué signo vienen las {nombreLoQueResta(contenido)}?</span>
                 <select value={valor.signoNotasCredito} onChange={(e) => cambiar("signoNotasCredito", e.target.value)} className={claseCampo}>
                   {SIGNOS_NOTAS_CREDITO.map((s) => <option key={s} value={s}>{INFO_SIGNO_NOTAS_CREDITO[s].opcion}</option>)}
                 </select>

@@ -51,7 +51,9 @@ import {
   exigeSignoNotasCredito,
   exigeSignoVentas,
   infoSignoNotasCredito,
-  INFO_SIGNO_VENTAS,
+  infoSignoVentas,
+  nombreLoQueResta,
+  nombreLoQueSuma,
   notasConSignoDeVentas,
   SIGNOS_NOTAS_CREDITO,
   SIGNOS_VENTAS,
@@ -414,10 +416,10 @@ function AvisoCuentaArchivo({ analisis, columna, conPatron = true }: { analisis:
 type DestinoCarga = "agregar" | "nueva";
 
 /**
- * «¿Qué trae este archivo?» (Ingresos): facturas y notas crédito, solo facturas o solo notas
- * crédito. Vale solo para este cargue. Si el período ya tiene un cargue y este archivo lo
- * complementa (notas crédito sobre facturas, o al revés), ofrece agregarlo en vez de crear una
- * versión nueva que lo reemplace.
+ * «¿Qué trae este archivo?» (Ingresos): facturas y notas crédito, o solo facturas, notas crédito,
+ * devoluciones o notas débito. Vale solo para este cargue. Si el período ya tiene un cargue y este
+ * archivo lo complementa (devoluciones sobre facturas, o al revés), ofrece agregarlo en vez de crear
+ * una versión nueva que lo reemplace.
  */
 /**
  * Activos fijos: qué trae este archivo — el costo, la depreciación o las dos cosas. Unos ERP sacan
@@ -498,10 +500,10 @@ function ConfirmarContenidoCarga({
 }: {
   contenido: ContenidoArchivo | null;
   onContenido: (valor: ContenidoArchivo) => void;
-  /** Con facturas en el archivo: con qué signo vienen las ventas (se declara siempre). */
+  /** Con facturas o notas débito en el archivo: con qué signo vienen (se declara siempre). */
   ventas: SignoVentas | null;
   onVentas: (valor: SignoVentas) => void;
-  /** Con notas crédito en el archivo: con qué signo vienen (se declara siempre). */
+  /** Con notas crédito o devoluciones en el archivo: con qué signo vienen (se declara siempre). */
   signo: SignoNotasCredito | null;
   onSigno: (valor: SignoNotasCredito) => void;
   /** Cargue vigente del período; null en «Agregar archivo» o si el período no tiene cargue. */
@@ -529,26 +531,26 @@ function ConfirmarContenidoCarga({
       {exigeSignoVentas(contenido) && (
         <div className="flex flex-col gap-1 rounded-md border border-navy-300 bg-white px-2.5 py-2">
           <span className="text-[11px] font-medium text-ink-700">
-            ¿Con qué signo vienen las ventas (facturas) en el archivo? <span className="text-err-600">*</span>
+            ¿Con qué signo vienen las {contenido === "notas_debito" ? nombreLoQueSuma(contenido) : "ventas (facturas)"} en el archivo? <span className="text-err-600">*</span>
           </span>
-          <div className="flex flex-col gap-1 text-[12px] text-ink-700" role="radiogroup" aria-label="¿Con qué signo vienen las ventas?">
+          <div className="flex flex-col gap-1 text-[12px] text-ink-700" role="radiogroup" aria-label={`¿Con qué signo vienen las ${nombreLoQueSuma(contenido)}?`}>
             {SIGNOS_VENTAS.map((op) => (
               <label key={op} className="inline-flex items-center gap-1.5">
                 <input type="radio" name="signo-ventas" checked={ventas === op} onChange={() => onVentas(op)} />
-                {INFO_SIGNO_VENTAS[op].opcion}
+                {infoSignoVentas(op, contenido).opcion}
               </label>
             ))}
           </div>
-          {ventas && <span className="text-[11px] leading-snug text-ink-500">{INFO_SIGNO_VENTAS[ventas].ayuda}</span>}
+          {ventas && <span className="text-[11px] leading-snug text-ink-500">{infoSignoVentas(ventas, contenido).ayuda}</span>}
         </div>
       )}
       {/* En un archivo mixto el signo de las notas se dice frente al de las ventas: va después. */}
       {exigeSignoNotasCredito(contenido) && (contenido !== "mixto" || ventas) && (
         <div className="flex flex-col gap-1 rounded-md border border-navy-300 bg-white px-2.5 py-2">
           <span className="text-[11px] font-medium text-ink-700">
-            ¿Con qué signo vienen las notas crédito en el archivo? <span className="text-err-600">*</span>
+            ¿Con qué signo vienen las {nombreLoQueResta(contenido)} en el archivo? <span className="text-err-600">*</span>
           </span>
-          <div className="flex flex-col gap-1 text-[12px] text-ink-700" role="radiogroup" aria-label="¿Con qué signo vienen las notas crédito?">
+          <div className="flex flex-col gap-1 text-[12px] text-ink-700" role="radiogroup" aria-label={`¿Con qué signo vienen las ${nombreLoQueResta(contenido)}?`}>
             {SIGNOS_NOTAS_CREDITO.map((op) => (
               <label key={op} className="inline-flex items-center gap-1.5">
                 <input type="radio" name="signo-notas-credito" checked={signo === op} onChange={() => onSigno(op)} />
@@ -1250,8 +1252,8 @@ function CargarModal({
     const ofertaActivos = ofertaAnexoActivos(contenidoActivos, vigentePeriodo ? { ...vigentePeriodo, lados: vigentePeriodo.lados ?? null } : null);
     const oferta = ofertaAnexo(contenido, vigentePeriodo);
     if (confirmarContenido && contenido == null) { notifyError("Indica qué trae este archivo."); return; }
-    if (confirmarContenido && exigeSignoVentas(contenido) && signoVentas == null) { notifyError("Indica con qué signo vienen las ventas del archivo."); return; }
-    if (confirmarContenido && exigeSignoNotasCredito(contenido) && signoNotasCredito == null) { notifyError("Indica con qué signo vienen las notas crédito del archivo."); return; }
+    if (confirmarContenido && exigeSignoVentas(contenido) && signoVentas == null) { notifyError(`Indica con qué signo vienen las ${nombreLoQueSuma(contenido)} del archivo.`); return; }
+    if (confirmarContenido && exigeSignoNotasCredito(contenido) && signoNotasCredito == null) { notifyError(`Indica con qué signo vienen las ${nombreLoQueResta(contenido)} del archivo.`); return; }
     if (confirmarContenidoActivos && contenidoActivos == null) { notifyError("Indica qué trae este archivo: costo, depreciación o ambos."); return; }
     if ((oferta.ofrecer || ofertaActivos.ofrecer) && destinoCarga == null) { notifyError("Indica si el archivo se agrega al cargue que ya existe o crea una versión nueva."); return; }
     const pedirTotal = porPatron && confirmarTotal != null;

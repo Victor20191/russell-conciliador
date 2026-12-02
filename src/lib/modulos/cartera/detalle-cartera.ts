@@ -30,7 +30,7 @@ export const CLAVE_MONEDA = "_moneda";
 export const CLAVE_TRM = "_trm";
 /** Valor por FÓRMULA (cualquier módulo): el aporte de cada término, «M · Total sin Descuento» → importe. */
 export const CLAVE_FORMULA = "_formula";
-/** Ingresos: la fila vino de un archivo declarado «solo notas crédito», y si se le invirtió el signo. */
+/** Ingresos: la fila vino de un archivo de solo notas crédito, devoluciones o notas débito, y si se le invirtió el signo. */
 export const CLAVE_CONTENIDO = "_contenido";
 export const CLAVE_SIGNO_INVERTIDO = "_signoInvertido";
 /** Fila de total con el importe que imprime el archivo en la columna de los totales. */
