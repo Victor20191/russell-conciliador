@@ -33,9 +33,22 @@ import { PruebaMapeoPatron, type FuentePrueba } from "./prueba-mapeo-patron";
 import type { PreguntasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { ResumenLecturaEstructurada } from "../resumen-lectura-estructurada";
 import { CampoClienteMuestra, type ClienteMuestra } from "./campo-cliente-muestra";
+import { ConfirmarEdicionModal, textoCarguesEnFirme } from "./confirmar-edicion-modal";
+import type { UsoEdicionVm } from "@/lib/modulos/patrones/edicion-version";
 
 export type BasePatron = { version: number; specJson: string; encabezadoJson: string };
-export type EdicionPatron = { id: number; version: number; erpNombre: string; nota: string; actualizadoEn: string; muestraNombre: string };
+export type EdicionPatron = {
+  id: number;
+  version: number;
+  erpId: number;
+  erpNombre: string;
+  nota: string;
+  actualizadoEn: string;
+  muestraNombre: string;
+  inactiva: boolean;
+  /** Los cargues en firme que ya se leyeron con ella: con alguno, se confirma antes de editarla. */
+  uso: UsoEdicionVm;
+};
 
 const claseCampo = "w-full min-w-0 rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12.5px] text-ink-700 outline-none focus:border-blue-400";
 
@@ -93,6 +106,11 @@ export default function EditorPatronClient({
   const editorRef = useRef<EditorMapeoModuloHandle>(null);
   const [analizando, startAnalizar] = useTransition();
   const [guardando, startGuardar] = useTransition();
+  // Versión con cargues en firme: la pregunta abierta y la huella de los que ya se confirmaron.
+  const [porConfirmar, setPorConfirmar] = useState<{ uso: UsoEdicionVm; alGuardar: boolean } | null>(
+    edicion && edicion.uso.total > 0 ? { uso: edicion.uso, alGuardar: false } : null,
+  );
+  const [usoConfirmado, setUsoConfirmado] = useState<string | null>(null);
   // Remonta el panel de la prueba al cambiar el archivo o la hoja (descarta su resultado).
   const [pruebaId, setPruebaId] = useState(0);
   const esNuevoInventario = moduloCodigo === "INV" && !edicion;
@@ -263,7 +281,7 @@ export default function EditorPatronClient({
     editorRef.current?.enfocarError(mensaje);
   };
 
-  const guardar = (aprobar: boolean) => {
+  const guardar = (aprobar: boolean, confirmado = usoConfirmado) => {
     if (!spec) return;
     if (esNuevoInventario && (analizando || asistenciaPendiente || !asistencia?.lectura?.listoParaBorrador)) {
       notifyError("Revisa la interpretación de la muestra antes de guardar el patrón.");
@@ -276,7 +294,8 @@ export default function EditorPatronClient({
     }
     startGuardar(async () => {
       if (edicion) {
-        const r = await actualizarVersionPatron({ id: edicion.id, actualizadoEn: edicion.actualizadoEn, specJson: JSON.stringify(spec), nota });
+        const r = await actualizarVersionPatron({ id: edicion.id, actualizadoEn: edicion.actualizadoEn, specJson: JSON.stringify(spec), nota, ...(confirmado != null ? { usoConfirmado: confirmado } : {}) });
+        if (!r.ok && r.uso) { setPorConfirmar({ uso: r.uso, alGuardar: true }); return; }
         if (!r.ok) { avisarErrorGuardado(r.message ?? "No se pudo guardar la versión."); return; }
         notifySuccess(r.message ?? "Versión actualizada.");
         router.push(ruta);
@@ -349,8 +368,27 @@ export default function EditorPatronClient({
   const irA = (destino: "aplicativo" | "lectura") =>
     (destino === "lectura" ? lecturaRef : cabeceraRef).current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
+  const confirmarEdicion = () => {
+    if (!porConfirmar) return;
+    const { uso, alGuardar } = porConfirmar;
+    setUsoConfirmado(uso.huella);
+    setPorConfirmar(null);
+    if (alGuardar) guardar(false, uso.huella);
+  };
+
   return (
     <div className="flex flex-col gap-4">
+      {edicion && porConfirmar && (
+        <ConfirmarEdicionModal
+          uso={porConfirmar.uso}
+          nombreVersion={`${edicion.erpNombre} v${edicion.version}`}
+          inactiva={edicion.inactiva}
+          alGuardar={porConfirmar.alGuardar}
+          rutaNueva={`${ruta}/nueva?erp=${edicion.erpId}&base=${edicion.id}`}
+          onConfirmar={confirmarEdicion}
+          onClose={() => { if (porConfirmar.alGuardar) setPorConfirmar(null); else router.push(ruta); }}
+        />
+      )}
       <div ref={cabeceraRef} className="scroll-mt-2">
       <Card className="flex flex-col gap-3 p-4 text-[12.5px]">
         <fieldset disabled={analizando || guardando} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 disabled:opacity-60">
@@ -394,6 +432,11 @@ export default function EditorPatronClient({
               ? "Estamos leyendo todas las filas y reconociendo el formato; si hace falta, consultamos la IA. Puede tardar hasta un minuto: no cierres ni recargues la página."
               : "Estamos leyendo las hojas y columnas del archivo. No cierres ni recargues la página."}
           />
+        )}
+        {edicion && edicion.uso.total > 0 && (
+          <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] leading-relaxed text-warn-700">
+            Estás modificando una versión con {textoCarguesEnFirme(edicion.uso.total)}. Lo ya cargado no cambia, pero seguirá diciendo que se leyó con esta versión.
+          </p>
         )}
         {analisis?.referencia && !muestraLista && (
           <p className="rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-[11.5px] leading-relaxed text-blue-800">

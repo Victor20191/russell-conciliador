@@ -9,7 +9,7 @@ import { Icon } from "@/components/icons";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { PatronAplicativoVm, VersionPatronVm } from "@/lib/modulos/patrones/servidor";
-import { ETIQUETA_ESTADO_PATRON, FILAS_DATOS_MUESTRA, motivoNoBorrable } from "@/lib/modulos/patrones/version";
+import { ETIQUETA_ESTADO_PATRON, FILAS_DATOS_MUESTRA, motivoNoBorrable, motivoNoEditable } from "@/lib/modulos/patrones/version";
 import { asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, declararTipoFormatoVersion, generarMuestraRecortadaVersion, subirMuestraVersionPatron } from "@/app/actions/patrones-modulo";
 import { Modal } from "@/components/modal";
 import { CampoClienteMuestra, type ClienteMuestra } from "./campo-cliente-muestra";
@@ -400,6 +400,7 @@ function FilaVersion({
   const pendiente = version.estado === "pendiente";
   const local = version.estado === "validada_cliente";
   const reactivarLocal = version.estado === "inactiva" && version.evidencia != null && version.aprobadoEn == null;
+  const noEditable = motivoNoEditable({ estado: version.estado, conMuestra: version.muestra != null });
   // Una pendiente cambia su tipo cuando quiera; las demás solo lo declaran si no lo tenían.
   const puedeDeclararTipo = version.formato != null && (pendiente || !version.formato.declarado);
   return (
@@ -490,10 +491,14 @@ function FilaVersion({
                 <Icon name="edit" size={11} />{version.formato?.declarado ? "Cambiar tipo" : "Declarar tipo"}
               </button>
             )}
-            {pendiente && version.muestra && (
+            {noEditable == null ? (
               <Link href={`${ruta}/${version.id}`} className={`${botonAccion} border-ink-200 text-ink-700 hover:bg-ink-50`}>
                 <Icon name="edit" size={11} />Editar
               </Link>
+            ) : (
+              <button type="button" disabled title={noEditable} className={`${botonAccion} border-ink-200 text-ink-700`}>
+                <Icon name="edit" size={11} />Editar
+              </button>
             )}
             {version.evidencia && ((local && !version.muestra) || version.muestra?.recorte) && (
               <button type="button" disabled={ocupado} onClick={generarMuestra} title="Copia del original del cargue con su formato: las primeras filas de datos, con nombres y NIT/cédulas de personas ficticios" className={`${botonAccion} border-blue-300 text-blue-800 hover:bg-blue-50`}>

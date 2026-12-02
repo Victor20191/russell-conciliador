@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   versionUpdateMany: vi.fn(),
   versionDeleteMany: vi.fn(),
   clienteFindUnique: vi.fn(),
+  usoVersionParaEditar: vi.fn(),
   tx: {
     versionPatronArchivoModulo: { findMany: vi.fn(), create: vi.fn() },
   },
@@ -21,6 +22,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/rbac", () => ({ authorizePermiso: mocks.authorizePermiso }));
 // «Quién la usa» consulta la cartera de quien mira; estas pruebas no la necesitan.
 vi.mock("@/lib/rbac/contexto", () => ({ alcanceLecturaUsuario: vi.fn(async () => ({ todos: true })) }));
+vi.mock("@/lib/modulos/patrones/edicion-version-servidor", () => ({ carguesDeVersion: vi.fn(async () => []), usoVersionParaEditar: mocks.usoVersionParaEditar }));
 vi.mock("@/lib/dal", () => ({ getCurrentUser: vi.fn(async () => ({ id: 1, name: "Admin" })) }));
 vi.mock("@/lib/audit", () => ({ logAudit: mocks.logAudit }));
 vi.mock("@/lib/errores", () => ({ mensajeErrorBD: (_c: string, e: unknown) => String(e), registrarError: vi.fn() }));
@@ -298,7 +300,7 @@ describe("declarar el tipo de formato de una versión", () => {
     expect(await declararTipoFormatoVersion({ id: 9, actualizadoEn: ACTUALIZADO.toISOString(), tipoFormato: "edades" }))
       .toEqual({ ok: true, message: "La versión 2 ya es por edades." });
     expect(await declararTipoFormatoVersion({ id: 9, actualizadoEn: ACTUALIZADO.toISOString(), tipoFormato: "documento" }))
-      .toEqual({ ok: false, message: "Esta versión ya tiene su tipo declarado y no está pendiente: para cambiarlo crea una versión nueva a partir de ella." });
+      .toEqual({ ok: false, message: "Esta versión ya tiene su tipo declarado y no está pendiente: para cambiarlo desactívala y edítala, o crea una versión nueva a partir de ella." });
 
     mocks.versionFindUnique.mockResolvedValue(version());
     expect(await declararTipoFormatoVersion({ id: 9, actualizadoEn: "2026-01-01T00:00:00.000Z", tipoFormato: "edades" }))
@@ -307,6 +309,66 @@ describe("declarar el tipo de formato de una versión", () => {
     mocks.versionFindUnique.mockResolvedValue(version({ moduloCodigo: "INV" }));
     expect(await declararTipoFormatoVersion({ id: 9, actualizadoEn: ACTUALIZADO.toISOString(), tipoFormato: "edades" }))
       .toEqual({ ok: false, message: "El tipo de formato solo aplica a Cartera y Cuentas por pagar." });
+    expect(mocks.versionUpdateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("editar una versión", () => {
+  const ACTUALIZADO = new Date("2026-12-02T10:00:00.000Z");
+  const version = (extra: Record<string, unknown> = {}) => ({
+    id: 12, version: 4, estado: "inactiva", moduloCodigo: "INV", clienteOrigenId: null, specJson: SPEC, encabezadoJson: HOJA.filas[0],
+    actualizadoEn: ACTUALIZADO, muestraClaveObjeto: "muestra", muestraNombre: "kardex.xlsx", erp: { name: "HGI" }, ...extra,
+  });
+  const entrada = (extra: Record<string, unknown> = {}) => ({ id: 12, actualizadoEn: ACTUALIZADO.toISOString(), specJson: JSON.stringify(SPEC), nota: "", ...extra });
+  const SIN_USO = { uso: { total: 0, cargues: [], fueraDeCartera: 0, huella: "" }, cargues: [] };
+  const CARGUE = {
+    clave: "c7", clienteId: 5, nombreCliente: "NATURFAR", periodo: "2026-08", version: 1, agregado: false,
+    archivoNombre: "ventas.xlsx", cargadoEn: ACTUALIZADO, cargadoPor: "Victor Rivera",
+  };
+  const CON_USO = { uso: { total: 1, cargues: [], fueraDeCartera: 0, huella: "c7" }, cargues: [CARGUE] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authorizePermiso.mockResolvedValue({ ok: true });
+    mocks.versionUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.ingerir.mockResolvedValue({ modo: "tabular", hojas: [{ ...HOJA, columnaInicial: 1, filasFisicas: [4, 6, 7] }] });
+    mocks.obtenerObjeto.mockResolvedValue({ cuerpo: new Uint8Array([1, 2, 3]) });
+    mocks.usoVersionParaEditar.mockResolvedValue(SIN_USO);
+  });
+
+  it("una inactiva sin cargues en firme se edita y sigue inactiva", async () => {
+    mocks.versionFindUnique.mockResolvedValue(version());
+    expect(await actualizarVersionPatron(entrada())).toEqual({ ok: true, message: "Versión 4 actualizada. Sigue inactiva: reactívala para usarla." });
+    const { where, data } = mocks.versionUpdateMany.mock.calls[0][0];
+    expect(where).toEqual({ id: 12, estado: "inactiva", actualizadoEn: ACTUALIZADO });
+    expect(data).not.toHaveProperty("estado");
+    // La lista muestra las letras y las filas de Excel del mapeo editado.
+    expect(data).toMatchObject({ columnaInicial: 1, filaEncabezadoExcel: 4, primeraFilaDatosExcel: 6 });
+    expect(mocks.logAudit.mock.calls[0][0].detail).not.toContain("cargue en firme");
+  });
+
+  it("con cargues en firme pregunta antes de guardar y solo guarda lo que se confirmó", async () => {
+    mocks.versionFindUnique.mockResolvedValue(version());
+    mocks.usoVersionParaEditar.mockResolvedValue(CON_USO);
+    expect(await actualizarVersionPatron(entrada())).toMatchObject({ ok: false, uso: { total: 1, huella: "c7" } });
+    // Se confirmó con otros cargues a la vista: se vuelve a preguntar.
+    expect(await actualizarVersionPatron(entrada({ usoConfirmado: "c6" }))).toMatchObject({ ok: false, uso: { huella: "c7" } });
+    expect(mocks.versionUpdateMany).not.toHaveBeenCalled();
+
+    expect(await actualizarVersionPatron(entrada({ usoConfirmado: "c7" }))).toMatchObject({ ok: true });
+    expect(mocks.versionUpdateMany).toHaveBeenCalledTimes(1);
+    expect(mocks.logAudit.mock.calls[0][0]).toMatchObject({ action: "EDITÓ PATRÓN DE ARCHIVO" });
+    expect(mocks.logAudit.mock.calls[0][0].detail).toContain("confirmó modificarla con un cargue en firme: NATURFAR 2026-08 v1");
+  });
+
+  it("la aprobada y la validada para un cliente se desactivan antes; sin muestra no se edita", async () => {
+    for (const estado of ["aprobada", "validada_cliente"]) {
+      mocks.versionFindUnique.mockResolvedValue(version({ estado }));
+      expect((await actualizarVersionPatron(entrada())).message).toMatch(/^Desactiva la versión antes de editarla/);
+    }
+    mocks.versionFindUnique.mockResolvedValue(version({ muestraClaveObjeto: null }));
+    expect(await actualizarVersionPatron(entrada())).toEqual({ ok: false, message: "La versión no tiene muestra: se edita sobre ella." });
+    expect(mocks.usoVersionParaEditar).not.toHaveBeenCalled();
     expect(mocks.versionUpdateMany).not.toHaveBeenCalled();
   });
 });

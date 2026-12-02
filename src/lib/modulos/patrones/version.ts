@@ -2,8 +2,9 @@
 //
 // Una versión nace PENDIENTE (la crea un administrador, o la migración desde el perfil de un
 // cliente). Para APROBARLA —y ofrecerla a todos los clientes del aplicativo— necesita su archivo
-// de muestra. Una aprobada no se edita: se crea otra versión. INACTIVA deja de ofrecerse. Una
-// pendiente o inactiva se puede BORRAR; la aprobada se desactiva primero.
+// de muestra. INACTIVA deja de ofrecerse. Una pendiente o inactiva se puede EDITAR y BORRAR; la
+// aprobada (o la validada para un cliente) se desactiva primero. Si la versión ya leyó cargues en
+// firme, editarla exige confirmarlo sabiendo cuáles (`edicion-version.ts`).
 
 export const ESTADOS_PATRON = ["pendiente", "validada_cliente", "aprobada", "inactiva"] as const;
 export type EstadoPatron = (typeof ESTADOS_PATRON)[number];
@@ -54,9 +55,22 @@ export function transicionPatronPermitida(actual: string, destino: EstadoPatron)
   return false;
 }
 
-/** Solo una versión pendiente se edita en sitio: la aprobada ya pudo leer archivos. */
-export function esVersionEditable(version: { estado: string }): boolean {
+/** Solo a una versión pendiente se le cambian la muestra y el tipo de formato sin abrir el editor. */
+export function esVersionPendiente(version: { estado: string }): boolean {
   return version.estado === "pendiente";
+}
+
+/**
+ * Por qué no se puede editar el mapeo de la versión; null si se puede. Solo la pendiente y la
+ * inactiva: mientras está en uso, otro archivo podría estar leyéndose con ella. Se edita sobre su
+ * muestra, así que la necesita.
+ */
+export function motivoNoEditable(version: { estado: string; conMuestra: boolean }): string | null {
+  if (version.estado === "aprobada") return "Desactiva la versión antes de editarla: mientras está aprobada se ofrece a todos los clientes del aplicativo.";
+  if (version.estado === "validada_cliente") return "Desactiva la versión antes de editarla: se utiliza para las cargas de su cliente.";
+  if (!esEstadoPatron(version.estado)) return "La versión tiene un estado desconocido.";
+  if (!version.conMuestra) return "La versión no tiene muestra: se edita sobre ella.";
+  return null;
 }
 
 /**

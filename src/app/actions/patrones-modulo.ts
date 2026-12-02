@@ -11,6 +11,8 @@ import { Prisma } from "@/generated/prisma/client";
 import { authorizePermiso } from "@/lib/rbac";
 import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { usoDeVersion, type UsoVersionVm } from "@/lib/modulos/patrones/uso-version";
+import { detalleAuditoriaUso, type UsoEdicionVm } from "@/lib/modulos/patrones/edicion-version";
+import { carguesDeVersion, usoVersionParaEditar } from "@/lib/modulos/patrones/edicion-version-servidor";
 import { getCurrentUser } from "@/lib/dal";
 import { logAudit } from "@/lib/audit";
 import { mensajeErrorBD, registrarError } from "@/lib/errores";
@@ -33,9 +35,10 @@ import { FILAS_MAXIMAS_PRUEBA, MENSAJE_SIN_FILAS, MENSAJE_TIPO_FORMATO, revisarM
 import { vistaPruebaMapeo, type ResultadoPruebaMapeo, type OrigenPruebaMapeo } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
 import { respuestasCargaDeFormulario } from "@/lib/modulos/mapeo-de-carga";
 import {
-  esVersionEditable,
+  esVersionPendiente,
   motivoNoAprobable,
   motivoNoBorrable,
+  motivoNoEditable,
   siguienteVersionPatron,
   transicionPatronPermitida,
 } from "@/lib/modulos/patrones/version";
@@ -658,7 +661,7 @@ export async function subirMuestraVersionPatron(formData: FormData): Promise<Act
     if (!version) throw new ErrorPatron("La versión ya no existe.");
     await exigirAlcanceVersion(version);
     const local = version.estado === "validada_cliente";
-    if (!esVersionEditable(version) && !local) throw new ErrorPatron("Solo se cambia la muestra de una versión pendiente o validada para un cliente. Para otro formato crea una versión nueva.");
+    if (!esVersionPendiente(version) && !local) throw new ErrorPatron("Solo se cambia la muestra de una versión pendiente o validada para un cliente. Para otro formato crea una versión nueva.");
     if (local && formData.get("muestraCompartible") !== "1") throw new ErrorPatron("Confirma que la muestra se puede compartir con los usuarios del aplicativo. El original del cliente permanece privado.");
     const descriptor = descriptorDe(version.moduloCodigo);
     const { archivo, bytes } = await bytesDeArchivo(formData.get("archivo"));
@@ -802,10 +805,17 @@ const ActualizarVersionSchema = z.object({
   actualizadoEn: z.string().min(1),
   specJson: z.string().min(2),
   nota: NotaSchema.optional(),
+  /** La huella de los cargues en firme que el usuario vio al confirmar que la modifica. */
+  usoConfirmado: z.string().max(200_000).optional(),
 });
 
-/** Edita el mapeo de una versión PENDIENTE sobre su muestra (una aprobada no se edita en sitio). */
-export async function actualizarVersionPatron(input: z.input<typeof ActualizarVersionSchema>): Promise<ActionState> {
+/**
+ * Edita el mapeo de una versión PENDIENTE o INACTIVA sobre su muestra; la que está en uso se
+ * desactiva primero. Si ya leyó cargues en firme, no guarda hasta que se confirme con los cargues a
+ * la vista: devuelve `uso` para preguntarlo. Esos cargues no cambian (cada uno guarda sus datos), y
+ * la inactiva sigue inactiva: lo editado rige cuando se reactive.
+ */
+export async function actualizarVersionPatron(input: z.input<typeof ActualizarVersionSchema>): Promise<ActionState & { uso?: UsoEdicionVm }> {
   const permiso = await authorizePermiso(PERMISO);
   if (!permiso.ok) return { ok: false, message: permiso.message };
   const validacion = ActualizarVersionSchema.safeParse(input);
@@ -815,20 +825,27 @@ export async function actualizarVersionPatron(input: z.input<typeof ActualizarVe
     const version = await prisma.versionPatronArchivoModulo.findUnique({ where: { id: datos.id }, include: { erp: { select: { name: true } } } });
     if (!version) throw new ErrorPatron("La versión ya no existe.");
     await exigirAlcanceVersion(version);
-    if (!esVersionEditable(version)) throw new ErrorPatron("Una versión aprobada no se edita: crea una versión nueva a partir de ella.");
+    const motivo = motivoNoEditable({ estado: version.estado, conMuestra: version.muestraClaveObjeto != null });
+    if (motivo) throw new ErrorPatron(motivo);
     if (version.actualizadoEn.toISOString() !== datos.actualizadoEn) throw new ErrorPatron("La versión cambió desde que la abriste. Recarga la página.");
-    if (!version.muestraClaveObjeto) throw new ErrorPatron("Sube primero la muestra de la versión.");
+    const { uso, cargues } = await usoVersionParaEditar(version);
+    if (uso.total > 0 && datos.usoConfirmado !== uso.huella) {
+      return { ok: false, message: "Confirma que quieres modificar la versión: tiene cargues en firme.", uso };
+    }
     const descriptor = descriptorDe(version.moduloCodigo);
     const specEntrada = specDeFormulario(descriptor, datos.specJson);
     if (!specEntrada) throw new ErrorPatron("Falta el mapeo de columnas.");
     const hojas = await hojasDeMuestraVersion(version);
     const { spec, hoja, encabezado } = prepararVersion(descriptor, hojas, specEntrada, { exigirTipoFormato: true });
     const actualizada = await prisma.versionPatronArchivoModulo.updateMany({
-      where: { id: datos.id, estado: "pendiente", actualizadoEn: version.actualizadoEn },
+      where: { id: datos.id, estado: version.estado, actualizadoEn: version.actualizadoEn },
       data: {
         hoja: spec.hoja,
         filaEncabezado: spec.filaEncabezado,
         primeraFilaDatos: spec.primeraFilaDatos,
+        columnaInicial: hoja.columnaInicial ?? 0,
+        filaEncabezadoExcel: filaExcelDe(hoja.filasFisicas, spec.filaEncabezado),
+        primeraFilaDatosExcel: filaExcelDe(hoja.filasFisicas, spec.primeraFilaDatos),
         encabezadoJson: encabezado,
         specJson: spec as Prisma.InputJsonValue,
         ...(datos.nota !== undefined ? { nota: datos.nota || null } : {}),
@@ -840,10 +857,10 @@ export async function actualizarVersionPatron(input: z.input<typeof ActualizarVe
       user: user?.name ?? "Sistema",
       action: "EDITÓ PATRÓN DE ARCHIVO",
       entity: `${descriptor.label} · ${version.erp.name} v${version.version}`,
-      detail: `hoja «${spec.hoja}» · encabezado fila ${spec.filaEncabezado}${detalleValorPatron(descriptor, spec, hoja, encabezado)}`,
+      detail: `${version.estado} · hoja «${spec.hoja}» · encabezado fila ${spec.filaEncabezado}${detalleValorPatron(descriptor, spec, hoja, encabezado)}${detalleAuditoriaUso(cargues)}`,
     });
     revalidatePath(rutaPatrones(version.moduloCodigo));
-    return { ok: true, message: "Versión actualizada." };
+    return { ok: true, message: version.estado === "inactiva" ? `Versión ${version.version} actualizada. Sigue inactiva: reactívala para usarla.` : "Versión actualizada." };
   } catch (e) {
     return respuestaError("actualizarVersionPatron", e);
   }
@@ -859,7 +876,7 @@ const DeclararTipoSchema = z.object({
  * Declara el TIPO DE FORMATO de una versión de Cartera o CxP sin tocar su mapeo de columnas. En
  * una pendiente se puede cambiar cuantas veces haga falta; en una aprobada o inactiva solo se
  * declara si aún no lo tenía (las versiones anteriores a la declaración): para cambiarlo después
- * se crea una versión nueva. Los cargues ya hechos conservan su propio mapeo; lo declarado rige
+ * se edita inactiva o se crea una versión nueva. Los cargues ya hechos conservan su propio mapeo; lo declarado rige
  * desde el próximo archivo (qué se valida y, si el nivel cambia, cómo se lee cada fila).
  */
 export async function declararTipoFormatoVersion(input: z.input<typeof DeclararTipoSchema>): Promise<ActionState> {
@@ -881,8 +898,8 @@ export async function declararTipoFormatoVersion(input: z.input<typeof DeclararT
     if (anterior.declarado && anterior.tipo === datos.tipoFormato) {
       return { ok: true, message: `La versión ${version.version} ya es ${INFO_TIPO_FORMATO[datos.tipoFormato].etiqueta.toLowerCase()}.` };
     }
-    if (anterior.declarado && !esVersionEditable(version)) {
-      throw new ErrorPatron("Esta versión ya tiene su tipo declarado y no está pendiente: para cambiarlo crea una versión nueva a partir de ella.");
+    if (anterior.declarado && !esVersionPendiente(version)) {
+      throw new ErrorPatron("Esta versión ya tiene su tipo declarado y no está pendiente: para cambiarlo desactívala y edítala, o crea una versión nueva a partir de ella.");
     }
     const spec = normalizarSpecModulo(descriptor, { ...guardado.data, tipoFormato: datos.tipoFormato });
     const error = validarSpecModulo(descriptor, spec);
@@ -947,7 +964,7 @@ export async function cambiarEstadoVersionPatron(input: z.input<typeof EstadoSch
         const ubicacion = mejorVersion(descriptor, hojas, [baseComparable(parsed.data, version.encabezadoJson)]);
         if (!ubicacion?.coincidencia.elegible) throw new ErrorPatron("La muestra compartida ya no coincide con el patrón. Sube una muestra válida antes de aprobar.");
         // El agrupador solo se exige a una versión pendiente: reactivar una que ya funcionaba, o
-        // aprobar la de un cliente (su mapeo no se edita), no debe pedir rehacerla.
+        // aprobar la de un cliente, no debe pedir rehacerla (al editarla sí se exige).
         prepararVersion(descriptor, hojas, aplicarPatronASpec(descriptor, ubicacion).spec, { exigirTipoFormato: true, exigirAgrupador: version.estado === "pendiente" });
       }
       if (descriptorDe(version.moduloCodigo).crucePorTercero.detalleTercero) {
@@ -1037,10 +1054,13 @@ export async function usoVersionPatron(versionId: number): Promise<{ ok: true; u
   if (!permiso.ok) return { ok: false, message: permiso.message };
   if (!Number.isInteger(versionId) || versionId <= 0) return { ok: false, message: "Versión inválida." };
   try {
-    const version = await prisma.versionPatronArchivoModulo.findUnique({ where: { id: versionId }, select: { id: true, erpId: true, moduloCodigo: true } });
+    const version = await prisma.versionPatronArchivoModulo.findUnique({
+      where: { id: versionId },
+      select: { id: true, erpId: true, moduloCodigo: true, version: true, creadoEn: true, archivoOrigenId: true, erp: { select: { name: true } } },
+    });
     if (!version) return { ok: false, message: "La versión ya no existe." };
     const [conEsta, borradores, versiones, alcance] = await Promise.all([
-      prisma.moduloDatoEncabezado.findMany({ where: { patronVersionId: version.id }, select: { clienteId: true }, distinct: ["clienteId"] }),
+      carguesDeVersion(version),
       prisma.moduloImportacionLote.findMany({
         where: { patronVersionId: version.id },
         select: { clienteId: true, archivoNombre: true, creadoEn: true },
@@ -1049,13 +1069,23 @@ export async function usoVersionPatron(versionId: number): Promise<{ ok: true; u
       alcanceLecturaUsuario(),
     ]);
     // Todos los cargues del módulo de esos clientes: para saber si su último cargue la usó.
-    const clientes = conEsta.map((c) => c.clienteId);
-    const cargues = clientes.length
+    const clientes = [...new Set(conEsta.map((c) => c.clienteId))];
+    const encabezados = clientes.length
       ? await prisma.moduloDatoEncabezado.findMany({
           where: { moduloCodigo: version.moduloCodigo, clienteId: { in: clientes } },
-          select: { clienteId: true, nombreCliente: true, periodo: true, patronVersionId: true, creadoEn: true, cargadoPor: true },
+          select: { id: true, clienteId: true, nombreCliente: true, periodo: true, patronVersionId: true, creadoEn: true, cargadoPor: true },
         })
       : [];
+    // Los archivos agregados a un cargue y el cargue del que salió la versión no la guardan en su
+    // encabezado: se suman como cargues leídos con ella.
+    const claves = new Set(conEsta.map((c) => c.clave));
+    const cargues = [
+      ...encabezados.map(({ id, ...e }) => (claves.has(`c${id}`) ? { ...e, patronVersionId: version.id } : e)),
+      ...conEsta.filter((c) => c.agregado).map((c) => ({
+        clienteId: c.clienteId, nombreCliente: c.nombreCliente, periodo: c.periodo,
+        patronVersionId: version.id, creadoEn: c.cargadoEn, cargadoPor: c.cargadoPor,
+      })),
+    ];
     const idsBorrador = [...new Set(borradores.flatMap((b) => (b.clienteId == null ? [] : [b.clienteId])))];
     const nombres = idsBorrador.length
       ? new Map((await prisma.client.findMany({ where: { id: { in: idsBorrador } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]))

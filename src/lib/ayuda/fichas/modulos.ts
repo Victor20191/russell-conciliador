@@ -493,7 +493,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Usos · Quién la usa",
-            queHace: "El número de usos abre el detalle de la versión, donde «Quién la usa» lista los clientes que la usan hoy (su último cargue del módulo se leyó con ella), los que la usaron antes y con qué cargan ahora, y los borradores sin confirmar que se leyeron con ella. De cada cliente dice cuántos cargues, el último período, la fecha y quién cargó.",
+            queHace: "El número de usos abre el detalle de la versión, donde «Quién la usa» lista los clientes que la usan hoy (su último cargue del módulo se leyó con ella), los que la usaron antes y con qué cargan ahora, y los borradores sin confirmar que se leyeron con ella. Cuentan también los archivos agregados a un cargue. De cada cliente dice cuántos cargues, el último período, la fecha y quién cargó.",
             regla: REGLAS.verPatrones,
             condiciones: ["Los clientes fuera de tu cartera no se nombran: solo se cuentan."],
           },
@@ -562,7 +562,15 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             queHace: "Sube una muestra o genera una copia recortada del original, con las personas reemplazadas por datos ficticios.",
             regla: REGLAS.administrarPatrones,
           },
-          { nombre: "Editar", queHace: "Cambia una versión pendiente que tiene muestra.", regla: REGLAS.administrarPatrones },
+          {
+            nombre: "Editar",
+            queHace: "Cambia sobre su muestra cómo lee el archivo una versión inactiva o pendiente. Si ya se usó en cargues en firme (archivos confirmados, también los agregados a un cargue), antes pregunta si se quiere modificar y lista cada uno: cliente, período, fecha y quién lo cargó. Se decide entre modificarla o «Crear una versión nueva» a partir de ella. Los cargues no cambian, y una inactiva sigue inactiva al guardar: lo modificado rige cuando se reactiva.",
+            regla: REGLAS.administrarPatrones,
+            condiciones: [
+              "Una versión en uso (aprobada o validada para el cliente) se desactiva antes; mientras tanto el botón sale apagado.",
+              "Necesita muestra.",
+            ],
+          },
           { nombre: "Indicar cliente", queHace: "Anota de qué cliente salió la muestra (solo de consulta).", regla: REGLAS.administrarPatrones },
           { nombre: "Desactivar", queHace: "Saca la versión de uso; los cargues hechos con ella no cambian.", regla: REGLAS.administrarPatrones },
           {
