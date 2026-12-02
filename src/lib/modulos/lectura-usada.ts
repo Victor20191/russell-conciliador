@@ -19,6 +19,23 @@ const conPorcentaje = (texto: string, porcentaje: number | null) => (porcentaje 
 /** El mismo texto con mayúscula inicial, para empezar una línea (las listas). */
 export const capitalizarLectura = (texto: string): string => texto.charAt(0).toUpperCase() + texto.slice(1);
 
+/**
+ * «Leído con …» de un cargue con archivos agregados: el del principal y, si alguno se leyó con otra
+ * cosa, con qué se leyeron los agregados (agrupados, sin el % de cada uno).
+ */
+export function textoLecturaDelCargue(
+  principal: { texto: string | null; sinPorcentaje: string | null },
+  agregados: readonly (string | null)[],
+): string | null {
+  const cuantos = new Map<string, number>();
+  for (const a of agregados) if (a) cuantos.set(a, (cuantos.get(a) ?? 0) + 1);
+  const otros = [...cuantos.keys()].some((a) => a !== principal.sinPorcentaje);
+  if (!otros) return principal.texto;
+  const lista = [...cuantos].map(([a, n]) => (n > 1 ? `${a} (${n} archivos)` : a)).join(", ");
+  const anexos = `${agregados.length === 1 ? "anexo" : "anexos"} con ${lista}`;
+  return principal.texto ? `${principal.texto} · ${anexos}` : anexos;
+}
+
 /** El texto de «Leído con», o `null` si no hay nada que decir. */
 export function textoLecturaUsada(e: LecturaUsadaEntrada): string | null {
   if (e.patron?.existe) return conPorcentaje(`patrón ${e.patron.erpNombre} v${e.patron.version}`, e.porcentaje);

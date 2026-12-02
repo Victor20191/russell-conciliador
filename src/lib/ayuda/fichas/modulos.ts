@@ -234,10 +234,10 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
         etiqueta: "Vigente · Cerrado",
         significado: "«Cerrado» es un período con la conciliación en firme: queda de solo lectura hasta que el senior o el gerente asignado la desbloquee.",
       },
-      { etiqueta: "N archivos · anexo", significado: "Cargue armado con varios archivos del mismo período." },
+      { etiqueta: "N archivos · anexo", significado: "Cargue armado con varios archivos del mismo período. Queda a la vista cuántos son y qué trae cada uno; «N archivos» expande el detalle: nombre, hoja, con qué se leyó cada archivo y quién cargó." },
       {
         etiqueta: "Origen del mapeo",
-        significado: "Cómo se leyó el archivo: patrón de archivo, perfil guardado, mapeo manual o sugerencia automática.",
+        significado: "Cómo se leyó el archivo: patrón de archivo, perfil guardado, mapeo manual o sugerencia automática. Si al cargue se le agregaron archivos, cada uno dice el suyo; la página del cargue los resume cuando son distintos.",
       },
       { etiqueta: "Facturas · Notas crédito · Devoluciones · Notas débito", significado: "Qué trae cada archivo del cargue; en ámbar, lo que resta.", aplica: esIng },
     ],

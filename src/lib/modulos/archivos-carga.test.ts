@@ -79,6 +79,14 @@ describe("archivosRotuladosDeVersion", () => {
     ], "x");
     expect(conPrevio.map((a) => a.contenido)).toEqual([null, "notas_credito", null]);
   });
+
+  it("cada archivo dice con qué se leyó: el principal el del cargue y cada anexo el suyo", () => {
+    const lista = archivosRotuladosDeVersion("facturas.xlsx", "Ventas", OBS, null, "f-1", {
+      principal: "patrón Ilimitada v1 (100 %)", porLote: { "nc-1": "patrón Ilimitada v2 (100 %)" },
+    });
+    expect(lista.map((a) => a.leidoCon)).toEqual(["patrón Ilimitada v1 (100 %)", "patrón Ilimitada v2 (100 %)", null]);
+    expect(archivosRotuladosDeVersion("a.xlsx", null, OBS, null, "x").map((a) => a.leidoCon)).toEqual([null, null, null]);
+  });
 });
 
 describe("archivosDeVersion", () => {

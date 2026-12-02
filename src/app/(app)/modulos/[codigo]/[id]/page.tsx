@@ -40,7 +40,7 @@ import { agruparPorDeEncabezado, etiquetaAgruparPor, etiquetaAgruparPorPlural } 
 import type { ClaseNomina } from "@/lib/modulos/nomina/homologacion";
 import { cuentasClientePorClasificador, motivoPropuestaClasificador, proponerCuentaDeClasificador, type PropuestaCuentaClasificador } from "@/lib/modulos/cuenta-clasificador";
 import { leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
-import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
+import { lecturaUsadaDelCargue } from "@/lib/modulos/lectura-usada-servidor";
 import { MapaProceso } from "@/components/mapa-proceso";
 import { mapaCargueModulo, pasoCatalogoConceptosNomina } from "@/lib/mapa-proceso/mapa";
 import { conceptosDelCatalogoPorDimension } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
@@ -637,8 +637,9 @@ export default async function DatoModuloPage({
   }));
   const vigente = hermanos.find((hermano) => hermano.esOficial) ?? hermanos[0] ?? null;
 
-  // «Leído con patrón SIESA v3 (100 %)»: con qué se leyó el archivo de esta versión.
-  const leidoCon = await lecturaUsada({ origen: encabezado.origenExtraccion, patronVersionId: encabezado.patronVersionId, patronCoincidencia: encabezado.patronCoincidencia, formatoManualId: encabezado.formatoManualId });
+  // «Leído con patrón SIESA v3 (100 %)»: con qué se leyó el archivo principal de esta versión y, si
+  // se agregaron archivos leídos con otra cosa, con qué.
+  const leidoCon = await lecturaUsadaDelCargue(encabezado.id, { origen: encabezado.origenExtraccion, patronVersionId: encabezado.patronVersionId, patronCoincidencia: encabezado.patronCoincidencia, formatoManualId: encabezado.formatoManualId });
   // Mapa del proceso: se arma con lo que la página ya calculó (cruce, marcas, alertas y cierre).
   const motivoSinCruce = cruce.bloqueo ?? cruce.motivoSinBalance?.mensaje ?? null;
   const sinMarca = (r: { pendientes: number; desactualizadas: number } | null | undefined): number => (r ? r.pendientes + r.desactualizadas : 0);

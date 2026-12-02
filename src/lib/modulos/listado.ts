@@ -33,7 +33,7 @@ export type FilaListadoModulo = {
   ordenFecha: string | null;
 };
 
-function normalizarBusqueda(valor: string | null | undefined): string {
+export function normalizarBusqueda(valor: string | null | undefined): string {
   return (valor ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

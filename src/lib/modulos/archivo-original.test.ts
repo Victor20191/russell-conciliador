@@ -75,11 +75,15 @@ describe("archivo original de módulos", () => {
       encabezadoId: 81,
       periodo: "2026-08",
       esAnexo: true,
+      lectura: { origenExtraccion: "patron", patronVersionId: 67, patronCoincidencia: 100 },
     })).toEqual({
       encabezadoId: 81,
       periodo: "2026-08",
       estado: "cargado",
       esAnexo: true,
+      origenExtraccion: "patron",
+      patronVersionId: 67,
+      patronCoincidencia: 100,
     });
     expect(datosArchivoOriginalDescartado()).toEqual({
       encabezadoId: null,

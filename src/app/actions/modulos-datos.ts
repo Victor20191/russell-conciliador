@@ -2485,6 +2485,13 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
       if (!loteActual || loteActual.clienteId == null || loteActual.clienteId !== lote.clienteId || loteActual.moduloCodigo !== lote.moduloCodigo) {
         throw new ErrorCargueModulo("El borrador cambió durante la carga o ya no existe; no se creó ninguna versión.");
       }
+      // Con qué se leyó ESTE archivo: queda en su bitácora, sea el principal o uno agregado (el
+      // encabezado solo guarda el del principal).
+      const lecturaArchivo = {
+        origenExtraccion: loteActual.origenExtraccion,
+        patronVersionId: loteActual.patronVersionId,
+        patronCoincidencia: loteActual.patronCoincidencia,
+      };
       // Confirmar un cargue nunca guarda su formato como patrón: los patrones se crean solo en
       // «Patrones». Inventarios cierra aquí su asistencia y enlaza el patrón con que se leyó. Se
       // llama después de marcar el original como cargado.
@@ -2800,7 +2807,7 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
 
         const originalActualizado = await tx.archivoOriginalModulo.updateMany({
           where: { loteId },
-          data: datosArchivoOriginalPromovido({ encabezadoId: vigente.id, periodo, esAnexo: true }),
+          data: datosArchivoOriginalPromovido({ encabezadoId: vigente.id, periodo, esAnexo: true, lectura: lecturaArchivo }),
         });
         if (originalActualizado.count !== 1) {
           throw new Error("No se encontró la bitácora del archivo original; la promoción fue revertida.");
@@ -2911,7 +2918,7 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
       });
       const originalActualizado = await tx.archivoOriginalModulo.updateMany({
         where: { loteId },
-        data: datosArchivoOriginalPromovido({ encabezadoId: enc.id, periodo, esAnexo: false }),
+        data: datosArchivoOriginalPromovido({ encabezadoId: enc.id, periodo, esAnexo: false, lectura: lecturaArchivo }),
       });
       if (originalActualizado.count !== 1) {
         throw new Error("No se encontró la bitácora del archivo original; la promoción fue revertida.");
@@ -2945,7 +2952,11 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
         else if (guardado.hecho === "reemplazó") textoFormato = ` Se actualizó el formato propio de ${cliente.name} con este mapeo.`;
         if (guardado.hecho) detalleFormatoCargue = ` · formato propio: ${guardado.hecho}`;
         // El cargue anota a qué formato se le contó el uso: «Formatos propios» lista dónde se usó.
-        // Un archivo agregado a un cargue existente no cambia el formato con que se leyó ese cargue.
+        // Un archivo agregado a un cargue existente no cambia el formato con que se leyó ese cargue:
+        // el suyo queda en la bitácora del archivo.
+        if (guardado.formatoId != null) {
+          await prisma.archivoOriginalModulo.updateMany({ where: { loteId }, data: { formatoManualId: guardado.formatoId } });
+        }
         if (guardado.formatoId != null && resultado.modo !== "agregar") {
           await prisma.moduloDatoEncabezado.updateMany({ where: { id: resultado.encabezadoId }, data: { formatoManualId: guardado.formatoId } });
         }

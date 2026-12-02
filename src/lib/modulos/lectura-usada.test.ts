@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { textoLecturaUsada } from "./lectura-usada";
+import { textoLecturaDelCargue, textoLecturaUsada } from "./lectura-usada";
 
 describe("textoLecturaUsada", () => {
   it("con patrón dice el aplicativo, la versión y la coincidencia", () => {
@@ -27,5 +27,22 @@ describe("textoLecturaUsada", () => {
     expect(textoLecturaUsada({ origen: "manual", patron: null, porcentaje: null })).toBe("mapeo hecho a mano");
     expect(textoLecturaUsada({ origen: "ia", patron: null, porcentaje: null })).toBe("sugerencia automática de columnas");
     expect(textoLecturaUsada({ origen: null, patron: null, porcentaje: null })).toBeNull();
+  });
+});
+
+describe("textoLecturaDelCargue", () => {
+  const principal = { texto: "patrón Ilimitada v1 (100 %)", sinPorcentaje: "patrón Ilimitada v1" };
+
+  it("sin agregados, o leídos con lo mismo, dice lo del principal", () => {
+    expect(textoLecturaDelCargue(principal, [])).toBe("patrón Ilimitada v1 (100 %)");
+    expect(textoLecturaDelCargue(principal, ["patrón Ilimitada v1", null])).toBe("patrón Ilimitada v1 (100 %)");
+    expect(textoLecturaDelCargue({ texto: null, sinPorcentaje: null }, [null])).toBeNull();
+  });
+
+  it("si un agregado se leyó con otra cosa, lo dice y agrupa los repetidos", () => {
+    expect(textoLecturaDelCargue(principal, ["patrón Ilimitada v2"])).toBe("patrón Ilimitada v1 (100 %) · anexo con patrón Ilimitada v2");
+    expect(textoLecturaDelCargue({ texto: "patrón HGI v2", sinPorcentaje: "patrón HGI v2" }, ["patrón HGI v1", "patrón HGI v3", "patrón HGI v3", "patrón HGI v1"]))
+      .toBe("patrón HGI v2 · anexos con patrón HGI v1 (2 archivos), patrón HGI v3 (2 archivos)");
+    expect(textoLecturaDelCargue({ texto: null, sinPorcentaje: null }, ["patrón HGI v1"])).toBe("anexo con patrón HGI v1");
   });
 });

@@ -15,7 +15,7 @@ import { Card, Chip, EmptyState } from "@/components/ui";
 import ConversacionesEntidad from "@/components/conversaciones-entidad";
 import { fmtContable } from "@/lib/format";
 import { archivosRotuladosDeVersion } from "@/lib/modulos/archivos-carga";
-import { contenidoResta, descripcionContenidoCargado, INFO_CONTENIDO_ARCHIVO, type ContenidoArchivo, type ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
+import type { ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
 import {
   contarPeriodosPorEstado,
   ESTADOS_PERIODO_MODULO,
@@ -23,6 +23,7 @@ import {
   filtrarGruposCargaModulo,
   filtrarGruposPorEstado,
   filtrarGruposPorPeriodo,
+  normalizarBusqueda,
   opcionesPeriodoModulo,
   anioDePeriodoModulo,
   SIN_FILTRO_PERIODO_MODULO,
@@ -30,17 +31,16 @@ import {
   type EstadoPeriodoModulo,
 } from "@/lib/modulos/listado";
 import { alcancesEliminacionModuloPermitidos } from "@/lib/modulos/alcance-eliminacion";
+import { ArchivosCargue } from "./archivos-cargue";
 import { EliminarDatosModuloButton } from "./eliminar-datos-modulo-modal";
 import { AgregarArchivoButton, CargarModuloButton, type ClienteModulo, type OpcionAgruparPor, type RolModulo } from "./cargar-modulo-modal";
 import {
   BOTON_ACCION,
   BadgeComentarios,
   BuscadorListado,
-  etiquetaOrigen,
   FiltroEstadoListado,
   type OnConversar,
 } from "./listado-compartido";
-import { capitalizarLectura } from "@/lib/modulos/lectura-usada";
 
 /** Un período del cliente, con los datos de la versión que lo representa. */
 export type PeriodoModuloRow = {
@@ -65,7 +65,9 @@ export type PeriodoModuloRow = {
   contenidoArchivos: ContenidoArchivoCargue[] | null;
   origen: string | null;
   /** «patrón SIESA v3 (100 %)»: con qué se leyó; sin él, el tipo de origen. */
-  leidoCon?: string | null;
+  leidoCon: string | null;
+  /** Con qué se leyó cada archivo agregado al cargue, por su lote. */
+  leidoConAnexos: Record<string, string | null>;
   cargadoPor: string | null;
   fecha: string;
   hora: string | null;
@@ -75,18 +77,6 @@ export type PeriodoModuloRow = {
   /** Conciliación del período cerrada (en firme); null si no se ha cerrado o se desbloqueó. */
   conciliacionCerrada: { cerradoPor: string; cerradoEn: string; encabezadoId: number } | null;
 };
-
-/** Qué trae un archivo del cargue (Ingresos): «Facturas», «Notas crédito», «Devoluciones»… En ámbar, lo que resta. */
-function RotuloContenido({ contenido, invertido }: { contenido: ContenidoArchivo; invertido: boolean }) {
-  return (
-    <span
-      className={`rounded px-1 text-[9.5px] font-medium uppercase tracking-wide ${contenidoResta(contenido) ? "bg-warn-100 text-warn-700" : "bg-blue-50 text-navy-700"}`}
-      title={`Declarado al cargarlo: ${descripcionContenidoCargado(contenido, invertido)}.`}
-    >
-      {INFO_CONTENIDO_ARCHIVO[contenido].rotulo}
-    </span>
-  );
-}
 
 /** Una tarjeta del listado de cargados: el cliente y sus períodos. */
 export type GrupoClienteRow = {
@@ -295,6 +285,7 @@ function CargadosPorCliente({
     () => filtrarGruposCargaModulo(filtrarGruposPorEstado(gruposDelPeriodo, estado), busqueda),
     [gruposDelPeriodo, estado, busqueda],
   );
+  const terminoBuscado = normalizarBusqueda(busqueda);
   const pg = usePagination(visibles, 50);
   const { resetToFirstPage } = pg;
   useEffect(() => {
@@ -406,12 +397,10 @@ function CargadosPorCliente({
                 {grupo.periodos.map((p) => {
                   // Archivos que componen la versión vigente: el principal + los anexados
                   // por fraccionamiento. Más de uno = carga fraccionada (se avisa con chip).
-                  const archivos = archivosRotuladosDeVersion(p.archivoNombre, p.hoja, p.observaciones, p.contenidoArchivos, p.loteId);
-                  const principal = archivos.find((a) => !a.esAnexo) ?? null;
-                  const anexos = archivos.filter((a) => a.esAnexo);
-                  // El principal SIEMPRE existe aunque el cargue legado no guardara su
-                  // nombre (por eso 1 + anexos, no `archivos.length`: ahí faltaría uno).
-                  const totalArchivos = 1 + anexos.length;
+                  const archivos = archivosRotuladosDeVersion(
+                    p.archivoNombre, p.hoja, p.observaciones, p.contenidoArchivos, p.loteId,
+                    { principal: p.leidoCon, porLote: p.leidoConAnexos },
+                  );
                   return (
                   <tr key={p.periodo} className="border-b border-ink-50 last:border-0 hover:bg-ink-50">
                     <td className="px-4 py-2.5 tabular-nums font-medium text-ink-800">{p.periodo}</td>
@@ -440,42 +429,16 @@ function CargadosPorCliente({
                       )}
                     </td>
                     <td className="max-w-[280px] px-4 py-2.5">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {/* Los cargues antiguos no guardaron el nombre del archivo: ahí el
-                            renglón se abre por «Ver». */}
-                        {p.archivoNombre ? (
-                          <Link
-                            href={`${ruta}/${p.id}`}
-                            className="truncate font-medium text-blue-600 hover:underline"
-                            title={p.archivoNombre}
-                          >
-                            {p.archivoNombre}
-                          </Link>
-                        ) : (
-                          <span className="text-ink-400" title="Cargue histórico sin nombre de archivo">
-                            — sin archivo —
-                          </span>
-                        )}
-                        {p.hoja && (
-                          <span className="text-[10.5px] text-ink-400" title="Hoja importada">
-                            · hoja «{p.hoja}»
-                          </span>
-                        )}
-                        {principal?.contenido && <RotuloContenido contenido={principal.contenido} invertido={principal.signoInvertido} />}
-                        {/* AVISO de carga fraccionada: el período no salió de un solo
-                            archivo, sino del principal más N anexos. Se destaca aquí
-                            porque el detalle de abajo es fácil de pasar por alto. */}
-                        {anexos.length > 0 && (
-                          <span
-                            title={`Carga fraccionada: este período se armó con ${totalArchivos} archivos — ${[
-                              p.archivoNombre ?? "archivo principal (sin nombre registrado)",
-                              ...anexos.map((a) => a.archivo),
-                            ].join(" + ")}.`}
-                          >
-                            <Chip label={`${totalArchivos} archivos`} tone="warn" />
-                          </span>
-                        )}
-                        {p.comentarios > 0 && (
+                      <ArchivosCargue
+                        archivos={archivos}
+                        archivoNombre={p.archivoNombre}
+                        hoja={p.hoja}
+                        leidoCon={p.leidoCon}
+                        origen={p.origen}
+                        cargadoPor={p.cargadoPor}
+                        href={`${ruta}/${p.id}`}
+                        abrirPorBusqueda={terminoBuscado !== "" && normalizarBusqueda(p.archivoNombre).includes(terminoBuscado)}
+                        comentarios={p.comentarios > 0 && (
                           <button
                             type="button"
                             title="Ver conversaciones"
@@ -490,30 +453,7 @@ function CargadosPorCliente({
                             <BadgeComentarios n={p.comentarios} />
                           </button>
                         )}
-                      </span>
-                      {/* Archivos anexados por fraccionamiento (mismo período, misma
-                          versión vigente): compactos, uno por línea, con su hoja. */}
-                      {anexos.map((anexo, i) => (
-                        <span
-                          key={`${anexo.archivo}-${i}`}
-                          className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-ink-500"
-                        >
-                          <span className="rounded bg-ink-100 px-1 text-[9.5px] font-medium uppercase tracking-wide text-ink-400">
-                            anexo
-                          </span>
-                          <span className="truncate" title={anexo.archivo}>
-                            {anexo.archivo}
-                          </span>
-                          {anexo.hoja && (
-                            <span className="text-[10.5px] text-ink-400">· hoja «{anexo.hoja}»</span>
-                          )}
-                          {anexo.contenido && <RotuloContenido contenido={anexo.contenido} invertido={anexo.signoInvertido} />}
-                        </span>
-                      ))}
-                      <span className="block text-[10.5px] text-ink-400">{p.leidoCon ? capitalizarLectura(p.leidoCon) : etiquetaOrigen(p.origen)}</span>
-                      {p.cargadoPor && (
-                        <span className="block text-[10.5px] text-ink-400">por {p.cargadoPor}</span>
-                      )}
+                      />
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-ink-700">{p.filas}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-ink-800">

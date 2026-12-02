@@ -22,16 +22,17 @@ const ARCHIVO = { id: true, encabezadoId: true, clienteId: true, nombreArchivo: 
 /**
  * Todos los cargues en firme de la versión, sin filtrar por cartera:
  * - los que la guardan en su encabezado (el archivo principal);
- * - los archivos agregados a un cargue, que no la guardan: se sabe por la auditoría de su lectura
- *   o, en Inventarios, por la asistencia confirmada;
+ * - los archivos agregados a un cargue, que la guardan en su bitácora; los que no la registraron se
+ *   saben por la auditoría de su lectura o, en Inventarios, por la asistencia confirmada;
  * - el cargue del que salió la versión, si sigue cargado.
  */
 export async function carguesDeVersion(version: VersionConsultada): Promise<CargueConVersion[]> {
   const descriptor = descriptorModulo(version.moduloCodigo);
   const cargado = { moduloCodigo: version.moduloCodigo, estado: "cargado", encabezadoId: { not: null } };
-  const [principales, agregados, agregadosInv, origen] = await Promise.all([
+  const [principales, agregadosConEsta, agregados, agregadosInv, origen] = await Promise.all([
     prisma.moduloDatoEncabezado.findMany({ where: { patronVersionId: version.id }, select: CARGUE }),
-    prisma.archivoOriginalModulo.findMany({ where: { ...cargado, esAnexo: true, creadoEn: { gte: version.creadoEn } }, select: ARCHIVO }),
+    prisma.archivoOriginalModulo.findMany({ where: { ...cargado, esAnexo: true, patronVersionId: version.id }, select: ARCHIVO }),
+    prisma.archivoOriginalModulo.findMany({ where: { ...cargado, esAnexo: true, origenExtraccion: null, creadoEn: { gte: version.creadoEn } }, select: ARCHIVO }),
     version.moduloCodigo === "INV"
       ? prisma.archivoOriginalModulo.findMany({ where: { ...cargado, esAnexo: true, asistenciaJson: { path: ["patronAprendidoId"], equals: version.id } }, select: ARCHIVO })
       : Promise.resolve([]),
@@ -50,7 +51,7 @@ export async function carguesDeVersion(version: VersionConsultada): Promise<Carg
       })
     : [];
   const archivos = new Map(
-    [...agregadosLeidosCon(agregados, lecturas, { erpNombre: version.erp.name, version: version.version }), ...agregadosInv, ...(origen ? [origen] : [])]
+    [...agregadosConEsta, ...agregadosLeidosCon(agregados, lecturas, { erpNombre: version.erp.name, version: version.version }), ...agregadosInv, ...(origen ? [origen] : [])]
       .map((a) => [a.id, a]),
   );
   const conocidos = new Set(principales.map((p) => p.id));

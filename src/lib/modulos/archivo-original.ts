@@ -41,17 +41,28 @@ export function datosArchivoOriginalNoProcesable(objetoConservado: boolean) {
   };
 }
 
+/** Con qué se leyó el archivo, tomado de su borrador: el encabezado solo guarda el del principal. */
+export type LecturaArchivoOriginal = {
+  origenExtraccion: string | null;
+  patronVersionId: number | null;
+  patronCoincidencia: number | null;
+};
+
 /** Transiciones de metadata; el objeto binario no participa y por tanto no se elimina. */
 export function datosArchivoOriginalPromovido(args: {
   encabezadoId: number;
   periodo: string;
   esAnexo: boolean;
+  lectura: LecturaArchivoOriginal;
 }) {
   return {
     encabezadoId: args.encabezadoId,
     periodo: args.periodo,
     estado: "cargado" as const,
     esAnexo: args.esAnexo,
+    origenExtraccion: args.lectura.origenExtraccion,
+    patronVersionId: args.lectura.patronVersionId,
+    patronCoincidencia: args.lectura.patronCoincidencia,
   };
 }
 

@@ -6,7 +6,7 @@ import prisma from "@/lib/prisma";
 import { leerPropuestaFormatoManualDeLote } from "./formatos-manuales";
 import { leerPropuestaPatronDeLote } from "./patrones/propuesta-lote";
 import { datosCorreccionDeLote } from "./correccion-lectura";
-import { textoLecturaUsada } from "./lectura-usada";
+import { textoLecturaDelCargue, textoLecturaUsada } from "./lectura-usada";
 
 export type EntradaLecturaUsada = {
   origen: string | null;
@@ -59,6 +59,41 @@ export async function lecturasUsadas(entradas: readonly EntradaLecturaUsada[]): 
       configuradaEnCarga,
     });
   });
+}
+
+/** Un archivo agregado a un cargue, con su «Leído con». */
+export type LecturaAgregado = { loteId: string; texto: string | null; sinPorcentaje: string | null };
+
+/**
+ * Con qué se leyó cada archivo AGREGADO de los cargues, por encabezado y en el orden en que se
+ * agregaron. Cada archivo guarda su patrón o su formato propio (el encabezado solo el del principal).
+ */
+export async function lecturasDeAgregados(encabezadoIds: readonly number[]): Promise<Map<number, LecturaAgregado[]>> {
+  const porEncabezado = new Map<number, LecturaAgregado[]>();
+  if (encabezadoIds.length === 0) return porEncabezado;
+  const archivos = await prisma.archivoOriginalModulo.findMany({
+    where: { encabezadoId: { in: [...encabezadoIds] }, esAnexo: true, loteId: { not: null } },
+    select: { encabezadoId: true, loteId: true, origenExtraccion: true, patronVersionId: true, patronCoincidencia: true, formatoManualId: true },
+    orderBy: { id: "asc" },
+  });
+  const entradas = archivos.map((a) => ({ origen: a.origenExtraccion, patronVersionId: a.patronVersionId, patronCoincidencia: a.patronCoincidencia, formatoManualId: a.formatoManualId }));
+  const textos = await lecturasUsadas([...entradas, ...entradas.map((e) => ({ ...e, patronCoincidencia: null }))]);
+  archivos.forEach((a, i) => {
+    if (a.encabezadoId == null || a.loteId == null) return;
+    const lista = porEncabezado.get(a.encabezadoId) ?? [];
+    lista.push({ loteId: a.loteId, texto: textos[i], sinPorcentaje: textos[archivos.length + i] });
+    porEncabezado.set(a.encabezadoId, lista);
+  });
+  return porEncabezado;
+}
+
+/** El de un cargue con sus archivos agregados (encabezado de su página). */
+export async function lecturaUsadaDelCargue(encabezadoId: number, entrada: EntradaLecturaUsada): Promise<string | null> {
+  const [[texto, sinPorcentaje], agregados] = await Promise.all([
+    lecturasUsadas([entrada, { ...entrada, patronCoincidencia: null }]),
+    lecturasDeAgregados([encabezadoId]),
+  ]);
+  return textoLecturaDelCargue({ texto, sinPorcentaje }, (agregados.get(encabezadoId) ?? []).map((a) => a.sinPorcentaje));
 }
 
 /** El de un solo borrador o cargue (encabezado de su página). */

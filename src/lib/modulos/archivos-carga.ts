@@ -76,13 +76,19 @@ export function parsearAnexosConLote(
   return resultado;
 }
 
-/** Un archivo de la versión con lo que traía; `contenido` null = no se registró (cargue anterior). */
-export type ArchivoCargaRotulado = ArchivoCarga & { contenido: ContenidoArchivo | null; signoInvertido: boolean };
+/**
+ * Un archivo de la versión con lo que traía y con qué se leyó; `contenido` o `leidoCon` null = no
+ * se registró (cargue anterior).
+ */
+export type ArchivoCargaRotulado = ArchivoCarga & { contenido: ContenidoArchivo | null; signoInvertido: boolean; leidoCon: string | null };
+
+/** Con qué se leyó cada archivo del cargue: el principal (su encabezado) y los agregados, por lote. */
+export type LecturasDelCargue = { principal: string | null; porLote: Readonly<Record<string, string | null>> };
 
 /**
  * `archivosDeVersion` con lo que traía cada archivo (`modulo_dato_encabezado.contenido_archivos`).
  * El principal se empareja por el lote del encabezado (o por la entrada «previo», que resume lo
- * cargado antes de registrar el contenido) y cada anexo por su marca de lote.
+ * cargado antes de registrar el contenido) y cada anexo por su marca de lote. Igual la lectura.
  */
 export function archivosRotuladosDeVersion(
   archivoNombre: string | null,
@@ -90,6 +96,7 @@ export function archivosRotuladosDeVersion(
   observaciones: string | null,
   contenidos: readonly ContenidoArchivoCargue[] | null,
   loteIdPrincipal: string | null,
+  lecturas: LecturasDelCargue = { principal: null, porLote: {} },
 ): ArchivoCargaRotulado[] {
   const porLote = new Map<string, ContenidoArchivoCargue>();
   for (const c of contenidos ?? []) if (c.loteId && !c.previo) porLote.set(c.loteId, c);
@@ -97,10 +104,14 @@ export function archivosRotuladosDeVersion(
   const lista: ArchivoCargaRotulado[] = [];
   if (archivoNombre) {
     const principal = (loteIdPrincipal ? porLote.get(loteIdPrincipal) : undefined) ?? contenidos?.find((c) => c.previo);
-    lista.push({ archivo: archivoNombre, hoja: hoja ?? null, esAnexo: false, ...rotulo(principal) });
+    lista.push({ archivo: archivoNombre, hoja: hoja ?? null, esAnexo: false, ...rotulo(principal), leidoCon: lecturas.principal });
   }
   for (const anexo of parsearAnexosConLote(observaciones)) {
-    lista.push({ archivo: anexo.archivo, hoja: anexo.hoja, esAnexo: true, ...rotulo(anexo.loteId ? porLote.get(anexo.loteId) : undefined) });
+    lista.push({
+      archivo: anexo.archivo, hoja: anexo.hoja, esAnexo: true,
+      ...rotulo(anexo.loteId ? porLote.get(anexo.loteId) : undefined),
+      leidoCon: anexo.loteId ? lecturas.porLote[anexo.loteId] ?? null : null,
+    });
   }
   return lista;
 }

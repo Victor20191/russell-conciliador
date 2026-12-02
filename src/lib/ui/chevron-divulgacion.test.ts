@@ -38,6 +38,7 @@ describe("convención cableada en UI de expandir/contraer", () => {
     "app/(app)/impuestos/[impuesto]/[id]/resultados-revision.tsx",
     "app/(app)/modulos/[codigo]/[id]/alcance-cuentas-tercero.tsx",
     "app/(app)/modulos/[codigo]/[id]/dato-cargado-client.tsx",
+    "app/(app)/modulos/[codigo]/archivos-cargue.tsx",
     "components/sidebar.tsx",
   ].sort();
 

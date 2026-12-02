@@ -1343,6 +1343,14 @@ model ArchivoOriginalModulo {
   asistenciaJson          Json?    @map("asistencia_json")
   revisionAsistencia      Int      @default(0) @map("revision_asistencia")
   esAnexo                 Boolean  @default(false) @map("es_anexo")
+  /// Con qué se leyó ESTE archivo, al confirmarse: un cargue puede armarse con varios archivos, cada
+  /// uno con su patrón (el encabezado solo guarda el del principal). Null = no se registró.
+  origenExtraccion        String?  @map("origen_extraccion") // perfil | manual | ia | patron
+  /// Versión de patrón de archivo (FK suave) y su % de coincidencia.
+  patronVersionId         Int?     @map("patron_version_id")
+  patronCoincidencia      Int?     @map("patron_coincidencia")
+  /// Formato propio del cliente (FK suave) al que se le contó el uso.
+  formatoManualId         Int?     @map("formato_manual_id")
   cargadoPor              String?  @map("cargado_por")
   cargadoPorId            Int?     @map("cargado_por_id")
   creadoEn                DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
