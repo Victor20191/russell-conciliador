@@ -12,6 +12,7 @@ import { PestanasModulo } from "../pestanas-modulo";
 import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
 import { LecturasInventarioPendientes } from "./lecturas-inventario-pendientes";
 import { lecturasUsadas } from "@/lib/modulos/lectura-usada-servidor";
+import { declaradoDeBorrador } from "@/lib/modulos/declarado-borrador";
 
 // Pestaña «Borradores» del módulo: lo leído del archivo y pendiente de confirmar,
 // separado de lo oficial (`/modulos/[codigo]`). Mismo permiso que el detalle del borrador.
@@ -94,6 +95,7 @@ export default async function BorradoresModuloPage({ params }: { params: Promise
     specLote: b.specJson,
   })));
   const leidoPorLote = new Map(borradores.map((b, i) => [b.loteId, leidos[i]]));
+  const declaradoPorLote = new Map(borradores.map((b) => [b.loteId, declaradoDeBorrador(descriptor, b.specJson)]));
 
   // Filas de movimiento vivas (no omitidas) y su total, más cuántas se omitieron a mano.
   const resumenPorLote = new Map<string, { filas: number; total: number; omitidas: number }>();
@@ -153,6 +155,7 @@ export default async function BorradoresModuloPage({ params }: { params: Promise
       omitidas: resumen.omitidas,
       origen: b.origen,
       leidoCon: leidoPorLote.get(b.loteId) ?? null,
+      declarado: declaradoPorLote.get(b.loteId) ?? [],
       cargadoPor: b.cargadoPor,
       ordenFecha: b.creadoEn,
       fecha: b.creadoEn ? fmtDate(b.creadoEn) : "—",

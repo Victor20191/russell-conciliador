@@ -28,6 +28,7 @@ import {
   type OnConversar,
 } from "../listado-compartido";
 import { capitalizarLectura } from "@/lib/modulos/lectura-usada";
+import type { DeclaradoBorrador } from "@/lib/modulos/declarado-borrador";
 
 export type BorradorModuloRow = FilaListadoModulo & {
   loteId: string;
@@ -42,6 +43,8 @@ export type BorradorModuloRow = FilaListadoModulo & {
   origen: string | null;
   /** «patrón SIESA v3 (100 %)»: con qué se leyó; sin él, el tipo de origen. */
   leidoCon?: string | null;
+  /** Lo declarado al leer el archivo («Solo facturas», «Por documento», «Por código del concepto»…). */
+  declarado: DeclaradoBorrador[];
   cargadoPor: string | null;
   fecha: string;
   hora: string | null;
@@ -188,6 +191,13 @@ function TablaBorradores({
                       </button>
                     )}
                   </span>
+                  {r.declarado.length > 0 && (
+                    <span className="my-0.5 flex flex-wrap gap-1">
+                      {r.declarado.map((d) => (
+                        <span key={d.texto} title={d.detalle} className="inline-flex"><Chip label={d.texto} tone={d.tono} /></span>
+                      ))}
+                    </span>
+                  )}
                   <span className="block text-[10.5px] text-ink-400">{r.leidoCon ? capitalizarLectura(r.leidoCon) : etiquetaOrigen(r.origen)}</span>
                   {r.cargadoPor && <span className="block text-[10.5px] text-ink-400">por {r.cargadoPor}</span>}
                 </td>

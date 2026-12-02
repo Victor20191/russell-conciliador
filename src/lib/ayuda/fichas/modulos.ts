@@ -30,6 +30,15 @@ function queLeeVersion(d: DescriptorModulo): string {
   return "de dónde sale el ingreso neto, por ejemplo «Subtotal − Dcto. Prods. − Dcto. Cial.», y cómo viene el concepto";
 }
 
+/** Los rótulos de color de la lista de borradores (`declarado-borrador.ts`). */
+function declaradoBorrador(d: DescriptorModulo): string {
+  if (conDetalleTercero(d)) return "Por documento · Por edades · Por documento y edades · moneda";
+  if (esNomina(d)) return "Por código, nombre o cuenta · Por centro de costo · Sin separar por centro";
+  if (esAfi(d)) return "Costo y depreciación · Solo costo · Solo depreciación";
+  if (esInv(d)) return "Tipo en cada fila · una vez por bloque · en renglón de título · Un único tipo";
+  return "Facturas y notas crédito · Solo facturas · Solo notas crédito · Solo devoluciones · Solo notas débito";
+}
+
 /** Cómo se llama, donde se escoge su columna, el campo que agrupa (cuenta, grupo, tipo, concepto, código). */
 function etiquetaClasificador(d: DescriptorModulo): string {
   return etiquetaAgrupador(d.columnas.find((c) => c.nombre === d.clasificador)?.etiqueta ?? "clasificador");
@@ -287,6 +296,10 @@ export function fichaModuloBorradores(d: DescriptorModulo): FichaAyuda {
     ],
     estados: [
       { etiqueta: "Por confirmar", significado: "Borrador listo para revisar y confirmar." },
+      {
+        etiqueta: declaradoBorrador(d),
+        significado: "Bajo el nombre del archivo, en color: lo que se declaró al leerlo, o lo que dice su mapeo. Al pasar el puntero se explica. Un borrador que no lo registró no lo muestra.",
+      },
       {
         etiqueta: "Anexo a vN",
         significado: "Al confirmar, se agrega a esa versión. «· ya no vigente»: esa versión ya no es la vigente y al confirmar se crea una versión nueva.",
