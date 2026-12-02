@@ -15,6 +15,7 @@ import {
   confirmacionValor,
   confirmarValorSinImpuestos,
   firmaValor,
+  NOTA_FORMULA_VALOR,
   retirarConfirmacionValor,
 } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
@@ -145,6 +146,11 @@ export function FormulaValor({
       })}
     </div>
   );
+}
+
+/** Nota aclaratoria del valor en Ingresos: puede calcularse con una fórmula (restar descuentos). */
+export function NotaFormulaValor() {
+  return <span className="text-[11px] leading-snug text-ink-500">{NOTA_FORMULA_VALOR}</span>;
 }
 
 /** Enlace para pasar el valor de una columna a una fórmula (arranca con la columna actual y la siguiente). */

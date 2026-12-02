@@ -33,7 +33,7 @@ import { tieneValorFormula } from "@/lib/modulos/extraccion/valor-formula";
 import { saldoNoCoincideConEdades } from "@/lib/modulos/cartera/aviso-saldo-edades";
 import { AYUDA_SALDO_MAPEO, etiquetaSaldoMapeo } from "@/lib/modulos/cartera/etiqueta-saldo";
 import { retirarConfirmacionValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
-import { ConfirmacionIvaValor, EnlaceFormula, FormulaValor } from "./campo-valor-modulo";
+import { ConfirmacionIvaValor, EnlaceFormula, FormulaValor, NotaFormulaValor } from "./campo-valor-modulo";
 import {
   campoDeErrorMapeo,
   errorMapeoVigente,
@@ -621,6 +621,7 @@ export function EditorMapeoModulo({
                         <IconoEnTexto name="warn" />La columna {letraDe(columnaSaldo)} no coincide con la suma de las edades en {saldoContraEdades.distintas} de {saldoContraEdades.comparadas} filas de la muestra (por ejemplo, {pesos(saldoContraEdades.ejemplo.saldo)} contra {pesos(saldoContraEdades.ejemplo.edades)}). Este campo es el saldo de cada documento, en su mismo renglón. Si esa columna trae otra cosa, como días o un importe solo en los subtotales, déjalo sin mapear: el saldo sale de las edades, y el subtotal de cada cliente va en «Columna con el importe de los subtotales».
                       </span>
                     )}
+                    {confirmarValorSinImpuestos && <NotaFormulaValor />}
                     <EnlaceFormula spec={spec} setSpec={setSpec} rolValor={rolValor} ancho={opciones.length} />
                     {confirmarValorSinImpuestos && (
                       <ConfirmacionIvaValor spec={spec} setSpec={setSpec} rolValor={rolValor} encabezado={analisis.encabezado ?? []} />

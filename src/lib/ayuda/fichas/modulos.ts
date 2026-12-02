@@ -531,6 +531,13 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.administrarPatrones,
           },
           {
+            nombre: "Es una fórmula (sumar o restar varias columnas)",
+            queHace: "Cuando el valor no viene en una sola columna, se arma con varias: cada una con su signo más o menos, y debajo se ve el cálculo con las primeras filas de la muestra. Una celda vacía vale cero."
+              + (esIng(d) ? " En Ingresos, la nota del campo «Ingreso neto sin impuestos» lo recuerda: sirve, por ejemplo, para restar los descuentos (Subtotal − Descuentos). El resultado debe excluir el IVA." : "")
+              + " «Volver a una sola columna» quita la fórmula.",
+            regla: REGLAS.administrarPatrones,
+          },
+          {
             nombre: "¿El archivo trae subtotales o un total al pie?",
             queHace: "Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»); total al pie: el del final del archivo, que además se señala en la carga. Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Ninguno se carga como renglón: el borrador los compara con la suma de los renglones y avisa si no cuadran.",
             regla: REGLAS.administrarPatrones,

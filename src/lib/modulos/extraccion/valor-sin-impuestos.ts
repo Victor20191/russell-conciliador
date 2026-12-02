@@ -15,6 +15,10 @@ import { tieneValorFormula } from "./valor-formula";
 type Modulo = Pick<DescriptorModulo, "valor" | "confirmarValorSinImpuestos">;
 type Mapeo = Pick<SpecModulo, "columnas" | "valorFormula" | "valorSinImpuestosConfirmado">;
 
+/** Nota bajo el valor al mapear (Ingresos): el neto no siempre viene en una sola columna. */
+export const NOTA_FORMULA_VALOR =
+  "Nota: si el archivo no trae el ingreso neto en una sola columna, calcúlalo con una fórmula que suma o resta columnas. Por ejemplo, para restar los descuentos: Subtotal − Descuentos.";
+
 const rotuloDe = (encabezado: readonly unknown[], columna: number): string =>
   String(encabezado[columna - 1] ?? "").replace(/\s+/g, " ").trim();
 
