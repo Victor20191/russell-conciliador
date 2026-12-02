@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui";
 import { descriptorModulo } from "@/lib/modulos/descriptores";
 import { procesoErpDeModulo, nombreProcesoErp } from "@/lib/erp-procesos";
 import { clientesParaMuestra, listarPatronesDeModulo } from "@/lib/modulos/patrones/servidor";
+import { opcionesContenido } from "@/lib/modulos/patrones/contenido-version";
 import { UMBRAL_COINCIDENCIA_PATRON } from "@/lib/modulos/patrones/coincidencia";
 import { PestanasModulo } from "../pestanas-modulo";
 import PatronesModuloClient from "./patrones-modulo-client";
@@ -48,6 +49,7 @@ export default async function PatronesModuloPage({ params }: { params: Promise<{
         moduloLabel={descriptor.label}
         patrones={patrones}
         puedeAdministrar={administrar.ok}
+        contenidos={opcionesContenido(descriptor)}
         clientes={clientes}
       />
     </div>

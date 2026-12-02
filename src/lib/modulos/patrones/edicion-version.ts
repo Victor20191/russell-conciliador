@@ -41,22 +41,28 @@ export type UsoEdicionVm = {
 export type ArchivoAgregado = { id: number; clienteId: number; huellaSha256: string | null; creadoEn: Date };
 
 /**
- * Los archivos agregados a un cargue que se leyeron con la versión. La lectura de un archivo es la
- * primera de ese cliente y ese contenido (SHA-256) desde que se recibió.
+ * La lectura de un archivo en la auditoría: la primera de ese cliente y ese contenido (SHA-256)
+ * desde que se recibió.
  */
+export function lecturaDeArchivo(archivo: ArchivoAgregado, lecturas: readonly LecturaAuditada[]): LecturaAuditada | null {
+  if (!archivo.huellaSha256) return null;
+  const marca = `SHA-256 ${archivo.huellaSha256.slice(0, 12)}`;
+  let lectura: LecturaAuditada | null = null;
+  for (const l of lecturas) {
+    if (l.clientId !== archivo.clienteId || l.createdAt < archivo.creadoEn || !l.detail.includes(marca)) continue;
+    if (!lectura || l.createdAt < lectura.createdAt) lectura = l;
+  }
+  return lectura;
+}
+
+/** Los archivos agregados a un cargue que se leyeron con la versión. */
 export function agregadosLeidosCon<T extends ArchivoAgregado>(
   archivos: readonly T[],
   lecturas: readonly LecturaAuditada[],
   version: { erpNombre: string; version: number },
 ): T[] {
   return archivos.filter((archivo) => {
-    if (!archivo.huellaSha256) return false;
-    const marca = `SHA-256 ${archivo.huellaSha256.slice(0, 12)}`;
-    let lectura: LecturaAuditada | null = null;
-    for (const l of lecturas) {
-      if (l.clientId !== archivo.clienteId || l.createdAt < archivo.creadoEn || !l.detail.includes(marca)) continue;
-      if (!lectura || l.createdAt < lectura.createdAt) lectura = l;
-    }
+    const lectura = lecturaDeArchivo(archivo, lecturas);
     const leida = lectura ? versionDeLectura(lectura.detail) : null;
     return leida != null && leida.erpNombre === version.erpNombre && leida.version === version.version;
   });

@@ -18,6 +18,18 @@ const porTercero: AplicaModulo = (d) => d.crucePorTercero.habilitado;
 const conDetalleTercero: AplicaModulo = (d) => d.crucePorTercero.detalleTercero === true;
 const conVerificaciones: AplicaModulo = (d) => (d.verificaciones?.length ?? 0) > 0;
 
+/** Pregunta en cada carga qué trae el archivo. */
+const conContenido: AplicaModulo = (d) => d.confirmarContenidoEnCarga === true || d.confirmarContenidoActivosEnCarga === true;
+
+/** Lo que dice de sí misma una versión de patrón en cada módulo (`patrones/resumen-lectura.ts`). */
+function queLeeVersion(d: DescriptorModulo): string {
+  if (conDetalleTercero(d)) return "qué es cada fila, de dónde sale el saldo, los rangos de vencimiento, dónde van el tercero y la cuenta, el signo y la moneda";
+  if (esNomina(d)) return "de dónde sale el valor (o el devengo y la deducción), los códigos de deducción, y dónde van el concepto, la cuenta, el centro de costo y el período";
+  if (esAfi(d)) return "de dónde salen el costo y la depreciación, lo que se suma al costo y cómo viene el grupo";
+  if (esInv(d)) return "de dónde sale el valor total, cómo viene el tipo de inventario y si hay datos mezclados en una celda o en varias filas";
+  return "de dónde sale el ingreso neto, por ejemplo «Subtotal − Dcto. Prods. − Dcto. Cial.», y cómo viene el concepto";
+}
+
 /** Cómo se llama, donde se escoge su columna, el campo que agrupa (cuenta, grupo, tipo, concepto, código). */
 function etiquetaClasificador(d: DescriptorModulo): string {
   return etiquetaAgrupador(d.columnas.find((c) => c.nombre === d.clasificador)?.etiqueta ?? "clasificador");
@@ -78,9 +90,16 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             fuente: { archivo: ACCIONES_MODULOS, funcion: "leerDatosModulo" },
           },
           {
+            nombre: "Qué lee esta versión",
+            queHace:
+              `Debajo de «Patrón … · versión N», la carga dice en palabras qué lee esa versión, con los rótulos del archivo: ${queLeeVersion(d)}.`
+              + (conContenido(d) ? " También dice qué trae el archivo, si el administrador lo declaró, o qué se ha cargado hasta ahora con ella. Si la respuesta a «¿Qué trae este archivo?» no es la que declara la versión, la carga avisa sin detenerse y la auditoría de la lectura lo anota." : ""),
+            regla: REGLAS.cargarModulo,
+          },
+          {
             nombre: "Versión del patrón",
             queHace:
-              "Si el archivo coincide con más de una versión del patrón del aplicativo, la carga las muestra todas con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato y la nota de la versión. Propone una, la marca como «propuesta» y dice por qué; se puede escoger otra y el archivo se revisa de nuevo con ella. La auditoría del cargue anota cuando se leyó con una versión distinta de la propuesta.",
+              "Si el archivo coincide con más de una versión del patrón del aplicativo, la carga las muestra todas con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato, qué lee cada una y la nota de la versión. Propone una, la marca como «propuesta» y dice por qué; se puede escoger otra y el archivo se revisa de nuevo con ella. La auditoría del cargue anota cuando se leyó con una versión distinta de la propuesta.",
             regla: REGLAS.cargarModulo,
             condiciones: [
               "Solo se ofrecen las versiones con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias.",
@@ -499,6 +518,13 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
         acciones: [
           { nombre: "Por revisar · En uso · Inactivos", queHace: "Filtra las versiones por estado.", regla: REGLAS.verPatrones },
           {
+            nombre: "Formato",
+            queHace:
+              `Dice en palabras qué lee cada versión, con los rótulos del archivo (${queLeeVersion(d)}), y debajo las letras de sus columnas.`
+              + (conContenido(d) ? " También qué trae el archivo: en azul si un administrador lo declaró; si no, «Sin declarar» y lo que se ha cargado hasta ahora con la versión, contando los cargues en firme de todos los clientes sin nombrarlos." : ""),
+            regla: REGLAS.verPatrones,
+          },
+          {
             nombre: "vN",
             queHace: "Despliega la versión: rótulos, totales, evidencia, diferencias, nota, aprobación y último uso.",
             regla: REGLAS.verPatrones,
@@ -575,6 +601,12 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             queHace: "Fija el tipo de formato (por documento, por edades o ambos) sin tocar las columnas.",
             regla: REGLAS.administrarPatrones,
             aplica: porTercero,
+          },
+          {
+            nombre: "Declarar qué trae · Cambiar qué trae",
+            queHace: `Fija qué trae el archivo de la versión (${esAfi(d) ? "costo y depreciación, solo costo o solo depreciación" : "facturas y notas crédito, o solo facturas, notas crédito, devoluciones o notas débito"}) para reconocerla en el listado y en la carga, o la deja sin declarar. Se puede en cualquier estado: no cambia cómo se lee el archivo ni responde por el analista «¿Qué trae este archivo?». Una versión nueva empieza sin declarar.`,
+            regla: REGLAS.administrarPatrones,
+            aplica: conContenido,
           },
           {
             nombre: "Subir muestra · Generar muestra",

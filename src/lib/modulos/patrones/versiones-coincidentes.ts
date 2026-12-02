@@ -7,9 +7,25 @@
 // comprobar al leer que la elegida coincide.
 import type { DescriptorModulo } from "../descriptores";
 import { INFO_TIPO_FORMATO, tipoFormatoCartera } from "../cartera/tipo-formato";
-import { motivoPropuesta, type UbicacionPatron } from "./mejor-version";
+import { contenidoVersionVm, type ContenidoCargado, type ContenidoVersionVm } from "./contenido-version";
+import { motivoPropuesta, type UbicacionPatron, type VersionCandidata } from "./mejor-version";
+import { resumenLecturaVersion } from "./resumen-lectura";
 
-export type VersionCoincidente = {
+/** Lo que dice de sí misma una versión: qué trae el archivo y qué lee, en palabras. */
+export type DescripcionVersion = { contenido: ContenidoVersionVm; resumen: string[] };
+
+export function descripcionVersion(
+  descriptor: DescriptorModulo,
+  version: Pick<VersionCandidata, "id" | "spec" | "encabezado" | "columnaInicial" | "contenidoDeclarado">,
+  cargado?: ReadonlyMap<number, ContenidoCargado[]>,
+): DescripcionVersion {
+  return {
+    contenido: contenidoVersionVm(descriptor, { declarado: version.contenidoDeclarado ?? null, cargado: cargado?.get(version.id) ?? [] }),
+    resumen: resumenLecturaVersion(descriptor, version.spec, version.encabezado, version.columnaInicial ?? 0),
+  };
+}
+
+export type VersionCoincidente = DescripcionVersion & {
   versionId: number;
   version: number;
   /** 0 a 100. */
@@ -33,11 +49,13 @@ export type VersionCoincidente = {
 export function versionesCoincidentes(
   descriptor: DescriptorModulo,
   ubicaciones: readonly UbicacionPatron[],
+  cargado?: ReadonlyMap<number, ContenidoCargado[]>,
 ): { versiones: VersionCoincidente[]; motivo: string | null } {
   const elegibles = ubicaciones.filter((u) => u.coincidencia.elegible);
   const conFormato = descriptor.crucePorTercero.detalleTercero === true;
   return {
     versiones: elegibles.map((u, i) => ({
+      ...descripcionVersion(descriptor, u.version, cargado),
       versionId: u.version.id,
       version: u.version.version,
       porcentaje: u.coincidencia.porcentaje,

@@ -9,7 +9,10 @@ import { ERP_MANUAL_CODE, procesoErpDeModulo } from "@/lib/erp-procesos";
 import type { DescriptorModulo } from "../descriptores";
 import { SpecModuloSchema } from "../extraccion/esquema";
 import { descripcionSubtotalesModulo, normalizarSpecModulo, resumenColumnasModulo } from "../perfil-modulo";
+import { contenidoVersionVm, opcionesContenido, type ContenidoVersionVm } from "./contenido-version";
+import { contenidoCargadoDe } from "./contenido-version-servidor";
 import { versionesAplicables, type VersionCandidata } from "./mejor-version";
+import { resumenLecturaVersion } from "./resumen-lectura";
 import { esEstadoPatron, type EstadoPatron } from "./version";
 import { INFO_TIPO_FORMATO, nivelCarteraDeSpec, tipoFormatoCartera, type TipoFormatoCartera } from "../cartera/tipo-formato";
 import type { NivelCartera } from "../cartera/saldos-tercero";
@@ -25,8 +28,12 @@ export type VersionPatronVm = {
   primeraFilaDatos: number;
   /** Rótulos del encabezado con que se reconoce el archivo (sin vacíos). */
   rotulos: string[];
+  /** Qué lee la versión, en palabras y con los rótulos del archivo. */
+  resumen: string[];
   resumenColumnas: string;
   totales: string;
+  /** Ingresos y Activos fijos: qué trae el archivo, declarado o según lo ya cargado (null en los demás). */
+  contenido: ContenidoVersionVm | null;
   /** Cartera y CxP: tipo de formato de la versión (null en los demás módulos). */
   formato: FormatoVersionVm | null;
   /**
@@ -98,6 +105,10 @@ export async function listarPatronesDeModulo(descriptor: DescriptorModulo): Prom
     where: { id: { in: idsOriginales } },
     select: { id: true, nombreArchivo: true, loteId: true, actualizadoEn: true },
   }) : [];
+  const conContenido = opcionesContenido(descriptor).length > 0;
+  const cargado = await contenidoCargadoDe(descriptor, visibles.flatMap((v) => v.contenidoDeclarado
+    ? []
+    : [{ id: v.id, erpNombre: v.erp.name, version: v.version, creadoEn: v.creadoEn }]));
   const porOriginal = new Map(originales.map((o) => [o.id, o]));
   const porVersion = new Map(visibles.map((v) => [v.id, v]));
   const porErp = new Map<number, PatronAplicativoVm>();
@@ -132,6 +143,8 @@ export async function listarPatronesDeModulo(descriptor: DescriptorModulo): Prom
       filaEncabezado: fila.filaEncabezadoExcel ?? fila.filaEncabezado,
       primeraFilaDatos: fila.primeraFilaDatosExcel ?? fila.primeraFilaDatos,
       rotulos,
+      resumen: spec ? resumenLecturaVersion(descriptor, spec, Array.isArray(fila.encabezadoJson) ? fila.encabezadoJson as unknown[] : [], fila.columnaInicial ?? 0) : [],
+      contenido: conContenido ? contenidoVersionVm(descriptor, { declarado: fila.contenidoDeclarado, cargado: cargado.get(fila.id) ?? [] }) : null,
       // Letras del archivo de la muestra, las mismas que muestra el editor.
       resumenColumnas: spec ? resumenColumnasModulo(descriptor, spec, fila.columnaInicial ?? 0) : "Mapeo ilegible",
       totales: spec ? descripcionSubtotalesModulo(spec, fila.columnaInicial ?? 0) : "—",
@@ -215,6 +228,7 @@ export async function versionesPatronCandidatas(
     select: {
       id: true, version: true, estado: true, clienteOrigenId: true, hoja: true,
       filaEncabezado: true, primeraFilaDatos: true, encabezadoJson: true, specJson: true, nota: true,
+      columnaInicial: true, contenidoDeclarado: true, creadoEn: true,
     },
     orderBy: { version: "desc" },
   });
@@ -233,6 +247,9 @@ export async function versionesPatronCandidatas(
       encabezado: fila.encabezadoJson as unknown[],
       spec: normalizarSpecModulo(descriptor, spec.data),
       nota: fila.nota,
+      columnaInicial: fila.columnaInicial,
+      contenidoDeclarado: fila.contenidoDeclarado,
+      creadoEn: fila.creadoEn,
     }];
   });
   return { versiones, total: aplicables.length };

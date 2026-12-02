@@ -10,11 +10,13 @@ import { fmtDate, fmtDateTime } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { PatronAplicativoVm, VersionPatronVm } from "@/lib/modulos/patrones/servidor";
 import { ETIQUETA_ESTADO_PATRON, FILAS_DATOS_MUESTRA, motivoNoBorrable, motivoNoEditable } from "@/lib/modulos/patrones/version";
-import { asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, declararTipoFormatoVersion, generarMuestraRecortadaVersion, subirMuestraVersionPatron } from "@/app/actions/patrones-modulo";
+import { asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, declararContenidoVersion, declararTipoFormatoVersion, generarMuestraRecortadaVersion, subirMuestraVersionPatron } from "@/app/actions/patrones-modulo";
 import { Modal } from "@/components/modal";
 import { CampoClienteMuestra, type ClienteMuestra } from "./campo-cliente-muestra";
+import { DescripcionVersion } from "../descripcion-version";
 import { ResumenLecturaEstructurada } from "../resumen-lectura-estructurada";
 import { UsoVersionPatron } from "./uso-version-patron";
+import type { OpcionContenido } from "@/lib/modulos/patrones/contenido-version";
 import { esTipoFormatoDeclarable, INFO_TIPO_FORMATO, nivelDeTipoFormato, TIPOS_FORMATO_DECLARABLES, type TipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
 
 const TONO_ESTADO = { aprobada: "ok", pendiente: "warn", validada_cliente: "blue", inactiva: "ink" } as const;
@@ -39,12 +41,15 @@ export default function PatronesModuloClient({
   moduloLabel,
   patrones,
   puedeAdministrar,
+  contenidos = [],
   clientes = [],
 }: {
   moduloCodigo: string;
   moduloLabel: string;
   patrones: PatronAplicativoVm[];
   puedeAdministrar: boolean;
+  /** Ingresos y Activos fijos: lo que se puede declarar en «Qué trae» (vacía en los demás). */
+  contenidos?: readonly OpcionContenido[];
   /** Para «Cliente de la muestra» (solo llega a quien administra patrones). */
   clientes?: ClienteMuestra[];
 }) {
@@ -82,14 +87,14 @@ export default function PatronesModuloClient({
         </Card>
       ) : (
         visibles.map((patron) => (
-          <GrupoAplicativo key={patron.erp.id} patron={patron} ruta={ruta} puedeAdministrar={puedeAdministrar} clientes={clientes} moduloLabel={moduloLabel} />
+          <GrupoAplicativo key={patron.erp.id} patron={patron} ruta={ruta} puedeAdministrar={puedeAdministrar} contenidos={contenidos} clientes={clientes} moduloLabel={moduloLabel} />
         ))
       )}
     </div>
   );
 }
 
-function GrupoAplicativo({ patron, ruta, puedeAdministrar, clientes, moduloLabel }: { patron: PatronAplicativoVm; ruta: string; puedeAdministrar: boolean; clientes: ClienteMuestra[]; moduloLabel: string }) {
+function GrupoAplicativo({ patron, ruta, puedeAdministrar, contenidos, clientes, moduloLabel }: { patron: PatronAplicativoVm; ruta: string; puedeAdministrar: boolean; contenidos: readonly OpcionContenido[]; clientes: ClienteMuestra[]; moduloLabel: string }) {
   const [abierta, setAbierta] = useState<number | null>(null);
   const aprobadas = patron.versiones.filter((v) => v.estado === "aprobada").length;
   return (
@@ -126,6 +131,7 @@ function GrupoAplicativo({ patron, ruta, puedeAdministrar, clientes, moduloLabel
                   erpNombre={patron.erp.nombre}
                   ruta={ruta}
                   puedeAdministrar={puedeAdministrar}
+                  contenidos={contenidos}
                   clientes={clientes}
                   abierta={abierta === version.id}
                   onAlternar={() => setAbierta((actual) => (actual === version.id ? null : version.id))}
@@ -241,6 +247,77 @@ function DeclararTipoModal({ version, onClose }: { version: VersionPatronVm; onC
 }
 
 /**
+ * Declara qué trae el archivo de una versión (Ingresos y Activos fijos). En cualquier estado: no toca
+ * el mapeo ni cómo se lee, solo lo que se muestra y el aviso de la carga.
+ */
+function DeclararContenidoModal({
+  version,
+  actual,
+  segunCargues,
+  opciones,
+  erpNombre,
+  onClose,
+}: {
+  version: VersionPatronVm;
+  actual: string | null;
+  /** Sin declarar: lo que ya se cargó con ella. */
+  segunCargues: string | null;
+  opciones: readonly OpcionContenido[];
+  erpNombre: string;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [contenido, setContenido] = useState<string | null>(actual);
+  const [guardando, startGuardar] = useTransition();
+  const guardar = () => {
+    startGuardar(async () => {
+      const r = await declararContenidoVersion({ id: version.id, actualizadoEn: version.actualizadoEn, contenido });
+      if (!r.ok) { notifyError(r.message ?? "No se pudo declarar qué trae el archivo."); return; }
+      notifySuccess(r.message ?? "Qué trae el archivo quedó declarado.");
+      onClose();
+      router.refresh();
+    });
+  };
+  const todas: { id: string | null; texto: string; detalle: string }[] = [
+    ...opciones.map((o) => ({ id: o.id, texto: o.texto, detalle: o.id === actual ? "Es lo declarado hoy." : "" })),
+    { id: null, texto: "Sin declarar", detalle: "El formato sirve para varios contenidos: se muestra lo que se ha cargado con esta versión." },
+  ];
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Qué trae el archivo · ${erpNombre} v${version.version}`}
+      size="md"
+      footer={
+        <button type="button" disabled={guardando || contenido === actual} onClick={guardar} className="rounded-md bg-navy-700 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60">
+          {guardando ? "Guardando…" : "Guardar"}
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-3 text-[12.5px] text-ink-700">
+        <p className="text-[12px] leading-relaxed text-ink-600">
+          Se muestra junto a la versión, aquí y en la carga, para reconocerla. No cambia cómo se lee el archivo: la carga sigue
+          preguntando «¿Qué trae este archivo?» y, si se responde otra cosa, avisa sin detenerse.
+          {segunCargues && <> Esta versión no lo declara; <b>{segunCargues}</b>.</>}
+        </p>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="sr-only">Qué trae el archivo de esta versión</legend>
+          {todas.map((o) => (
+            <label key={o.id ?? "sin-declarar"} className={`flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 ${contenido === o.id ? "border-blue-400 bg-blue-50" : "border-ink-150"}`}>
+              <input type="radio" name={`contenido-${version.id}`} checked={contenido === o.id} onChange={() => setContenido(o.id)} className="mt-0.5" />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-semibold">{o.texto}</span>
+                {o.detalle && <span className="text-[11.5px] text-ink-500">{o.detalle}</span>}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
+    </Modal>
+  );
+}
+
+/**
  * «Indicar cliente» (21/Oct/2026): de qué cliente es la muestra de una versión que ya la tenía sin
  * ese dato. Opcional y solo de consulta; una vez guardado no se cambia desde aquí.
  */
@@ -339,6 +416,7 @@ function FilaVersion({
   erpNombre,
   ruta,
   puedeAdministrar,
+  contenidos,
   clientes,
   abierta,
   onAlternar,
@@ -348,6 +426,7 @@ function FilaVersion({
   erpNombre: string;
   ruta: string;
   puedeAdministrar: boolean;
+  contenidos: readonly OpcionContenido[];
   clientes: ClienteMuestra[];
   abierta: boolean;
   onAlternar: () => void;
@@ -356,6 +435,7 @@ function FilaVersion({
   const [ocupado, startAccion] = useTransition();
   const archivoRef = useRef<HTMLInputElement>(null);
   const [declarando, setDeclarando] = useState(false);
+  const [declarandoContenido, setDeclarandoContenido] = useState(false);
   const [borrandoVersion, setBorrandoVersion] = useState(false);
   // La muestra elegida espera en un modal: hay que decir de qué cliente es (y, en una versión local,
   // confirmar que se puede compartir) antes de subirla.
@@ -424,7 +504,10 @@ function FilaVersion({
             />
           </div>
         )}
-        <div className="mt-0.5 text-[11px] text-ink-500">{version.resumenColumnas || "—"}</div>
+        <div className="mt-1">
+          <DescripcionVersion contenido={version.contenido} resumen={version.resumen} sinDeclarar={version.contenido ? "Sin declarar" : undefined} />
+        </div>
+        <div className="mt-1 text-[11px] text-ink-500">{version.resumenColumnas || "—"}</div>
       </td>
       <td className="px-3 py-2.5">
         {version.muestra ? (
@@ -491,6 +574,17 @@ function FilaVersion({
                 <Icon name="edit" size={11} />{version.formato?.declarado ? "Cambiar tipo" : "Declarar tipo"}
               </button>
             )}
+            {version.contenido && contenidos.length > 0 && (
+              <button
+                type="button"
+                disabled={ocupado}
+                title="Qué trae el archivo de esta versión: se muestra aquí y en la carga. No cambia cómo se lee."
+                onClick={() => setDeclarandoContenido(true)}
+                className={`${botonAccion} border-ink-200 text-ink-700 hover:bg-ink-50`}
+              >
+                <Icon name="edit" size={11} />{version.contenido.declarado ? "Cambiar qué trae" : "Declarar qué trae"}
+              </button>
+            )}
             {noEditable == null ? (
               <Link href={`${ruta}/${version.id}`} className={`${botonAccion} border-ink-200 text-ink-700 hover:bg-ink-50`}>
                 <Icon name="edit" size={11} />Editar
@@ -546,6 +640,9 @@ function FilaVersion({
           <span className="block text-right text-[11px] text-ink-400">—</span>
         )}
         {declarando && <DeclararTipoModal version={version} onClose={() => setDeclarando(false)} />}
+        {declarandoContenido && version.contenido && (
+          <DeclararContenidoModal version={version} actual={version.contenido.declarado} segunCargues={version.contenido.declarado ? null : version.contenido.texto} opciones={contenidos} erpNombre={erpNombre} onClose={() => setDeclarandoContenido(false)} />
+        )}
         {borrandoVersion && <BorrarVersionModal version={version} erpNombre={erpNombre} onClose={() => setBorrandoVersion(false)} />}
         {muestraElegida && (
           <Modal

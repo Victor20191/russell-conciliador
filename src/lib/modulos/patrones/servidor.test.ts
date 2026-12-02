@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ versiones: vi.fn(), originales: vi.fn(), alcance: vi.fn() }));
+const mocks = vi.hoisted(() => ({ versiones: vi.fn(), originales: vi.fn(), alcance: vi.fn(), auditoria: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ default: {
   versionPatronArchivoModulo: { findMany: mocks.versiones },
   archivoOriginalModulo: { findMany: mocks.originales },
+  auditEntry: { findMany: mocks.auditoria },
   clientErpProcess: { groupBy: vi.fn(async () => []) },
 } }));
 vi.mock("@/lib/rbac", () => ({ authorizePermiso: mocks.alcance }));
@@ -59,6 +60,38 @@ describe("lectura de patrones privados y compartidos", () => {
     const [patron] = await listarPatronesDeModulo(INV);
     expect(patron.versiones[0].evidencia).toMatchObject({ nombreArchivo: "Original privado.xlsx", loteId: "lote" });
     expect(mocks.alcance).toHaveBeenCalledWith("modulos_datos:crear", { clientId: 5, modo: "lectura" });
+  });
+
+  it("cada versión dice en palabras qué lee; Inventarios no pregunta qué trae el archivo", async () => {
+    const [patron] = await listarPatronesDeModulo(INV);
+    expect(patron.versiones[0]).toMatchObject({ resumen: ["Valor total = Valor total", "Tipo de inventario en «Tipo»"], contenido: null });
+    expect(mocks.auditoria).not.toHaveBeenCalled();
+  });
+
+  it("Ingresos: qué trae, declarado o según lo ya cargado", async () => {
+    const ING = descriptorModulo("ING")!;
+    const deIngresos = (extra: Record<string, unknown>) => version({
+      estado: "aprobada", clienteOrigenId: null, archivoOrigenId: null, erp: { id: 3, name: "HGI", active: true },
+      specJson: { hoja: "H", filaEncabezado: 1, primeraFilaDatos: 2, columnas: { concepto: 1, valor: 0 }, valorFormula: [{ columna: 2, signo: "+" }, { columna: 3, signo: "-" }] },
+      encabezadoJson: ["Concepto", "Subtotal", "Dcto. Cial."], ...extra,
+    });
+    mocks.versiones.mockResolvedValue([deIngresos({ id: 5, version: 5, contenidoDeclarado: "notas_credito" }), deIngresos({ id: 4, version: 4 }), deIngresos({ id: 3, version: 3 })]);
+    const huellaSha256 = "abcdef123456".padEnd(64, "0");
+    mocks.originales.mockResolvedValue([{ id: 1, clienteId: 5, encabezadoId: 8, huellaSha256, creadoEn: fecha }]);
+    mocks.auditoria.mockResolvedValue([{ clientId: 5, createdAt: fecha, detail: `9 filas · v.xlsx · patrón HGI v4 (100 %) · contenido: Facturas · ventas declaradas en positivo · original conservado · SHA-256 ${huellaSha256.slice(0, 12)}…` }]);
+    const [{ versiones: [v5, v4, v3] }] = await listarPatronesDeModulo(ING);
+    expect(v5.contenido).toEqual({ declarado: "notas_credito", texto: "Solo notas crédito" });
+    expect(v4.contenido).toEqual({ declarado: null, texto: "hasta ahora: solo facturas (un cargue)" });
+    expect(v3.contenido).toEqual({ declarado: null, texto: null });
+    expect(v4.resumen[0]).toBe("Ingreso neto sin impuestos = Subtotal − Dcto. Cial.");
+    expect(mocks.auditoria.mock.calls[0][0].where).toMatchObject({ action: "LEYÓ archivo de Ingresos", clientId: { in: [5] } });
+  });
+
+  it("si la consulta de lo ya cargado falla, el listado sigue", async () => {
+    mocks.versiones.mockResolvedValue([version({ estado: "aprobada", clienteOrigenId: null, archivoOrigenId: null })]);
+    mocks.originales.mockRejectedValue(new Error("sin conexión"));
+    const [patron] = await listarPatronesDeModulo(descriptorModulo("AFI")!);
+    expect(patron.versiones[0].contenido).toEqual({ declarado: null, texto: null });
   });
 
   it("la candidata local mantiene su estado y solo se ofrece a su cliente", async () => {

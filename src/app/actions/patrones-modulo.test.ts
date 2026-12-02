@@ -45,7 +45,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-import { actualizarVersionPatron, asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, crearVersionPatron, declararTipoFormatoVersion, subirMuestraVersionPatron } from "./patrones-modulo";
+import { actualizarVersionPatron, asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, crearVersionPatron, declararContenidoVersion, declararTipoFormatoVersion, subirMuestraVersionPatron } from "./patrones-modulo";
 
 const HOJA = {
   nombre: "Inventario",
@@ -310,6 +310,60 @@ describe("declarar el tipo de formato de una versión", () => {
     expect(await declararTipoFormatoVersion({ id: 9, actualizadoEn: ACTUALIZADO.toISOString(), tipoFormato: "edades" }))
       .toEqual({ ok: false, message: "El tipo de formato solo aplica a Cartera y Cuentas por pagar." });
     expect(mocks.versionUpdateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("declarar qué trae el archivo de una versión", () => {
+  const ACTUALIZADO = new Date("2026-12-02T10:00:00.000Z");
+  const version = (extra: Record<string, unknown> = {}) => ({
+    id: 14, version: 4, estado: "aprobada", moduloCodigo: "ING", contenidoDeclarado: null, clienteOrigenId: null,
+    actualizadoEn: ACTUALIZADO, erp: { name: "HGI" }, ...extra,
+  });
+  const declarar = (contenido: string | null, actualizadoEn = ACTUALIZADO.toISOString()) => declararContenidoVersion({ id: 14, actualizadoEn, contenido });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.authorizePermiso.mockResolvedValue({ ok: true });
+    mocks.versionUpdateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it("se declara en cualquier estado y solo guarda ese dato, sin tocar el mapeo", async () => {
+    for (const estado of ["aprobada", "pendiente", "validada_cliente", "inactiva"]) {
+      mocks.versionUpdateMany.mockClear();
+      mocks.versionFindUnique.mockResolvedValue(version({ estado }));
+      expect(await declarar("facturas")).toEqual({ ok: true, message: "Versión 4: solo facturas." });
+      expect(mocks.versionUpdateMany.mock.calls[0][0]).toEqual({ where: { id: 14, actualizadoEn: ACTUALIZADO }, data: { contenidoDeclarado: "facturas" } });
+    }
+    expect(mocks.authorizePermiso).toHaveBeenCalledWith("perfiles_carga:administrar");
+    expect(mocks.logAudit.mock.calls[0][0]).toMatchObject({
+      action: "DECLARÓ QUÉ TRAE EL PATRÓN",
+      entity: "Ingresos · HGI v4",
+      detail: "Solo facturas · antes: sin declarar · versión aprobada",
+    });
+  });
+
+  it("se puede cambiar y dejar sin declarar", async () => {
+    mocks.versionFindUnique.mockResolvedValue(version({ contenidoDeclarado: "facturas" }));
+    expect(await declarar(null)).toEqual({ ok: true, message: "Versión 4: sin declarar." });
+    expect(mocks.logAudit.mock.calls[0][0].detail).toBe("Sin declarar · antes: Solo facturas · versión aprobada");
+  });
+
+  it("no guarda lo que ya está, lo que no es del módulo, ni una versión que cambió", async () => {
+    mocks.versionFindUnique.mockResolvedValue(version({ contenidoDeclarado: "facturas" }));
+    expect(await declarar("facturas")).toEqual({ ok: true, message: "La versión 4 ya está así: solo facturas." });
+    expect(await declarar("costo")).toEqual({ ok: false, message: "Elige qué trae el archivo." });
+    expect(await declarar("notas_credito", "2026-01-01T00:00:00.000Z")).toEqual({ ok: false, message: "La versión cambió desde que la abriste. Recarga la página." });
+    mocks.versionFindUnique.mockResolvedValue(version({ moduloCodigo: "CAR" }));
+    expect(await declarar("facturas")).toEqual({ ok: false, message: "Qué trae el archivo solo se declara en Ingresos y Activos fijos." });
+    mocks.versionFindUnique.mockResolvedValue(version({ moduloCodigo: "AFI" }));
+    expect(await declarar("depreciacion")).toEqual({ ok: true, message: "Versión 4: solo depreciación." });
+    expect(mocks.versionUpdateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("solo la declara quien administra patrones", async () => {
+    mocks.authorizePermiso.mockResolvedValue({ ok: false, message: "Sin permiso" });
+    expect(await declarar("facturas")).toEqual({ ok: false, message: "Sin permiso" });
+    expect(mocks.versionFindUnique).not.toHaveBeenCalled();
   });
 });
 

@@ -409,7 +409,7 @@ export function mismoSpecModuloNormalizado(descriptor: DescriptorModulo, a: Spec
  * columna de la hoja con datos, y `columnaInicial` son las vacías que la preceden
  * (`GridHoja.columnaInicial`; un .xls que empieza en la B trae 1).
  */
-function letraEnArchivo(columnaInicial: number): (numero: number) => string {
+export function letraEnArchivo(columnaInicial: number): (numero: number) => string {
   return (numero) => letraColumnaModulo(numero > 0 ? numero + columnaInicial : numero);
 }
 

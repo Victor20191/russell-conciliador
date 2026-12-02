@@ -1832,6 +1832,9 @@ model VersionPatronArchivoModulo {
   /// Referencia privada al original confirmado. Nunca se publica entero: a lo sumo su recorte anónimo.
   archivoOrigenId      Int?      @map("archivo_origen_id")
   versionBaseId        Int?      @map("version_base_id")
+  /// Qué trae el archivo de esta versión, declarado por el administrador (Ingresos y Activos fijos:
+  /// las respuestas de «¿Qué trae este archivo?»). Solo informa: no cambia cómo se lee. Null = sin declarar.
+  contenidoDeclarado   String?   @map("contenido_declarado")
   nota                 String?   @map("nota") @db.Text
   vecesUsado           Int       @default(0) @map("veces_usado")
   ultimoUsoEn          DateTime? @map("ultimo_uso_en") @db.Timestamptz(3)

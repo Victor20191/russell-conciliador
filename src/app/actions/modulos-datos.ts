@@ -86,7 +86,9 @@ import {
   type VigentePeriodoModulo,
 } from "@/lib/modulos/ingresos/contenido-archivo";
 import { coincidenciasPorVersion, mejorVersion } from "@/lib/modulos/patrones/mejor-version";
-import { versionesCoincidentes, type VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
+import { detalleAuditoriaContenidoDistinto } from "@/lib/modulos/patrones/contenido-version";
+import { contenidoCargadoDe } from "@/lib/modulos/patrones/contenido-version-servidor";
+import { descripcionVersion, versionesCoincidentes, type DescripcionVersion, type VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
 import { FILAS_MAXIMAS_PRUEBA, MENSAJE_TIPO_FORMATO, revisarMapeoMuestra } from "@/lib/modulos/patrones/revision-mapeo";
 import { vistaPruebaMapeo, type ResultadoPruebaMapeo } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
 import { encabezadoParaGuardar } from "@/lib/modulos/patrones/rotulos";
@@ -413,7 +415,8 @@ export type AnalisisModulo = {
    */
   modo?: "patron" | "sin_patron" | "manual";
   aplicativo?: { id: number; nombre: string; manual: boolean };
-  coincidencia?: {
+  /** La versión con que se lee y lo que dice de sí misma (qué trae y qué lee, en palabras). */
+  coincidencia?: DescripcionVersion & {
     versionId: number;
     version: number;
     porcentaje: number;
@@ -926,7 +929,10 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
       ?? null;
     const hojaPatron = ubicacion ? ingesta.hojas.find((h) => h.nombre === ubicacion.hoja) : undefined;
     if (ubicacion && hojaPatron && ubicacion.coincidencia.elegible) {
-      const alternativas = versionesCoincidentes(descriptor, coincidencias);
+      // Lo ya cargado con las versiones que no declaran qué traen (Ingresos y Activos fijos).
+      const cargado = await contenidoCargadoDe(descriptor, coincidencias.flatMap(({ version: v, coincidencia }) =>
+        coincidencia.elegible && !v.contenidoDeclarado && v.creadoEn ? [{ id: v.id, erpNombre: aplicativo.name, version: v.version, creadoEn: v.creadoEn }] : []));
+      const alternativas = versionesCoincidentes(descriptor, coincidencias, cargado);
       // Un valor de «total» ya no saca al archivo de su patrón: el administrador confirmó al
       // crearlo que excluye el IVA (la firma viaja en el spec) y la carga solo lo informa.
       const aplicado = aplicarPatronASpec(descriptor, ubicacion, hojaPatron);
@@ -946,6 +952,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
         ...(vigentePeriodo ? { vigentePeriodo } : {}),
         ...(agruparPorUltimo ? { agruparPorUltimo } : {}),
         coincidencia: {
+          ...descripcionVersion(descriptor, ubicacion.version, cargado),
           versionId: ubicacion.version.id,
           version: ubicacion.version.version,
           porcentaje: ubicacion.coincidencia.porcentaje,
@@ -1563,7 +1570,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       hoja: GridHoja;
       spec: SpecModulo;
       origen: "manual" | "perfil" | "ia" | "patron";
-      patron: { versionId: number; version: number; porcentaje: number; versionPropuesta?: number | null } | null;
+      patron: { versionId: number; version: number; porcentaje: number; versionPropuesta?: number | null; contenidoDeclarado?: string | null } | null;
       /** «Corregir lectura» de un administrador: el ajuste de columnas también se guarda en el patrón. */
       ajuste?: AjusteParaPatron;
       /** Archivo manual: el formato propio del cliente con que coincide el archivo (o el perfil anterior). */
@@ -1717,6 +1724,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
           version: ubicacion.version.version,
           porcentaje: ubicacion.coincidencia.porcentaje,
           versionPropuesta: propuesta && propuesta.version.id !== ubicacion.version.id ? propuesta.version.version : null,
+          contenidoDeclarado: ubicacion.version.contenidoDeclarado,
         },
       };
     };
@@ -2018,7 +2026,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       user: user?.name ?? "Sistema",
       action: `LEYÓ archivo de ${descriptor.label}`,
       entity: cliente.name,
-      detail: `${resultado.filas.length} filas · ${nombreArchivo}${detallePatron}${detalleAuditoriaContenido(signoContenido)}${mapeo.contenidoActivos ? ` · contenido: ${INFO_CONTENIDO_ACTIVOS[mapeo.contenidoActivos].rotulo}` : ""}${detalleValor}${edadesNoSumadas.length > 0 ? ` · sin sumar (repiten otro rango): ${edadesNoSumadas.join(", ")}` : ""} · original conservado · SHA-256 ${huellaOriginal.slice(0, 12)}…`,
+      detail: `${resultado.filas.length} filas · ${nombreArchivo}${detallePatron}${detalleAuditoriaContenido(signoContenido)}${mapeo.contenidoActivos ? ` · contenido: ${INFO_CONTENIDO_ACTIVOS[mapeo.contenidoActivos].rotulo}` : ""}${detalleAuditoriaContenidoDistinto(descriptor, patron?.contenidoDeclarado ?? null, mapeo.contenido ?? mapeo.contenidoActivos)}${detalleValor}${edadesNoSumadas.length > 0 ? ` · sin sumar (repiten otro rango): ${edadesNoSumadas.join(", ")}` : ""} · original conservado · SHA-256 ${huellaOriginal.slice(0, 12)}…`,
       clientId: clienteId,
     });
     revalidarListadosModulo(moduloCodigo);

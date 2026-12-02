@@ -152,6 +152,10 @@ describe("mejorVersion · Cartera con un formato por edades y otro por documento
       { versionId: 10, version: 1, porcentaje: 100, propuesta: true, formato: "Por documento y edades", nota: "SIESA 8.5 · auxiliar por documento" },
       { versionId: 20, version: 2, porcentaje: 100, propuesta: false, formato: "Por edades", nota: null },
     ]);
+    // Cada una dice en palabras qué lee; Cartera no declara qué trae el archivo.
+    expect(versiones[0].resumen[0]).toBe("Cada fila es un documento con su saldo repartido por edades");
+    expect(versiones[1].resumen[0]).toBe("Cada fila es un tercero con su saldo repartido por edades");
+    expect(versiones[0].contenido).toEqual({ declarado: null, texto: null });
     expect(versiones[0].columnasReconocidas).toBeGreaterThan(versiones[1].columnasReconocidas);
     expect(motivo).toBe("reconoce más columnas del archivo");
   });

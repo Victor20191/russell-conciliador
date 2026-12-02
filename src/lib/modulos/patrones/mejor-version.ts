@@ -29,6 +29,11 @@ export type VersionCandidata = {
   spec: SpecModulo;
   /** Nota del administrador (versión del ERP, informe del que sale): ayuda a elegir entre versiones. */
   nota?: string | null;
+  /** Columnas vacías con que empieza la hoja de la muestra: solo para nombrar columnas por su letra. */
+  columnaInicial?: number;
+  /** Qué trae el archivo, si el administrador lo declaró (`contenido-version.ts`). */
+  contenidoDeclarado?: string | null;
+  creadoEn?: Date;
 };
 
 export type UbicacionPatron = {

@@ -38,6 +38,7 @@ import {
 } from "@/app/actions/modulos-datos";
 import { esAgruparPor } from "@/lib/modulos/nomina/agrupar-por";
 import type { VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
+import { avisoContenidoDistinto } from "@/lib/modulos/patrones/contenido-version";
 import { esContenidoArchivo, esSignoNotasCredito, esSignoVentas } from "@/lib/modulos/ingresos/contenido-archivo";
 import { esContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
 import { PruebaMapeoPatron } from "./patrones/prueba-mapeo-patron";
@@ -70,6 +71,7 @@ import {
   listarAplicativosCargaModulo,
   type AplicativoOpcion,
 } from "@/app/actions/aplicativos-cliente";
+import { DescripcionVersion, hayDescripcion } from "./descripcion-version";
 import { NotasCargaModulo } from "./notas-carga-modulo";
 import { AvisoFormatoPropio, ElegirFormatoPropio } from "./aviso-formato-propio";
 import { DestinoAjustePatron } from "./destino-ajuste-patron";
@@ -429,12 +431,15 @@ type DestinoCarga = "agregar" | "nueva";
 function ConfirmarContenidoActivos({
   contenido,
   onContenido,
+  aviso,
   vigente,
   destino,
   onDestino,
 }: {
   contenido: ContenidoActivos | null;
   onContenido: (valor: ContenidoActivos) => void;
+  /** La versión del patrón declara otra cosa (no bloquea). */
+  aviso: string | null;
   /** Cargue vigente del período; null en «Agregar archivo» o si el período no tiene cargue. */
   vigente: VigentePeriodoModulo | null;
   destino: DestinoCarga | null;
@@ -455,6 +460,11 @@ function ConfirmarContenidoActivos({
         ))}
       </div>
       {contenido && <span className="text-[11px] leading-snug text-ink-500">{INFO_CONTENIDO_ACTIVOS[contenido].ayuda}</span>}
+      {aviso && (
+        <span role="status" className="rounded-md border border-warn-500 bg-warn-100 px-2.5 py-1.5 text-[11px] leading-snug text-warn-700">
+          <IconoEnTexto name="warn" />{aviso}
+        </span>
+      )}
       {oferta.ofrecer && vigente && (
         <div className="flex flex-col gap-1 rounded-md border border-navy-300 bg-white px-2.5 py-2">
           <span className="text-[11px] font-medium text-ink-700">
@@ -490,6 +500,7 @@ function ConfirmarContenidoActivos({
 function ConfirmarContenidoCarga({
   contenido,
   onContenido,
+  aviso,
   ventas,
   onVentas,
   signo,
@@ -500,6 +511,8 @@ function ConfirmarContenidoCarga({
 }: {
   contenido: ContenidoArchivo | null;
   onContenido: (valor: ContenidoArchivo) => void;
+  /** La versión del patrón declara otra cosa (no bloquea). */
+  aviso: string | null;
   /** Con facturas o notas débito en el archivo: con qué signo vienen (se declara siempre). */
   ventas: SignoVentas | null;
   onVentas: (valor: SignoVentas) => void;
@@ -527,6 +540,11 @@ function ConfirmarContenidoCarga({
       </div>
       {contenido && (
         <span className="text-[11px] leading-snug text-ink-500">{INFO_CONTENIDO_ARCHIVO[contenido].ayuda}</span>
+      )}
+      {aviso && (
+        <span role="status" className="rounded-md border border-warn-500 bg-warn-100 px-2.5 py-1.5 text-[11px] leading-snug text-warn-700">
+          <IconoEnTexto name="warn" />{aviso}
+        </span>
       )}
       {exigeSignoVentas(contenido) && (
         <div className="flex flex-col gap-1 rounded-md border border-navy-300 bg-white px-2.5 py-2">
@@ -640,6 +658,35 @@ export function AgregarArchivoButton(props: PropsCarga & { anexo: AnexoModulo; c
   );
 }
 
+/** El patrón con que se lee el archivo: su versión, la coincidencia y, en palabras, qué lee. */
+function RecuadroPatron({
+  aplicativo,
+  coincidencia,
+  texto,
+}: {
+  aplicativo: string | undefined;
+  coincidencia: NonNullable<AnalisisModulo["coincidencia"]>;
+  texto: string;
+}) {
+  return (
+    <div className="rounded-md border border-ok-500 bg-ok-100 px-3 py-2.5 text-ok-700">
+      <p className="text-[12.5px] font-semibold">
+        Patrón {aplicativo} · versión {coincidencia.version} · {coincidencia.porcentaje} % de coincidencia
+      </p>
+      <p className="mt-0.5 text-[11.5px] leading-snug">
+        {texto}
+        {coincidencia.estado !== "aprobada" ? " Es una versión pendiente de aprobación: por ahora solo sirve para este cliente." : ""}
+      </p>
+      {hayDescripcion(coincidencia.contenido, coincidencia.resumen) && (
+        <div className="mt-2 rounded-md border border-ok-500 bg-white px-2.5 py-2">
+          <p className="mb-1 text-[11px] font-semibold text-ink-600">Qué lee esta versión</p>
+          <DescripcionVersion contenido={coincidencia.contenido} resumen={coincidencia.resumen} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * El archivo coincide con varias versiones del patrón: se muestran todas con su coincidencia, la
  * propuesta marcada y por qué, y se puede leer con otra. El servidor vuelve a comprobarla al leer.
@@ -688,7 +735,8 @@ function ElegirVersionPatron({
                   {variasHojas ? ` · hoja «${v.hoja}»` : ""}
                   {v.estado !== "aprobada" ? " · solo para este cliente, pendiente de aprobación" : ""}
                 </span>
-                {v.nota && <span className="block break-words text-[11px] text-ink-500">{v.nota}</span>}
+                <span className="mt-0.5 block"><DescripcionVersion contenido={v.contenido} resumen={v.resumen} /></span>
+                {v.nota && <span className="mt-0.5 block break-words text-[11px] text-ink-500">Nota: {v.nota}</span>}
               </span>
               {v.propuesta && (
                 <span className="shrink-0 rounded bg-ok-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-ok-700">
@@ -1328,10 +1376,19 @@ function CargarModal({
     const vigente = anexo ? null : analisis?.vigentePeriodo ?? null;
     setDestinoCarga(ofertaAnexoActivos(valor, vigente ? { ...vigente, lados: vigente.lados ?? null } : null).ofrecer ? "agregar" : null);
   };
+  // Leyendo con el patrón: si la versión declara qué trae y se responde otra cosa, se avisa.
+  const avisoContenido = leePorPatron && analisis?.coincidencia
+    ? avisoContenidoDistinto(
+        { confirmarContenidoEnCarga: confirmarContenido, confirmarContenidoActivosEnCarga: confirmarContenidoActivos },
+        { version: analisis.coincidencia.version, declarado: analisis.coincidencia.contenido.declarado },
+        confirmarContenido ? contenido : contenidoActivos,
+      )
+    : null;
   const preguntaContenidoActivos = confirmarContenidoActivos && analisis ? (
     <ConfirmarContenidoActivos
       contenido={contenidoActivos}
       onContenido={elegirContenidoActivos}
+      aviso={avisoContenido}
       vigente={anexo ? null : analisis.vigentePeriodo ?? null}
       destino={destinoCarga}
       onDestino={setDestinoCarga}
@@ -1341,6 +1398,7 @@ function CargarModal({
     <ConfirmarContenidoCarga
       contenido={contenido}
       onContenido={elegirContenido}
+      aviso={avisoContenido}
       ventas={signoVentas}
       onVentas={setSignoVentas}
       signo={signoNotasCredito}
@@ -1734,6 +1792,15 @@ function CargarModal({
         </fieldset>
       )}
 
+      {fase === "asistencia" && recepcionLoteId && analisis?.coincidencia && (
+        <div className="mb-3">
+          <RecuadroPatron
+            aplicativo={analisis.aplicativo?.nombre}
+            coincidencia={analisis.coincidencia}
+            texto="La lectura del inventario parte de este patrón."
+          />
+        </div>
+      )}
       {fase === "asistencia" && recepcionLoteId && (
         asistencia ? (
           <>
@@ -1833,15 +1900,11 @@ function CargarModal({
       {fase === "patron" && analisis?.coincidencia && spec && (
         <div className="flex flex-col gap-3 text-[12.5px]">
           {prefs?.observaciones && <NotasCargaModulo notas={prefs.observaciones} />}
-          <div className="rounded-md border border-ok-500 bg-ok-100 px-3 py-2.5 text-ok-700">
-            <p className="text-[12.5px] font-semibold">
-              Patrón {aplicativoAnalizado?.nombre} · versión {analisis.coincidencia.version} · {analisis.coincidencia.porcentaje} % de coincidencia
-            </p>
-            <p className="mt-0.5 text-[11.5px] leading-snug">
-              El archivo se leerá con este patrón, sin configurar columnas.
-              {analisis.coincidencia.estado === "pendiente" || analisis.coincidencia.estado === "validada_cliente" ? " Es una versión pendiente de aprobación: por ahora solo sirve para este cliente." : ""}
-            </p>
-          </div>
+          <RecuadroPatron
+            aplicativo={aplicativoAnalizado?.nombre}
+            coincidencia={analisis.coincidencia}
+            texto="El archivo se leerá con este patrón, sin configurar columnas."
+          />
           {analisis.versionesCoincidentes && (
             <ElegirVersionPatron
               opciones={analisis.versionesCoincidentes}

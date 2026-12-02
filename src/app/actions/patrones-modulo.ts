@@ -11,6 +11,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { authorizePermiso } from "@/lib/rbac";
 import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { usoDeVersion, type UsoVersionVm } from "@/lib/modulos/patrones/uso-version";
+import { contenidoDeclaradoValido, opcionesContenido, textoContenido } from "@/lib/modulos/patrones/contenido-version";
 import { detalleAuditoriaUso, type UsoEdicionVm } from "@/lib/modulos/patrones/edicion-version";
 import { carguesDeVersion, usoVersionParaEditar } from "@/lib/modulos/patrones/edicion-version-servidor";
 import { getCurrentUser } from "@/lib/dal";
@@ -927,6 +928,57 @@ export async function declararTipoFormatoVersion(input: z.input<typeof DeclararT
     return { ok: true, message: `Versión ${version.version}: ${INFO_TIPO_FORMATO[datos.tipoFormato].etiqueta.toLowerCase()}.` };
   } catch (e) {
     return respuestaError("declararTipoFormatoVersion", e);
+  }
+}
+
+const DeclararContenidoSchema = z.object({
+  id: z.number().int().positive(),
+  actualizadoEn: z.string().min(1),
+  /** Una respuesta de «¿Qué trae este archivo?» del módulo; null = sin declarar. */
+  contenido: z.string().max(40).nullable(),
+});
+
+/**
+ * Declara QUÉ TRAE el archivo de una versión de Ingresos o Activos fijos (facturas, notas crédito,
+ * costo…). Se puede cambiar en cualquier estado porque no toca el mapeo: solo se muestra en el
+ * listado y en la carga, que avisa si se responde otra cosa.
+ */
+export async function declararContenidoVersion(input: z.input<typeof DeclararContenidoSchema>): Promise<ActionState> {
+  const permiso = await authorizePermiso(PERMISO);
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  const validacion = DeclararContenidoSchema.safeParse(input);
+  if (!validacion.success) return { ok: false, message: "Elige qué trae el archivo." };
+  try {
+    const datos = validacion.data;
+    const version = await prisma.versionPatronArchivoModulo.findUnique({ where: { id: datos.id }, include: { erp: { select: { name: true } } } });
+    if (!version) throw new ErrorPatron("La versión ya no existe.");
+    await exigirAlcanceVersion(version);
+    const descriptor = descriptorDe(version.moduloCodigo);
+    if (opcionesContenido(descriptor).length === 0) throw new ErrorPatron("Qué trae el archivo solo se declara en Ingresos y Activos fijos.");
+    if (datos.contenido != null && contenidoDeclaradoValido(descriptor, datos.contenido) == null) throw new ErrorPatron("Elige qué trae el archivo.");
+    if (version.actualizadoEn.toISOString() !== datos.actualizadoEn) throw new ErrorPatron("La versión cambió desde que la abriste. Recarga la página.");
+    const antes = textoContenido(descriptor, version.contenidoDeclarado) ?? "sin declarar";
+    const ahora = textoContenido(descriptor, datos.contenido) ?? "Sin declarar";
+    if ((version.contenidoDeclarado ?? null) === datos.contenido) {
+      return { ok: true, message: `La versión ${version.version} ya está así: ${ahora.toLowerCase()}.` };
+    }
+    const actualizada = await prisma.versionPatronArchivoModulo.updateMany({
+      where: { id: datos.id, actualizadoEn: version.actualizadoEn },
+      data: { contenidoDeclarado: datos.contenido },
+    });
+    if (actualizada.count !== 1) throw new ErrorPatron("La versión cambió desde que la abriste. Recarga la página.");
+
+    const user = await getCurrentUser();
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: "DECLARÓ QUÉ TRAE EL PATRÓN",
+      entity: `${descriptor.label} · ${version.erp.name} v${version.version}`,
+      detail: `${ahora} · antes: ${antes} · versión ${version.estado}`,
+    });
+    revalidatePath(rutaPatrones(version.moduloCodigo));
+    return { ok: true, message: `Versión ${version.version}: ${ahora.toLowerCase()}.` };
+  } catch (e) {
+    return respuestaError("declararContenidoVersion", e);
   }
 }
 
