@@ -1774,6 +1774,7 @@ function CargarModal({
             <div className="flex w-full max-w-md flex-col gap-1.5">
               <label className="flex w-full max-w-xs flex-col gap-1">
                 <span className="text-[11px] font-medium text-ink-600">Período de {moduloLabel.toLowerCase()} <span className="text-err-600">*</span></span>
+                <span className="text-[11px] text-ink-400">Mes de corte de la conciliación</span>
                 <input type="month" value={mes} max={mesActualColombia()} onChange={(e) => setMes(e.target.value)} className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-ink-700 outline-none focus:border-blue-400" />
               </label>
               {mesValido && (

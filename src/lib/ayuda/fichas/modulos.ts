@@ -93,7 +93,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
               "Abre la carga: eliges cliente, aplicativo, archivo y período. Si el archivo coincide en un 80 % o más con un patrón del aplicativo se lee solo; si no, la carga se detiene hasta que un administrador cree el patrón en «Patrones». Con «Formato propio», si el cliente tiene un formato guardado que coincida se lee con su mapeo y solo se responden los datos del cargue (fecha de corte, TRM, celda del total). Solo un administrador mapea las columnas a mano, cambia el mapeo o usa «No usar este formato» (vuelve a la sugerencia automática); sin un formato que coincida, los demás no pueden seguir.",
             regla: REGLAS.cargarModulo,
             condiciones: [
-              "El período no puede ser futuro y se confirma con «Sí, es correcto».",
+              "El período es el mes de corte de la conciliación, aunque el archivo traiga varios meses. No puede ser futuro y se confirma con «Sí, es correcto».",
               "No se carga sobre un período con la conciliación en firme.",
             ],
             fuente: { archivo: ACCIONES_MODULOS, funcion: "leerDatosModulo" },
