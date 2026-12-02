@@ -149,8 +149,9 @@ describe("guardarConsolidacionModulo · cuentas solo del período", () => {
     const r = await guardar(["220505"]);
 
     expect(r).toMatchObject({ ok: true, message: "Consolidación guardada." });
-    expect(mocks.memoriaDeleteMany).toHaveBeenCalledWith({ where: { clienteId: 17, moduloCodigo: "CXP", agruparPor: "codigo", OR: [{ clasificador: "GIROS", agrupador: "" }] } });
-    expect(mocks.memoriaCreateMany.mock.calls[0][0].data).toEqual([expect.objectContaining({ cuenta4: "2205", cuenta6: "220505" })]);
+    // Solo la capa manual: lo guardado en el Consolidado no toca el catálogo cargado.
+    expect(mocks.memoriaDeleteMany).toHaveBeenCalledWith({ where: { clienteId: 17, moduloCodigo: "CXP", agruparPor: "codigo", capa: "manual", OR: [{ clasificador: "GIROS", agrupador: "" }] } });
+    expect(mocks.memoriaCreateMany.mock.calls[0][0].data).toEqual([expect.objectContaining({ capa: "manual", cuenta4: "2205", cuenta6: "220505" })]);
     expect(mocks.periodoDeleteMany).toHaveBeenCalledTimes(1);
     expect(mocks.periodoCreateMany).not.toHaveBeenCalled();
   });
@@ -250,10 +251,10 @@ describe("Nómina · «Agrupar por» del Consolidado", () => {
     expect(r).toEqual({ ok: true, message: "Consolidación guardada." });
     expect(mocks.memoriaFindMany.mock.calls[0][0].where).toMatchObject({ agruparPor: "cuenta" });
     expect(mocks.memoriaDeleteMany).toHaveBeenCalledWith({
-      where: { clienteId: 17, moduloCodigo: "NOM", agruparPor: "cuenta", OR: [{ clasificador: "51050601", agrupador: "GYA", cuentaCliente: "51050601" }] },
+      where: { clienteId: 17, moduloCodigo: "NOM", agruparPor: "cuenta", capa: "manual", OR: [{ clasificador: "51050601", agrupador: "GYA", cuentaCliente: "51050601" }] },
     });
     expect(mocks.memoriaCreateMany.mock.calls[0][0].data).toEqual([expect.objectContaining({
-      agruparPor: "cuenta", clasificador: "51050601", agrupador: "GYA", cuenta6: "510506", cuentaCliente: "51050601", origen: "archivo", descripcion: "Sueldos administración",
+      agruparPor: "cuenta", capa: "manual", clasificador: "51050601", agrupador: "GYA", cuenta6: "510506", cuentaCliente: "51050601", origen: "archivo", descripcion: "Sueldos administración",
     })]);
     expect(mocks.nombresConceptoDelCargue).toHaveBeenCalledWith(98, [], "cuenta");
   });
