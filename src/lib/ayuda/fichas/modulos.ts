@@ -97,7 +97,7 @@ const ETAPA_CATALOGO_NOMINA: EtapaAyuda = {
     {
       nombre: "Declarar que el cliente no tiene catálogo · Renovar la declaración",
       queHace:
-        "Declara, con una justificación, que el cliente definitivamente no tiene catálogo de conceptos. Queda por aprobar y avisa en la campana al gerente y al socio del cliente.",
+        "Declara, con una justificación, que el cliente definitivamente no tiene catálogo de conceptos. Queda por aprobar: sale en Inicio a quien la aprueba y avisa en la campana al gerente y al socio del cliente.",
       regla: REGLAS.comentarAlertaModulo,
       condiciones: ["De 10 a 1.000 caracteres.", "Una sola declaración por aprobar en cada cliente.", "Se renueva cuando faltan 30 días o menos para que venza.", "No con la conciliación en firme."],
       fuente: { archivo: "src/lib/conciliacion/verificar-bloqueo.ts", funcion: "autorizarComentarioAlertaModulo" },
@@ -105,9 +105,9 @@ const ETAPA_CATALOGO_NOMINA: EtapaAyuda = {
     {
       nombre: "Aprobar · Rechazar (sin catálogo)",
       queHace:
-        "Aprueba o rechaza la declaración. Aprobada vale 4 meses desde ese día para todos los períodos de Nómina del cliente —la alerta muestra desde y hasta cuándo— y permite cerrar en firme sin catálogo. El rechazo pide decir por qué.",
+        "Aprueba o rechaza la declaración, aquí o en la lista «Clientes sin catálogo de nómina por aprobar» de Inicio. Aprobada vale 4 meses desde ese día para todos los períodos de Nómina del cliente —la alerta muestra desde y hasta cuándo— y permite cerrar en firme sin catálogo. El rechazo pide decir por qué.",
       regla: REGLAS.aprobarSinCatalogoNomina,
-      condiciones: ["No con la conciliación en firme."],
+      condiciones: ["En la pantalla de una conciliación en firme no se ofrece; en Inicio sí."],
       fuente: { archivo: "src/app/actions/catalogo-nomina-declaracion.ts", funcion: "resolverDeclaracionCatalogo" },
     },
     {

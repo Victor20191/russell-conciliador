@@ -35,6 +35,9 @@ export type DeclaracionSinCatalogo = {
   vigenteHasta: string | null;
 };
 
+/** Una declaración por aprobar en la lista de Inicio; `cargueId` es la Nómina vigente más reciente del cliente. */
+export type DeclaracionPorAprobar = { clienteId: number; cliente: string; cargueId: number | null; declaracion: DeclaracionSinCatalogo };
+
 export type CoberturaCatalogo = { enCatalogo: number; total: number };
 
 const SIN_CLASIFICAR = "(sin clasificar)";

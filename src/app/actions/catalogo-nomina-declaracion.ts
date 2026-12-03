@@ -56,6 +56,7 @@ async function avisar(p: { clienteId: number; cliente: string; permiso: string; 
 
 function revalidar() {
   revalidatePath("/modulos", "layout");
+  revalidatePath("/dashboard");
 }
 
 export async function declararSinCatalogoNomina(input: { clienteId: number; justificacion: string }): Promise<ActionState> {

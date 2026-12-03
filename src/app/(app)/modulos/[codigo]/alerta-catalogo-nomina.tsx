@@ -29,7 +29,7 @@ import {
 const PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 const SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-ink-700 hover:bg-ink-50 disabled:opacity-60";
 
-type Dialogo = { tipo: "declarar" } | { tipo: "aprobar" | "rechazar" | "retirar"; declaracion: DeclaracionSinCatalogo };
+export type DialogoCatalogo = { tipo: "declarar" } | { tipo: "aprobar" | "rechazar" | "retirar"; declaracion: DeclaracionSinCatalogo };
 
 export function AlertaCatalogoNomina({
   estado: e,
@@ -48,7 +48,7 @@ export function AlertaCatalogoNomina({
   usuarioId: number;
   className?: string;
 }) {
-  const [dialogo, setDialogo] = useState<Dialogo | null>(null);
+  const [dialogo, setDialogo] = useState<DialogoCatalogo | null>(null);
   const catalogo = (textoBoton: string, primario = true) => (
     <Link href={enlaceCatalogo(e.clienteId)} className={primario ? PRIMARIO : SECUNDARIO}>
       <Icon name="doc" size={13} /> {textoBoton}
@@ -143,15 +143,15 @@ export function AlertaCatalogoNomina({
   );
 }
 
-const TITULO: Record<Dialogo["tipo"], string> = {
+const TITULO: Record<DialogoCatalogo["tipo"], string> = {
   declarar: "Declarar que el cliente no tiene catálogo",
   aprobar: "Aprobar que el cliente no tiene catálogo",
   rechazar: "Rechazar la declaración",
   retirar: "Retirar la declaración",
 };
-const BOTON: Record<Dialogo["tipo"], string> = { declarar: "Enviar a aprobación", aprobar: "Aprobar", rechazar: "Rechazar", retirar: "Retirar" };
+const BOTON: Record<DialogoCatalogo["tipo"], string> = { declarar: "Enviar a aprobación", aprobar: "Aprobar", rechazar: "Rechazar", retirar: "Retirar" };
 
-function DialogoDeclaracion({ dialogo, clienteId, onClose }: { dialogo: Dialogo; clienteId: number; onClose: () => void }) {
+export function DialogoDeclaracion({ dialogo, clienteId, onClose }: { dialogo: DialogoCatalogo; clienteId: number; onClose: () => void }) {
   const router = useRouter();
   const [texto, setTexto] = useState("");
   const [guardando, startGuardar] = useTransition();

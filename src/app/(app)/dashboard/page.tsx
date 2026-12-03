@@ -2,6 +2,7 @@ import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/dal";
 import { authorizePermiso } from "@/lib/rbac";
+import DeclaracionesPorAprobar from "./declaraciones-por-aprobar";
 import InicioEnPreparacion from "./inicio-en-preparacion";
 import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { PageHeader, Card, CardHeader, StatCard, Chip } from "@/components/ui";
@@ -101,6 +102,8 @@ export default async function DashboardPage({
         subtitle="Resumen de tu trabajo de conciliación y diagnóstico"
         actions={puedeCrearConciliacion ? <Link href="/conciliacion/nueva" className="inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-2 text-[12.5px] font-semibold text-white hover:bg-navy-600"><Icon name="play" size={14} /> Nueva conciliación</Link> : null}
       />
+
+      <DeclaracionesPorAprobar />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Conciliaciones" value={String(recs.length)} hint={`${inProcess} en proceso`} tone="blue" />

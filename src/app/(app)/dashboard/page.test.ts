@@ -6,6 +6,7 @@ vi.mock("@/lib/dal", () => ({ getCurrentUser: async () => ({ id: 7, name: "Ana" 
 vi.mock("@/lib/rbac", () => ({ authorizePermiso: mocks.permiso }));
 vi.mock("@/lib/rbac/contexto", () => ({ alcanceLecturaUsuario: mocks.scope }));
 vi.mock("./inicio-en-preparacion", () => ({ default: () => "Inicio en preparación" }));
+vi.mock("./declaraciones-por-aprobar", () => ({ default: () => null }));
 vi.mock("@/components/flash-toast", () => ({ FlashToast: () => null }));
 vi.mock("@/lib/prisma", () => ({ default: {
   reconciliation: { findMany: async () => [] },

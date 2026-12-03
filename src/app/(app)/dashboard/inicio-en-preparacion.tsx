@@ -3,6 +3,7 @@ import { PageHeader, Card } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { FlashToast } from "@/components/flash-toast";
 import { authorizePermiso } from "@/lib/rbac";
+import DeclaracionesPorAprobar from "./declaraciones-por-aprobar";
 import { workNav, configSecciones, type NavItem } from "@/lib/nav";
 
 /**
@@ -29,6 +30,7 @@ export default async function InicioEnPreparacion({ nombre, pwd }: { nombre: str
         title={`Hola, ${nombre}`}
         subtitle="El resumen de inicio está en preparación. Mientras tanto, entra a tu trabajo desde aquí o desde el menú."
       />
+      <DeclaracionesPorAprobar />
       {accesos.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {accesos.map((it) => (
