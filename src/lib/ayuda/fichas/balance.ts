@@ -399,7 +399,7 @@ export const FICHA_BALANCE_DETALLE: FichaAyuda = {
         "Saldo de una cuenta del cliente contrario a su naturaleza, por encima del umbral: necesita «Dar OK» para cerrar. «· informativa» cuando está por debajo.",
     },
     { etiqueta: "OK · de vN", significado: "OK que viene de una versión anterior con el mismo saldo final." },
-    { etiqueta: "Sin mapeo", significado: "Cuenta del cliente sin cuenta del Plan Russell." },
+    { etiqueta: "Sin mapeo", significado: "Cuenta del cliente sin cuenta del Plan Russell. Va en magenta: hasta homologarla no se puede aprobar el prevalidador ni cerrar el balance." },
     { etiqueta: "Otra clase", significado: "Cuenta homologada a una clase contable distinta de la suya." },
     { etiqueta: "En firme · MOD", significado: "Cuenta que un módulo concilió en firme: no se cambia su homologación ni se elimina." },
     {

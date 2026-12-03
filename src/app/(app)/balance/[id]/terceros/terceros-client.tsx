@@ -146,7 +146,7 @@ function Fila({ nodo: n, profundidad, abiertos, toggle, seleccionada, gruposConT
   const abierto = abiertos.has(n.key);
   const grupo = n.tipo === "cuenta" && n.nivel !== 8;
   const label = n.tipo === "cuenta" ? ETIQUETAS[n.nivel] : n.tipo === "tercero" ? (n.esFilaPropia ? "Sin detalle" : "Tercero") : "Movimiento";
-  const clase = `border-b border-ink-100 ${grupo ? n.nivel === 6 && !n.mapped ? "bg-warn-100" : n.nivel <= 2 ? "bg-ink-100" : "bg-ink-50" : "hover:bg-ink-50"} ${tieneHijos ? "cursor-pointer" : ""}`;
+  const clase = `border-b border-ink-100 ${grupo ? n.nivel === 6 && !n.mapped ? "bg-err-100" : n.nivel <= 2 ? "bg-ink-100" : "bg-ink-50" : "hover:bg-ink-50"} ${tieneHijos ? "cursor-pointer" : ""}`;
   const c = n.comparacion;
   return <Fragment>
     <tr data-selection-key={n.key} data-selected={seleccionada === n.key ? "true" : undefined} className={clase} onClick={tieneHijos ? () => toggle(n.key) : undefined}>
@@ -167,7 +167,7 @@ function Fila({ nodo: n, profundidad, abiertos, toggle, seleccionada, gruposConT
         {c && <ComparacionImportes montosBalance={c.montosBalance} montosTercero={c.montosTercero} diferenciasMontos={c.diferenciasMontos} enBalance={c.enBalance} enTercero={c.enTercero} sinDesglose={n.esFilaPropia} grupoSinTerceros={!!gruposConTerceros && !gruposConTerceros.some((g) => c.cuenta8.startsWith(g))} porRedondeo={c.diferenciaPorRedondeo} />}
       </td>
       <td className="px-4 py-2">
-        {n.mapeoInconsistente ? <Chip label="Inconsistente" tone="warn" /> : grupo ? n.nivel === 6 ? <Chip label={n.mapped ? "Russell" : "Sin mapeo"} tone={n.mapped ? "ok" : "warn"} /> : null : n.std ? <span className="inline-flex items-center gap-1.5 tabular-nums text-[11.5px] text-blue-600">→ {n.std}</span> : <Chip label="Sin mapeo" tone="warn" />}
+        {n.mapeoInconsistente ? <Chip label="Inconsistente" tone="warn" /> : grupo ? n.nivel === 6 ? <Chip label={n.mapped ? "Russell" : "Sin mapeo"} tone={n.mapped ? "ok" : "err"} /> : null : n.std ? <span className="inline-flex items-center gap-1.5 tabular-nums text-[11.5px] text-blue-600">→ {n.std}</span> : <Chip label="Sin mapeo" tone="err" />}
         {c?.diferenciaHomologacion && <div className="mt-1 text-[10.5px] text-warn-700">Terceros: {c.homologacionInconsistente ? "inconsistente" : c.cuenta6RussellTercero ?? "sin mapeo"}</div>}
       </td>
       <CeldasImportesBalance anterior={n.prevBalance} debito={n.debe} credito={n.haber} saldo={n.balance} variacion={n.variation} grupo={grupo} validacion={<Estado nodo={n} />} />

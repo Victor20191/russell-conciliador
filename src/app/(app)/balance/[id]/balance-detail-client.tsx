@@ -441,7 +441,7 @@ function BreakdownTab({ arbol, estandar, puedeHomologar, balanceId, comentarios,
           <FiltroBtn on={filtro === "alertas"} onClick={() => setFiltro("alertas")} label="Alertas" count={totalAlertas} tone="warn" />
           {/* Los dos tipos de alerta se separan porque se atacan distinto: las de mapeo se resuelven
               homologando y las de naturaleza contraria, revisando el saldo. Siempre visibles. */}
-          <FiltroBtn on={filtro === "alertas_mapeo"} onClick={() => setFiltro(filtro === "alertas_mapeo" ? "alertas" : "alertas_mapeo")} label="Sin mapeo" count={totales.mapeo} tone="warn" />
+          <FiltroBtn on={filtro === "alertas_mapeo"} onClick={() => setFiltro(filtro === "alertas_mapeo" ? "alertas" : "alertas_mapeo")} label="Sin mapeo" count={totales.mapeo} tone="err" />
           <FiltroBtn on={filtro === "alertas_naturaleza"} onClick={() => setFiltro(filtro === "alertas_naturaleza" ? "alertas" : "alertas_naturaleza")} label="Naturaleza contraria" count={totales.naturaleza} tone="warn" />
           {filtrosColumnasActivos && (
             <button
@@ -511,7 +511,7 @@ function filas(nodo: NodoBalance, depth: number, open: Set<string>, toggle: (k: 
       key={nodo.key}
       data-selection-key={nodo.key}
       data-selected={filaSeleccionada === nodo.key ? "true" : undefined}
-      className={`border-b border-ink-100 ${esGrupo ? (sinMapeo ? "bg-warn-100" : nodo.nivel <= 2 ? "bg-ink-100" : "bg-ink-50") : "hover:bg-ink-50"} ${tieneHijos ? "cursor-pointer" : ""}`}
+      className={`border-b border-ink-100 ${esGrupo ? (sinMapeo ? "bg-err-100" : nodo.nivel <= 2 ? "bg-ink-100" : "bg-ink-50") : "hover:bg-ink-50"} ${tieneHijos ? "cursor-pointer" : ""}`}
       onClick={tieneHijos ? () => toggle(nodo.key) : undefined}
     >
       <td className="px-4 py-2 tabular-nums text-ink-600" style={{ paddingLeft: pad }}>
@@ -520,7 +520,7 @@ function filas(nodo: NodoBalance, depth: number, open: Set<string>, toggle: (k: 
         <span className="ml-2 rounded border border-ink-200 bg-white px-1.5 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-ink-500">{NIVEL_LABEL[nodo.nivel]}</span>
         {c && (c.mapeo > 0 || c.naturaleza > 0) && (
           <span className="ml-2 inline-flex items-center gap-1 align-middle">
-            {c.mapeo > 0 && <span title={`${c.mapeo} cuenta(s) sin mapeo`} className="inline-flex items-center gap-0.5 rounded bg-warn-100 px-1 text-[10px] font-semibold text-warn-700"><Icon name="warn" size={9} />{c.mapeo}</span>}
+            {c.mapeo > 0 && <span title={`${c.mapeo} cuenta(s) sin mapeo`} className="inline-flex items-center gap-0.5 rounded bg-err-100 px-1 text-[10px] font-semibold text-err-700"><Icon name="warn" size={9} />{c.mapeo}</span>}
             {c.naturaleza > 0 && <span title={`${c.naturaleza} cuenta(s) del cliente con naturaleza contraria sin OK`} className="rounded bg-warn-100 px-1 text-[10px] font-semibold text-warn-700">±{c.naturaleza}</span>}
           </span>
         )}
@@ -568,7 +568,7 @@ function celdaValidacion(nodo: NodoBalance, val: ValCtx): React.ReactNode {
   if (nodo.std) return naturaleza;
   const sinMapeo = (
     <span title="La cuenta del cliente no tiene cuenta Russell: homológala con «Asignar» para retirar la alerta.">
-      <Chip label="Sin mapeo" tone="warn" />
+      <Chip label="Sin mapeo" tone="err" />
     </span>
   );
   return naturaleza ? <span className="inline-flex flex-col items-start gap-1">{sinMapeo}{naturaleza}</span> : sinMapeo;
@@ -617,7 +617,7 @@ function celdaNaturaleza(nodo: NodoBalance, val: ValCtx): React.ReactNode {
 }
 
 function celdaMapeo(nodo: NodoBalance, puedeHomologar: boolean, onAsignar: (n: NodoBalance) => void, bloqueo?: BloqueoCuentaVm): React.ReactNode {
-  if (nodo.nivel === 6) return nodo.mapped ? <Chip label="Russell" tone="ok" /> : <Chip label="Sin mapeo" tone="warn" />;
+  if (nodo.nivel === 6) return nodo.mapped ? <Chip label="Russell" tone="ok" /> : <Chip label="Sin mapeo" tone="err" />;
   if (nodo.nivel !== 8) return null;
 
   const contenido = nodo.std ? (
@@ -638,7 +638,7 @@ function celdaMapeo(nodo: NodoBalance, puedeHomologar: boolean, onAsignar: (n: N
   ) : nodo.pendiente ? (
     <Chip label="Pendiente por Asignar" tone="blue" />
   ) : (
-    <Chip label="Asignar" tone="warn" />
+    <Chip label="Asignar" tone="err" />
   );
 
   // Homologación en firme: se ve, pero no se ofrece cambiarla (la acción también lo rechaza).
@@ -1055,8 +1055,8 @@ function ClasesTab({ sums, balanced, diffCuadre, umbrales }: { sums: Sums; balan
   );
 }
 
-/** Validaciones que se cuentan como alerta pero no piden nada: cuadre de movimientos del período. */
-const VALIDACION_INFORMA = new Set(["V5"]);
+/** Las validaciones que no van en ámbar: el cuadre de movimientos solo informa; las cuentas sin mapeo bloquean hasta homologarlas. */
+const TONO_VALIDACION: Record<string, "info" | "err"> = { V5: "info", V3: "err" };
 
 function ValidationsTab({ validations }: { validations: Validation[] }) {
   const { filaSeleccionada, onClickFila, onDoubleClickFila } = useSeleccionFilaTabla();
@@ -1078,7 +1078,7 @@ function ValidationsTab({ validations }: { validations: Validation[] }) {
                 <td className="px-4 py-2.5">
                   {v.status === "ok" ? <Chip label="OK" tone="ok" />
                     : v.status === "info" ? <Chip label={`${v.count ?? ""} ${v.count === 1 ? "informativa" : "informativas"}`} tone="info" />
-                    : <Chip label={`${v.count ?? ""} ${v.count === 1 ? "alerta" : "alertas"}`} tone={VALIDACION_INFORMA.has(v.id) ? "info" : "warn"} />}
+                    : <Chip label={`${v.count ?? ""} ${v.count === 1 ? "alerta" : "alertas"}`} tone={TONO_VALIDACION[v.id] ?? "warn"} />}
                 </td>
                 <td className="px-4 py-2.5 text-ink-500">{v.detail}</td>
               </tr>
@@ -1203,12 +1203,12 @@ function TabBtn({ on, onClick, label, count }: { on: boolean; onClick: () => voi
   );
 }
 
-function FiltroBtn({ on, onClick, label, count, tone }: { on: boolean; onClick: () => void; label: string; count?: number; tone?: "warn" }) {
+function FiltroBtn({ on, onClick, label, count, tone }: { on: boolean; onClick: () => void; label: string; count?: number; tone?: "warn" | "err" }) {
   return (
     <button onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition ${on ? "bg-navy-700 text-white" : "border border-ink-200 text-ink-600 hover:bg-ink-50"}`}>
       {label}
       {count != null && count > 0 && (
-        <span className={`rounded-full px-1.5 text-[10px] font-semibold ${on ? "bg-navy-600 text-white" : tone === "warn" ? "bg-warn-100 text-warn-700" : "bg-ink-100 text-ink-500"}`}>{count}</span>
+        <span className={`rounded-full px-1.5 text-[10px] font-semibold ${on ? "bg-navy-600 text-white" : tone === "err" ? "bg-err-100 text-err-700" : tone === "warn" ? "bg-warn-100 text-warn-700" : "bg-ink-100 text-ink-500"}`}>{count}</span>
       )}
     </button>
   );

@@ -32,7 +32,7 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 
 | Alerta | Nivel |
 |---|---|
-| Cambios sin guardar, cliente sin asignar, versión cerrada del mismo corte, lectura rechazada | bloquea |
+| Cuentas sin mapeo, cambios sin guardar, cliente sin asignar, versión cerrada del mismo corte, lectura rechazada | bloquea |
 | Descuadre por comentar, manipulaciones por justificar, reubicación entre clases, advertencia del archivo fuente | acción |
 | Naturaleza contraria sin OK | acción |
 | Balance abierto para corregirlo | acción |

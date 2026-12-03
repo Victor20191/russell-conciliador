@@ -517,7 +517,7 @@ function FilaCorte({ p, grupo, primera, ultima }: { p: CorteRow; grupo: CorteGro
       <td className="px-3 py-2.5">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="whitespace-nowrap tabular-nums text-[11px] text-ink-600">{p.mapped}/{p.total}</span>
-          {p.unmapped > 0 && <Chip label={`${p.unmapped} sin mapeo`} tone="warn" />}
+          {p.unmapped > 0 && <Chip label={`${p.unmapped} sin mapeo`} tone="err" />}
         </span>
       </td>
       <td className="px-3 py-2.5 text-ink-500">
