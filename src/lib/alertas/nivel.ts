@@ -78,6 +78,7 @@ export const CLASES_NIVEL: Record<NivelAlerta, ClasesNivel> = {
 
 const NIVEL_DE_EFECTO: Record<EfectoEnCarga, NivelAlerta> = {
   bloquea: "bloquea",
+  responder: "accion",
   comentario: "accion",
   comentado: "resuelta",
   informativa: "informativa",

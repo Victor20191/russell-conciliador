@@ -369,7 +369,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
         acciones: [
           {
             nombre: "Novedades de la carga: bloquean o no",
-            queHace: "Cada aviso dice al inicio qué hace con la carga. «Bloquea la carga»: «Confirmar carga» no deja seguir hasta resolverlo (un reporte con documentos repetidos entre terceros, verificaciones sin responder o una lectura pendiente). «Informativa · no bloquea la carga»: se puede cargar igual; es para revisar. «No bloquea la carga · se atiende al cerrar»: se puede cargar, pero para cerrar la conciliación se pide un comentario o una aprobación en Novedades.",
+            queHace: "Cada aviso dice al inicio qué hace con la carga. «Bloquea la carga»: «Confirmar carga» no deja seguir hasta resolverlo (un reporte con documentos repetidos entre terceros o una lectura pendiente). «Bloquea la carga hasta responder», en ámbar: faltan verificaciones por responder ahí mismo. «Informativa · no bloquea la carga»: se puede cargar igual; es para revisar. «No bloquea la carga · se atiende al cerrar»: se puede cargar, pero para cerrar la conciliación se pide un comentario o una aprobación en Novedades.",
             regla: REGLAS.cargarModulo,
           },
           {
@@ -553,7 +553,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
     preguntas: [
       {
         pregunta: "¿Por qué no se habilita «Confirmar carga»?",
-        respuesta: "Falta guardar los cambios, confirmar el período o resolver una novedad que bloquea la carga; el aviso en magenta («Bloquea la carga») dice cuál.",
+        respuesta: "Falta guardar los cambios, confirmar el período o resolver una novedad que bloquea la carga; el aviso que dice «Bloquea la carga» indica cuál (en ámbar si se responde ahí mismo; en magenta si hay que corregir algo).",
       },
     ],
   };

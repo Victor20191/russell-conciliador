@@ -43,9 +43,10 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 
 | Alerta | Nivel |
 |---|---|
-| Reporte con documentos repetidos, lectura pendiente, verificaciones sin responder (rótulo de la carga) | bloquea |
+| Reporte con documentos repetidos, lectura pendiente | bloquea |
 | Archivo sin patrón o sin formato propio, valor con IVA sin confirmar | bloquea |
 | ¿Signo contrario? (hay que recargar o revisar el archivo) | bloquea |
+| Verificaciones sin responder y signo de ventas o notas crédito por declarar (hasta responder) | acción |
 | Marcas pendientes, obligaciones de más de 360 días, vencimiento imposible, cédula con varios nombres, documentos o edades que no cuadran con el total del cliente, fechas y saldos por comentar | acción |
 | Negativos y alertas de costo, si el módulo exige comentario; depreciación sin costo | acción |
 | Los mismos, si no exige comentario | informativa |

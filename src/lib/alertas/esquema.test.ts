@@ -35,6 +35,7 @@ describe("esquema de colores de las alertas", () => {
     expect(nivelDeEfectoCarga("bloquea")).toBe("bloquea");
     expect(nivelDeEfectoCarga("comentario")).toBe("accion");
     expect(nivelDeEfectoCarga("cierre")).toBe("accion");
+    expect(nivelDeEfectoCarga("responder")).toBe("accion");
     expect(nivelDeEfectoCarga("comentado")).toBe("resuelta");
     expect(nivelDeEfectoCarga("informativa")).toBe("informativa");
   });
@@ -68,7 +69,7 @@ describe("esquema de colores de las alertas", () => {
         else if (e.name.endsWith(".tsx")) {
           const lineas = readFileSync(ruta, "utf8").split(/\r?\n/);
           lineas.forEach((l, i) => {
-            const m = l.match(/<EfectoCarga efecto="(informativa|comentario|cierre|bloquea)"/);
+            const m = l.match(/<EfectoCarga efecto="(informativa|comentario|cierre|bloquea|responder)"/);
             if (!m) return;
             // La caja del aviso: la línea anterior o la misma.
             const caja = `${lineas[i - 1] ?? ""} ${l}`.match(/className="[^"]*\bbg-(info|warn|err|ok)-/);

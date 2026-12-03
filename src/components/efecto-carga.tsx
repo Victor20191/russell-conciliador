@@ -2,6 +2,7 @@
 // el color solo no alcanza (un aviso magenta parecía un bloqueo aunque no lo fuera).
 // - «bloquea»: el botón de cargar no deja seguir hasta resolverlo (lo valida también el servidor).
 // - «comentario»: bloquea hasta que se escriba el comentario que pide; «comentado», cuando ya está.
+// - «responder»: no deja cargar hasta responder ahí mismo una pregunta.
 // - «informativa»: se puede cargar igual; es para revisar.
 // - «cierre»: se puede cargar igual, pero para cerrar se pide algo (un comentario o una aprobación
 //   en Novedades, o resolver la inconsistencia), que el texto del aviso explica.
@@ -10,10 +11,11 @@
 // al cerrar es «acción» (ámbar), no bloqueo.
 import { CLASES_NIVEL, nivelDeEfectoCarga } from "@/lib/alertas/nivel";
 
-export type EfectoEnCarga = "bloquea" | "comentario" | "comentado" | "informativa" | "cierre";
+export type EfectoEnCarga = "bloquea" | "responder" | "comentario" | "comentado" | "informativa" | "cierre";
 
 export const ROTULO_EFECTO_CARGA: Record<EfectoEnCarga, string> = {
   bloquea: "Bloquea la carga",
+  responder: "Bloquea la carga hasta responder",
   comentario: "Bloquea la carga hasta comentarlo",
   comentado: "Comentado · ya no bloquea la carga",
   informativa: "Informativa · no bloquea la carga",

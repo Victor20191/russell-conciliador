@@ -549,8 +549,9 @@ function ConfirmarContenidoCarga({
           <IconoEnTexto name="info" />{aviso}
         </span>
       )}
+      {/* Ámbar mientras falte la respuesta: sin ella la carga no sigue (docs/alertas-niveles.md). */}
       {exigeSignoVentas(contenido) && (
-        <div className="flex flex-col gap-1 rounded-md border border-navy-300 bg-white px-2.5 py-2">
+        <div className={`flex flex-col gap-1 rounded-md border px-2.5 py-2 ${ventas ? "border-navy-300 bg-white" : "border-warn-500 bg-warn-100"}`}>
           <span className="text-[11px] font-medium text-ink-700">
             ¿Con qué signo vienen las {contenido === "notas_debito" ? nombreLoQueSuma(contenido) : "ventas (facturas)"} en el archivo? <span className="text-err-600">*</span>
           </span>
@@ -567,7 +568,7 @@ function ConfirmarContenidoCarga({
       )}
       {/* En un archivo mixto el signo de las notas se dice frente al de las ventas: va después. */}
       {exigeSignoNotasCredito(contenido) && (contenido !== "mixto" || ventas) && (
-        <div className="flex flex-col gap-1 rounded-md border border-navy-300 bg-white px-2.5 py-2">
+        <div className={`flex flex-col gap-1 rounded-md border px-2.5 py-2 ${signo ? "border-navy-300 bg-white" : "border-warn-500 bg-warn-100"}`}>
           <span className="text-[11px] font-medium text-ink-700">
             ¿Con qué signo vienen las {nombreLoQueResta(contenido)} en el archivo? <span className="text-err-600">*</span>
           </span>

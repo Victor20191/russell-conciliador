@@ -979,8 +979,8 @@ export default function BorradorModuloClient({
             className="rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12.5px] text-ink-700 outline-none focus:border-blue-400" />
         </label>
         {!verifCompletas && verificaciones.length > 0 && (
-          <div className="flex flex-wrap items-start gap-2 rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[11.5px] font-medium text-err-700 sm:items-center">
-            <EfectoCarga efecto="bloquea" />
+          <div className="flex flex-wrap items-start gap-2 rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] font-medium text-warn-700 sm:items-center">
+            <EfectoCarga efecto="responder" />
             <span className="shrink-0"><Icon name="warn" size={14} /></span>
             Responde todas las verificaciones (Sí / No / No aplica) para poder confirmar la carga.
           </div>
