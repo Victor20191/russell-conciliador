@@ -86,7 +86,7 @@ import {
   type VigentePeriodoModulo,
 } from "@/lib/modulos/ingresos/contenido-archivo";
 import { coincidenciasPorVersion, mejorVersion } from "@/lib/modulos/patrones/mejor-version";
-import { totalConVersion } from "@/lib/modulos/patrones/total-por-version";
+import { totalConFormato, totalConVersion } from "@/lib/modulos/patrones/total-por-version";
 import type { TotalVersion } from "@/lib/modulos/patrones/total-version";
 import { detalleAuditoriaContenidoDistinto } from "@/lib/modulos/patrones/contenido-version";
 import { contenidoCargadoDe } from "@/lib/modulos/patrones/contenido-version-servidor";
@@ -497,16 +497,16 @@ async function ultimoAgruparPor(
 }
 
 /**
- * El cargue vigente (oficial) de un período, para la oferta de agregar al cargar
- * (`confirmarContenidoEnCarga`). Misma llave que la promoción: cliente, módulo, período y oficial.
+ * El cargue vigente (oficial) de un período, para la oferta de agregar al cargar (Ingresos, Activos
+ * fijos, Cartera, CxP y Nómina). Misma llave que la promoción: cliente, módulo, período y oficial.
  */
 async function vigenteDelPeriodo(
   descriptor: NonNullable<ReturnType<typeof descriptorModulo>>,
   clienteId: number,
   periodo: string,
 ): Promise<VigentePeriodoModulo | null> {
-  const conContenido = descriptor.confirmarContenidoEnCarga || descriptor.confirmarContenidoActivosEnCarga;
-  if (!conContenido || !/^\d{4}-\d{2}$/.test(periodo)) return null;
+  const conOferta = descriptor.confirmarContenidoEnCarga || descriptor.confirmarContenidoActivosEnCarga || descriptor.preguntaDestinoEnCarga;
+  if (!conOferta || !/^\d{4}-\d{2}$/.test(periodo)) return null;
   const [vigente, cierre] = await Promise.all([
     prisma.moduloDatoEncabezado.findFirst({
       where: { clienteId, moduloCodigo: descriptor.codigo, periodo, esOficial: true },
@@ -1202,18 +1202,29 @@ export async function probarMapeoCarga(formData: FormData): Promise<ResultadoPru
   }
 }
 
-const VersionesTotalSchema = z.array(z.object({
-  versionId: z.number().int().positive(),
+const OpcionesTotalSchema = z.array(z.object({
+  id: z.number().int().positive(),
   hoja: z.string().trim().min(1).max(200),
 })).min(1).max(30);
 
+const VUELVE_A_ANALIZAR = "Vuelve a analizar el archivo para calcular los totales.";
+
+type ResultadoTotales = { ok: true; totales: TotalVersion[] } | { ok: false; message: string };
+
 /**
- * El total que daría el archivo que se está cargando con cada versión del patrón que coincide, con lo
- * respondido hasta ahora en la carga: la misma lectura de «Crear borrador» (`totalConVersion`), para
- * escoger la versión viendo el resultado. Es de solo lectura: no toca el original ni crea borradores.
+ * Lo común a los totales que se muestran al escoger la versión del patrón o el formato propio: el
+ * permiso y el alcance, el original verificado y leído, y lo respondido hasta ahora en la carga.
  */
-export async function totalesPorVersionCarga(formData: FormData): Promise<
-  { ok: true; totales: TotalVersion[] } | { ok: false; message: string }
+async function prepararTotalesCarga(formData: FormData, contexto: string): Promise<
+  | {
+      ok: true;
+      descriptor: DescriptorModulo;
+      clienteId: number;
+      hojas: GridHoja[];
+      pedidas: z.infer<typeof OpcionesTotalSchema>;
+      opciones: { respuestas: RespuestasCarga; hojaRespuestas: string | null; anexoAgruparPor: AgruparPorNomina | null };
+    }
+  | { ok: false; message: string }
 > {
   const permiso = await authorizePermiso("modulos_datos:crear");
   if (!permiso.ok) return { ok: false, message: permiso.message };
@@ -1224,62 +1235,119 @@ export async function totalesPorVersionCarga(formData: FormData): Promise<
   const alcance = await authorizePermiso("modulos_datos:crear", { clientId: clienteId });
   if (!alcance.ok) return { ok: false, message: alcance.message };
   const recepcionLoteId = String(formData.get("recepcionLoteId") ?? "").trim();
-  const erpId = Number(formData.get("erpId"));
-  if (!recepcionLoteId || !Number.isInteger(erpId) || erpId <= 0) return { ok: false, message: "Vuelve a analizar el archivo para calcular los totales." };
-  let pedidas: z.infer<typeof VersionesTotalSchema>;
+  if (!recepcionLoteId) return { ok: false, message: VUELVE_A_ANALIZAR };
+  let pedidas: z.infer<typeof OpcionesTotalSchema>;
   try {
-    const parsed = VersionesTotalSchema.safeParse(JSON.parse(String(formData.get("versiones") ?? "")));
-    if (!parsed.success) return { ok: false, message: "Vuelve a analizar el archivo para calcular los totales." };
+    const parsed = OpcionesTotalSchema.safeParse(JSON.parse(String(formData.get("opciones") ?? "")));
+    if (!parsed.success) return { ok: false, message: VUELVE_A_ANALIZAR };
     pedidas = parsed.data;
   } catch {
-    return { ok: false, message: "Vuelve a analizar el archivo para calcular los totales." };
+    return { ok: false, message: VUELVE_A_ANALIZAR };
   }
   try {
     const original = await originalRecibidoVerificado({
       recepcionLoteId, clienteId, moduloCodigo: descriptor.codigo,
       // «borrador»: en «Corregir lectura» se calcula sobre el original del borrador que se corrige.
-      estados: ["recibido", "no_procesable", "borrador"], contexto: "totalesPorVersionCarga", para: "calcular los totales",
+      estados: ["recibido", "no_procesable", "borrador"], contexto, para: "calcular los totales",
     });
     if (!original.ok) return { ok: false, message: original.message };
     let ingesta: Awaited<ReturnType<typeof ingerir>>;
     try {
       ingesta = await ingerir(original.bytes.slice().buffer as ArrayBuffer, original.nombreArchivo);
     } catch (e) {
-      return { ok: false, message: mensajeErrorLecturaArchivoModulo("totalesPorVersionCarga.ingerir", e) };
+      return { ok: false, message: mensajeErrorLecturaArchivoModulo(`${contexto}.ingerir`, e) };
     }
     if (ingesta.modo !== "tabular") return { ok: false, message: "Por ahora solo se admiten archivos tabulares (Excel/CSV) para módulos." };
-    // Solo las versiones que ese cliente puede usar (aprobadas, o las suyas pendientes).
-    const { versiones } = await versionesPatronCandidatas(descriptor, erpId, clienteId);
     // Nómina: un anexo se agrupa como el cargue al que se suma (no se pregunta).
     const anexoId = Number(formData.get("anexoEncabezadoId"));
     const destino = descriptor.consolidado && Number.isInteger(anexoId) && anexoId > 0
       ? await prisma.moduloDatoEncabezado.findFirst({ where: { id: anexoId, clienteId, moduloCodigo: descriptor.codigo }, select: { agruparPor: true } })
       : null;
-    const respuestas = respuestasCargaDeFormulario(formData);
-    const hojaRespuestas = String(formData.get("hoja") ?? "").trim() || null;
+    return {
+      ok: true, descriptor, clienteId, hojas: ingesta.hojas, pedidas,
+      opciones: {
+        respuestas: respuestasCargaDeFormulario(formData),
+        hojaRespuestas: String(formData.get("hoja") ?? "").trim() || null,
+        anexoAgruparPor: destino ? agruparPorDeEncabezado(destino.agruparPor) : null,
+      },
+    };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD(contexto, e) };
+  }
+}
+
+/** Cada lectura es sincrónica: entre una y otra el servidor atiende lo demás. */
+async function totalDe(id: number, contexto: string, motivoError: string, leerTotal: () => TotalVersion): Promise<TotalVersion> {
+  await new Promise<void>((seguir) => setImmediate(seguir));
+  try {
+    return leerTotal();
+  } catch (e) {
+    // Una opción que no se puede leer no deja sin total a las demás.
+    registrarError(`${contexto}.leer`, e);
+    return { id, ok: false, motivo: motivoError };
+  }
+}
+
+/**
+ * El total que daría el archivo que se está cargando con cada versión del patrón que coincide, con lo
+ * respondido hasta ahora en la carga: la misma lectura de «Crear borrador» (`totalConVersion`), para
+ * escoger la versión viendo el resultado. Es de solo lectura: no toca el original ni crea borradores.
+ */
+export async function totalesPorVersionCarga(formData: FormData): Promise<ResultadoTotales> {
+  const contexto = "totalesPorVersionCarga";
+  const erpId = Number(formData.get("erpId"));
+  if (!Number.isInteger(erpId) || erpId <= 0) return { ok: false, message: VUELVE_A_ANALIZAR };
+  const carga = await prepararTotalesCarga(formData, contexto);
+  if (!carga.ok) return carga;
+  try {
+    // Solo las versiones que ese cliente puede usar (aprobadas, o las suyas pendientes).
+    const { versiones } = await versionesPatronCandidatas(carga.descriptor, erpId, carga.clienteId);
     const totales: TotalVersion[] = [];
-    for (const { versionId, hoja } of pedidas) {
-      const version = versiones.find((v) => v.id === versionId);
-      if (!version) {
-        totales.push({ versionId, ok: false, motivo: "Esta versión ya no está disponible." });
-        continue;
-      }
-      // Cada lectura es sincrónica: entre una y otra el servidor atiende lo demás.
-      await new Promise<void>((seguir) => setImmediate(seguir));
-      try {
-        totales.push(totalConVersion(descriptor, ingesta.hojas, version, {
-          hoja, respuestas, hojaRespuestas,
-          anexoAgruparPor: destino ? agruparPorDeEncabezado(destino.agruparPor) : null,
-        }));
-      } catch (e) {
-        // Una versión que no se puede leer no deja sin total a las demás.
-        registrarError("totalesPorVersionCarga.leer", e);
-        totales.push({ versionId, ok: false, motivo: "No se pudo leer el archivo con esta versión." });
-      }
+    for (const { id, hoja } of carga.pedidas) {
+      const version = versiones.find((v) => v.id === id);
+      totales.push(version
+        ? await totalDe(id, contexto, "No se pudo leer el archivo con esta versión.", () =>
+            totalConVersion(carga.descriptor, carga.hojas, version, { ...carga.opciones, hoja }))
+        : { id, ok: false, motivo: "Esta versión ya no está disponible." });
     }
     return { ok: true, totales };
   } catch (e) {
-    return { ok: false, message: mensajeErrorBD("totalesPorVersionCarga", e) };
+    return { ok: false, message: mensajeErrorBD(contexto, e) };
+  }
+}
+
+/**
+ * Lo mismo con cada formato propio del cliente que coincide (`totalConFormato`). El que se está
+ * leyendo se suma con el mapeo que está en la pantalla (`specJson` de `formatoManualId`). Solo lectura.
+ */
+export async function totalesPorFormatoCarga(formData: FormData): Promise<ResultadoTotales> {
+  const contexto = "totalesPorFormatoCarga";
+  const carga = await prepararTotalesCarga(formData, contexto);
+  if (!carga.ok) return carga;
+  const elegidoId = Number(formData.get("formatoManualId"));
+  let specEnPantalla: SpecModulo;
+  try {
+    const parsed = SpecModuloSchema.safeParse(JSON.parse(String(formData.get("specJson") ?? "")));
+    if (!parsed.success) return { ok: false, message: "El mapeo de columnas no es válido." };
+    specEnPantalla = parsed.data;
+  } catch {
+    return { ok: false, message: "El mapeo de columnas no es válido." };
+  }
+  try {
+    const formatos = await formatosManualesDelCliente(carga.clienteId, carga.descriptor.codigo);
+    const totales: TotalVersion[] = [];
+    for (const { id, hoja } of carga.pedidas) {
+      const formato = formatos.find((f) => f.id === id);
+      totales.push(formato
+        ? await totalDe(id, contexto, "No se pudo leer el archivo con este formato.", () =>
+            totalConFormato(carga.descriptor, carga.hojas, formato, {
+              ...carga.opciones, hoja, specEnPantalla: id === elegidoId ? specEnPantalla : null,
+            }))
+        : { id, ok: false, motivo: "Este formato propio ya no existe." });
+    }
+    return { ok: true, totales };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD(contexto, e) };
   }
 }
 

@@ -514,6 +514,7 @@ export default function EditorPatronClient({
             <p className="mt-3 text-[11.5px] text-ink-500">Prueba estas reglas con la muestra antes de guardarlas. {esNuevoInventario ? "Para corregir cómo se separan los datos, explica el ajuste en la asistencia de esta pantalla." : "Para cambiar cómo se separan los datos, usa la asistencia de lectura al cargar el inventario; al confirmar se conservará una nueva versión."}</p>
           </> : <details open={!esNuevoInventario}><summary className="mb-3 cursor-pointer font-medium text-ink-600">Ajustes de columnas y filas</summary><EditorMapeoModulo
             ref={editorRef}
+            moduloCodigo={moduloCodigo}
             analisis={analisis}
             spec={spec}
             setSpec={(cambio) => {

@@ -271,6 +271,7 @@ function CodigosDeduccionNomina({
 }
 
 export function EditorMapeoModulo({
+  moduloCodigo,
   analisis,
   spec,
   setSpec,
@@ -291,6 +292,7 @@ export function EditorMapeoModulo({
   exigirTipoFormato = false,
   mapeoBloqueado = false,
 }: {
+  moduloCodigo: string;
   analisis: AnalisisModulo;
   spec: SpecModulo;
   setSpec: Dispatch<SetStateAction<SpecModulo | null>>;
@@ -621,7 +623,7 @@ export function EditorMapeoModulo({
                         <IconoEnTexto name="warn" />La columna {letraDe(columnaSaldo)} no coincide con la suma de las edades en {saldoContraEdades.distintas} de {saldoContraEdades.comparadas} filas de la muestra (por ejemplo, {pesos(saldoContraEdades.ejemplo.saldo)} contra {pesos(saldoContraEdades.ejemplo.edades)}). Este campo es el saldo de cada documento, en su mismo renglón. Si esa columna trae otra cosa, como días o un importe solo en los subtotales, déjalo sin mapear: el saldo sale de las edades, y el subtotal de cada cliente va en «Columna con el importe de los subtotales».
                       </span>
                     )}
-                    {confirmarValorSinImpuestos && <NotaFormulaValor />}
+                    <NotaFormulaValor moduloCodigo={moduloCodigo} />
                     <EnlaceFormula spec={spec} setSpec={setSpec} rolValor={rolValor} ancho={opciones.length} />
                     {confirmarValorSinImpuestos && (
                       <ConfirmacionIvaValor spec={spec} setSpec={setSpec} rolValor={rolValor} encabezado={analisis.encabezado ?? []} />

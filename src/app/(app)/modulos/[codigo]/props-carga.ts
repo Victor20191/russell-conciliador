@@ -27,6 +27,7 @@ export function propsCargaDeModulo(descriptor: DescriptorModulo) {
     cuentaEnClasificador: descriptor.cuentaDesdeClasificador === true,
     confirmarContenido: descriptor.confirmarContenidoEnCarga === true,
     confirmarContenidoActivos: descriptor.confirmarContenidoActivosEnCarga === true,
+    preguntaDestino: descriptor.preguntaDestinoEnCarga === true,
     opcionesAgruparPor: descriptor.consolidado?.agruparPor ?? null,
   };
 }

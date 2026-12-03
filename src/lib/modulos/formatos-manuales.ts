@@ -161,6 +161,8 @@ export function elegirFormatoManual(
 /** Un formato propio con que se puede leer el archivo, para escoger entre varios en la carga. */
 export type FormatoCoincidente = {
   id: number;
+  /** Hoja del archivo donde coincide. */
+  hoja: string;
   porcentaje: number;
   /** Columnas del archivo que el formato reconoce por su rótulo. */
   columnasReconocidas: number;
@@ -196,6 +198,7 @@ export function formatosManualesCoincidentes(
       if (!f) return [];
       return [{
         id: f.id,
+        hoja: u.hoja,
         porcentaje: u.coincidencia.porcentaje,
         columnasReconocidas: u.coincidencia.encontradas.length,
         archivoEjemplo: f.archivoEjemplo,

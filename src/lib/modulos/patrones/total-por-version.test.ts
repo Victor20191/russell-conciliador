@@ -3,12 +3,13 @@ import type { GridHoja } from "@/lib/balance/extraccion/ingesta";
 import { descriptorModulo } from "../descriptores";
 import type { SpecModulo } from "../extraccion/esquema";
 import { transformarModulo } from "../extraccion/transformar";
+import { elegirFormatoManual, huellaFormatoManual, type FormatoManualGuardado } from "../formatos-manuales";
 import { mapeoDeCarga, type RespuestasCarga } from "../mapeo-de-carga";
 import { normalizarSpecModulo, normalizarSpecModuloArchivo } from "../perfil-modulo";
 import { promoverStaging, type FilaStagingModulo } from "../promocion";
 import { aplicarPatronASpec } from "./aplicar";
 import { mejorVersion, type VersionCandidata } from "./mejor-version";
-import { totalConVersion } from "./total-por-version";
+import { totalConFormato, totalConVersion } from "./total-por-version";
 import { totalesAutomaticos } from "./total-version";
 
 const ING = descriptorModulo("ING")!;
@@ -53,11 +54,11 @@ const opciones = (respuestas: RespuestasCarga, extra: Partial<Parameters<typeof 
 describe("totalConVersion", () => {
   it("cada versión con su total, sus filas y lo que dice el archivo", () => {
     expect(totalConVersion(ING, [NOTAS_DEBITO], NETO, opciones(DEBITO))).toEqual({
-      versionId: 7, ok: true, total: 7_234_498, filas: 4, provisional: false,
+      id: 7, ok: true, total: 7_234_498, filas: 4, provisional: false,
       archivo: { filaNum: 6, total: 7_234_498, diferencia: 0, cuadra: true },
     });
     expect(totalConVersion(ING, [NOTAS_DEBITO], SUBTOTAL, opciones(DEBITO))).toEqual({
-      versionId: 6, ok: true, total: 7_249_331, filas: 4, provisional: false,
+      id: 6, ok: true, total: 7_249_331, filas: 4, provisional: false,
       archivo: { filaNum: 6, total: 7_249_331, diferencia: 0, cuadra: true },
     });
   });
@@ -87,9 +88,9 @@ describe("totalConVersion", () => {
 
   it("una versión que no lee ningún ítem, o que no coincide, lo dice en vez de un total", () => {
     const ajena = version(9, { columnas: { [ING.valor]: 11 } }, { encabezado: ["Factura", "Bodega", "Vendedor", "Ciudad", "Zona", "Lote", "A", "B", "C", "D", "E"] });
-    expect(totalConVersion(ING, [NOTAS_DEBITO], ajena, opciones(DEBITO))).toEqual({ versionId: 9, ok: false, motivo: "El archivo ya no coincide con esta versión." });
+    expect(totalConVersion(ING, [NOTAS_DEBITO], ajena, opciones(DEBITO))).toEqual({ id: 9, ok: false, motivo: "El archivo ya no coincide con esta versión." });
     const vacio = hoja("Sheet1", [ENCABEZADO, [null, null, null, null, "TOTAL GENERAL", null, null, null, null, null, null]]);
-    expect(totalConVersion(ING, [vacio], NETO, opciones(DEBITO))).toEqual({ versionId: 7, ok: false, motivo: "Con esta versión no se lee ningún ítem." });
+    expect(totalConVersion(ING, [vacio], NETO, opciones(DEBITO))).toEqual({ id: 7, ok: false, motivo: "Con esta versión no se lee ningún ítem." });
   });
 
   it("la celda del total solo vale en la hoja en que se ubicó", () => {
@@ -118,6 +119,64 @@ describe("totalConVersion", () => {
     const base = { hoja: "CxC USD", hojaRespuestas: "CxC USD" };
     expect(totalConVersion(CAR, [cartera], usd, { ...base, respuestas: { total: { trae: false } } })).toMatchObject({ ok: false, motivo: expect.stringMatching(/TRM/) });
     expect(totalConVersion(CAR, [cartera], usd, { ...base, respuestas: { total: { trae: false }, trmCierre: 4_000, fechaCorte: "2026-09-30" } })).toMatchObject({ ok: true, total: 600_000, filas: 2 });
+  });
+});
+
+describe("totalConFormato", () => {
+  const formato = (id: number, spec: Partial<SpecModulo>, extra: Partial<FormatoManualGuardado> = {}): FormatoManualGuardado => ({
+    id, huella: huellaFormatoManual(ING, ENCABEZADO)!, encabezado: ENCABEZADO, specJson: version(id, spec).spec,
+    archivoEjemplo: null, vecesUsado: 1, ultimoUsoEn: null, guardadoEn: null, guardadoPor: null, creadoEn: new Date("2026-11-01T12:00:00Z"), creadoPor: null, ...extra,
+  });
+  const PROPIO_NETO = formato(21, { columnas: { [ING.valor]: 11 } });
+  const PROPIO_SUBTOTAL = formato(22, { columnas: {}, valorFormula: [{ columna: 7, signo: "+" }, { columna: 8, signo: "-" }] });
+  const CONTENIDO: RespuestasCarga = { contenidoArchivo: "notas_debito", signoVentas: "positivo" };
+
+  it("cada formato con su total, sus filas y lo que dice el archivo", () => {
+    expect(totalConFormato(ING, [NOTAS_DEBITO], PROPIO_NETO, opciones(CONTENIDO))).toEqual({
+      id: 21, ok: true, total: 7_234_498, filas: 4, provisional: false,
+      archivo: { filaNum: 6, total: 7_234_498, diferencia: 0, cuadra: true },
+    });
+    expect(totalConFormato(ING, [NOTAS_DEBITO], PROPIO_SUBTOTAL, opciones(CONTENIDO))).toMatchObject({ id: 22, ok: true, total: 7_249_331, filas: 4 });
+  });
+
+  it("es el total del borrador: la misma lectura que «Crear borrador» con formato propio", () => {
+    for (const f of [PROPIO_NETO, PROPIO_SUBTOTAL]) {
+      const elegido = elegirFormatoManual(ING, [NOTAS_DEBITO], [f])!;
+      const mapeo = mapeoDeCarga(ING, normalizarSpecModuloArchivo(ING, elegido.spec), NOTAS_DEBITO, CONTENIDO, { conPatron: false });
+      if (!mapeo.ok) throw new Error(mapeo.message);
+      const numericas = ING.columnas.filter((c) => c.tipo === "numero" || c.tipo === "moneda").map((c) => c.nombre);
+      const borrador = promoverStaging(transformarModulo(ING, mapeo.spec, NOTAS_DEBITO).filas.map((x): FilaStagingModulo => ({ ...x, omitida: x.omitida ?? null })), numericas);
+      expect(totalConFormato(ING, [NOTAS_DEBITO], f, opciones(CONTENIDO))).toMatchObject({ ok: true, total: borrador.total, filas: borrador.filas });
+    }
+  });
+
+  it("el que se está leyendo se suma con el mapeo de la pantalla, no con el guardado", () => {
+    const enPantalla: SpecModulo = { ...elegirFormatoManual(ING, [NOTAS_DEBITO], [PROPIO_NETO])!.spec, columnas: { [documento]: 2, [tercero]: 4, [fecha]: 3, [ING.valor]: 7 } };
+    expect(totalConFormato(ING, [NOTAS_DEBITO], PROPIO_NETO, { ...opciones(CONTENIDO), specEnPantalla: enPantalla })).toMatchObject({ ok: true, total: 7_249_331 });
+  });
+
+  it("sin todas las respuestas el total es provisional; un formato ajeno o incompleto lo dice", () => {
+    expect(totalConFormato(ING, [NOTAS_DEBITO], PROPIO_NETO, opciones({}))).toMatchObject({ ok: true, provisional: true });
+    const ajeno = formato(23, { columnas: { [ING.valor]: 11 } }, { encabezado: ["Factura", "Bodega", "Vendedor", "Ciudad", "Zona", "Lote", "A", "B", "C", "D", "E"] });
+    expect(totalConFormato(ING, [NOTAS_DEBITO], ajeno, opciones(CONTENIDO))).toEqual({ id: 23, ok: false, motivo: "El archivo ya no coincide con este formato." });
+    const sinValor: SpecModulo = { ...elegirFormatoManual(ING, [NOTAS_DEBITO], [PROPIO_NETO])!.spec, columnas: { [documento]: 2, [tercero]: 4, [fecha]: 3 } };
+    expect(totalConFormato(ING, [NOTAS_DEBITO], PROPIO_NETO, { ...opciones(CONTENIDO), specEnPantalla: sinValor })).toMatchObject({ ok: false, motivo: expect.stringContaining("Falta la columna obligatoria") });
+    const vacio = hoja("Sheet1", [ENCABEZADO, [null, null, null, null, "TOTAL GENERAL", null, null, null, null, null, null]]);
+    expect(totalConFormato(ING, [vacio], PROPIO_NETO, opciones(CONTENIDO))).toEqual({ id: 21, ok: false, motivo: "Con este formato no se lee ningún ítem." });
+  });
+
+  it("a los demás formatos se les pone la TRM de este cargue; sin ella no se muestran dólares como pesos", () => {
+    const cartera = hoja("CxC USD", [["NIT", "Nombre", "Documento", "Saldo"], ["900123456", "ACME", "F-1", 100], ["900123457", "BETA", "F-2", 50]]);
+    const usd = formato(31, {}, {
+      huella: huellaFormatoManual(CAR, cartera.filas[0])!, encabezado: cartera.filas[0] as string[],
+      specJson: normalizarSpecModulo(CAR, {
+        hoja: "CxC USD", filaEncabezado: 1, primeraFilaDatos: 2, tipoFormato: "documento", monedaArchivo: "USD",
+        columnas: { nit: 1, nombre: 2, documento: 3, total: 4 },
+      }),
+    });
+    const base = { hoja: "CxC USD", hojaRespuestas: "CxC USD" };
+    expect(totalConFormato(CAR, [cartera], usd, { ...base, respuestas: {} })).toMatchObject({ ok: false, motivo: expect.stringMatching(/TRM/) });
+    expect(totalConFormato(CAR, [cartera], usd, { ...base, respuestas: { trmCierre: 4_000, fechaCorte: "2026-09-30" } })).toMatchObject({ ok: true, total: 600_000, filas: 2 });
   });
 });
 

@@ -115,6 +115,7 @@ describe("formatosManualesCoincidentes", () => {
     const reciente = formato({ id: 2, ultimoUsoEn: fecha(9) });
     const ajeno = formato({ id: 3, encabezado: ["Código", "Nombre", "Existencia", "Costo"] });
     const r = formatosManualesCoincidentes(INV, libro("x"), [viejo, ajeno, reciente]);
+    expect(r.formatos.map((f) => f.hoja)).toEqual(["x", "x"]);
     expect(r.formatos.map((f) => [f.id, f.propuesto, f.porcentaje])).toEqual([[2, true, 100], [1, false, 100]]);
     expect(r.formatos[1]).toMatchObject({ vecesUsado: 4, archivoEjemplo: "kardex viejo.xlsx", tipoFormato: null });
     expect(r.motivo).toBe("es el que se usó más recientemente");

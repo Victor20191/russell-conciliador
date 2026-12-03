@@ -2,6 +2,7 @@
 // módulo: el texto lleva su nombre y lo que solo aplica a algunos va con `aplica`.
 
 import type { DescriptorModulo } from "@/lib/modulos/descriptores";
+import { notaFormulaValor } from "@/lib/modulos/extraccion/nota-formula-valor";
 import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { REGLAS } from "../reglas";
 import type { AplicaModulo, FichaAyuda } from "../tipos";
@@ -20,6 +21,9 @@ const conVerificaciones: AplicaModulo = (d) => (d.verificaciones?.length ?? 0) >
 
 /** Pregunta en cada carga qué trae el archivo. */
 const conContenido: AplicaModulo = (d) => d.confirmarContenidoEnCarga === true || d.confirmarContenidoActivosEnCarga === true;
+
+/** Si el período ya tiene cargue, pregunta siempre si el archivo se agrega o crea una versión nueva. */
+const conPreguntaDestino: AplicaModulo = (d) => d.preguntaDestinoEnCarga === true;
 
 /** Lo que dice de sí misma una versión de patrón en cada módulo (`patrones/resumen-lectura.ts`). */
 function queLeeVersion(d: DescriptorModulo): string {
@@ -42,6 +46,12 @@ function declaradoBorrador(d: DescriptorModulo): string {
 /** Cómo se llama, donde se escoge su columna, el campo que agrupa (cuenta, grupo, tipo, concepto, código). */
 function etiquetaClasificador(d: DescriptorModulo): string {
   return etiquetaAgrupador(d.columnas.find((c) => c.nombre === d.clasificador)?.etiqueta ?? "clasificador");
+}
+
+/** La nota que se ve bajo el campo del valor al mapear, tal como está en la pantalla. */
+function recordatorioFormula(d: DescriptorModulo): string {
+  const nota = notaFormulaValor(d.codigo);
+  return nota ? ` La nota debajo del campo lo recuerda: «${nota.replace(/^Nota: /, "")}»` : "";
 }
 
 function requisitoBalance(d: DescriptorModulo): string {
@@ -120,9 +130,12 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           {
             nombre: "Formato propio del cliente",
             queHace:
-              "Con «Formato propio», si el archivo coincide con más de un formato propio del cliente, la carga los muestra todos con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato, sus usos y el archivo de ejemplo. Propone uno, lo marca como «propuesto» y dice por qué; se puede escoger otro y se aplica su mapeo. Al confirmar se cuenta el uso del escogido.",
+              "Con «Formato propio», si el archivo coincide con más de un formato propio del cliente, la carga los muestra todos con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato, sus usos, el archivo de ejemplo y el total que daría el archivo leído con él (con sus filas y si cuadra con el total que trae el archivo). Propone uno, lo marca como «propuesto» y dice por qué; se puede escoger otro y se aplica su mapeo. Al confirmar se cuenta el uso del escogido.",
             regla: REGLAS.cargarModulo,
-            condiciones: ["Solo se ofrecen los formatos con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias."],
+            condiciones: [
+              "Solo se ofrecen los formatos con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias.",
+              "El total de cada formato sale de la misma lectura de «Crear borrador» con lo respondido hasta ese momento; el del formato escogido usa el mapeo que está en la pantalla. En un archivo grande se calcula con «Calcular totales».",
+            ],
             aplica: noInv,
           },
           {
@@ -163,6 +176,15 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
               "«Costo y depreciación acumulada», «Solo el costo de los activos» o «Solo la depreciación acumulada». Si trae un solo lado y el período ya tiene cargue, se ofrece agregarlo a esa versión.",
             regla: REGLAS.cargarModulo,
             aplica: esAfi,
+          },
+          {
+            nombre: "¿Se agrega al cargue o crea una versión nueva?",
+            queHace:
+              "Si el período ya tiene un cargue, la carga muestra su versión, sus filas y su total, y pregunta si el archivo se agrega a esa versión (se suma a lo cargado) o crea una versión nueva que la reemplaza. No trae respuesta marcada: hay que escoger."
+              + (esNomina(d) ? " Al agregarlo, los conceptos se agrupan como en ese cargue y la respuesta sobre el centro de costo debe ser la misma." : ""),
+            regla: REGLAS.cargarModulo,
+            condiciones: ["Si la versión está congelada no se le puede agregar: la carga avisa que el archivo creará una versión nueva."],
+            aplica: conPreguntaDestino,
           },
           {
             nombre: "¿Separar por centro de costo? · ¿Cómo agrupar los conceptos?",
@@ -587,7 +609,8 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           {
             nombre: "Es una fórmula (sumar o restar varias columnas)",
             queHace: "Cuando el valor no viene en una sola columna, se arma con varias: cada una con su signo más o menos, y debajo se ve el cálculo con las primeras filas de la muestra. Una celda vacía vale cero."
-              + (esIng(d) ? " En Ingresos, la nota del campo «Ingreso neto sin impuestos» lo recuerda: sirve, por ejemplo, para restar los descuentos (Subtotal − Descuentos). El resultado debe excluir el IVA." : "")
+              + recordatorioFormula(d)
+              + (esIng(d) ? " El resultado debe excluir el IVA." : "")
               + " «Volver a una sola columna» quita la fórmula.",
             regla: REGLAS.administrarPatrones,
           },

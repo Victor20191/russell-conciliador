@@ -116,6 +116,7 @@ export default function ModulosDatosClient({
   cuentaEnClasificador,
   confirmarContenido,
   confirmarContenidoActivos,
+  preguntaDestino,
   opcionesAgruparPor = null,
 }: {
   moduloCodigo: string;
@@ -129,6 +130,8 @@ export default function ModulosDatosClient({
   confirmarContenido: boolean;
   /** Activos fijos: pregunta si el archivo trae costo, depreciación o ambos. */
   confirmarContenidoActivos: boolean;
+  /** Cartera, CxP y Nómina: pregunta si el archivo se agrega al cargue del período o crea una versión. */
+  preguntaDestino: boolean;
   /** Nómina: «¿Cómo agrupar los conceptos?» (código, nombre o cuenta del cliente). */
   opcionesAgruparPor?: OpcionAgruparPor[] | null;
   /** El módulo concilia por tercero: la carga declara qué es una fila y de dónde viene. */
@@ -173,6 +176,7 @@ export default function ModulosDatosClient({
             cuentaEnClasificador={cuentaEnClasificador}
             confirmarContenido={confirmarContenido}
             confirmarContenidoActivos={confirmarContenidoActivos}
+            preguntaDestino={preguntaDestino}
             opcionesAgruparPor={opcionesAgruparPor}
           />
         )}
@@ -210,6 +214,7 @@ export default function ModulosDatosClient({
         cuentaEnClasificador={cuentaEnClasificador}
         confirmarContenido={confirmarContenido}
         confirmarContenidoActivos={confirmarContenidoActivos}
+        preguntaDestino={preguntaDestino}
         opcionesAgruparPor={opcionesAgruparPor}
       />
     </div>
@@ -239,6 +244,7 @@ function CargadosPorCliente({
   cuentaEnClasificador,
   confirmarContenido,
   confirmarContenidoActivos,
+  preguntaDestino,
   opcionesAgruparPor = null,
 }: {
   grupos: GrupoClienteRow[];
@@ -266,6 +272,8 @@ function CargadosPorCliente({
   confirmarContenido: boolean;
   /** Activos fijos: pregunta si el archivo trae costo, depreciación o ambos. */
   confirmarContenidoActivos: boolean;
+  /** Cartera, CxP y Nómina: pregunta si el archivo se agrega al cargue del período o crea una versión. */
+  preguntaDestino: boolean;
   /** Nómina: «¿Cómo agrupar los conceptos?» (código, nombre o cuenta del cliente). */
   opcionesAgruparPor?: OpcionAgruparPor[] | null;
 }) {
@@ -533,6 +541,7 @@ function CargadosPorCliente({
                             cuentaEnClasificador={cuentaEnClasificador}
                             confirmarContenido={confirmarContenido}
                             confirmarContenidoActivos={confirmarContenidoActivos}
+                            preguntaDestino={preguntaDestino}
                             opcionesAgruparPor={opcionesAgruparPor}
                             anexo={{
                               encabezadoId: p.id,

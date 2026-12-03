@@ -295,6 +295,12 @@ export type DescriptorModulo = {
    * no del formato: la respuesta va en el spec del lote y nunca en el perfil ni en el patrón.
    */
   confirmarContenidoActivosEnCarga?: boolean;
+  /**
+   * Con «Cargar», si el período ya tiene un cargue, la carga pregunta SIEMPRE si el archivo se agrega
+   * a esa versión o crea una nueva que la reemplaza (Cartera, CxP y Nómina). Ingresos y Activos fijos
+   * lo preguntan según lo que trae el archivo (`destino-carga.ts`).
+   */
+  preguntaDestinoEnCarga?: boolean;
   /** Preguntas de verificación manual que el usuario responde al confirmar la carga. */
   verificaciones?: Verificacion[];
   /** Verificaciones que obligatoriamente deben responderse «Sí» para promover. */
@@ -649,6 +655,8 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     alertasConComentario: ALERTAS_TERCERO_CON_COMENTARIO,
     // Con patrón, si el archivo trae el valor total (Sí con su celda, o No), como Inventarios.
     confirmarTotalEnCarga: true,
+    // Si el período ya tiene cargue: ¿agregar el archivo o crear una versión nueva?
+    preguntaDestinoEnCarga: true,
     arrastrables: ["nit", "nombre", "cuenta"],
     rolesLlaveItem: ["nit", "documento"],
     // Un renglón de cartera es un DOCUMENTO; los subtotales por tercero o por cuenta lo
@@ -729,6 +737,8 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     alertasConComentario: ALERTAS_TERCERO_CON_COMENTARIO,
     // Con patrón, si el archivo trae el valor total (Sí con su celda, o No), como Inventarios.
     confirmarTotalEnCarga: true,
+    // Si el período ya tiene cargue: ¿agregar el archivo o crear una versión nueva?
+    preguntaDestinoEnCarga: true,
     arrastrables: ["nit", "nombre", "cuenta"],
     rolesLlaveItem: ["nit", "documento"],
     rolesDetalle: ["documento", "tipoDocumento"],
@@ -886,6 +896,8 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     confirmarAgrupadorEnCarga: true,
     // Con patrón, si el archivo trae el valor total (Sí con su celda, o No), como Inventarios.
     confirmarTotalEnCarga: true,
+    // Si el período ya tiene cargue: ¿agregar el archivo o crear una versión nueva?
+    preguntaDestinoEnCarga: true,
     // «Agrupar por» (11/Oct/2026): el Consolidado se agrupa por el código del concepto, por su
     // nombre (ERP sin código) o por la cuenta contable del cliente (el archivo la trae completa).
     consolidado: { agruparPor: OPCIONES_AGRUPAR_POR.map((id) => ({ id, rol: rolDeAgruparPor(id), etiqueta: etiquetaAgruparPor(id) })) },

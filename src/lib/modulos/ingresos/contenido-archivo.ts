@@ -35,6 +35,7 @@
 // NATUFAR, créditos de la 4175); mezcladas con las facturas descuadrarían las dos cuentas.
 //
 // Puro y sin dependencias del motor: lo usan la transformación, la acción y las pantallas.
+import { ofertaAgregarAlVigente, SIN_OFERTA_ANEXO, type OfertaAnexo } from "../destino-carga";
 
 export const CONTENIDOS_ARCHIVO = ["mixto", "facturas", "notas_credito", "devoluciones", "notas_debito"] as const;
 export type ContenidoArchivo = (typeof CONTENIDOS_ARCHIVO)[number];
@@ -564,20 +565,12 @@ export type VigentePeriodoModulo = {
 export function ofertaAnexo(
   contenido: ContenidoArchivo | null,
   vigente: VigentePeriodoModulo | null,
-): { ofrecer: boolean; aviso: string | null } {
-  if (!contenido || !vigente) return { ofrecer: false, aviso: null };
+): OfertaAnexo {
+  if (!contenido || !vigente) return SIN_OFERTA_ANEXO;
   const todosSon = (es: (c: ContenidoArchivo | null) => boolean) =>
     vigente.contenidos != null && vigente.contenidos.length > 0 && vigente.contenidos.every(es);
   const complementa = tieneRenglonPropio(contenido)
     || (contenido === "facturas" && todosSon(tieneRenglonPropio))
     || (contenido === "mixto" && todosSon((c) => c === "devoluciones" || c === "notas_debito"));
-  if (!complementa) return { ofrecer: false, aviso: null };
-  const destino = `la v${vigente.version} de ${vigente.periodo}`;
-  if (vigente.enFirme) {
-    return { ofrecer: false, aviso: `La conciliación de ${vigente.periodo} está en firme: no se le pueden agregar archivos. Desbloquéala primero si este archivo es parte del cargue.` };
-  }
-  if (vigente.congelado) {
-    return { ofrecer: false, aviso: `${destino[0].toUpperCase()}${destino.slice(1)} está congelada: este archivo creará una versión nueva que la reemplaza.` };
-  }
-  return { ofrecer: true, aviso: null };
+  return complementa ? ofertaAgregarAlVigente(vigente) : SIN_OFERTA_ANEXO;
 }

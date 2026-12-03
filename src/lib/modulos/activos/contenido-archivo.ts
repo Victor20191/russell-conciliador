@@ -11,6 +11,7 @@
 // patrón. El segundo archivo se agrega a la misma versión del período («Agregar archivo»).
 //
 // Puro y sin dependencias del motor: lo usan la transformación, la acción y las pantallas.
+import { ofertaAgregarAlVigente, SIN_OFERTA_ANEXO, type CargueDelPeriodo, type OfertaAnexo } from "../destino-carga";
 
 export const CONTENIDOS_ACTIVOS = ["ambos", "costo", "depreciacion"] as const;
 export type ContenidoActivos = (typeof CONTENIDOS_ACTIVOS)[number];
@@ -93,24 +94,16 @@ export function avisoContenidoIncompleto(c: { conCosto: boolean; conDepreciacion
  */
 export function ofertaAnexoActivos(
   contenido: ContenidoActivos | null,
-  vigente: { version: number; periodo: string; congelado: boolean; enFirme: boolean; lados: { conCosto: boolean; conDepreciacion: boolean } | null } | null,
-): { ofrecer: boolean; aviso: string | null } {
-  if (!contenido || !vigente) return { ofrecer: false, aviso: null };
-  if (contenido === "ambos") return { ofrecer: false, aviso: null };
+  vigente: (CargueDelPeriodo & { lados: { conCosto: boolean; conDepreciacion: boolean } | null }) | null,
+): OfertaAnexo {
+  if (!contenido || !vigente) return SIN_OFERTA_ANEXO;
+  if (contenido === "ambos") return SIN_OFERTA_ANEXO;
   const lados = vigente.lados;
   // Sin saber qué trae el vigente (cargue anterior a este dato) se ofrece igual: completar es lo
   // más probable y el usuario decide; duplicar se vería en el acto en la cédula.
   const completa = lados == null
     || (contenido === "costo" ? !lados.conCosto : !lados.conDepreciacion);
-  if (!completa) return { ofrecer: false, aviso: null };
-  const destino = `la v${vigente.version} de ${vigente.periodo}`;
-  if (vigente.enFirme) {
-    return { ofrecer: false, aviso: `La conciliación de ${vigente.periodo} está en firme: no se le pueden agregar archivos. Desbloquéala primero si este archivo es parte del cargue.` };
-  }
-  if (vigente.congelado) {
-    return { ofrecer: false, aviso: `${destino[0].toUpperCase()}${destino.slice(1)} está congelada: este archivo creará una versión nueva que la reemplaza.` };
-  }
-  return { ofrecer: true, aviso: null };
+  return completa ? ofertaAgregarAlVigente(vigente) : SIN_OFERTA_ANEXO;
 }
 
 /** Lo que el analista declaró para ESTE archivo, tal como quedó en el spec del lote. */

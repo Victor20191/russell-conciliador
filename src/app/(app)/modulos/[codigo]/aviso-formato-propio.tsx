@@ -6,6 +6,7 @@
 // administrador puede guardarlo o reemplazarlo (casilla del borrador).
 import { fmtDate } from "@/lib/format";
 import type { FormatoCoincidente, FormatoManualAnalisis } from "@/lib/modulos/formatos-manuales";
+import { NotaTotalesVersion, TotalDeVersion, type TotalesPorVersion } from "./totales-version";
 
 const boton = "rounded-md border px-2.5 py-1 text-[11.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-60";
 
@@ -75,7 +76,7 @@ export function AvisoFormatoPropio({
 
 /**
  * Coinciden varios formatos propios del cliente con el archivo: se muestran todos con su
- * coincidencia, el propuesto marcado y por qué, y se puede leer con otro. Al confirmar se cuenta el
+ * coincidencia, el total que darían, el propuesto marcado y por qué, y se puede leer con otro. Al confirmar se cuenta el
  * uso del escogido (no se reescribe el propuesto).
  */
 export function ElegirFormatoPropio({
@@ -83,12 +84,17 @@ export function ElegirFormatoPropio({
   elegido,
   cliente,
   ocupado,
+  totales,
+  filasArchivo,
   onElegir,
 }: {
   opciones: { formatos: FormatoCoincidente[]; motivo: string | null };
   elegido: number | null;
   cliente: string;
   ocupado: boolean;
+  /** El total que daría cada formato con lo respondido hasta ahora. */
+  totales: TotalesPorVersion;
+  filasArchivo: number | undefined;
   onElegir: (formato: FormatoCoincidente) => void;
 }) {
   const propuesto = opciones.formatos.findIndex((f) => f.propuesto);
@@ -117,8 +123,13 @@ export function ElegirFormatoPropio({
               />
               <span className="min-w-0 flex-1 leading-snug">
                 <span className="font-semibold text-ink-800">Formato {i + 1}</span>
-                <span className="text-ink-600">
-                  {" "}· {f.porcentaje} % de coincidencia · reconoce {f.columnasReconocidas} columna{f.columnasReconocidas === 1 ? "" : "s"}
+                {f.propuesto && (
+                  <span className="ml-1.5 rounded bg-ok-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-ok-700">
+                    propuesto
+                  </span>
+                )}
+                <span className="block text-ink-600">
+                  {f.porcentaje} % de coincidencia · reconoce {f.columnasReconocidas} columna{f.columnasReconocidas === 1 ? "" : "s"}
                   {f.tipoFormato ? ` · ${f.tipoFormato.toLowerCase()}` : ""}
                   {" "}· usado {f.vecesUsado === 1 ? "1 vez" : `${f.vecesUsado} veces`}
                 </span>
@@ -127,15 +138,14 @@ export function ElegirFormatoPropio({
                   {f.archivoEjemplo ? ` · ejemplo «${f.archivoEjemplo}»` : ""}
                 </span>
               </span>
-              {f.propuesto && (
-                <span className="shrink-0 rounded bg-ok-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-ok-700">
-                  propuesto
-                </span>
-              )}
+              <span className="shrink-0 text-right">
+                <TotalDeVersion total={totales.totales.get(f.id)} calculando={totales.calculando} />
+              </span>
             </label>
           </li>
         ))}
       </ul>
+      <NotaTotalesVersion estado={totales} filasArchivo={filasArchivo} opcion="formato propio" />
       <p className="leading-snug text-blue-700">
         Al cambiar de formato se aplica su mapeo; las respuestas de la carga que no dependen de él se conservan.
       </p>

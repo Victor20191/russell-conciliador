@@ -1,15 +1,18 @@
 "use client";
 
-// Cuando el archivo coincide con varias versiones del patrón, la carga muestra junto a cada una el
-// total que daría con ella y lo respondido hasta ahora. Lo calcula el servidor con la misma lectura
-// de «Crear borrador» y cambia con las respuestas (qué trae el archivo, los signos, la TRM…).
+// Cuando el archivo coincide con varias versiones del patrón —o con varios formatos propios del
+// cliente—, la carga muestra junto a cada una el total que daría con ella y lo respondido hasta ahora.
+// Lo calcula el servidor con la misma lectura de «Crear borrador» y cambia con las respuestas (qué
+// trae el archivo, los signos, la TRM…) y, con formato propio, con el mapeo que está en la pantalla.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { totalesPorVersionCarga } from "@/app/actions/modulos-datos";
+import { totalesPorFormatoCarga, totalesPorVersionCarga } from "@/app/actions/modulos-datos";
 import { fmtContable, fmtNum } from "@/lib/format";
 import type { TotalVersion } from "@/lib/modulos/patrones/total-version";
 
-/** Lo que se lee: el original ya recibido, las versiones que coinciden y las respuestas de la carga. */
+/** Lo que se lee: el original ya recibido, lo que coincide con él y las respuestas de la carga. */
 export type SolicitudTotales = {
+  /** Qué se compara: las versiones del patrón o los formatos propios del cliente. */
+  tipo: "version" | "formato";
   moduloCodigo: string;
   clienteId: number;
   erpId: number;
@@ -17,7 +20,8 @@ export type SolicitudTotales = {
   /** Hoja que se está leyendo: la celda del total solo vale en ella. */
   hoja: string;
   anexoEncabezadoId: number | null;
-  versiones: { versionId: number; hoja: string }[];
+  opciones: { id: number; hoja: string }[];
+  /** Con formato propio trae además el que se lee y su mapeo en la pantalla (`formatoManualId`, `specJson`). */
   respuestas: Record<string, string>;
 };
 
@@ -35,7 +39,7 @@ export type TotalesPorVersion = {
 const ESPERA_MS = 600;
 const ERROR_TOTALES = "No se pudieron calcular los totales.";
 
-function formulario(s: SolicitudTotales, versiones: SolicitudTotales["versiones"]): FormData {
+function formulario(s: SolicitudTotales, opciones: SolicitudTotales["opciones"]): FormData {
   const fd = new FormData();
   for (const [clave, valor] of Object.entries(s.respuestas)) fd.set(clave, valor);
   fd.set("moduloCodigo", s.moduloCodigo);
@@ -44,7 +48,7 @@ function formulario(s: SolicitudTotales, versiones: SolicitudTotales["versiones"
   fd.set("recepcionLoteId", s.recepcionLoteId);
   fd.set("hoja", s.hoja);
   if (s.anexoEncabezadoId != null) fd.set("anexoEncabezadoId", String(s.anexoEncabezadoId));
-  fd.set("versiones", JSON.stringify(versiones));
+  fd.set("opciones", JSON.stringify(opciones));
   return fd;
 }
 
@@ -70,14 +74,15 @@ export function useTotalesPorVersion(solicitud: SolicitudTotales | null, automat
     if (corriendo.current) return;
     corriendo.current = true;
     while (cola.current && vivo.current) {
-      const { firma: actual, deUnaEnUna: porVersion }: { firma: string; deUnaEnUna: boolean } = cola.current;
+      const { firma: actual, deUnaEnUna: porOpcion }: { firma: string; deUnaEnUna: boolean } = cola.current;
       cola.current = null;
       setEnCurso(actual);
       const s = JSON.parse(actual) as SolicitudTotales;
       const totales: TotalVersion[] = [];
       try {
-        for (const grupo of porVersion ? s.versiones.map((v) => [v]) : [s.versiones]) {
-          const r = await totalesPorVersionCarga(formulario(s, grupo));
+        const pedirTotales = s.tipo === "formato" ? totalesPorFormatoCarga : totalesPorVersionCarga;
+        for (const grupo of porOpcion ? s.opciones.map((o) => [o]) : [s.opciones]) {
+          const r = await pedirTotales(formulario(s, grupo));
           if (r.ok) totales.push(...r.totales);
           setResultado({ firma: actual, totales: [...totales], error: r.ok ? null : r.message });
           if (!r.ok || cola.current || !vivo.current) break;
@@ -99,7 +104,7 @@ export function useTotalesPorVersion(solicitud: SolicitudTotales | null, automat
 
   const vigente = yaCalculado ? resultado : null;
   return {
-    totales: new Map((vigente?.totales ?? []).map((t) => [t.versionId, t])),
+    totales: new Map((vigente?.totales ?? []).map((t) => [t.id, t])),
     // En un archivo chico se calcula solo: desde que cambia algo hasta que responde, se está calculando.
     calculando: firma != null && (enCurso === firma || (automatico && vigente == null)),
     error: vigente?.error ?? null,
@@ -110,7 +115,7 @@ export function useTotalesPorVersion(solicitud: SolicitudTotales | null, automat
   };
 }
 
-/** El total de una versión, junto a su nombre. */
+/** El total de una versión o de un formato propio, junto a su nombre. */
 export function TotalDeVersion({ total, calculando }: { total: TotalVersion | undefined; calculando: boolean }) {
   if (!total) return calculando ? <span className="block text-[11px] text-ink-400">Calculando…</span> : null;
   if (!total.ok) {
@@ -139,7 +144,15 @@ export function TotalDeVersion({ total, calculando }: { total: TotalVersion | un
 }
 
 /** Debajo de la lista: el botón de los archivos grandes y si los totales aún pueden cambiar. */
-export function NotaTotalesVersion({ estado, filasArchivo }: { estado: TotalesPorVersion; filasArchivo: number | undefined }) {
+export function NotaTotalesVersion({
+  estado,
+  filasArchivo,
+  opcion = "versión",
+}: {
+  estado: TotalesPorVersion;
+  filasArchivo: number | undefined;
+  opcion?: "versión" | "formato propio";
+}) {
   const provisional = [...estado.totales.values()].some((t) => t.ok && t.provisional);
   return (
     <>
@@ -154,12 +167,14 @@ export function NotaTotalesVersion({ estado, filasArchivo }: { estado: TotalesPo
           >
             {estado.calculando ? "Calculando…" : "Calcular totales"}
           </button>
-          Muestra el total que daría cada versión.{filasArchivo != null ? ` El archivo tiene ${fmtNum(filasArchivo)} filas: puede tardar.` : ""}
+          Muestra el total que daría cada {opcion}.{filasArchivo != null ? ` El archivo tiene ${fmtNum(filasArchivo)} filas: puede tardar.` : ""}
         </p>
       )}
       {provisional && (
         <p className="text-[11px] leading-snug text-blue-700">
-          Los totales salen de lo que llevas respondido: pueden cambiar al completar las preguntas de abajo.
+          {opcion === "versión"
+            ? "Los totales salen de lo que llevas respondido: pueden cambiar al completar las preguntas de abajo."
+            : "Los totales salen del mapeo y de lo que llevas respondido: pueden cambiar al completar los datos de abajo."}
         </p>
       )}
     </>

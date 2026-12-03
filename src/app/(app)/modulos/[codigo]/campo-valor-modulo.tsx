@@ -9,13 +9,13 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { columnaLetra } from "@/lib/balance/extraccion/hojas-cliente";
 import { fmtContable } from "@/lib/format";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
+import { notaFormulaValor } from "@/lib/modulos/extraccion/nota-formula-valor";
 import { MINIMO_TERMINOS_FORMULA, quitarTerminoFormula, tieneValorFormula, volverAUnaColumna, type TerminoFormula } from "@/lib/modulos/extraccion/valor-formula";
 import {
   avisoValorSinProponer,
   confirmacionValor,
   confirmarValorSinImpuestos,
   firmaValor,
-  NOTA_FORMULA_VALOR,
   retirarConfirmacionValor,
 } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
@@ -148,9 +148,10 @@ export function FormulaValor({
   );
 }
 
-/** Nota aclaratoria del valor en Ingresos: puede calcularse con una fórmula (restar descuentos). */
-export function NotaFormulaValor() {
-  return <span className="text-[11px] leading-snug text-ink-500">{NOTA_FORMULA_VALOR}</span>;
+/** Nota aclaratoria del valor: cuándo conviene calcularlo con una fórmula en ese módulo. */
+export function NotaFormulaValor({ moduloCodigo }: { moduloCodigo: string }) {
+  const nota = notaFormulaValor(moduloCodigo);
+  return nota ? <span className="text-[11px] leading-snug text-ink-500">{nota}</span> : null;
 }
 
 /** Enlace para pasar el valor de una columna a una fórmula (arranca con la columna actual y la siguiente). */

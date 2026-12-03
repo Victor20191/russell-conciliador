@@ -279,6 +279,7 @@ export function AsistenciaInventarioPanel({
             <div className="border-t border-ink-150 p-3">
               {hoja && analisis.hoja !== hoja ? <p className="text-[11.5px] text-ink-600">Escogiste «{hoja}». Primero léela para poder ajustar sus columnas.</p> : (
                 <EditorMapeoModulo
+                  moduloCodigo="INV"
                   analisis={analisis}
                   spec={spec}
                   setSpec={actualizarSpec}

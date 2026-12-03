@@ -72,6 +72,8 @@ import {
   listarAplicativosCargaModulo,
   type AplicativoOpcion,
 } from "@/app/actions/aplicativos-cliente";
+import { ofertaAgregarAlVigente, SIN_OFERTA_ANEXO, type DestinoCarga } from "@/lib/modulos/destino-carga";
+import { PreguntaDestinoCarga } from "./pregunta-destino-carga";
 import { DescripcionVersion, hayDescripcion } from "./descripcion-version";
 import { NotaTotalesVersion, TotalDeVersion, useTotalesPorVersion, type TotalesPorVersion } from "./totales-version";
 import { NotasCargaModulo } from "./notas-carga-modulo";
@@ -134,6 +136,8 @@ type PropsCarga = {
   confirmarContenido: boolean;
   /** Activos fijos: pregunta si el archivo trae costo, depreciación o las dos cosas. */
   confirmarContenidoActivos: boolean;
+  /** Cartera, CxP y Nómina: si el período ya tiene cargue, pregunta si el archivo se agrega o crea una versión. */
+  preguntaDestino: boolean;
   /**
    * Nómina: «¿Cómo agrupar los conceptos?» (código, nombre o cuenta del cliente) con las opciones
    * del descriptor. null = el módulo no lo pregunta.
@@ -415,9 +419,6 @@ function AvisoCuentaArchivo({ analisis, columna, conPatron = true }: { analisis:
     </div>
   );
 }
-
-/** ¿Agregar el archivo al cargue vigente o crear una versión nueva? (solo cuando se ofrece). */
-type DestinoCarga = "agregar" | "nueva";
 
 /**
  * «¿Qué trae este archivo?» (Ingresos): facturas y notas crédito, o solo facturas, notas crédito,
@@ -855,6 +856,7 @@ function CargarModal({
   cuentaEnClasificador,
   confirmarContenido,
   confirmarContenidoActivos,
+  preguntaDestino,
   opcionesAgruparPor = null,
   anexo,
   correccion,
@@ -1212,6 +1214,19 @@ function CargarModal({
     });
   };
 
+  // El cargue que ya tiene el período, si este archivo se le podría agregar, y a cuál se agrega: el de
+  // «Agregar archivo», o el vigente si así se respondió.
+  const vigentePeriodo = anexo ? null : analisis?.vigentePeriodo ?? null;
+  const ofertaDestino = preguntaDestino
+    ? ofertaAgregarAlVigente(vigentePeriodo)
+    : confirmarContenido
+      ? ofertaAnexo(contenido, vigentePeriodo)
+      : confirmarContenidoActivos
+        ? ofertaAnexoActivos(contenidoActivos, vigentePeriodo ? { ...vigentePeriodo, lados: vigentePeriodo.lados ?? null } : null)
+        : SIN_OFERTA_ANEXO;
+  const anexoDestinoId = anexo?.encabezadoId
+    ?? (ofertaDestino.ofrecer && destinoCarga === "agregar" ? vigentePeriodo?.encabezadoId ?? null : null);
+
   // Las respuestas de ESTE cargue, con los campos que lee el servidor (`respuestasCargaDeFormulario`).
   // Las mandan «Leer y crear borrador» y la prueba del mapeo: así la prueba lee igual que la carga.
   const camposRespuestasCarga = (): Record<string, string> => {
@@ -1234,7 +1249,7 @@ function CargarModal({
       }
     }
     if (confirmarAgrupador && colCentro >= 1 && respuestaCentro) campos.separarAgrupador = respuestaCentro;
-    if (opcionesAgruparPor != null && !anexo && agruparPor) campos.agruparPor = agruparPor;
+    if (opcionesAgruparPor != null && anexoDestinoId == null && agruparPor) campos.agruparPor = agruparPor;
     if (mes) {
       campos.periodoInicio = `${mes}-01`;
       campos.periodoFin = `${mes}-01`;
@@ -1246,22 +1261,38 @@ function CargarModal({
     return campos;
   };
 
-  // Varias versiones coinciden: el total que daría cada una con lo respondido hasta ahora.
-  const versionesConTotal = fase === "patron" && leePorPatron && !analizando && !leyendo ? analisis?.versionesCoincidentes?.versiones : undefined;
-  const totalesVersion = useTotalesPorVersion(
-    versionesConTotal && spec && clienteId != null && recepcionLoteId && analisis?.aplicativo
+  // Varias versiones —o varios formatos propios— coinciden: el total que daría cada una con lo
+  // respondido hasta ahora. Con formato propio la fecha de corte y la TRM van en el mapeo.
+  const puedeTotales = !analizando && !leyendo;
+  const versionesConTotal = puedeTotales && fase === "patron" && leePorPatron ? analisis?.versionesCoincidentes?.versiones : undefined;
+  const formatosConTotal = puedeTotales && fase === "mapeo" && analisis?.modo === "manual" && !configurando && !sinFormatoManual
+    ? analisis.formatosCoincidentes?.formatos
+    : undefined;
+  const opcionesConTotal = versionesConTotal?.map((v) => ({ id: v.versionId, hoja: v.hoja }))
+    ?? formatosConTotal?.map((f) => ({ id: f.id, hoja: f.hoja }));
+  const totalesOpciones = useTotalesPorVersion(
+    opcionesConTotal && spec && clienteId != null && recepcionLoteId && analisis?.aplicativo
       ? {
+          tipo: versionesConTotal ? "version" : "formato",
           moduloCodigo,
           clienteId,
           erpId: analisis.aplicativo.id,
           recepcionLoteId,
           hoja: spec.hoja,
-          anexoEncabezadoId: anexo?.encabezadoId ?? null,
-          versiones: versionesConTotal.map((v) => ({ versionId: v.versionId, hoja: v.hoja })),
-          respuestas: camposRespuestasCarga(),
+          anexoEncabezadoId: anexoDestinoId,
+          opciones: opcionesConTotal,
+          respuestas: {
+            ...camposRespuestasCarga(),
+            ...(versionesConTotal ? {} : {
+              specJson: JSON.stringify(spec),
+              ...(analisis.formatoManual ? { formatoManualId: String(analisis.formatoManual.id) } : {}),
+              ...(spec.fechaCorte ? { fechaCorte: spec.fechaCorte } : {}),
+              ...(spec.trmCierre ? { trmCierre: String(spec.trmCierre) } : {}),
+            }),
+          },
         }
       : null,
-    totalesAutomaticos(analisis?.totalFilas, versionesConTotal?.length ?? 0),
+    totalesAutomaticos(analisis?.totalFilas, opcionesConTotal?.length ?? 0),
   );
 
   const leer = () => {
@@ -1326,18 +1357,14 @@ function CargarModal({
     const pedirCentro = confirmarAgrupador && colCentro >= 1;
     if (pedirCentro && respuestaCentro == null) { notifyError("Indica si este cargue se separa por centro de costo."); return; }
     // Nómina: cómo se agrupan los conceptos. Un anexo se agrupa como el cargue al que se suma.
-    const pedirAgruparPor = opcionesAgruparPor != null && !anexo;
+    const pedirAgruparPor = opcionesAgruparPor != null && anexoDestinoId == null;
     if (pedirAgruparPor && agruparPor == null) { notifyError("Indica cómo agrupar los conceptos: por código, por nombre o por cuenta contable del cliente."); return; }
-    // Ingresos: qué trae el archivo, y si complementa el cargue del período, a dónde va.
-    const vigentePeriodo = anexo ? null : analisis.vigentePeriodo ?? null;
-    // Activos fijos: lo mismo, cuando el archivo trae el lado que al cargue vigente le falta.
-    const ofertaActivos = ofertaAnexoActivos(contenidoActivos, vigentePeriodo ? { ...vigentePeriodo, lados: vigentePeriodo.lados ?? null } : null);
-    const oferta = ofertaAnexo(contenido, vigentePeriodo);
+    // Ingresos y Activos fijos: qué trae el archivo, y si complementa el cargue del período, a dónde va.
     if (confirmarContenido && contenido == null) { notifyError("Indica qué trae este archivo."); return; }
     if (confirmarContenido && exigeSignoVentas(contenido) && signoVentas == null) { notifyError(`Indica con qué signo vienen las ${nombreLoQueSuma(contenido)} del archivo.`); return; }
     if (confirmarContenido && exigeSignoNotasCredito(contenido) && signoNotasCredito == null) { notifyError(`Indica con qué signo vienen las ${nombreLoQueResta(contenido)} del archivo.`); return; }
     if (confirmarContenidoActivos && contenidoActivos == null) { notifyError("Indica qué trae este archivo: costo, depreciación o ambos."); return; }
-    if ((oferta.ofrecer || ofertaActivos.ofrecer) && destinoCarga == null) { notifyError("Indica si el archivo se agrega al cargue que ya existe o crea una versión nueva."); return; }
+    if (ofertaDestino.ofrecer && destinoCarga == null) { notifyError("Indica si el archivo se agrega al cargue que ya existe o crea una versión nueva."); return; }
     const pedirTotal = porPatron && confirmarTotal != null;
     if (pedirTotal) {
       if (totalArchivo == null) { notifyError("Indica si el archivo trae el valor total."); return; }
@@ -1367,8 +1394,7 @@ function CargarModal({
       // signos: los mismos campos que manda la prueba del mapeo.
       for (const [clave, valor] of Object.entries(camposRespuestasCarga())) fd.set(clave, valor);
       fd.set("softwareOrigen", aplicativo.nombre);
-      if (anexo) fd.set("anexoEncabezadoId", String(anexo.encabezadoId));
-      else if ((oferta.ofrecer || ofertaActivos.ofrecer) && destinoCarga === "agregar" && vigentePeriodo) fd.set("anexoEncabezadoId", String(vigentePeriodo.encabezadoId));
+      if (anexoDestinoId != null) fd.set("anexoEncabezadoId", String(anexoDestinoId));
       if (correccion) {
         // Corregir lectura: el servidor vuelve a leer el original del borrador y lo reemplaza.
         fd.set("reemplazaLoteId", correccion.loteId);
@@ -1402,13 +1428,12 @@ function CargarModal({
   /** Al elegir qué trae el archivo, agregar al cargue vigente queda propuesto cuando se ofrece. */
   const elegirContenido = (valor: ContenidoArchivo) => {
     setContenido(valor);
-    setDestinoCarga(ofertaAnexo(valor, anexo ? null : analisis?.vigentePeriodo ?? null).ofrecer ? "agregar" : null);
+    setDestinoCarga(ofertaAnexo(valor, vigentePeriodo).ofrecer ? "agregar" : null);
   };
   /** Igual en Activos fijos: al decir que el archivo trae un solo lado, se propone agregarlo. */
   const elegirContenidoActivos = (valor: ContenidoActivos) => {
     setContenidoActivos(valor);
-    const vigente = anexo ? null : analisis?.vigentePeriodo ?? null;
-    setDestinoCarga(ofertaAnexoActivos(valor, vigente ? { ...vigente, lados: vigente.lados ?? null } : null).ofrecer ? "agregar" : null);
+    setDestinoCarga(ofertaAnexoActivos(valor, vigentePeriodo ? { ...vigentePeriodo, lados: vigentePeriodo.lados ?? null } : null).ofrecer ? "agregar" : null);
   };
   // Leyendo con el patrón: si la versión declara qué trae y se responde otra cosa, se avisa.
   const avisoContenido = leePorPatron && analisis?.coincidencia
@@ -1423,7 +1448,7 @@ function CargarModal({
       contenido={contenidoActivos}
       onContenido={elegirContenidoActivos}
       aviso={avisoContenido}
-      vigente={anexo ? null : analisis.vigentePeriodo ?? null}
+      vigente={vigentePeriodo}
       destino={destinoCarga}
       onDestino={setDestinoCarga}
     />
@@ -1437,14 +1462,18 @@ function CargarModal({
       onVentas={setSignoVentas}
       signo={signoNotasCredito}
       onSigno={setSignoNotasCredito}
-      vigente={anexo ? null : analisis.vigentePeriodo ?? null}
+      vigente={vigentePeriodo}
       destino={destinoCarga}
       onDestino={setDestinoCarga}
     />
   ) : null;
+  // Cartera, CxP y Nómina: el período ya tiene cargue; ¿se agrega o crea una versión nueva?
+  const preguntaDestinoCarga = preguntaDestino && vigentePeriodo
+    ? <PreguntaDestinoCarga vigente={vigentePeriodo} destino={destinoCarga} onDestino={setDestinoCarga} />
+    : null;
   // Nómina: «¿Cómo agrupar los conceptos?». En un anexo no se pregunta: se agrupa como su cargue.
   const preguntaAgruparPor = opcionesAgruparPor && analisis && spec
-    ? anexo
+    ? anexoDestinoId != null
       ? <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-1.5 text-[11px] text-ink-600">Los conceptos se agrupan como en el cargue al que se agrega este archivo.</p>
       : <ConfirmarAgruparPorCarga analisis={analisis} spec={spec} opciones={opcionesAgruparPor} valor={agruparPor} origen={origenAgruparPor} onElegir={setAgruparElegido} />
     : null;
@@ -1945,7 +1974,7 @@ function CargarModal({
               opciones={analisis.versionesCoincidentes}
               elegida={analisis.coincidencia.versionId}
               ocupado={analizando || leyendo}
-              totales={totalesVersion}
+              totales={totalesOpciones}
               filasArchivo={analisis.totalFilas}
               onElegir={(v) => {
                 if (v.versionId !== analisis.coincidencia?.versionId) analizar(undefined, { patronVersionId: v.versionId, conservarRespuestas: true });
@@ -2028,6 +2057,7 @@ function CargarModal({
           )}
           {preguntaContenido}
           {preguntaContenidoActivos}
+          {preguntaDestinoCarga}
           {confirmarClasificador && clasificadorPatron && (
             <ConfirmarClasificadorCarga
               analisis={analisis}
@@ -2139,6 +2169,8 @@ function CargarModal({
                   elegido={analisis.formatoManual?.id ?? null}
                   cliente={nombreCliente}
                   ocupado={analizando || leyendo}
+                  totales={totalesOpciones}
+                  filasArchivo={analisis.totalFilas}
                   onElegir={(f) => {
                     if (f.id !== analisis.formatoManual?.id) analizar(undefined, { sinFormato: false, formatoManualId: f.id, conservarRespuestas: true });
                   }}
@@ -2148,7 +2180,9 @@ function CargarModal({
           )}
           {preguntaContenido}
           {preguntaContenidoActivos}
+          {preguntaDestinoCarga}
           <EditorMapeoModulo
+            moduloCodigo={moduloCodigo}
             analisis={analisis}
             spec={spec}
             setSpec={setSpec}
