@@ -1843,6 +1843,9 @@ model VersionPatronArchivoModulo {
   /// Qué trae el archivo de esta versión, declarado por el administrador (Ingresos y Activos fijos:
   /// las respuestas de «¿Qué trae este archivo?»). Solo informa: no cambia cómo se lee. Null = sin declarar.
   contenidoDeclarado   String?   @map("contenido_declarado")
+  /// Las respuestas de la carga con que el administrador prueba el mapeo en el editor (qué trae, signos,
+  /// total, agrupación…). Solo para esa prueba: la carga las pregunta siempre. Null = sin guardar.
+  respuestasPrueba     Json?     @map("respuestas_prueba")
   nota                 String?   @map("nota") @db.Text
   vecesUsado           Int       @default(0) @map("veces_usado")
   ultimoUsoEn          DateTime? @map("ultimo_uso_en") @db.Timestamptz(3)

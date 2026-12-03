@@ -2,7 +2,7 @@
 
 // Las respuestas de la carga que supone la prueba del mapeo en el editor de patrones. El borrador
 // sale del mapeo MÁS estas respuestas, así que la prueba las pide igual que el modal de carga,
-// ya respondidas con lo más habitual. Cambiarlas solo cambia la prueba: el patrón no las guarda.
+// como se dejaron al guardar la versión o, si no, con lo más habitual. Solo cambian la prueba.
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import type { PreguntasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { preguntasVisibles, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
@@ -46,8 +46,8 @@ export function RespuestasCargaPrueba({
     <div className="flex flex-col gap-2 rounded-md border border-ink-150 bg-ink-50 px-3 py-2.5">
       <p className="text-[11.5px] leading-snug text-ink-600">
         <span className="font-semibold">Respuestas de la carga para esta prueba.</span>{" "}
-        El borrador se lee con el patrón y con lo que se responda al cargar; aquí se supone lo más habitual. Cámbialas para
-        ver cómo quedaría con otra respuesta. No se guardan en el patrón.
+        El borrador se lee con el patrón y con lo que se responda al cargar. Cámbialas para ver cómo quedaría con otra
+        respuesta: al guardar el patrón quedan así para la próxima vez que lo edites. La carga las pregunta siempre.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {visibles.total && (

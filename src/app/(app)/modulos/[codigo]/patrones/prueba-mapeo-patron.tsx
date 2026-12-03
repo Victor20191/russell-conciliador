@@ -17,7 +17,7 @@ import type { OrigenPruebaMapeo, ResultadoPruebaMapeo } from "@/lib/modulos/extr
 import { LIMITE_FILAS_PRUEBA } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
 import { textoCeldaDetalle } from "@/lib/modulos/celda-detalle-modulo";
 import type { PreguntasCarga } from "@/lib/modulos/mapeo-de-carga";
-import { camposRespuestasPrueba, RESPUESTAS_PRUEBA_INICIALES, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
+import { camposRespuestasPrueba, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
 import { RespuestasCargaPrueba } from "./respuestas-carga-prueba";
 
 /** De dónde sale el archivo que se prueba: lo que el editor tenga a mano en ese momento. */
@@ -80,18 +80,18 @@ export function PruebaMapeoPatron({
    */
   respuestas?: () => Record<string, string>;
   /**
-   * En el EDITOR DE PATRONES: las preguntas que hace la carga de este módulo. El panel las pide
-   * (ya respondidas con lo más habitual) y la prueba lee con ellas, como leerá la carga.
+   * En el EDITOR DE PATRONES: las preguntas que hace la carga de este módulo y lo que se responde.
+   * El panel las pide y la prueba lee con ellas, como leerá la carga. Las guarda el editor: sobreviven
+   * a otra muestra u otra hoja y quedan con la versión.
    */
-  simularCarga?: PreguntasCarga;
+  simularCarga?: { preguntas: PreguntasCarga; respuestas: RespuestasPrueba; onCambio: (siguiente: RespuestasPrueba) => void };
 }) {
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [specProbado, setSpecProbado] = useState<string | null>(null);
   const [probando, startProbar] = useTransition();
-  const [supuestas, setSupuestas] = useState<RespuestasPrueba>(RESPUESTAS_PRUEBA_INICIALES);
 
   // Las respuestas con que se probaría AHORA: las del modal o las que supone el panel.
-  const campos = simularCarga ? camposRespuestasPrueba(simularCarga, spec, supuestas) : respuestas?.() ?? {};
+  const campos = simularCarga ? camposRespuestasPrueba(simularCarga.preguntas, spec, simularCarga.respuestas) : respuestas?.() ?? {};
   // Lo probado vale mientras no cambien ni el mapeo ni las respuestas.
   const actual = JSON.stringify(spec);
   const firma = JSON.stringify({ spec, campos });
@@ -160,7 +160,7 @@ export function PruebaMapeoPatron({
         </p>
       )}
 
-      {simularCarga && <RespuestasCargaPrueba preguntas={simularCarga} spec={spec} valor={supuestas} onCambio={setSupuestas} />}
+      {simularCarga && <RespuestasCargaPrueba preguntas={simularCarga.preguntas} spec={spec} valor={simularCarga.respuestas} onCambio={simularCarga.onCambio} />}
 
       {resultado && (
         <div className={`flex flex-col gap-3 ${probando ? "opacity-60" : ""}`}>

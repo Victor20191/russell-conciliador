@@ -8,6 +8,7 @@ import { motivoNoEditable } from "@/lib/modulos/patrones/version";
 import { usoVersionParaEditar } from "@/lib/modulos/patrones/edicion-version-servidor";
 import EditorPatronClient from "../editor-patron-client";
 import { preguntasCargaDeModulo } from "@/lib/modulos/mapeo-de-carga";
+import { respuestasPruebaDeVersion } from "@/lib/modulos/patrones/respuestas-version-servidor";
 
 // Edición de una versión PENDIENTE o INACTIVA sobre su muestra (Administrador). La que está en uso
 // se desactiva primero; si ya leyó cargues en firme, el editor lo pregunta antes de abrirla.
@@ -27,7 +28,9 @@ export default async function EditarPatronPage({ params }: { params: Promise<{ c
   if (version.clienteOrigenId != null) await requirePermiso("perfiles_carga:administrar", { clientId: version.clienteOrigenId, modo: "lectura" });
   const ruta = `/modulos/${codigo.toLowerCase()}/patrones`;
   const motivo = motivoNoEditable({ estado: version.estado, conMuestra: version.muestraClaveObjeto != null });
-  const uso = motivo ? null : (await usoVersionParaEditar(version)).uso;
+  const [uso, respuestas] = motivo
+    ? [null, null]
+    : await Promise.all([usoVersionParaEditar(version).then((r) => r.uso), respuestasPruebaDeVersion(descriptor, version)]);
   const inactiva = version.estado === "inactiva";
 
   return (
@@ -43,7 +46,7 @@ export default async function EditarPatronPage({ params }: { params: Promise<{ c
             ? "Ajusta cómo se lee el archivo. La versión sigue inactiva al guardar: los cambios rigen cuando la reactives."
             : "Ajusta cómo se lee el archivo. Los cambios aplican a las próximas cargas que coincidan con esta versión."}
       />
-      {uso && (
+      {uso && respuestas && (
         <EditorPatronClient
           moduloCodigo={moduloCodigo}
           moduloLabel={descriptor.label}
@@ -64,6 +67,7 @@ export default async function EditarPatronPage({ params }: { params: Promise<{ c
             actualizadoEn: version.actualizadoEn.toISOString(),
             muestraNombre: version.muestraNombre ?? "muestra",
             inactiva,
+            respuestas,
             uso,
           }}
         />

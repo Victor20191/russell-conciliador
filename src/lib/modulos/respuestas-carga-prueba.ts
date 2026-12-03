@@ -3,11 +3,13 @@
 //
 // El editor no tiene carga: no hay a quién preguntarle si el archivo trae total, qué trae, cómo
 // se agrupa… Pero el borrador sale del mapeo MÁS esas respuestas (`mapeoDeCarga`), así que la
-// prueba las pide también, ya respondidas con lo más habitual, y las manda con los MISMOS campos
+// prueba las pide también —como se dejaron al guardar la versión o, si no, con lo más habitual— y
+// las manda con los MISMOS campos
 // que el modal de carga. El servidor las lee con el mismo lector (`respuestasCargaDeFormulario`).
 import type { SpecModulo } from "./extraccion/esquema";
 import type { PreguntasCarga } from "./mapeo-de-carga";
-import { esContenidoArchivo, exigeSignoNotasCredito, exigeSignoVentas } from "./ingresos/contenido-archivo";
+import { esContenidoActivos } from "./activos/contenido-archivo";
+import { esContenidoArchivo, esSignoNotasCredito, esSignoVentas, exigeSignoNotasCredito, exigeSignoVentas } from "./ingresos/contenido-archivo";
 
 export type RespuestasPrueba = {
   /** «¿El archivo trae el valor total?» */
@@ -40,6 +42,29 @@ export const RESPUESTAS_PRUEBA_INICIALES: RespuestasPrueba = {
   contenidoActivos: "ambos",
   mes: "",
 };
+
+/**
+ * Las respuestas guardadas con una versión de patrón. Lo que no sea válido queda en lo habitual;
+ * `null` si no hay nada guardado. La usa también el servidor antes de guardarlas.
+ */
+export function leerRespuestasPrueba(valor: unknown): RespuestasPrueba | null {
+  if (valor == null || typeof valor !== "object" || Array.isArray(valor)) return null;
+  const v = valor as Record<string, unknown>;
+  const inicial = RESPUESTAS_PRUEBA_INICIALES;
+  const texto = (x: unknown, max: number) => (typeof x === "string" ? x.trim().slice(0, max) : "");
+  return {
+    total: v.total === "si" ? "si" : "no",
+    celdaTotal: texto(v.celdaTotal, 12),
+    trm: texto(v.trm, 30),
+    separarCentro: v.separarCentro === "no" ? "no" : "si",
+    agruparPor: texto(v.agruparPor, 40),
+    contenido: esContenidoArchivo(v.contenido) ? v.contenido : inicial.contenido,
+    signoVentas: esSignoVentas(v.signoVentas) ? v.signoVentas : inicial.signoVentas,
+    signoNotasCredito: esSignoNotasCredito(v.signoNotasCredito) ? v.signoNotasCredito : inicial.signoNotasCredito,
+    contenidoActivos: esContenidoActivos(v.contenidoActivos) ? v.contenidoActivos : inicial.contenidoActivos,
+    mes: typeof v.mes === "string" && /^\d{4}-\d{2}$/.test(v.mes) ? v.mes : "",
+  };
+}
 
 export type PreguntasVisibles = {
   total: boolean;

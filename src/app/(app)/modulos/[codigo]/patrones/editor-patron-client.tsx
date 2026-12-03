@@ -31,12 +31,20 @@ import { MENSAJE_TIPO_FORMATO_EDITOR } from "../campo-error-mapeo";
 import { EditorMapeoModulo, type EditorMapeoModuloHandle, type RolModulo } from "../editor-mapeo-modulo";
 import { PruebaMapeoPatron, type FuentePrueba } from "./prueba-mapeo-patron";
 import type { PreguntasCarga } from "@/lib/modulos/mapeo-de-carga";
+import { RESPUESTAS_PRUEBA_INICIALES, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
 import { ResumenLecturaEstructurada } from "../resumen-lectura-estructurada";
 import { CampoClienteMuestra, type ClienteMuestra } from "./campo-cliente-muestra";
 import { ConfirmarEdicionModal, textoCarguesEnFirme } from "./confirmar-edicion-modal";
 import type { UsoEdicionVm } from "@/lib/modulos/patrones/edicion-version";
 
-export type BasePatron = { version: number; specJson: string; encabezadoJson: string };
+export type BasePatron = {
+  version: number;
+  specJson: string;
+  encabezadoJson: string;
+  /** Con qué respuestas se prueba; `guardadas`: las dejó el administrador, y pasan a la versión nueva. */
+  respuestas: RespuestasPrueba;
+  respuestasGuardadas: boolean;
+};
 export type EdicionPatron = {
   id: number;
   version: number;
@@ -46,6 +54,8 @@ export type EdicionPatron = {
   actualizadoEn: string;
   muestraNombre: string;
   inactiva: boolean;
+  /** Con qué respuestas de la carga se prueba su mapeo: las que se dejaron al guardarla, o lo que se sabe de ella. */
+  respuestas: RespuestasPrueba;
   /** Los cargues en firme que ya se leyeron con ella: con alguno, se confirma antes de editarla. */
   uso: UsoEdicionVm;
 };
@@ -99,6 +109,9 @@ export default function EditorPatronClient({
   const [analisis, setAnalisis] = useState<AnalisisPatron | null>(null);
   const [spec, setSpec] = useState<SpecModulo | null>(null);
   const [nota, setNota] = useState(edicion?.nota ?? "");
+  // Las respuestas de la prueba se guardan con la versión solo si se tocaron (o ya se traen de otra).
+  const [respuestasPrueba, setRespuestasPrueba] = useState<RespuestasPrueba>(edicion?.respuestas ?? base?.respuestas ?? RESPUESTAS_PRUEBA_INICIALES);
+  const [respuestasTocadas, setRespuestasTocadas] = useState(!edicion && base?.respuestasGuardadas === true);
   const [clienteMuestraId, setClienteMuestraId] = useState<number | null>(clienteMuestraInicial);
   const [muestraLista, setMuestraLista] = useState(edicion != null);
   const muestraRef = useRef<File | null>(null);
@@ -294,7 +307,7 @@ export default function EditorPatronClient({
     }
     startGuardar(async () => {
       if (edicion) {
-        const r = await actualizarVersionPatron({ id: edicion.id, actualizadoEn: edicion.actualizadoEn, specJson: JSON.stringify(spec), nota, ...(confirmado != null ? { usoConfirmado: confirmado } : {}) });
+        const r = await actualizarVersionPatron({ id: edicion.id, actualizadoEn: edicion.actualizadoEn, specJson: JSON.stringify(spec), nota, ...(respuestasTocadas ? { respuestasPrueba } : {}), ...(confirmado != null ? { usoConfirmado: confirmado } : {}) });
         if (!r.ok && r.uso) { setPorConfirmar({ uso: r.uso, alGuardar: true }); return; }
         if (!r.ok) { avisarErrorGuardado(r.message ?? "No se pudo guardar la versión."); return; }
         notifySuccess(r.message ?? "Versión actualizada.");
@@ -311,6 +324,7 @@ export default function EditorPatronClient({
       fd.set("archivo", muestraRef.current);
       fd.set("muestraClienteId", String(clienteMuestraId));
       fd.set("nota", nota);
+      if (respuestasTocadas) fd.set("respuestasPruebaJson", JSON.stringify(respuestasPrueba));
       if (esNuevoInventario && asistencia?.asistenciaJson) fd.set("asistenciaJson", asistencia.asistenciaJson);
       if (aprobar) fd.set("aprobar", "1");
       const r = await crearVersionPatron(fd);
@@ -532,7 +546,11 @@ export default function EditorPatronClient({
           fuente={fuentePrueba}
           puedeProbar={muestraLista || edicion != null || recepcionLoteId != null}
           onError={enfocarErrorPrueba}
-          simularCarga={preguntasCarga}
+          simularCarga={preguntasCarga && {
+            preguntas: preguntasCarga,
+            respuestas: respuestasPrueba,
+            onCambio: (siguiente) => { setRespuestasPrueba(siguiente); setRespuestasTocadas(true); },
+          }}
         />
       )}
 

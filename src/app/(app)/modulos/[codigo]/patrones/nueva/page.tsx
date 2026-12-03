@@ -8,6 +8,7 @@ import { sumaDelRol } from "@/lib/modulos/columna-doble";
 import { ERP_MANUAL_CODE } from "@/lib/erp-procesos";
 import EditorPatronClient, { type BasePatron } from "../editor-patron-client";
 import { preguntasCargaDeModulo } from "@/lib/modulos/mapeo-de-carga";
+import { respuestasPruebaDeVersion } from "@/lib/modulos/patrones/respuestas-version-servidor";
 
 // Nueva versión de patrón de archivo (Administrador). `?erp=` preselecciona el aplicativo,
 // `?recepcion=` prellena con el archivo de un cliente que no coincidió y `?base=` parte de otra
@@ -37,7 +38,10 @@ export default async function NuevoPatronPage({
     Number.isInteger(baseId) && baseId > 0
       ? prisma.versionPatronArchivoModulo.findFirst({
           where: { id: baseId, moduloCodigo },
-          select: { version: true, erpId: true, specJson: true, encabezadoJson: true, clienteOrigenId: true },
+          select: {
+            version: true, erpId: true, specJson: true, encabezadoJson: true, clienteOrigenId: true,
+            creadoEn: true, respuestasPrueba: true, contenidoDeclarado: true, erp: { select: { name: true } },
+          },
         })
       : Promise.resolve(null),
     // «Cliente de la muestra»: los clientes del alcance de quien crea el patrón.
@@ -51,7 +55,7 @@ export default async function NuevoPatronPage({
   const erpPedido = Number(sp.erp);
   const erpInicial = Number.isInteger(erpPedido) && erps.some((e) => e.id === erpPedido) ? erpPedido : (baseFila?.erpId ?? null);
   const base: BasePatron | null = baseFila
-    ? { version: baseFila.version, specJson: JSON.stringify(baseFila.specJson), encabezadoJson: JSON.stringify(baseFila.encabezadoJson) }
+    ? { version: baseFila.version, specJson: JSON.stringify(baseFila.specJson), encabezadoJson: JSON.stringify(baseFila.encabezadoJson), respuestas: await respuestasPruebaDeVersion(descriptor, baseFila), respuestasGuardadas: baseFila.respuestasPrueba != null }
     : null;
   // Solo si está en el alcance (si no, el editor tampoco puede leer ese original).
   const clienteMuestraInicial = original && clientes.some((c) => c.id === original.clienteId) ? original.clienteId : null;

@@ -614,7 +614,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Probar el mapeo",
-            queHace: "Muestra las primeras filas tal como quedarían en el borrador, antes de guardar. Lee con las respuestas de la carga que se indican en el mismo panel (si el archivo trae el valor total y en qué celda, qué trae, cómo se agrupa, la TRM, el mes de corte), ya respondidas con lo más habitual; también dice qué faltaría responder para que la carga cree el borrador.",
+            queHace: "Muestra las primeras filas tal como quedarían en el borrador, antes de guardar. Lee con las respuestas de la carga que se indican en el mismo panel (si el archivo trae el valor total y en qué celda, qué trae, cómo se agrupa, la TRM, el mes de corte). Vienen como se dejaron al guardar la versión; si nunca se guardaron, con lo declarado en qué trae y los signos de su última carga, o con lo más habitual. Solo son de la prueba: la carga las pregunta siempre. También dice qué faltaría responder para que la carga cree el borrador.",
             regla: REGLAS.administrarPatrones,
           },
           {

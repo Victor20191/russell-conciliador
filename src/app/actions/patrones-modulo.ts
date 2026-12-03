@@ -11,6 +11,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { authorizePermiso } from "@/lib/rbac";
 import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { usoDeVersion, type UsoVersionVm } from "@/lib/modulos/patrones/uso-version";
+import { leerRespuestasPrueba, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
 import { contenidoDeclaradoValido, opcionesContenido, textoContenido } from "@/lib/modulos/patrones/contenido-version";
 import { detalleAuditoriaUso, type UsoEdicionVm } from "@/lib/modulos/patrones/edicion-version";
 import { carguesDeVersion, usoVersionParaEditar } from "@/lib/modulos/patrones/edicion-version-servidor";
@@ -563,6 +564,16 @@ async function hojasParaProbar(
 // CREAR / EDITAR versiones
 // ============================================================
 
+/** Las respuestas con que se probó el mapeo; lo que no sea válido no impide guardar el patrón. */
+function respuestasPruebaDeTexto(crudo: unknown): RespuestasPrueba | null {
+  if (typeof crudo !== "string" || !crudo.trim()) return null;
+  try {
+    return leerRespuestasPrueba(JSON.parse(crudo));
+  } catch {
+    return null;
+  }
+}
+
 const NotaSchema = z.string().trim().max(2000, "La nota no puede superar 2.000 caracteres.");
 
 export async function crearVersionPatron(formData: FormData): Promise<ActionState & { versionId?: number; version?: number }> {
@@ -578,6 +589,7 @@ export async function crearVersionPatron(formData: FormData): Promise<ActionStat
     if (!specEntrada) throw new ErrorPatron("Falta el mapeo de columnas.");
     const nota = NotaSchema.safeParse(formData.get("nota") ?? "");
     if (!nota.success) throw new ErrorPatron(nota.error.issues[0]?.message ?? "La nota no es válida.");
+    const respuestasPrueba = respuestasPruebaDeTexto(formData.get("respuestasPruebaJson"));
     const aprobar = formData.get("aprobar") === "1";
     const clienteMuestra = await clienteDeMuestra(formData.get("muestraClienteId"));
     const hojas = await hojasDe(bytes, archivo.name);
@@ -623,6 +635,7 @@ export async function crearVersionPatron(formData: FormData): Promise<ActionStat
           muestraClienteId: clienteMuestra.id,
           muestraClienteNombre: clienteMuestra.nombre,
           nota: nota.data || null,
+          ...(respuestasPrueba ? { respuestasPrueba } : {}),
           creadoPor: user?.name ?? null,
           creadoPorId: user?.id ?? null,
           ...(aprobar ? { aprobadoPor: user?.name ?? null, aprobadoPorId: user?.id ?? null, aprobadoEn: ahora } : {}),
@@ -806,6 +819,8 @@ const ActualizarVersionSchema = z.object({
   actualizadoEn: z.string().min(1),
   specJson: z.string().min(2),
   nota: NotaSchema.optional(),
+  /** Con qué respuestas de la carga se probó el mapeo: quedan para la próxima edición. */
+  respuestasPrueba: z.unknown().optional(),
   /** La huella de los cargues en firme que el usuario vio al confirmar que la modifica. */
   usoConfirmado: z.string().max(200_000).optional(),
 });
@@ -838,6 +853,7 @@ export async function actualizarVersionPatron(input: z.input<typeof ActualizarVe
     if (!specEntrada) throw new ErrorPatron("Falta el mapeo de columnas.");
     const hojas = await hojasDeMuestraVersion(version);
     const { spec, hoja, encabezado } = prepararVersion(descriptor, hojas, specEntrada, { exigirTipoFormato: true });
+    const respuestasPrueba = leerRespuestasPrueba(datos.respuestasPrueba);
     const actualizada = await prisma.versionPatronArchivoModulo.updateMany({
       where: { id: datos.id, estado: version.estado, actualizadoEn: version.actualizadoEn },
       data: {
@@ -850,6 +866,7 @@ export async function actualizarVersionPatron(input: z.input<typeof ActualizarVe
         encabezadoJson: encabezado,
         specJson: spec as Prisma.InputJsonValue,
         ...(datos.nota !== undefined ? { nota: datos.nota || null } : {}),
+        ...(respuestasPrueba ? { respuestasPrueba } : {}),
       },
     });
     if (actualizada.count !== 1) throw new ErrorPatron("La versión cambió desde que la abriste. Recarga la página.");

@@ -401,6 +401,15 @@ describe("editar una versión", () => {
     expect(mocks.logAudit.mock.calls[0][0].detail).not.toContain("cargue en firme");
   });
 
+  it("guarda las respuestas con que se probó, saneadas; sin ellas conserva las que tenía", async () => {
+    mocks.versionFindUnique.mockResolvedValue(version());
+    await actualizarVersionPatron(entrada({ respuestasPrueba: { total: "si", celdaTotal: "M160", contenido: "devoluciones", signoNotasCredito: "positivo", otro: 1 } }));
+    expect(mocks.versionUpdateMany.mock.calls[0][0].data.respuestasPrueba).toEqual(expect.objectContaining({ total: "si", celdaTotal: "M160", contenido: "devoluciones", signoNotasCredito: "positivo" }));
+    expect(mocks.versionUpdateMany.mock.calls[0][0].data.respuestasPrueba).not.toHaveProperty("otro");
+    await actualizarVersionPatron(entrada());
+    expect(mocks.versionUpdateMany.mock.calls[1][0].data).not.toHaveProperty("respuestasPrueba");
+  });
+
   it("con cargues en firme pregunta antes de guardar y solo guarda lo que se confirmó", async () => {
     mocks.versionFindUnique.mockResolvedValue(version());
     mocks.usoVersionParaEditar.mockResolvedValue(CON_USO);
