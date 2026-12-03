@@ -16,6 +16,7 @@ import ConversacionesEntidad from "@/components/conversaciones-entidad";
 import { fmtContable } from "@/lib/format";
 import { archivosRotuladosDeVersion } from "@/lib/modulos/archivos-carga";
 import type { ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
+import type { TotalArchivo } from "@/lib/modulos/reparto-archivos";
 import {
   contarPeriodosPorEstado,
   ESTADOS_PERIODO_MODULO,
@@ -66,6 +67,8 @@ export type PeriodoModuloRow = {
   origen: string | null;
   /** «patrón SIESA v3 (100 %)»: con qué se leyó; sin él, el tipo de origen. */
   leidoCon: string | null;
+  /** Lo que aportó cada archivo de un cargue armado con varios (el principal primero); null si es uno solo o no se pudo establecer. */
+  totalesArchivos: TotalArchivo[] | null;
   /** Con qué se leyó cada archivo agregado al cargue, por su lote. */
   leidoConAnexos: Record<string, string | null>;
   cargadoPor: string | null;
@@ -431,6 +434,17 @@ function CargadosPorCliente({
                     <td className="max-w-[280px] px-4 py-2.5">
                       <ArchivosCargue
                         archivos={archivos}
+                        totales={p.totalesArchivos}
+                        retiro={puedeEliminar
+                          ? {
+                              cargue: { encabezadoId: p.id, clienteNombre: grupo.clienteNombre, moduloLabel, periodo: p.periodo, version: p.version, total: p.total },
+                              bloqueo: p.conciliacionCerrada
+                                ? `La conciliación de ${p.periodo} está en firme (cerró ${p.conciliacionCerrada.cerradoPor}): pide al senior o gerente que la desbloquee para retirar un archivo.`
+                                : !p.esOficial || p.estaCongelado
+                                  ? "Solo se retiran archivos de la versión vigente del período."
+                                  : null,
+                            }
+                          : null}
                         archivoNombre={p.archivoNombre}
                         hoja={p.hoja}
                         leidoCon={p.leidoCon}

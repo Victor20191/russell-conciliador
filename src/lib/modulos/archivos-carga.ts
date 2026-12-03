@@ -21,7 +21,7 @@ export type ArchivoCarga = { archivo: string; hoja: string | null; esAnexo: bool
 //   "Anexo: <archivo> · hoja: <hoja> (+N ítems) · <fecha> [— <obs>] [lote:<id>]" (con hoja)
 // El nombre de archivo y la hoja se capturan de forma no-ávida hasta el
 // primer "(+N ítems)", que es el ancla fija de la línea.
-const RE_LINEA_ANEXO = /^Anexo:\s*(.+?)(?:\s·\shoja:\s(.+?))?\s\(\+\d+\s*ítems?\)/;
+const RE_LINEA_ANEXO = /^Anexo:\s*(.+?)(?:\s·\shoja:\s(.+?))?\s\(\+(\d+)\s*ítems?\)/;
 
 /**
  * Extrae los anexos registrados en `observaciones`, en el orden en que se
@@ -61,19 +61,57 @@ export function archivosDeVersion(
 
 const RE_MARCA_LOTE = /\[lote:([^\]]+)\]/;
 
-/** Como `parsearAnexos`, más el lote de cada anexo (la marca `[lote:<id>]` de su línea). */
-export function parsearAnexosConLote(
-  observaciones: string | null,
-): { archivo: string; hoja: string | null; loteId: string | null }[] {
-  if (!observaciones) return [];
-  const resultado: { archivo: string; hoja: string | null; loteId: string | null }[] = [];
-  for (const linea of observaciones.split("\n")) {
-    const texto = linea.trim();
-    const m = RE_LINEA_ANEXO.exec(texto);
-    if (!m) continue;
-    resultado.push({ archivo: m[1].trim(), hoja: m[2]?.trim() || null, loteId: RE_MARCA_LOTE.exec(texto)?.[1] ?? null });
+/** Un archivo agregado a un cargue: cuántas filas aportó y su lote (null en las líneas sin marca). */
+export type AnexoDeCargue = { archivo: string; hoja: string | null; loteId: string | null; items: number };
+
+/** Las observaciones por partes: lo que escribió quien cargó y el renglón de cada archivo agregado. */
+type ParteObservaciones = { lineas: string[]; anexo: AnexoDeCargue | null };
+
+/**
+ * El renglón de un anexo termina en su marca `[lote:<id>]`. Si quien agregó el archivo escribió una
+ * observación de varios renglones, la marca queda en el último: todos son de ese anexo. Las líneas
+ * sin marca (anteriores) ocupan solo la suya.
+ */
+function partesObservaciones(observaciones: string | null): ParteObservaciones[] {
+  const lineas = observaciones ? observaciones.split("\n") : [];
+  const partes: ParteObservaciones[] = [];
+  for (let i = 0; i < lineas.length; i++) {
+    const m = RE_LINEA_ANEXO.exec(lineas[i].trim());
+    if (!m) {
+      partes.push({ lineas: [lineas[i]], anexo: null });
+      continue;
+    }
+    // Hasta su marca, sin pasar al renglón del anexo siguiente.
+    let fin = i;
+    let loteId: string | null = null;
+    for (let j = i; j < lineas.length && !(j > i && RE_LINEA_ANEXO.test(lineas[j].trim())); j++) {
+      loteId = RE_MARCA_LOTE.exec(lineas[j])?.[1] ?? null;
+      if (loteId != null) {
+        fin = j;
+        break;
+      }
+    }
+    partes.push({
+      lineas: lineas.slice(i, fin + 1),
+      anexo: { archivo: m[1].trim(), hoja: m[2]?.trim() || null, loteId, items: Number(m[3]) },
+    });
+    i = fin;
   }
-  return resultado;
+  return partes;
+}
+
+/** Como `parsearAnexos`, más el lote de cada anexo y cuántas filas aportó. */
+export function parsearAnexosConLote(observaciones: string | null): AnexoDeCargue[] {
+  return partesObservaciones(observaciones).flatMap((p) => (p.anexo ? [p.anexo] : []));
+}
+
+/** Las observaciones sin el renglón del archivo agregado con ese lote; el resto queda igual. */
+export function observacionesSinAnexo(observaciones: string | null, loteId: string): string | null {
+  const texto = partesObservaciones(observaciones)
+    .filter((p) => p.anexo?.loteId !== loteId)
+    .flatMap((p) => p.lineas)
+    .join("\n");
+  return texto.trim() ? texto : null;
 }
 
 /**

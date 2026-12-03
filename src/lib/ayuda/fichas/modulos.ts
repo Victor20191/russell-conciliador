@@ -200,6 +200,16 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             condiciones: ["Solo en la versión vigente y con el período sin conciliación en firme."],
           },
           {
+            nombre: "Retirar un archivo (X)",
+            queHace: "En el detalle de «N archivos», la X de cada archivo saca del cargue sus filas, sin crear una versión nueva; antes de hacerlo muestra el total de hoy, lo que sale y lo que queda. Si es el principal, el primero de los agregados pasa a serlo. Las marcas, los emparejamientos y las cuentas asignadas se conservan, y los comentarios de sus filas pasan a la conversación general. El archivo original queda en la bitácora; para volver a sumarlo se carga otra vez con «+».",
+            regla: REGLAS.eliminarModulo,
+            condiciones: [
+              "Solo en la versión vigente, con más de un archivo y con el período sin conciliación en firme.",
+              "No se retira si no se puede establecer con certeza qué filas son de ese archivo.",
+            ],
+            fuente: { archivo: ACCIONES_MODULOS, funcion: "retirarArchivoCargueModulo" },
+          },
+          {
             nombre: "Eliminar cargue",
             queHace: "Elimina «Solo esta versión» o «Todo este período» (incluye las marcas del cruce del período y sus soportes).",
             regla: REGLAS.eliminarModulo,
@@ -234,7 +244,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
         etiqueta: "Vigente · Cerrado",
         significado: "«Cerrado» es un período con la conciliación en firme: queda de solo lectura hasta que el senior o el gerente asignado la desbloquee.",
       },
-      { etiqueta: "N archivos · anexo", significado: "Cargue armado con varios archivos del mismo período. Queda a la vista cuántos son y qué trae cada uno; «N archivos» expande el detalle: nombre, hoja, con qué se leyó cada archivo y quién cargó." },
+      { etiqueta: "N archivos · anexo", significado: "Cargue armado con varios archivos del mismo período. Queda a la vista cuántos son y qué trae cada uno; «N archivos» expande el detalle: nombre, hoja, con qué se leyó cada archivo, cuánto aporta al total del cargue (con sus filas) y quién cargó." },
       {
         etiqueta: "Origen del mapeo",
         significado: "Cómo se leyó el archivo: patrón de archivo, perfil guardado, mapeo manual o sugerencia automática. Si al cargue se le agregaron archivos, cada uno dice el suyo; la página del cargue los resume cuando son distintos.",

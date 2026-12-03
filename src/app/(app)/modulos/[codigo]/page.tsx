@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui";
 import { descriptorModulo } from "@/lib/modulos/descriptores";
 import { propsCargaDeModulo } from "./props-carga";
 import { lecturasDeAgregados, lecturasUsadas } from "@/lib/modulos/lectura-usada-servidor";
+import { totalesPorArchivo } from "@/lib/modulos/reparto-archivos-servidor";
 import { fmtDate, fmtDateTime, fmtHora12 } from "@/lib/format";
 import { ESTADO_CIERRE_FIRME } from "@/lib/conciliacion/cuentas-bloqueo";
 import { agruparCargasModuloPorCliente } from "@/lib/modulos/versiones";
@@ -131,6 +132,11 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
   const leidoPorEncabezado = new Map(cargados.map((c, i) => [c.id, leidos[i]]));
   // Cada archivo agregado a un cargue se lee con su propio patrón o formato propio.
   const leidosAgregados = await lecturasDeAgregados(cargados.map((c) => c.id));
+  // Cuánto aportó cada archivo a los cargues armados con varios: solo los que se listan.
+  const listados = new Set(gruposCargados.flatMap((g) => g.periodos.map((p) => p.id)));
+  const totalesArchivos = await totalesPorArchivo(
+    cargados.filter((c) => listados.has(c.id)).map((c) => ({ id: c.id, filas: c.filas, total: Number(c.total), loteId: c.loteId, observaciones: c.observaciones })),
+  );
 
   const filasCargados: GrupoClienteRow[] = gruposCargados.map((grupo) => ({
     clienteId: grupo.clienteId,
@@ -158,6 +164,7 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
       contenidoArchivos: contenidoPorEncabezado.get(p.id)?.contenidos ?? null,
       origen: p.origen,
       leidoCon: leidoPorEncabezado.get(p.id) ?? null,
+      totalesArchivos: totalesArchivos.get(p.id) ?? null,
       leidoConAnexos: Object.fromEntries((leidosAgregados.get(p.id) ?? []).map((a) => [a.loteId, a.texto])),
       cargadoPor: p.cargadoPor,
       fecha: p.ultimaCarga ? fmtDate(p.ultimaCarga) : "—",

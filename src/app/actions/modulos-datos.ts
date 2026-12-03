@@ -120,7 +120,7 @@ import {
   type AgruparPorNomina,
 } from "@/lib/modulos/nomina/agrupar-por";
 import { esImputable, promoverStaging, SIN_CLASIFICAR, type FilaStagingModulo } from "@/lib/modulos/promocion";
-import { CLAVE_MONEDA, datosConExtrasCartera, filaCarteraDesdeDetalle, rotulosDeEdades } from "@/lib/modulos/cartera/detalle-cartera";
+import { CLAVE_MONEDA, CLAVE_TRM, datosConExtrasCartera, filaCarteraDesdeDetalle, rotulosDeEdades } from "@/lib/modulos/cartera/detalle-cartera";
 import { columnasDetalleModulo, conColumnaDiferencia, type ColumnaDetalle } from "@/lib/modulos/cartera/columnas-cartera";
 import { filtrarFilasDetalleModulo, hayFiltrosDetalleModulo } from "@/lib/modulos/filtros-detalle-modulo";
 import { normalizarOrden, ordenarFilas } from "@/lib/modulos/orden-tabla";
@@ -167,6 +167,8 @@ import {
 } from "@/lib/modulos/marcas-adjuntos";
 import { almacenamientoDisponible, eliminarObjeto, obtenerObjeto, subirObjeto } from "@/lib/storage/objetos";
 import { rolesLlaveItemDe, clavesDeDetalle, decidirCarga, remapFilas } from "@/lib/modulos/fraccionamiento";
+import { observacionesSinAnexo, parsearAnexosConLote } from "@/lib/modulos/archivos-carga";
+import { contenidosSinArchivo, medirTramos, rangoDeFilas, totalesComprobados, tramosDelCargue, validacionSinArchivo } from "@/lib/modulos/reparto-archivos";
 import {
   carpetaArchivoOriginalModulo,
   claveArchivoOriginalModulo,
@@ -5527,6 +5529,219 @@ export async function eliminarDatosModulo(input: {
     };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("eliminarDatosModulo", e) };
+  }
+}
+
+// ============================================================
+// RETIRAR UN ARCHIVO de un cargue armado con varios: sus filas salen del cargue vigente y lo demás
+// queda como si ese archivo nunca se hubiera agregado. No crea versión nueva (agregarlo tampoco).
+//
+// El original y su SHA-256 permanecen en la bitácora. Si el retirado es el principal, el primero de
+// los agregados pasa a serlo. Las marcas, los emparejamientos, los comentarios de alertas y las cuentas
+// asignadas son del período o del cliente: se conservan y la pantalla los vuelve a medir. Mismo permiso
+// que eliminar el cargue, y nunca con la conciliación del período en firme.
+// ============================================================
+const OPERACION_RETIRO = "retirar un archivo del cargue de ese período";
+
+const RetirarArchivoSchema = z.object({
+  encabezadoId: z.number().int().positive(),
+  /** El lote del archivo; null = el principal de un cargue que no guardó el suyo. */
+  loteId: z.string().min(1).max(200).nullable(),
+  /** Lo que mostraba la pantalla: si el cargue cambió mientras tanto, no se retira nada. */
+  filas: z.number().int().positive(),
+  archivos: z.number().int().min(2),
+});
+
+export async function retirarArchivoCargueModulo(input: z.input<typeof RetirarArchivoSchema>): Promise<ActionState> {
+  const authz = await authorizePermiso("modulos_datos:eliminar");
+  if (!authz.ok) return { ok: false, message: authz.message };
+  const parsed = RetirarArchivoSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Selecciona de nuevo el archivo que quieres retirar." };
+  const { encabezadoId, loteId, filas, archivos } = parsed.data;
+
+  try {
+    const referencia = await prisma.moduloDatoEncabezado.findUnique({
+      where: { id: encabezadoId },
+      select: { clienteId: true, moduloCodigo: true, periodo: true, nombreCliente: true },
+    });
+    if (!referencia) return { ok: false, message: "Ese cargue ya no existe." };
+    const scope = await authorizePermiso("modulos_datos:eliminar", { clientId: referencia.clienteId });
+    if (!scope.ok) return { ok: false, message: scope.message };
+    const descriptor = descriptorModulo(referencia.moduloCodigo);
+    if (!descriptor) return { ok: false, message: "Módulo no soportado." };
+
+    const resultado = await transaccionSerializable(async (tx) => {
+      // El mismo candado con que se agrega un archivo: los dos cambian el detalle del vigente.
+      await tomarCandadoTransaccion(tx, `modulo-eliminar:${referencia.moduloCodigo}:${referencia.clienteId}`);
+      await tomarCandadoTransaccion(tx, `modulo-cargue:${referencia.clienteId}:${referencia.moduloCodigo}:${referencia.periodo}`);
+      await exigirPeriodoAbierto(tx, referencia, { operacion: OPERACION_RETIRO, enTransaccion: true });
+
+      const cargue = await tx.moduloDatoEncabezado.findUnique({ where: { id: encabezadoId } });
+      if (!cargue || cargue.clienteId !== referencia.clienteId || cargue.periodo !== referencia.periodo) {
+        throw new ErrorCargueModulo("Ese cargue ya no existe.");
+      }
+      if (!cargue.esOficial || cargue.estaCongelado) {
+        throw new ErrorCargueModulo("Solo se retiran archivos de la versión vigente del período.");
+      }
+      const anexos = parsearAnexosConLote(cargue.observaciones);
+      const tramos = tramosDelCargue(cargue.filas, cargue.loteId, anexos);
+      const indice = tramos?.findIndex((t) => t.loteId === loteId && (loteId != null || !t.esAnexo)) ?? -1;
+      if (!tramos || anexos.length === 0 || indice < 0 || tramos.length !== archivos || tramos[indice].filas !== filas) {
+        throw new ErrorCargueModulo("El cargue cambió desde que abriste la pantalla. Actualízala y vuelve a intentarlo; no se retiró nada.");
+      }
+
+      const imputables = await tx.moduloDatoDetalle.findMany({
+        where: { encabezadoId, imputable: true },
+        select: { filaNum: true, valor: true, nivel: true },
+        orderBy: [{ filaNum: "asc" }, { id: "asc" }],
+      });
+      const medidas = medirTramos(tramos, imputables.map((d) => ({ filaNum: d.filaNum, valor: Number(d.valor) })));
+      const totales = imputables.length === cargue.filas ? totalesComprobados(tramos, medidas, Number(cargue.total)) : null;
+      if (!totales) {
+        throw new ErrorCargueModulo("No se pudo establecer con certeza qué filas son de ese archivo, así que no se retiró nada. Si necesitas quitarlo, elimina la versión y vuelve a cargar los demás.");
+      }
+      const retirado = {
+        loteId,
+        archivo: tramos[indice].esAnexo ? anexos[indice - 1].archivo : cargue.archivoNombre ?? "archivo principal",
+        filas: totales[indice].filas,
+        total: totales[indice].total,
+      };
+
+      const rango = rangoDeFilas(medidas, indice);
+      const filaNum = { ...(rango.desde != null ? { gte: rango.desde } : {}), ...(rango.hasta != null ? { lte: rango.hasta } : {}) };
+      const eliminadas = await tx.moduloDatoDetalle.deleteMany({ where: { encabezadoId, imputable: true, filaNum } });
+      if (eliminadas.count !== retirado.filas) throw new Error("Las filas del archivo no coinciden con su rango; el retiro fue revertido.");
+      await tx.moduloDatoDetalle.deleteMany({ where: { encabezadoId, imputable: false, filaNum } });
+
+      // Comentarios de sus filas: pasan a la conversación general del cargue. Un archivo que se agregue
+      // después puede recibir esos mismos números de fila.
+      const anclados = await tx.comment.findMany({
+        where: { entityType: "modulos_datos", entityId: encabezadoId, anchor: { startsWith: "fila:" } },
+        select: { id: true, anchor: true },
+      });
+      const desanclar = anclados.filter((c) => {
+        const n = Number(/^fila:(\d+)$/.exec(c.anchor ?? "")?.[1] ?? NaN);
+        return Number.isInteger(n) && (rango.desde == null || n >= rango.desde) && (rango.hasta == null || n <= rango.hasta);
+      });
+      if (desanclar.length > 0) {
+        await tx.comment.updateMany({ where: { id: { in: desanclar.map((c) => c.id) } }, data: { anchor: null } });
+      }
+
+      // El original se conserva; solo deja de ser parte del cargue.
+      await tx.archivoOriginalModulo.updateMany({
+        where: { encabezadoId, ...(loteId != null ? { loteId } : { esAnexo: false }) },
+        data: datosArchivoOriginalConCargueEliminado(),
+      });
+
+      const quedan = tramos.filter((_, i) => i !== indice);
+      const filasQuedan = imputables.filter((_, i) => i + 1 < tramos[indice].desde || i + 1 > tramos[indice].hasta);
+      const totalQueda = Math.round(filasQuedan.reduce((s, d) => s + Number(d.valor), 0) * 100) / 100;
+
+      // Sin el principal, el primero de los agregados toma su lugar en el encabezado.
+      const nuevoPrincipal = tramos[indice].esAnexo ? null : anexos[0];
+      let datosPrincipal: Prisma.ModuloDatoEncabezadoUpdateInput = {};
+      let observaciones = tramos[indice].esAnexo && loteId != null ? observacionesSinAnexo(cargue.observaciones, loteId) : cargue.observaciones;
+      if (nuevoPrincipal) {
+        if (nuevoPrincipal.loteId == null) {
+          throw new ErrorCargueModulo("El archivo que quedaría de principal es de un cargue antiguo y no se puede identificar; no se retiró nada. Si necesitas quitarlo, elimina la versión y vuelve a cargar los demás.");
+        }
+        const original = await tx.archivoOriginalModulo.findUnique({
+          where: { loteId: nuevoPrincipal.loteId },
+          select: { tamanoBytes: true, origenExtraccion: true, patronVersionId: true, patronCoincidencia: true, formatoManualId: true },
+        });
+        await tx.archivoOriginalModulo.updateMany({ where: { loteId: nuevoPrincipal.loteId, encabezadoId }, data: { esAnexo: false } });
+        observaciones = observacionesSinAnexo(observaciones, nuevoPrincipal.loteId);
+        datosPrincipal = {
+          loteId: nuevoPrincipal.loteId,
+          archivoNombre: nuevoPrincipal.archivo,
+          hoja: nuevoPrincipal.hoja,
+          archivoTam: original?.tamanoBytes != null ? tamArchivo(original.tamanoBytes) : null,
+          origenExtraccion: original?.origenExtraccion ?? null,
+          patronVersionId: original?.patronVersionId ?? null,
+          patronCoincidencia: original?.patronCoincidencia ?? null,
+          formatoManualId: original?.formatoManualId ?? null,
+        };
+      }
+
+      const conTercero = descriptor.crucePorTercero.detalleTercero === true;
+      const datosQuedan = conTercero
+        ? (await tx.moduloDatoDetalle.findMany({ where: { encabezadoId }, select: { datos: true }, orderBy: { filaNum: "asc" } }))
+            .map((d) => ({ datos: (d.datos ?? {}) as Record<string, unknown> }))
+        : [];
+      const formatos = leerFormatosCartera(cargue.formatosCartera)?.filter((f) => f.loteId !== loteId) ?? null;
+      const contenidos = contenidosSinArchivo(leerContenidoArchivos(cargue.contenidoArchivos), retirado);
+
+      await tx.moduloDatoEncabezado.update({
+        where: { id: encabezadoId },
+        data: {
+          ...datosPrincipal,
+          filas: filasQuedan.length,
+          total: totalQueda,
+          observaciones,
+          ...validacionSinArchivo(
+            {
+              totalDeclarado: cargue.totalDeclarado == null ? null : Number(cargue.totalDeclarado),
+              archivosDelCargue: cargue.archivosDelCargue,
+              archivosConTotal: cargue.archivosConTotal,
+              total: Number(cargue.total),
+            },
+            retirado.total,
+          ),
+          // La fila del total de un cargue con varios archivos nunca se conoció.
+          filaTotalDeclarado: null,
+          ...(conTercero
+            ? {
+                rangosEdades: rotulosDeEdades(datosQuedan) as Prisma.InputJsonValue,
+                // Sin importes en divisa la TRM ya no es de nadie: así se puede recargar con otra.
+                ...(datosQuedan.some((d) => d.datos[CLAVE_TRM] != null) ? {} : { trmCierre: null }),
+              }
+            : {}),
+          ...(formatos ? { formatosCartera: formatos.length > 0 ? (formatos as Prisma.InputJsonValue) : Prisma.DbNull } : {}),
+          ...(cargue.contenidoArchivos != null
+            ? { contenidoArchivos: contenidos ? (contenidos as unknown as Prisma.InputJsonValue) : Prisma.DbNull }
+            : {}),
+        },
+      });
+
+      if (conTercero) {
+        // El nivel que imputa es el del último archivo que se sumó, como al agregarlo.
+        const nivel = filasQuedan[filasQuedan.length - 1]?.nivel ?? cargue.nivelSaldo;
+        const lote = quedan[quedan.length - 1].loteId ?? cargue.loteId ?? `cargue-${encabezadoId}`;
+        exigirCarteraAtribuida(await materializarCarteraEnTransaccion(tx, encabezadoId, lote, nivel === "documento" ? "documento" : "tercero"));
+      }
+
+      return {
+        ...retirado,
+        version: cargue.version,
+        totalAnterior: Number(cargue.total),
+        totalQueda,
+        archivosQuedan: quedan.length,
+        nuevoPrincipal: nuevoPrincipal?.archivo ?? null,
+        comentarios: desanclar.length,
+      };
+    }, { timeoutMs: TIMEOUT_TRANSACCION_MODULO_MS });
+
+    const dinero = (n: number) => n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const user = await getCurrentUser();
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: "RETIRÓ ARCHIVO DE UN CARGUE DE MÓDULO",
+      entity: referencia.nombreCliente,
+      detail: `${referencia.moduloCodigo} · ${referencia.periodo} · v${resultado.version} · «${resultado.archivo}» · −${resultado.filas} filas · $ ${dinero(resultado.total)} · total del cargue: $ ${dinero(resultado.totalAnterior)} → $ ${dinero(resultado.totalQueda)}${resultado.nuevoPrincipal ? ` · «${resultado.nuevoPrincipal}» quedó como principal` : ""}${resultado.comentarios ? ` · ${resultado.comentarios} comentario(s) de sus filas pasaron a la conversación general` : ""} · original conservado`,
+      clientId: referencia.clienteId,
+    });
+    revalidarListadosModulo(referencia.moduloCodigo);
+    revalidatePath(`${rutaModulo(referencia.moduloCodigo)}/${encabezadoId}`);
+    revalidatePath("/dashboard");
+    return {
+      ok: true,
+      message: `Se retiró «${resultado.archivo}». El cargue queda con ${resultado.archivosQuedan === 1 ? "1 archivo" : `${resultado.archivosQuedan} archivos`} y un total de $ ${dinero(resultado.totalQueda)}.`,
+    };
+  } catch (e) {
+    if (e instanceof ErrorCargueModulo) return { ok: false, message: e.message };
+    const enFirme = await respuestaPeriodoEnFirme(e);
+    if (enFirme) return enFirme;
+    return { ok: false, message: mensajeErrorBD("retirarArchivoCargueModulo", e) };
   }
 }
 

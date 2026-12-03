@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archivosDeVersion, archivosRotuladosDeVersion, parsearAnexos, parsearAnexosConLote } from "./archivos-carga";
+import { archivosDeVersion, archivosRotuladosDeVersion, observacionesSinAnexo, parsearAnexos, parsearAnexosConLote } from "./archivos-carga";
 
 describe("parsearAnexos", () => {
   it("sin observaciones o sin anexos devuelve lista vacía", () => {
@@ -45,6 +45,36 @@ describe("parsearAnexos", () => {
   it("conserva la observación libre pegada a la línea sin romper el parseo", () => {
     const obs = "Anexo: kardex.xlsx · hoja: Kardex (+2 ítems) · 2026-08-25 — revisar con el cliente [lote:x]";
     expect(parsearAnexos(obs)).toEqual([{ archivo: "kardex.xlsx", hoja: "Kardex" }]);
+  });
+});
+
+describe("observaciones con archivos agregados", () => {
+  const OBS = [
+    "Revisado con el cliente.",
+    "Anexo: parte1.xlsx · hoja: Hoja1 (+10 ítems) · 2026-08-01 — llegó por correo",
+    "y falta confirmar el IVA [lote:l1]",
+    "Anexo: viejo.xlsx (+5 ítems) · 2026-08-02",
+    "Nota suelta.",
+    "Anexo: parte2.xlsx (+3 ítems) · 2026-08-03 [lote:l2]",
+  ].join("\n");
+
+  it("cada anexo con su lote y sus filas, aunque su observación tenga varios renglones", () => {
+    expect(parsearAnexosConLote(OBS)).toEqual([
+      { archivo: "parte1.xlsx", hoja: "Hoja1", loteId: "l1", items: 10 },
+      { archivo: "viejo.xlsx", hoja: null, loteId: null, items: 5 },
+      { archivo: "parte2.xlsx", hoja: null, loteId: "l2", items: 3 },
+    ]);
+  });
+
+  it("quita solo el renglón del archivo pedido, con su observación", () => {
+    expect(observacionesSinAnexo(OBS, "l1")).toBe([
+      "Revisado con el cliente.",
+      "Anexo: viejo.xlsx (+5 ítems) · 2026-08-02",
+      "Nota suelta.",
+      "Anexo: parte2.xlsx (+3 ítems) · 2026-08-03 [lote:l2]",
+    ].join("\n"));
+    expect(observacionesSinAnexo(OBS, "otro")).toBe(OBS);
+    expect(observacionesSinAnexo("Anexo: a.xlsx (+1 ítem) · 2026-08-03 [lote:a]", "a")).toBeNull();
   });
 });
 

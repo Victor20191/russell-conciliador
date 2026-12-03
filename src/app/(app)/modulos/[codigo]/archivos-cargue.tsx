@@ -2,16 +2,20 @@
 
 // Columna «Archivo» del listado de cargues. Un cargue de un solo archivo muestra todo; uno armado con
 // varios (el principal más los agregados) deja a la vista cuántos son y qué trae cada uno, y el
-// detalle de cada archivo —nombre, hoja, con qué se leyó y quién cargó— se expande.
+// detalle de cada archivo —nombre, hoja, cuánto aportó, con qué se leyó y quién cargó— se expande. Ahí
+// cada archivo lleva su X para retirarlo del cargue.
 import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { Chip } from "@/components/ui";
+import { fmtContable, fmtNum } from "@/lib/format";
 import type { ArchivoCargaRotulado } from "@/lib/modulos/archivos-carga";
+import type { TotalArchivo } from "@/lib/modulos/reparto-archivos";
 import { contenidoResta, descripcionContenidoCargado, INFO_CONTENIDO_ARCHIVO, type ContenidoArchivo } from "@/lib/modulos/ingresos/contenido-archivo";
 import { capitalizarLectura } from "@/lib/modulos/lectura-usada";
 import { chevronDivulgacion } from "@/lib/ui/chevron-divulgacion";
 import { etiquetaOrigen } from "./listado-compartido";
+import { RetirarArchivoButton, type CargueDelArchivo } from "./retirar-archivo-modal";
 
 /** Qué trae un archivo del cargue (Ingresos): «Facturas», «Notas crédito», «Devoluciones»… En ámbar, lo que resta. */
 function RotuloContenido({ contenido, invertido, archivo }: { contenido: ContenidoArchivo; invertido: boolean; archivo?: string }) {
@@ -25,8 +29,20 @@ function RotuloContenido({ contenido, invertido, archivo }: { contenido: Conteni
   );
 }
 
+/** Cuánto aportó un archivo al total del cargue. */
+function AporteArchivo({ total }: { total: TotalArchivo | undefined }) {
+  if (!total) return null;
+  return (
+    <span className="block tabular-nums text-[11px] font-semibold text-ink-800" title="Lo que este archivo aporta al total del cargue">
+      {fmtContable(total.total)} <span className="text-[10.5px] font-normal text-ink-400">· {fmtNum(total.filas)} {total.filas === 1 ? "fila" : "filas"}</span>
+    </span>
+  );
+}
+
 export function ArchivosCargue({
   archivos,
+  totales = null,
+  retiro = null,
   archivoNombre,
   hoja,
   leidoCon,
@@ -38,6 +54,10 @@ export function ArchivosCargue({
 }: {
   /** El principal (si el cargue guardó su nombre) y los agregados, en orden. */
   archivos: readonly ArchivoCargaRotulado[];
+  /** Lo que aportó cada archivo: el principal y los agregados, en orden. Null = no se pudo establecer. */
+  totales?: readonly TotalArchivo[] | null;
+  /** Quien puede eliminar el cargue puede retirar un archivo; `bloqueo` dice por qué no se puede hoy. */
+  retiro?: { cargue: CargueDelArchivo; bloqueo: string | null } | null;
   archivoNombre: string | null;
   hoja: string | null;
   leidoCon: string | null;
@@ -59,8 +79,32 @@ export function ArchivosCargue({
   const total = 1 + anexos.length;
   const varios = anexos.length > 0;
   const abierto = elegido ?? abrirPorBusqueda;
+  /** La X del archivo (0 = el principal). Un anexo sin lote es de un cargue antiguo: no se identifica. */
+  const botonRetirar = (indice: number, archivo: string, hojaArchivo: string | null) => retiro && varios && (
+    <RetirarArchivoButton
+      cargue={retiro.cargue}
+      archivo={archivo}
+      hoja={hojaArchivo}
+      loteId={totales?.[indice]?.loteId ?? null}
+      filas={totales?.[indice]?.filas ?? null}
+      total={totales?.[indice]?.total ?? null}
+      archivos={total}
+      nuevoPrincipal={indice === 0 ? anexos[0] ?? null : null}
+      bloqueo={retiro.bloqueo
+        ?? (totales && (indice === 0 ? totales[1] : totales[indice])?.loteId == null
+          ? "Es de un cargue antiguo que no identifica sus archivos: no se puede retirar por separado."
+          : null)}
+    />
+  );
+  /** Un archivo con su X a la derecha (sin ella, ocupa todo el ancho). */
+  const conBoton = (contenido: ReactNode, boton: ReactNode) => (boton ? (
+    <div className="flex items-start gap-1.5">
+      <div className="min-w-0 flex-1">{contenido}</div>
+      {boton}
+    </div>
+  ) : contenido);
 
-  const detalle = (
+  const principalDetalle = (
     <>
       <span className="flex flex-wrap items-center gap-1.5">
         {/* Los cargues antiguos no guardaron el nombre del archivo: ahí el renglón se abre por «Ver». */}
@@ -83,21 +127,33 @@ export function ArchivosCargue({
       </span>
       {/* Con qué se leyó el archivo principal; cada anexo dice el suyo. */}
       <span className="block text-[10.5px] text-ink-400">{leidoCon ? capitalizarLectura(leidoCon) : etiquetaOrigen(origen)}</span>
+      {varios && <AporteArchivo total={totales?.[0]} />}
+    </>
+  );
+  const detalle = (
+    <>
+      {conBoton(principalDetalle, botonRetirar(0, archivoNombre ?? "archivo principal", hoja))}
       {/* Archivos agregados al cargue (mismo período, misma versión vigente), con su hoja. */}
       {anexos.map((anexo, i) => (
-        <span key={`${anexo.archivo}-${i}`} className="mt-1 block">
-          <span className="flex flex-wrap items-center gap-1 text-[11px] text-ink-500">
-            <span className="rounded bg-ink-100 px-1 text-[9.5px] font-medium uppercase tracking-wide text-ink-400">
-              anexo
-            </span>
-            <span className="truncate" title={anexo.archivo}>
-              {anexo.archivo}
-            </span>
-            {anexo.hoja && <span className="text-[10.5px] text-ink-400">· hoja «{anexo.hoja}»</span>}
-            {anexo.contenido && <RotuloContenido contenido={anexo.contenido} invertido={anexo.signoInvertido} />}
-          </span>
-          {anexo.leidoCon && <span className="block text-[10.5px] text-ink-400">{capitalizarLectura(anexo.leidoCon)}</span>}
-        </span>
+        <div key={`${anexo.archivo}-${i}`} className="mt-1.5">
+          {conBoton(
+            <>
+              <span className="flex flex-wrap items-center gap-1 text-[11px] text-ink-500">
+                <span className="rounded bg-ink-100 px-1 text-[9.5px] font-medium uppercase tracking-wide text-ink-400">
+                  anexo
+                </span>
+                <span className="truncate" title={anexo.archivo}>
+                  {anexo.archivo}
+                </span>
+                {anexo.hoja && <span className="text-[10.5px] text-ink-400">· hoja «{anexo.hoja}»</span>}
+                {anexo.contenido && <RotuloContenido contenido={anexo.contenido} invertido={anexo.signoInvertido} />}
+              </span>
+              {anexo.leidoCon && <span className="block text-[10.5px] text-ink-400">{capitalizarLectura(anexo.leidoCon)}</span>}
+              <AporteArchivo total={totales?.[i + 1]} />
+            </>,
+            botonRetirar(i + 1, anexo.archivo, anexo.hoja),
+          )}
+        </div>
       ))}
       {cargadoPor && <span className="block text-[10.5px] text-ink-400">por {cargadoPor}</span>}
     </>
