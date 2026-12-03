@@ -1,16 +1,25 @@
 import "server-only";
 
-// Marcas de las OBLIGACIONES CON MÁS DE 360 DÍAS (Cartera y CxP). Las obligaciones se calculan con
-// las validaciones del auxiliar (`obligacionesConMasDe360Dias`); aquí se les pegan las marcas del
-// período (dimensión `antiguedad`, el tercero en `clave`). Lo comparten la página del cargue y el
-// cierre de la conciliación, para que el cierre evalúe lo mismo que se ve en Novedades.
+// Comentarios y marcas de las OBLIGACIONES VENCIDAS (Cartera y CxP). Las obligaciones se calculan con
+// las validaciones del auxiliar (`obligacionesConMasDe`, con los días de la ficha del cliente); aquí se
+// les pegan los comentarios del período y las marcas (dimensión `antiguedad`) que se pusieron cuando
+// la alerta las exigía: se conservan y se pueden retirar, pero ya no se ponen ni impiden cerrar.
 import prisma from "@/lib/prisma";
 import { fmtDateTime } from "@/lib/format";
-import { anotarObligacionesAntiguasConMarcas, type MarcaCruce, type ObligacionesAntiguasMarcadas } from "../marcas-cruce";
+import type { MarcaCruce } from "../marcas-cruce";
+import {
+  anotarObligacionesConComentarios,
+  claveDeComentarioObligacion,
+  PREFIJO_COMENTARIO_OBLIGACION,
+  type ComentarioObligacion,
+  type ObligacionesAntiguasComentadas,
+} from "./comentarios-obligaciones";
 import type { ObligacionesAntiguas } from "./validaciones-tercero";
 
-/** Marcas de obligaciones de más de 360 días del período, con sus soportes. */
-async function marcasAntiguedadDelPeriodo(p: { clienteId: number; moduloCodigo: string; periodo: string }): Promise<MarcaCruce[]> {
+type Periodo = { clienteId: number; moduloCodigo: string; periodo: string };
+
+/** Marcas de antigüedad del período, con sus soportes. */
+async function marcasAntiguedadDelPeriodo(p: Periodo): Promise<MarcaCruce[]> {
   const filas = await prisma.marcaCruceModulo.findMany({
     where: { clienteId: p.clienteId, moduloCodigo: p.moduloCodigo, periodo: p.periodo, dimension: "antiguedad" },
     orderBy: { numero: "asc" },
@@ -36,17 +45,29 @@ async function marcasAntiguedadDelPeriodo(p: { clienteId: number; moduloCodigo: 
   }));
 }
 
+/** Los comentarios por tercero del período. */
+async function comentariosObligacionesDelPeriodo(p: Periodo): Promise<ComentarioObligacion[]> {
+  const filas = await prisma.comentarioAlertaModulo.findMany({
+    where: { clienteId: p.clienteId, moduloCodigo: p.moduloCodigo, periodo: p.periodo, tipo: { startsWith: PREFIJO_COMENTARIO_OBLIGACION } },
+    select: { tipo: true, comentario: true, referencias: true, valor: true, comentadoPor: true, comentadoEn: true },
+  });
+  return filas.flatMap((f) => {
+    const clave = claveDeComentarioObligacion(f.tipo);
+    return clave
+      ? [{ clave, comentario: f.comentario, cantidad: f.referencias, saldo: Number(f.valor), comentadoPor: f.comentadoPor, comentadoEn: fmtDateTime(f.comentadoEn) }]
+      : [];
+  });
+}
+
 /**
- * Los terceros con obligaciones de más de 360 días del cargue, con sus marcas y lo pendiente. null
- * si el cargue no tiene validaciones del auxiliar (otros módulos).
+ * Los terceros con obligaciones vencidas del cargue, con sus comentarios. null si el cargue no tiene
+ * validaciones del auxiliar (otros módulos).
  */
-export async function obligacionesAntiguasMarcadas(
-  periodo: { clienteId: number; moduloCodigo: string; periodo: string },
+export async function obligacionesAntiguasComentadas(
+  periodo: Periodo,
   obligaciones: ObligacionesAntiguas | null | undefined,
-): Promise<ObligacionesAntiguasMarcadas | null> {
+): Promise<ObligacionesAntiguasComentadas | null> {
   if (!obligaciones) return null;
-  const marcas = await marcasAntiguedadDelPeriodo(periodo);
-  const { filas, resumen } = anotarObligacionesAntiguasConMarcas(obligaciones.terceros, marcas);
-  const claves = new Set(obligaciones.terceros.map((t) => t.clave));
-  return { ...obligaciones, terceros: filas, resumen, sinRenglon: marcas.filter((m) => !m.clave || !claves.has(m.clave)) };
+  const [comentarios, marcas] = await Promise.all([comentariosObligacionesDelPeriodo(periodo), marcasAntiguedadDelPeriodo(periodo)]);
+  return anotarObligacionesConComentarios(obligaciones, comentarios, marcas);
 }

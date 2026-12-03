@@ -1,6 +1,7 @@
 import * as z from "zod";
 import type { EntradaHistorial } from "@/lib/soporte-historial";
 import { tieneDigitosNit } from "@/lib/nit";
+import { DIAS_ALERTA_VENCIMIENTO_MAXIMO, DIAS_ALERTA_VENCIMIENTO_MINIMO } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
 import { esUrlHttp } from "@/lib/soporte-estados";
 import { SpecCargaSchema } from "@/lib/balance/extraccion/esquema";
 import { SpecModuloSchema } from "@/lib/modulos/extraccion/esquema";
@@ -220,6 +221,18 @@ export const ClientSchema = z.object({
       .transform((v) => v === "si")
       .optional(),
   ),
+  // Cartera y CxP: desde cuántos días de vencida alerta una obligación del cliente. Sin el campo en
+  // el formulario queda sin cambio al editar y en el valor por defecto de la columna al crear;
+  // enviado vacío se rechaza (es obligatorio).
+  diasAlertaVencimiento: z.preprocess(
+    (v) => (v == null ? undefined : typeof v === "string" ? (v.trim() === "" ? NaN : Number(v.trim())) : v),
+    z
+      .number({ error: "Indica los días de vencimiento de la alerta." })
+      .int({ error: "Los días de vencimiento van en números enteros." })
+      .min(DIAS_ALERTA_VENCIMIENTO_MINIMO, { error: `Los días de vencimiento van de ${DIAS_ALERTA_VENCIMIENTO_MINIMO} a ${DIAS_ALERTA_VENCIMIENTO_MAXIMO}.` })
+      .max(DIAS_ALERTA_VENCIMIENTO_MAXIMO, { error: `Los días de vencimiento van de ${DIAS_ALERTA_VENCIMIENTO_MINIMO} a ${DIAS_ALERTA_VENCIMIENTO_MAXIMO}.` })
+      .optional(),
+  ),
   // Socio responsable (informativo): la consistencia (Socio activo) se valida
   // contra la BD en la Server Action. No otorga alcance de lectura: el Socio
   // sigue derivando su acceso por jerarquía (derivarAsignacionesSocio).
@@ -231,7 +244,7 @@ export const ClientSchema = z.object({
 
 // Datos OPERATIVOS del cliente: lo único que guarda quien edita sin la ficha completa
 // (`clientes:editar` sin `clientes:configurar`, p. ej. Staff y Senior asignados).
-export const ClientOperativoSchema = ClientSchema.pick({ erpId: true, sectorId: true, regimenSimple: true });
+export const ClientOperativoSchema = ClientSchema.pick({ erpId: true, sectorId: true, regimenSimple: true, diasAlertaVencimiento: true });
 
 // Responsables del cliente (asignación directa al crear/editar): uno o varios
 // Staff ejecutan, el Senior revisa y el Gerente valida. La consistencia (roles

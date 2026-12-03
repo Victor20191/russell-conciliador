@@ -16,6 +16,7 @@ import { motivoNoEliminarCliente } from "@/lib/cliente-eliminacion";
 import { motivoClienteFueraDeCartera } from "@/lib/cliente-cartera-creacion";
 import { PROCESOS_ERP, campoErpProceso, esCodigoProcesoErp, type CodigoProcesoErp } from "@/lib/erp-procesos";
 import { validarPeriodicidad } from "@/lib/impuestos/periodicidad";
+import { DIAS_ALERTA_VENCIMIENTO_DEFECTO } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
 
 const PATH = "/config/clientes";
 
@@ -355,6 +356,7 @@ export async function createClient(
       erpId: syncErpsPorProceso ? erpContable : formData.get("erpId"),
       sectorId: formData.get("sectorId"),
       regimenSimple: formData.get("regimenSimple"),
+      diasAlertaVencimiento: formData.get("diasAlertaVencimiento"),
       socioId: formData.get("socioId"),
     });
     if (!parsed.success) {
@@ -471,7 +473,7 @@ export async function createClient(
       user: user?.name ?? "Sistema",
       action: "CREÓ CLIENTE",
       entity: data.code,
-      detail: `${data.name} · ${data.nit} · tipo ${data.tipo} · Régimen Simple: ${data.regimenSimple ? "Sí" : "No"} · socio ${socio.nombre} · staff ${validados.nombres.staffs.join(", ")} / senior ${validados.nombres.senior} / gerente ${validados.nombres.gerente}${dianFormIds.length ? ` · formatos DIAN: ${dianFormIds.length}${periodicidadesDian.resumen}` : ""}`,
+      detail: `${data.name} · ${data.nit} · tipo ${data.tipo} · Régimen Simple: ${data.regimenSimple ? "Sí" : "No"} · alerta de vencimiento: ${data.diasAlertaVencimiento ?? DIAS_ALERTA_VENCIMIENTO_DEFECTO} días · socio ${socio.nombre} · staff ${validados.nombres.staffs.join(", ")} / senior ${validados.nombres.senior} / gerente ${validados.nombres.gerente}${dianFormIds.length ? ` · formatos DIAN: ${dianFormIds.length}${periodicidadesDian.resumen}` : ""}`,
     });
     revalidatePath(PATH);
     return { ok: true };
@@ -530,13 +532,15 @@ export async function updateClient(
       erpId: erpFormulario,
       sectorId: formData.get("sectorId"),
       regimenSimple: formData.get("regimenSimple"),
+      diasAlertaVencimiento: formData.get("diasAlertaVencimiento"),
     });
     if (!operativos.success) {
       return { ok: false, errors: z.flattenError(operativos.error).fieldErrors };
     }
-    // Sin el campo en el formulario, el Régimen Simple se conserva como está.
-    const { erpId, sectorId, regimenSimple } = operativos.data;
+    // Sin el campo en el formulario, el Régimen Simple y los días de alerta se conservan como están.
+    const { erpId, sectorId, regimenSimple, diasAlertaVencimiento } = operativos.data;
     const cambioRegimen = regimenSimple !== undefined && regimenSimple !== current.regimenSimple;
+    const cambioDias = diasAlertaVencimiento !== undefined && diasAlertaVencimiento !== current.diasAlertaVencimiento;
 
     let ficha: { name: string; nit: string; tipo: "A" | "B" | "C"; socioId: number } | null = null;
     if (fichaCompleta) {
@@ -629,7 +633,7 @@ export async function updateClient(
       // undefined no actualizaría la columna; null la limpia explícitamente.
       await tx.client.update({
         where: { id },
-        data: { ...(ficha ?? {}), erpId: erpId ?? null, sectorId: sectorId ?? null, ...(regimenSimple !== undefined ? { regimenSimple } : {}) },
+        data: { ...(ficha ?? {}), erpId: erpId ?? null, sectorId: sectorId ?? null, ...(regimenSimple !== undefined ? { regimenSimple } : {}), ...(diasAlertaVencimiento !== undefined ? { diasAlertaVencimiento } : {}) },
       });
 
       if (erpsValidados?.ok) {
@@ -725,7 +729,7 @@ export async function updateClient(
       entity: current.code,
       detail: `${ficha && responsablesFicha
         ? `${ficha.name} · ${ficha.nit} · tipo ${ficha.tipo} · socio ${responsablesFicha.socio} · staff ${responsablesFicha.nombres.staffs.join(", ")} / senior ${responsablesFicha.nombres.senior} / gerente ${responsablesFicha.nombres.gerente}`
-        : `${current.name} · solo datos operativos`}${cambioRegimen ? ` · Régimen Simple: ${current.regimenSimple ? "Sí" : "No"} → ${regimenSimple ? "Sí" : "No"}` : ""}${erpsValidados?.ok ? ` · aplicativos: ${erpsValidados.asignaciones.map((a) => `${a.codigo} ${a.erpIds.length}`).join(", ")}` : ""}${moduleIds != null ? ` · módulos asignados: ${moduleIds.length}` : ""}${dianFormIds != null ? ` · formatos DIAN: ${dianFormIds.length}${resumenPeriodicidad}` : ""}`,
+        : `${current.name} · solo datos operativos`}${cambioRegimen ? ` · Régimen Simple: ${current.regimenSimple ? "Sí" : "No"} → ${regimenSimple ? "Sí" : "No"}` : ""}${cambioDias ? ` · alerta de vencimiento: ${current.diasAlertaVencimiento} → ${diasAlertaVencimiento} días` : ""}${erpsValidados?.ok ? ` · aplicativos: ${erpsValidados.asignaciones.map((a) => `${a.codigo} ${a.erpIds.length}`).join(", ")}` : ""}${moduleIds != null ? ` · módulos asignados: ${moduleIds.length}` : ""}${dianFormIds != null ? ` · formatos DIAN: ${dianFormIds.length}${resumenPeriodicidad}` : ""}`,
     });
     revalidatePath(PATH);
     return { ok: true };

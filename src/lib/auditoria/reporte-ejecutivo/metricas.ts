@@ -262,6 +262,7 @@ const PREFIJOS_MODULOS = [
   "COMENTÓ ALERTA",
   "APROBÓ ALERTA",
   "EDITÓ COMENTARIO DE ALERTA",
+  "QUITÓ COMENTARIO DE ALERTA",
   "EDITÓ APROBACIÓN DE ALERTA",
 ];
 
@@ -511,7 +512,7 @@ const PASOS: ReadonlyArray<{ paso: string; prefijos: readonly string[] }> = [
   { paso: "VALIDÓ ALERTAS DEL BALANCE", prefijos: ["VALIDÓ alerta de balance", "REVIRTIÓ validación de alerta"] },
   {
     paso: "ATENDIÓ ALERTAS DEL MÓDULO",
-    prefijos: ["COMENTÓ ALERTA", "APROBÓ ALERTA", "EDITÓ COMENTARIO DE ALERTA", "EDITÓ APROBACIÓN DE ALERTA"],
+    prefijos: ["COMENTÓ ALERTA", "APROBÓ ALERTA", "EDITÓ COMENTARIO DE ALERTA", "QUITÓ COMENTARIO DE ALERTA", "EDITÓ APROBACIÓN DE ALERTA"],
   },
   {
     paso: "MARCÓ DIFERENCIAS DEL CRUCE",

@@ -79,6 +79,7 @@ export async function GET() {
         erpsPorProceso,
         sectorName: c.sector?.name ?? null,
         regimenSimple: c.regimenSimple,
+        diasAlertaVencimiento: c.diasAlertaVencimiento,
         excepcionSinTerceros: c.balancePorTerceros
           ? null
           : {

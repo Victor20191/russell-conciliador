@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CLAVE_EDADES, CLAVE_SALDO_REPORTADO, CLAVE_SUMA_EDADES } from "./detalle-cartera";
 import { construirCruceTerceroCartera } from "./cruce-tercero-cartera";
-import { naturalezaDeCuenta, obligacionesConMasDe360Dias, validarAuxiliarTercero, type FilaValidacionTercero } from "./validaciones-tercero";
+import { naturalezaDeCuenta, obligacionesConMasDe, validarAuxiliarTercero, type FilaValidacionTercero } from "./validaciones-tercero";
 
 let seq = 0;
 const fila = (p: Partial<FilaValidacionTercero> & { datos?: Record<string, unknown> }): FilaValidacionTercero => ({
@@ -200,53 +200,80 @@ describe("validarAuxiliarTercero · fecha de corte y días", () => {
   });
 });
 
-describe("obligacionesConMasDe360Dias", () => {
+describe("obligacionesConMasDe", () => {
   const CORTE = "2025-12-31";
   const doc = (filaNum: number, valor: number, nit: string, datos: Record<string, unknown>) =>
     fila({ filaNum, valor, nitCanonico: nit, datos: { nombre: `TERCERO ${nit}`, documento: `F-${filaNum}`, ...datos } });
 
-  it("mide los días vencidos al corte desde el vencimiento: más de 360 exige marca, 360 no", () => {
-    const r = obligacionesConMasDe360Dias([
+  it("mide los días vencidos al corte desde el vencimiento: con 360, más de 360 cuenta y 360 no", () => {
+    const r = obligacionesConMasDe([
       doc(1, 500, "900000001", { vencimiento: "2024-12-30" }), // 366 días
       doc(2, 300, "900000001", { vencimiento: "2025-01-05" }), // 360 días: no pasa
       doc(3, 200, "900000002", { vencimiento: "2023-06-30" }), // 915 días
-    ], CORTE);
+    ], CORTE, 360);
     expect(r.cantidad).toBe(2);
     expect(r.saldo).toBe(700);
-    expect(r.terceros.map((t) => [t.clave, t.cantidad, t.saldo])).toEqual([["900000001", 1, 500], ["900000002", 1, 200]]);
+    expect(r.dias).toBe(360);
+    expect(r.terceros.map((t) => [t.clave, t.cantidad, t.saldo, t.diasMaximo])).toEqual([["900000001", 1, 500, 366], ["900000002", 1, 200, 915]]);
     expect(r.terceros[0].obligaciones).toEqual([{ filaNum: 1, documento: "F-1", vencimiento: "2024-12-30", dias: 366, rango: null, valor: 500 }]);
   });
 
   it("un saldo a favor no envejece y el vencimiento imposible tiene su propia alerta", () => {
-    const r = obligacionesConMasDe360Dias([
+    const r = obligacionesConMasDe([
       doc(1, -800, "900000001", { vencimiento: "2023-01-01" }),
       doc(2, 400, "900000001", { vencimiento: "1985-01-01" }),
-    ], CORTE);
+    ], CORTE, 360);
     expect(r.cantidad).toBe(0);
   });
 
   it("sin vencimiento usa los días del archivo y, sin días, los rangos de edad de más de 360", () => {
-    const r = obligacionesConMasDe360Dias([
+    const r = obligacionesConMasDe([
       doc(1, 100, "900000001", { diasVencidos: 400 }),
       doc(2, 100, "900000001", { diasVencidos: 200 }),
       // Formato por edades: solo el saldo del rango de más de 360 días es obligación antigua.
       fila({ filaNum: 3, valor: 1_000, nitCanonico: "900000003", datos: { nombre: "CLIENTE EDADES", [CLAVE_EDADES]: { "181 a 360": 600, "Más de 360": 400 } } }),
       fila({ filaNum: 4, valor: 50, nitCanonico: "900000004", datos: { [CLAVE_EDADES]: { "361 - 720": 30, "721+": 20 } } }),
-    ], CORTE);
+    ], CORTE, 360);
     expect(r.terceros.map((t) => [t.clave, t.saldo])).toEqual([["900000003", 400], ["900000001", 100], ["900000004", 50]]);
     expect(r.terceros[0].obligaciones[0]).toMatchObject({ dias: null, rango: "Más de 360", valor: 400 });
     expect(r.terceros[2].obligaciones[0].rango).toBe("361 - 720, 721+");
   });
 
-  it("un rango abierto que empieza antes de 360 días no se puede medir: se informa sin exigir marca", () => {
-    const r = obligacionesConMasDe360Dias([
+  it("un rango que empieza antes del límite y sigue después no se puede medir: se informa aparte", () => {
+    const r = obligacionesConMasDe([
       fila({ filaNum: 1, valor: 900, nitCanonico: "900000001", datos: { [CLAVE_EDADES]: { "1 a 90": 100, "Más de 90": 800 } } }),
-    ], CORTE);
+    ], CORTE, 360);
     expect(r.cantidad).toBe(0);
     expect(r.sinMedir).toEqual({ cantidad: 1, saldo: 800, rangos: ["Más de 90"] });
   });
 
-  it("validarAuxiliarTercero las incluye, solo de las filas imputables, y suman al contador", () => {
+  it("mide con los días de cada cliente: lo mismo alerta o no según su ficha", () => {
+    const filas = [
+      doc(1, 100, "900000001", { vencimiento: "2025-10-02" }), // 90 días
+      doc(2, 200, "900000001", { vencimiento: "2025-10-01" }), // 91 días
+      doc(3, 300, "900000002", { vencimiento: "2025-11-11" }), // 50 días
+    ];
+    const con = (dias: number) => { const r = obligacionesConMasDe(filas, CORTE, dias); return [r.cantidad, r.saldo]; };
+    expect(con(90)).toEqual([1, 200]);
+    expect(con(45)).toEqual([3, 600]);
+    expect(con(120)).toEqual([0, 0]);
+  });
+
+  it("los rangos de edad también siguen los días del cliente; un rango cerrado que los cruza no se puede medir", () => {
+    const filas = [fila({ filaNum: 1, valor: 1_000, nitCanonico: "900000001", datos: { [CLAVE_EDADES]: { "1 - 30": 100, "31 - 60": 200, "61 - 90": 300, "91 y más": 400 } } })];
+    expect(obligacionesConMasDe(filas, CORTE, 90)).toMatchObject({ saldo: 400, sinMedir: { cantidad: 0, saldo: 0 } });
+    expect(obligacionesConMasDe(filas, CORTE, 60)).toMatchObject({ saldo: 700, sinMedir: { cantidad: 0, saldo: 0 } });
+    expect(obligacionesConMasDe(filas, CORTE, 45)).toMatchObject({ saldo: 700, sinMedir: { cantidad: 1, saldo: 200, rangos: ["31 - 60"] } });
+  });
+
+  it("lista las obligaciones más vencidas de cada tercero, hasta 50", () => {
+    const filas = Array.from({ length: 60 }, (_, i) => doc(i + 1, 10, "900000001", { diasVencidos: 100 + i }));
+    const [t] = obligacionesConMasDe(filas, CORTE, 90).terceros;
+    expect([t.cantidad, t.saldo, t.diasMaximo, t.obligaciones.length]).toEqual([60, 600, 159, 50]);
+    expect([t.obligaciones[0].dias, t.obligaciones[49].dias]).toEqual([159, 110]);
+  });
+
+  it("validarAuxiliarTercero las incluye, solo de las filas imputables, con los días de la alerta y sin sumar al contador", () => {
     const r = validarAuxiliarTercero({
       filas: [
         doc(1, 500, "900000001", { vencimiento: "2024-06-30" }),
@@ -256,7 +283,8 @@ describe("obligacionesConMasDe360Dias", () => {
       umbralNaturaleza: 50_000,
       fechaCorte: CORTE,
     });
-    expect(r.obligacionesAntiguas?.cantidad).toBe(1);
-    expect(r.total).toBe(1);
+    // Sin días del cliente rigen los de por defecto; es una alerta informativa y se cuenta aparte.
+    expect(r.obligacionesAntiguas).toMatchObject({ dias: 90, cantidad: 1 });
+    expect(r.total).toBe(0);
   });
 });

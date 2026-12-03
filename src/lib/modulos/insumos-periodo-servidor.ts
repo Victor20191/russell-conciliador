@@ -3,7 +3,7 @@ import "server-only";
 // Insumos del cruce de UN período que se comparten entre meses o se leen en vivo: el Consolidado
 // (memoria del cliente + asignación del período), las reglas del prevalidador, las clases por
 // centro y la homologación de cuentas de Nómina, el umbral del cruce por tercero, la tolerancia de la
-// cédula y las agrupadoras excluidas del balance. Con la conciliación del período EN FIRME salen de la copia congelada del
+// cédula, los días de la alerta de vencimiento y las agrupadoras excluidas del balance. Con la conciliación del período EN FIRME salen de la copia congelada del
 // cierre (`copia-cierre.ts`), así lo que se cambie desde otro mes no altera lo conciliado; si no, en
 // vivo, como siempre. Una sola puerta para la página, el cruce, las acciones y el Excel.
 import prisma from "@/lib/prisma";
@@ -14,6 +14,7 @@ import { insumosDesdeCopia, leerCopiaCierre, type OrigenCopiaCierre } from "@/li
 import type { FilaAsignacionPeriodo } from "./asignacion-periodo";
 import { cargarConsolidacionDelPeriodo, type FilaConsolidacionPeriodo } from "./asignacion-periodo-servidor";
 import { leerHomologacionNomina } from "./insumos-periodo-lectura";
+import { DIAS_ALERTA_CIERRES_ANTERIORES } from "./cartera/dias-alerta-vencimiento";
 import type { AgruparPorNomina } from "./nomina/agrupar-por";
 import type { ClaseNomina } from "./nomina/homologacion";
 
@@ -47,6 +48,8 @@ export type InsumosPeriodo = {
   toleranciaCedula: number | null;
   /** Del cierre: desde qué diferencia del detalle de Activos fijos se exigía marca. null = la vigente. */
   toleranciaDetalleActivos: number | null;
+  /** Del cierre: los días de la alerta de vencimiento (Cartera y CxP) con que se cerró. null = los del cliente. */
+  diasAlertaVencimiento: number | null;
   /** Del cierre: las cuentas agrupadoras que se excluyeron. null = calcularlas del balance. */
   agrupadorasExcluidas: Set<string> | null;
 };
@@ -85,6 +88,7 @@ export async function cargarInsumosPeriodo(p: {
       umbralDescuadre: desdeCopia.umbralDescuadre,
       toleranciaCedula: desdeCopia.toleranciaCedula,
       toleranciaDetalleActivos: desdeCopia.toleranciaDetalleActivos,
+      diasAlertaVencimiento: desdeCopia.diasAlertaVencimiento,
       agrupadorasExcluidas: desdeCopia.agrupadorasExcluidas,
     };
   }
@@ -96,5 +100,16 @@ export async function cargarInsumosPeriodo(p: {
     getCatalogoPrevalidador(),
     p.esNomina ? leerHomologacionNomina(prisma, p.clienteId, p.moduloCodigo) : Promise.resolve(null),
   ]);
-  return { cierre, consolidacion, catalogoPrevalidador, nomina, umbralDescuadre: null, toleranciaCedula: null, toleranciaDetalleActivos: null, agrupadorasExcluidas: null };
+  return {
+    cierre,
+    consolidacion,
+    catalogoPrevalidador,
+    nomina,
+    umbralDescuadre: null,
+    toleranciaCedula: null,
+    toleranciaDetalleActivos: null,
+    // Un cierre en firme sin copia (o con una inválida) es anterior a los días por cliente.
+    diasAlertaVencimiento: cierre ? DIAS_ALERTA_CIERRES_ANTERIORES : null,
+    agrupadorasExcluidas: null,
+  };
 }

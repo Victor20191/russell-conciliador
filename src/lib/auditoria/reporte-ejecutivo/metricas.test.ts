@@ -358,6 +358,7 @@ describe("agruparOperaciones", () => {
     expect(clasificarFamilia("APROBÓ ALERTA")).toBe("modulos");
     expect(clasificarFamilia("COMENTÓ ALERTA")).toBe("modulos");
     expect(clasificarFamilia("EDITÓ COMENTARIO DE ALERTA")).toBe("modulos");
+    expect(clasificarFamilia("QUITÓ COMENTARIO DE ALERTA")).toBe("modulos");
     expect(clasificarFamilia("CREÓ BORRADOR de balance")).toBe("balance");
   });
 

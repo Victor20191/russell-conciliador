@@ -74,7 +74,6 @@ function erroresDelReporte(d: DescriptorModulo): string[] {
 function motivosNoCierre(d: DescriptorModulo): string {
   const extra = [
     porTercero(d) ? "el cruce por tercero no disponible o diferencias por tercero sin marca" : null,
-    porTercero(d) ? "terceros con obligaciones de más de 360 días sin marcas que expliquen todo su saldo" : null,
     esNomina(d) ? "diferencias del control de deducciones sin marca" : null,
     esAfi(d) ? "depreciación sin emparejar con su activo (ninguna marca lo resuelve)" : null,
   ].filter(Boolean);
@@ -955,7 +954,6 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
                   "Cada alerta que lo exige tiene su comentario en Novedades.",
                   ...(porTercero(d) ? ["Un «Vencimiento imposible» tiene la aprobación, con comentario, del senior o gerente asignado al cliente."] : []),
                   ...(porTercero(d) ? ["El cruce por tercero está disponible y sus diferencias están explicadas por sus marcas."] : []),
-                  ...(porTercero(d) ? ["Cada tercero con obligaciones de más de 360 días tiene marcas que explican todo su saldo de más de 360 días."] : []),
                   ...(esNomina(d) ? ["El control de deducciones está explicado por sus marcas."] : []),
                   ...(esAfi(d) ? ["Toda depreciación está emparejada con su activo."] : []),
                 ],
@@ -1058,7 +1056,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
         proposito: esNomina(d)
           ? "Las alertas y validaciones del cargue. «Cédula con varios nombres» (la misma cédula con más de un nombre de empleado) no impide aprobar el borrador, pero exige un comentario para cerrar la conciliación."
           : porTercero(d)
-            ? "Las alertas y validaciones del cargue. Algunas alertas exigen un comentario para cerrar la conciliación. «Vencimiento imposible» (antes de 1990 o más de 30 años después del corte) exige además que ese comentario lo escriba, como aprobación, el senior o gerente asignado al cliente. «Obligaciones con más de 360 días» exige una marca por tercero."
+            ? "Las alertas y validaciones del cargue. Algunas alertas exigen un comentario para cerrar la conciliación. «Vencimiento imposible» (antes de 1990 o más de 30 años después del corte) exige además que ese comentario lo escriba, como aprobación, el senior o gerente asignado al cliente. «Obligaciones vencidas» se puede comentar por tercero y no impide cerrar."
             : "Las alertas y validaciones del cargue. Algunas alertas exigen un comentario para cerrar la conciliación.",
         etapas: [
           {
@@ -1084,26 +1082,45 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
             ],
           },
           {
-            titulo: "Obligaciones con más de 360 días",
+            titulo: "Obligaciones vencidas",
             aplica: porTercero,
             acciones: [
               {
-                nombre: "Poner marca · Otra marca",
+                nombre: "Consultar las obligaciones vencidas",
                 queHace:
-                  "La tarjeta lista, por tercero, las obligaciones vencidas hace más de 360 días a la fecha de corte: se miden desde su vencimiento o, si el archivo no lo trae, por sus días vencidos o por el saldo en rangos de edad de más de 360 días («Más de 360», «361 - 720»). Los saldos a favor del tercero no cuentan, y un rango abierto que empieza antes («Más de 90») se informa como saldo que no se pudo medir. La flecha del tercero muestra sus obligaciones. Cada tercero exige marca, sin importar el saldo: el monto que explica (viene propuesto con lo que falta), detalle obligatorio, referencia al anexo y hasta 5 soportes de 10 MB. Un tercero puede llevar varias marcas, cada una con su monto. Su detalle se lee al pie de la tarjeta, y en las observaciones de las otras pestañas con el enlace «Ver en Novedades».",
-                regla: REGLAS.editarModulo,
+                  "La tarjeta «Obligaciones con más de N días de vencidas» lista, por tercero, las obligaciones vencidas hace más días de los que dice la ficha del cliente («Días de vencimiento para alertar»). Se miden a la fecha de corte desde su vencimiento o, si el archivo no lo trae, por sus días vencidos o por el saldo en los rangos de edad que empiezan después de esos días. Los saldos a favor del tercero no cuentan. Se busca por NIT o nombre y se filtra por «Sin comentario» o «Con comentario»; la flecha del tercero muestra sus obligaciones, hasta 50, de la más vencida a la menos.",
+                regla: REGLAS.verModulo,
                 aplica: porTercero,
                 condiciones: [
-                  "Para cerrar, entre todas las marcas del tercero tienen que explicar su saldo de más de 360 días al centavo; si el saldo cambia con otra versión, queda «Por explicar».",
-                  "No con la conciliación en firme.",
+                  "Es una alerta informativa: no exige nada y no impide cerrar la conciliación.",
+                  "Un rango de edad que empieza antes de esos días y sigue después se informa como saldo que no se pudo medir.",
+                  "Con la conciliación en firme se ve con los días que regían al cerrarla, aunque la ficha del cliente cambie.",
                 ],
-                fuente: { archivo: ACCIONES_MODULOS, funcion: "guardarMarcaCruce" },
               },
               {
-                nombre: "Editar la marca · Retirar la marca",
-                queHace: "Cambia una marca (también su monto) o la retira junto con sus soportes. Una marca cuyo tercero ya no tiene obligaciones de más de 360 días queda al pie de la tarjeta, no cuenta para el cierre y se puede retirar.",
+                nombre: "Comentar · Comentar seleccionados",
+                queHace:
+                  "Deja un comentario en un tercero («Comentar») o el mismo en varios: se marcan sus casillas, las de la página o todos los filtrados, y se usa «Comentar seleccionados». Los terceros que ya tenían comentario quedan con el nuevo. El comentario se conserva al cargar otra versión y, si cambian las obligaciones o el saldo del tercero, lo indica.",
+                regla: REGLAS.comentarAlertaModulo,
+                aplica: porTercero,
+                condiciones: ["De 10 a 2.000 caracteres.", "No con la conciliación en firme."],
+                fuente: { archivo: "src/lib/conciliacion/verificar-bloqueo.ts", funcion: "autorizarComentarioAlertaModulo" },
+              },
+              {
+                nombre: "Editar el comentario · Quitar el comentario",
+                queHace: "El lápiz lo edita y la papelera lo quita, por tercero. El texto anterior queda en la auditoría.",
+                regla: REGLAS.comentarAlertaModulo,
+                aplica: porTercero,
+                condiciones: ["No con la conciliación en firme."],
+                fuente: { archivo: "src/lib/conciliacion/verificar-bloqueo.ts", funcion: "autorizarComentarioAlertaModulo" },
+              },
+              {
+                nombre: "Retirar la marca",
+                queHace: "Las marcas de auditoría que tenga un tercero en esta alerta se leen al pie de la tarjeta, cuentan como su comentario y se pueden retirar junto con sus soportes. No se ponen marcas nuevas aquí.",
                 regla: REGLAS.editarModulo,
                 aplica: porTercero,
+                condiciones: ["No con la conciliación en firme."],
+                fuente: { archivo: ACCIONES_MODULOS, funcion: "quitarMarcaCruce" },
               },
             ],
           },

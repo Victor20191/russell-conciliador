@@ -230,6 +230,9 @@ model Client {
   /// Régimen Simple de Tributación (Sí/No). Por defecto No; es dato operativo del cliente: lo
   /// cambia quien guarda el sector (`clientes:editar` en su cartera).
   regimenSimple   Boolean            @default(false) @map("regimen_simple_tributacion")
+  /// Cartera y CxP: una obligación vencida hace MÁS de estos días al corte sale en la alerta de
+  /// Novedades (informa, no impide cerrar). Dato operativo, como el Régimen Simple.
+  diasAlertaVencimiento Int          @default(90) @map("dias_alerta_vencimiento")
   modules         ClientModule[]
   dianForms       ClientDianForm[]
   reconciliations Reconciliation[]
@@ -1492,7 +1495,8 @@ model ComentarioAlertaModulo {
   clienteId      Int      @map("cliente_id")
   moduloCodigo   String   @map("modulo_codigo")
   periodo        String   @map("periodo")
-  /// Tipo de alerta (`TipoAlertaComentario`): «valores_negativos», «costo_uno»…
+  /// Tipo de alerta (`TipoAlertaComentario`): «valores_negativos», «costo_uno»… Cartera y CxP: el
+  /// comentario (opcional) de un tercero con obligaciones vencidas va con «obligacion_vencida:<clave>».
   tipo           String   @map("tipo")
   comentario     String   @map("comentario")
   /// Ítems que tenían la alerta cuando se escribió (o se confirmó) el comentario.

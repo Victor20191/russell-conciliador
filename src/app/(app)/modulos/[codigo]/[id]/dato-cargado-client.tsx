@@ -263,11 +263,11 @@ import {
   type ObservacionDeMarca,
   type RelacionMarcaTercerosVm,
   type FilaControlMarcada,
-  type ObligacionesAntiguasMarcadas,
   type FilaCruceMarcada,
   type HijoModuloSinCuenta,
   type ResumenMarcas,
 } from "@/lib/modulos/marcas-cruce";
+import type { ObligacionesAntiguasComentadas } from "@/lib/modulos/cartera/comentarios-obligaciones";
 import { MAX_JUSTIFICACION_DESBLOQUEO, MIN_JUSTIFICACION_DESBLOQUEO } from "@/lib/conciliacion/cuentas-bloqueo";
 import { useAnunciarPestanaAyuda } from "@/components/ayuda/contexto";
 import type { TabCargue } from "./tabs";
@@ -433,8 +433,10 @@ export type NovedadesVm = {
   puedeAprobarAlertas?: boolean;
   /** Activos fijos: validaciones por activo (negativos, neto del archivo vs calculado, lados). */
   activos?: ValidacionesActivos | null;
-  /** Cartera y CxP: terceros con obligaciones de más de 360 días, con sus marcas. */
-  obligacionesAntiguas?: ObligacionesAntiguasMarcadas | null;
+  /** Cartera y CxP: terceros con obligaciones vencidas hace más días que los de la ficha del cliente, con sus comentarios. */
+  obligacionesAntiguas?: ObligacionesAntiguasComentadas | null;
+  /** Esos días son los del cierre (conciliación en firme), no los vigentes del cliente. */
+  obligacionesDelCierre?: boolean;
 };
 export type VersionModuloVm = {
   id: number;
@@ -754,6 +756,8 @@ export default function DatoCargadoClient({
   );
   const filasNovedad = new Set([...novedades.negativos, ...novedades.descuadres, ...(novedades.alertasCosto ?? [])].map((n) => n.filaNum));
   const alertas = filasNovedad.size + (novedades.tercero?.total ?? 0);
+  // Aparte y en azul claro: la alerta de obligaciones vencidas informa, no hay que resolverla.
+  const obligacionesSinComentario = novedades.obligacionesAntiguas ? novedades.obligacionesAntiguas.terceros.length - novedades.obligacionesAntiguas.atendidos : 0;
   const tabs: TabId[] = [
     "consolidado",
     "detalle",
@@ -801,8 +805,8 @@ export default function DatoCargadoClient({
       const fila = filasAntiguasMarcadas.get(m.llave);
       return {
         ...m,
-        etiqueta: `Obligaciones de más de 360 días · ${etiquetaTerceroAntiguo(fila ?? { clave: m.llave, nombre: null })}`,
-        // Se ve, se edita y se retira en su tarjeta de Novedades (también si el tercero ya no está).
+        etiqueta: `Obligaciones vencidas · ${etiquetaTerceroAntiguo(fila ?? { clave: m.llave, nombre: null })}`,
+        // Se lee y se retira en su tarjeta de Novedades (también si el tercero ya no está).
         destino: {
           etiqueta: "Novedades",
           ir: () => {
@@ -867,6 +871,11 @@ export default function DatoCargadoClient({
             >
               {etiquetaTab(t)}
               {t === "novedades" && alertas > 0 && <span className="ml-1.5 rounded-full bg-err-100 px-1.5 text-[10px] font-bold text-err-700">{alertas}</span>}
+              {t === "novedades" && obligacionesSinComentario > 0 && (
+                <span title="Terceros con obligaciones vencidas sin comentario (no impiden cerrar)" className="ml-1 rounded-full bg-info-100 px-1.5 text-[10px] font-bold text-info-700">
+                  {obligacionesSinComentario.toLocaleString("es-CO")}
+                </span>
+              )}
               {t === "versiones" && <span className="ml-1.5 rounded-full bg-ink-100 px-1.5 text-[10px] font-bold text-ink-600">{versiones.length}</span>}
             </button>
           ))}
@@ -5163,7 +5172,7 @@ function NovedadesTab({
   titulo?: string | null;
   encabezadoId: number;
   comentarios: Record<string, number>;
-  /** Poner y retirar marcas (las de las obligaciones de más de 360 días). */
+  /** Retirar las marcas que se pusieron cuando las obligaciones vencidas las exigían. */
   puedeEditar: boolean;
 }) {
   return (
@@ -5179,7 +5188,14 @@ function NovedadesTab({
         />
       )}
       {novedades.obligacionesAntiguas && (
-        <ObligacionesAntiguasCard datos={novedades.obligacionesAntiguas} encabezadoId={encabezadoId} comentarios={comentarios} puedeEditar={puedeEditar} />
+        <ObligacionesAntiguasCard
+          datos={novedades.obligacionesAntiguas}
+          encabezadoId={encabezadoId}
+          comentarios={comentarios}
+          puedeEditar={puedeEditar}
+          puedeComentar={novedades.puedeComentarAlertas === true}
+          enFirme={novedades.obligacionesDelCierre === true}
+        />
       )}
       {novedades.validacionArchivo && (
         <Card className="p-4">

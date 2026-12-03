@@ -6,8 +6,8 @@
 // emparejamientos, fecha de corte, agrupar por) queda inmutable con la conciliación en
 // firme por las protecciones de las acciones. Pero varios insumos son del CLIENTE o de la
 // plataforma y se comparten entre meses: la memoria del Consolidado, las clases por centro y la
-// homologación de cuentas de Nómina, las reglas del prevalidador, el umbral del cruce por tercero y
-// qué cuentas del balance son agrupadoras. Cambiarlos desde otro mes alteraba una conciliación
+// homologación de cuentas de Nómina, las reglas del prevalidador, el umbral del cruce por tercero, los
+// días de la alerta de vencimiento del cliente y qué cuentas del balance son agrupadoras. Cambiarlos desde otro mes alteraba una conciliación
 // cerrada. Al cerrar se guarda aquí lo que el cruce evaluó, y mientras el cierre esté en firme el
 // cruce, el Consolidado y el Excel del período leen esta copia.
 import { createHash } from "node:crypto";
@@ -16,6 +16,7 @@ import type { FilaAsignacionPeriodo } from "@/lib/modulos/asignacion-periodo";
 import type { FilaConsolidacionPeriodo } from "@/lib/modulos/asignacion-periodo-lectura";
 import { esAgruparPor, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import { esClaseNomina, type ClaseNomina } from "@/lib/modulos/nomina/homologacion";
+import { DIAS_ALERTA_CIERRES_ANTERIORES, esDiasAlertaVencimiento } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
 
 export const VERSION_COPIA_CIERRE = 1;
 
@@ -51,6 +52,11 @@ export type CopiaCierreV1 = {
    * marca (`afi_detalle`). Ausente en las copias anteriores (17/Oct/2026): la regla no existía.
    */
   toleranciaDetalleActivos?: number;
+  /**
+   * Cartera y CxP: días de vencimiento de la alerta del cliente al cerrar. Ausente en las copias
+   * anteriores al campo de la ficha (3/Dic/2026): regían 360 para todos.
+   */
+  diasAlertaVencimiento?: number;
   /** SHA-256 del contenido (sin origen, fecha ni la propia huella). */
   huella: string;
 };
@@ -64,6 +70,8 @@ export type InsumosCopiaCierre = {
   toleranciaCedula: number;
   /** Infinito en las copias anteriores al parámetro: el detalle nunca exigía marca. */
   toleranciaDetalleActivos: number;
+  /** Los 360 de siempre en las copias anteriores al campo de la ficha. */
+  diasAlertaVencimiento: number;
 };
 
 const comparar = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -106,6 +114,7 @@ export function construirCopiaCierre(p: {
   umbralDescuadre: number | null;
   toleranciaCedula?: number;
   toleranciaDetalleActivos?: number;
+  diasAlertaVencimiento?: number;
 }): CopiaCierreV1 {
   const contenido = {
     version: 1 as const,
@@ -149,6 +158,7 @@ export function construirCopiaCierre(p: {
     // anterior al parámetro conserva la suya.
     toleranciaCedula: p.toleranciaCedula,
     toleranciaDetalleActivos: p.toleranciaDetalleActivos,
+    diasAlertaVencimiento: p.diasAlertaVencimiento,
   };
   return { ...contenido, origen: p.origen, tomadaEn: p.tomadaEn.toISOString(), huella: huellaCopiaCierre(contenido) };
 }
@@ -214,6 +224,7 @@ export function leerCopiaCierre(json: unknown, moduloCodigo: string): LecturaCop
     && (c.umbralDescuadre === null || (typeof c.umbralDescuadre === "number" && Number.isFinite(c.umbralDescuadre)))
     && (c.toleranciaCedula === undefined || (typeof c.toleranciaCedula === "number" && Number.isFinite(c.toleranciaCedula) && c.toleranciaCedula >= 0))
     && (c.toleranciaDetalleActivos === undefined || (typeof c.toleranciaDetalleActivos === "number" && Number.isFinite(c.toleranciaDetalleActivos) && c.toleranciaDetalleActivos >= 0))
+    && (c.diasAlertaVencimiento === undefined || esDiasAlertaVencimiento(c.diasAlertaVencimiento))
     && esTexto(c.huella);
   if (!valida) return { ok: false, motivo: "invalida" };
   const copia = json as CopiaCierreV1;
@@ -253,6 +264,7 @@ export function insumosDesdeCopia(copia: CopiaCierreV1): InsumosCopiaCierre {
     umbralDescuadre: copia.umbralDescuadre,
     toleranciaCedula: copia.toleranciaCedula ?? 0,
     toleranciaDetalleActivos: copia.toleranciaDetalleActivos ?? Number.POSITIVE_INFINITY,
+    diasAlertaVencimiento: copia.diasAlertaVencimiento ?? DIAS_ALERTA_CIERRES_ANTERIORES,
   };
 }
 

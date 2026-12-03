@@ -11,7 +11,7 @@ export const FICHA_CLIENTES: FichaAyuda = {
   proposito:
     "Los clientes de la firma con su tipo, aplicativos, módulos y responsables. Todos los consultan; cada quien edita según su papel en el cliente.",
   antesDeEmpezar: [
-    "Hay dos niveles de edición: los datos operativos (sector, Régimen Simple de Tributación, aplicativos, módulos y DIAN) y la ficha completa (razón social, NIT, tipo, socio y responsables).",
+    "Hay dos niveles de edición: los datos operativos (sector, Régimen Simple de Tributación, días de vencimiento para alertar, aplicativos, módulos y DIAN) y la ficha completa (razón social, NIT, tipo, socio y responsables).",
     "Un cliente que no está en tu cartera se abre solo para consultar.",
   ],
   etapas: [
@@ -24,7 +24,7 @@ export const FICHA_CLIENTES: FichaAyuda = {
           regla: REGLAS.verClientes,
         },
         { nombre: "Abrir el cliente", queHace: "Al hacer clic en el nombre o el NIT se abre su información.", regla: REGLAS.verClientes },
-        { nombre: "Exportar a Excel", queHace: "Descarga todos los clientes con su configuración, incluida la marca «Excepción · Sin terceros» con su visto bueno.", regla: REGLAS.verClientes },
+        { nombre: "Exportar a Excel", queHace: "Descarga todos los clientes con su configuración, incluidos los días de alerta de vencimiento y la marca «Excepción · Sin terceros» con su visto bueno.", regla: REGLAS.verClientes },
       ],
     },
     {
@@ -33,10 +33,11 @@ export const FICHA_CLIENTES: FichaAyuda = {
         {
           nombre: "Datos operativos",
           queHace:
-            "Sector, Régimen Simple de Tributación (Sí o No), aplicativos por proceso (Contabilidad, Nómina, Inventarios y Activos fijos; varios por proceso), módulos del cliente y DIAN con sus formatos y, en IVA, su periodicidad de presentación (Retención en la fuente es siempre mensual). Se guarda con «Guardar».",
+            "Sector, Régimen Simple de Tributación (Sí o No), «Días de vencimiento para alertar (Cartera y CxP)», aplicativos por proceso (Contabilidad, Nómina, Inventarios y Activos fijos; varios por proceso), módulos del cliente y DIAN con sus formatos y, en IVA, su periodicidad de presentación (Retención en la fuente es siempre mensual). Se guarda con «Guardar».",
           regla: REGLAS.editarClienteOperativo,
           condiciones: [
             "El Régimen Simple de Tributación viene en No para todos los clientes, también los nuevos y los importados desde Excel; quien lo marca en Sí lo deja en la auditoría.",
+            "Los días de vencimiento para alertar son un entero de 1 a 3.650 y vienen en 90. Novedades de Cartera y Cuentas por pagar avisa, por tercero, de las obligaciones vencidas hace más de esos días. El cambio queda en la auditoría y rige para las conciliaciones abiertas; las que están en firme conservan los días con que se cerraron.",
             "Con el Régimen Simple en Sí, el cliente aparece primero en «Nueva revisión» de Impuestos · DIAN › RST - Anticipos bimestrales. Si se crea una revisión de anticipos de un cliente en No, se confirma allí y su ficha queda en Sí.",
           ],
           fuente: { archivo: `${ACCIONES}/clients.ts`, funcion: "updateClient" },

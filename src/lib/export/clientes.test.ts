@@ -26,6 +26,7 @@ const CLIENTES: FilaClienteExport[] = [
     erpName: "SIESA",
     sectorName: "Comercio",
     regimenSimple: true,
+    diasAlertaVencimiento: 45,
     socio: "Socio Uno",
     gerente: "Gerente Uno",
     senior: "Senior Uno",
@@ -78,6 +79,7 @@ test("exporta una hoja Clientes con encabezados, estado de módulos y DIAN", asy
     "ERP · CONT · Contabilidad",
     "ERP · NOM · Nómina",
     "Régimen Simple",
+    "Días de alerta de vencimiento",
     "Socio (firma)",
     "Staff (ejecuta)",
     "Inventarios",
@@ -102,6 +104,9 @@ test("exporta una hoja Clientes con encabezados, estado de módulos y DIAN", asy
   expect(cel(2, "DIAN · Retención en la fuente (F-350)")).toBe("No");
   expect(cel(2, "Staff (ejecuta)")).toBe("Staff Dos; Staff Uno");
   expect(cel(2, "Régimen Simple")).toBe("Sí");
+  // Cada cliente con los suyos; sin dato, los de por defecto.
+  expect(cel(2, "Días de alerta de vencimiento")).toBe(45);
+  expect(cel(3, "Días de alerta de vencimiento")).toBe(90);
 
   // Cliente B (fila 3): sin ERP, módulo pendiente, sin socio; sin dato de Régimen Simple = No.
   expect(cel(3, "Régimen Simple")).toBe("No");

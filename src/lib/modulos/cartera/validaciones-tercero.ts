@@ -18,6 +18,7 @@
 //  - Fecha de corte y días: la fecha a la que el archivo calculó sus días vencidos cuando no es
 //    la del cargue, los documentos cuyos días no corresponden al corte, los que están en un
 //    balde de edad que no es el suyo y los vencimientos imposibles.
+//  - Obligaciones vencidas: las que pasan de los días de la alerta de la ficha del cliente.
 import { claveNit } from "@/lib/nit";
 import { controlesFormatoCartera, diferenciasEdadesVsTotal, nivelDeFilas, tipoFormatoDeFilas, type ControlesFormatoCartera, type DiferenciaEdadesFila } from "./controles-formato";
 import { leerEdades } from "./detalle-cartera";
@@ -27,9 +28,12 @@ import { claveSinNit } from "./tercero-cartera";
 import type { NivelCartera } from "./saldos-tercero";
 import type { FormatoArchivoCartera, TipoFormatoCartera } from "./tipo-formato";
 import { nombreComparable, type ResumenCruceTerceroCartera } from "./cruce-tercero-cartera";
+import { DIAS_ALERTA_VENCIMIENTO_DEFECTO } from "./dias-alerta-vencimiento";
 
 /** Filas que se listan por validación; el conteo sí es completo. */
 const MAX_FILAS = 200;
+/** Obligaciones que se listan por tercero (las más vencidas): con pocos días un cargue tiene miles. */
+const MAX_OBLIGACIONES_TERCERO = 50;
 /** Holgura en días entre lo que dice el archivo y lo que da el corte (el ERP puede contar el día). */
 const TOLERANCIA_DIAS = 1;
 
@@ -78,10 +82,7 @@ export type EdadFueraDeRango = {
 
 export type VencimientoAtipico = { filaNum: number; tercero: string; documento: string | null; vencimiento: string };
 
-/** Días vencidos al corte desde los que una obligación es antigua: con más de 360 exige marca. */
-export const DIAS_OBLIGACION_ANTIGUA = 360;
-
-/** Una obligación con más de 360 días vencida al corte. */
+/** Una obligación vencida al corte hace más días que los de la alerta del cliente. */
 export type ObligacionAntigua = {
   filaNum: number;
   documento: string | null;
@@ -90,31 +91,35 @@ export type ObligacionAntigua = {
   dias: number | null;
   /** Rango(s) de edad del archivo de donde sale el saldo, cuando la fila no trae vencimiento ni días. */
   rango: string | null;
-  /** Saldo de la obligación con más de 360 días. */
+  /** Saldo de la obligación que pasa de esos días. */
   valor: number;
 };
 
-/** Un tercero con obligaciones de más de 360 días: el renglón que exige marca. */
+/** Un tercero con obligaciones que pasan de los días de la alerta: el renglón que se comenta. */
 export type TerceroObligacionesAntiguas = {
   clave: string;
   nombre: string | null;
-  /** Obligaciones (filas del archivo) con saldo de más de 360 días. */
+  /** Obligaciones (filas del archivo) con saldo que pasa de los días de la alerta. */
   cantidad: number;
-  /** Σ de ese saldo: la cifra que explican sus marcas. */
+  /** Σ de ese saldo. */
   saldo: number;
-  /** Las primeras, para listarlas. */
+  /** Días de la más vencida; null si solo se conocen por rango de edad. */
+  diasMaximo: number | null;
+  /** Las más vencidas, para listarlas. */
   obligaciones: ObligacionAntigua[];
 };
 
-/** Las obligaciones con más de 360 días del cargue, por tercero (de mayor a menor saldo). */
+/** Las obligaciones del cargue que pasan de los días de la alerta, por tercero (de mayor a menor saldo). */
 export type ObligacionesAntiguas = {
+  /** Días con que se midieron: los del cliente (o los del cierre, con la conciliación en firme). */
+  dias: number;
   /** Obligaciones en total. */
   cantidad: number;
   saldo: number;
   terceros: TerceroObligacionesAntiguas[];
   /**
-   * Saldo en un rango abierto que empieza antes de los 360 días («Más de 90»), en filas sin
-   * vencimiento ni días: no se puede saber si pasa de 360. Se informa; no exige marca.
+   * Saldo en un rango que tiene días de un lado y del otro del límite («Más de 60» o «61 a 120» con
+   * 90), en filas sin vencimiento ni días: no se puede saber cuánto pasa. Se informa aparte.
    */
   sinMedir: { cantidad: number; saldo: number; rangos: string[] };
 };
@@ -134,9 +139,9 @@ export type ValidacionesTercero = {
   diasVsCorte: Lista<DiferenciaDias>;
   edadVsCorte: Lista<EdadFueraDeRango>;
   vencimientosAtipicos: Lista<VencimientoAtipico>;
-  /** Obligaciones con más de 360 días vencidas al corte: cada tercero exige marca para cerrar. */
+  /** Obligaciones que pasan de los días de la alerta del cliente: informan y admiten comentario. */
   obligacionesAntiguas?: ObligacionesAntiguas;
-  /** Alertas en total, para el contador de la pestaña. */
+  /** Alertas en total, para el contador de la pestaña (las obligaciones vencidas se cuentan aparte). */
   total: number;
 };
 
@@ -237,25 +242,26 @@ export function vencimientosImposibles(filas: readonly FilaReporteTercero[], fec
 const terceroDeFila = (f: FilaReporteTercero) => texto(f.datos.nombre) ?? f.nitCanonico ?? texto(f.datos.nit) ?? "—";
 
 /**
- * ¿El rango de edad es todo de más de 360 días? «Más de 360», «360+», «361 - 720». Un rango
- * abierto que empieza antes («Más de 90», «181+») mezcla obligaciones de un lado y del otro.
+ * ¿El rango de edad pasa todo de `dias`? Con 90: «Más de 90», «90+», «91 - 180». Un rango que
+ * empieza antes y sigue después («Más de 60», «61 a 120») mezcla obligaciones de un lado y del otro.
  */
-export function rangoDeObligacionAntigua(rotulo: RotuloEdad): boolean {
-  return rotulo.clase === "vencido" && rotulo.desde != null && rotulo.desde >= DIAS_OBLIGACION_ANTIGUA;
+export function rangoDeObligacionAntigua(rotulo: RotuloEdad, dias: number): boolean {
+  return rotulo.clase === "vencido" && rotulo.desde != null && rotulo.desde >= dias;
 }
 
-/** Rango abierto que empieza antes de los 360 días: su saldo no se puede medir contra ellos. */
-const rangoAbiertoSinMedir = (rotulo: RotuloEdad): boolean =>
-  rotulo.clase === "vencido" && rotulo.desde != null && rotulo.desde < DIAS_OBLIGACION_ANTIGUA && rotulo.hasta == null;
+/** Rango que empieza antes del límite y sigue después (abierto o cerrado): su saldo no se puede medir. */
+const rangoSinMedir = (rotulo: RotuloEdad, dias: number): boolean =>
+  rotulo.clase === "vencido" && rotulo.desde != null && rotulo.desde < dias && (rotulo.hasta == null || rotulo.hasta > dias);
 
 /**
- * OBLIGACIONES CON MÁS DE 360 DÍAS vencidas al corte, por tercero. Cada fila se mide con lo mejor
- * que trae: el vencimiento contra la fecha de corte; sin vencimiento, los días vencidos del archivo;
- * sin ninguno, el saldo en sus rangos de edad de más de 360 días. Un saldo a favor del tercero no
- * envejece, y el vencimiento imposible tiene su propia alerta. Toda obligación con saldo cuenta:
- * cada tercero exige una marca que explique su saldo de más de 360 días para cerrar.
+ * OBLIGACIONES VENCIDAS HACE MÁS DE `diasAlerta` DÍAS al corte, por tercero. Los días son los de la
+ * ficha del cliente. Cada fila se mide con lo mejor que trae: el vencimiento contra la fecha de corte;
+ * sin vencimiento, los días vencidos del archivo; sin ninguno, el saldo en sus rangos de edad que
+ * pasan de esos días. Un saldo a favor del tercero no envejece, y el vencimiento imposible tiene su
+ * propia alerta. Toda obligación con saldo cuenta. La alerta informa y admite un comentario por
+ * tercero: no impide cerrar.
  */
-export function obligacionesConMasDe360Dias(filas: readonly FilaReporteTercero[], fechaCorte: string | null): ObligacionesAntiguas {
+export function obligacionesConMasDe(filas: readonly FilaReporteTercero[], fechaCorte: string | null, diasAlerta: number): ObligacionesAntiguas {
   const porTercero = new Map<string, TerceroObligacionesAntiguas>();
   const sinMedir = { cantidad: 0, saldo: 0, rangos: new Set<string>() };
   let cantidad = 0;
@@ -268,19 +274,19 @@ export function obligacionesConMasDe360Dias(filas: readonly FilaReporteTercero[]
     if (vencimiento && fechaCorte) {
       if (esVencimientoImposible(vencimiento, fechaCorte)) continue;
       const dias = diasEntre(vencimiento, fechaCorte);
-      if (f.valor > 0 && dias > DIAS_OBLIGACION_ANTIGUA) obligacion = { filaNum: f.filaNum, documento, vencimiento, dias, rango: null, valor: redondear(f.valor) };
+      if (f.valor > 0 && dias > diasAlerta) obligacion = { filaNum: f.filaNum, documento, vencimiento, dias, rango: null, valor: redondear(f.valor) };
     } else if (diasArchivo != null && Number.isInteger(diasArchivo)) {
-      if (f.valor > 0 && diasArchivo > DIAS_OBLIGACION_ANTIGUA) obligacion = { filaNum: f.filaNum, documento, vencimiento, dias: diasArchivo, rango: null, valor: redondear(f.valor) };
+      if (f.valor > 0 && diasArchivo > diasAlerta) obligacion = { filaNum: f.filaNum, documento, vencimiento, dias: diasArchivo, rango: null, valor: redondear(f.valor) };
     } else {
       let antiguo = 0;
       const rangos: string[] = [];
       for (const [etiqueta, importe] of Object.entries(leerEdades(f.datos) ?? {})) {
         const rotulo = esRotuloEdad(etiqueta);
         if (!rotulo || importe === 0) continue;
-        if (rangoDeObligacionAntigua(rotulo)) {
+        if (rangoDeObligacionAntigua(rotulo, diasAlerta)) {
           antiguo += importe;
           rangos.push(etiqueta);
-        } else if (rangoAbiertoSinMedir(rotulo) && importe > 0) {
+        } else if (rangoSinMedir(rotulo, diasAlerta) && importe > 0) {
           sinMedir.cantidad += 1;
           sinMedir.saldo += importe;
           sinMedir.rangos.add(etiqueta);
@@ -290,19 +296,21 @@ export function obligacionesConMasDe360Dias(filas: readonly FilaReporteTercero[]
     }
     if (!obligacion) continue;
     const clave = f.nitCanonico ?? claveSinNit(texto(f.datos.nombre)) ?? `fila:${f.filaNum}`;
-    const tercero = porTercero.get(clave) ?? { clave, nombre: texto(f.datos.nombre), cantidad: 0, saldo: 0, obligaciones: [] };
+    const tercero = porTercero.get(clave) ?? { clave, nombre: texto(f.datos.nombre), cantidad: 0, saldo: 0, diasMaximo: null, obligaciones: [] };
     tercero.cantidad += 1;
     tercero.saldo = redondear(tercero.saldo + obligacion.valor);
     if (!tercero.nombre) tercero.nombre = texto(f.datos.nombre);
-    if (tercero.obligaciones.length < MAX_FILAS) tercero.obligaciones.push(obligacion);
+    if (obligacion.dias != null) tercero.diasMaximo = Math.max(tercero.diasMaximo ?? 0, obligacion.dias);
+    tercero.obligaciones.push(obligacion);
     porTercero.set(clave, tercero);
     cantidad += 1;
     saldo = redondear(saldo + obligacion.valor);
   }
   const terceros = [...porTercero.values()]
-    .map((t) => ({ ...t, obligaciones: t.obligaciones.sort((a, b) => (b.dias ?? Infinity) - (a.dias ?? Infinity) || b.valor - a.valor) }))
+    .map((t) => ({ ...t, obligaciones: t.obligaciones.sort((a, b) => (a.dias === b.dias ? 0 : (b.dias ?? Infinity) - (a.dias ?? Infinity)) || b.valor - a.valor).slice(0, MAX_OBLIGACIONES_TERCERO) }))
     .sort((a, b) => b.saldo - a.saldo || a.clave.localeCompare(b.clave));
   return {
+    dias: diasAlerta,
     cantidad,
     saldo,
     terceros,
@@ -325,6 +333,8 @@ export function validarAuxiliarTercero(input: {
   /** null o ausente = cargue anterior: el tipo se deduce de las filas. */
   formatos?: readonly FormatoArchivoCartera[] | null;
   tipoDeducido?: TipoFormatoCartera;
+  /** Días de vencimiento de la alerta del cliente (o los del cierre); sin ellos, los de por defecto. */
+  diasAlertaVencimiento?: number;
 }): ValidacionesTercero {
   const imputables = input.filas.filter((f) => f.imputable);
   const terceroDe = terceroDeFila;
@@ -427,8 +437,8 @@ export function validarAuxiliarTercero(input: {
   }
   const corteDeducido = fechaCorte && deducido && deducido.fecha !== fechaCorte ? deducido : null;
 
-  // ===== Obligaciones con más de 360 días ===== (exigen marca por tercero para cerrar)
-  const antiguas = obligacionesConMasDe360Dias(imputables, fechaCorte);
+  // ===== Obligaciones vencidas hace más días que los de la alerta del cliente =====
+  const antiguas = obligacionesConMasDe(imputables, fechaCorte, input.diasAlertaVencimiento ?? DIAS_ALERTA_VENCIMIENTO_DEFECTO);
 
   return {
     formato,
@@ -446,6 +456,6 @@ export function validarAuxiliarTercero(input: {
     vencimientosAtipicos: atipicos,
     obligacionesAntiguas: antiguas,
     total: edades.cantidad + (formato.documentosVsCliente?.diferencias.cantidad ?? 0) + repetidos.length + colisiones.length + contrarios.length
-      + (corteDeducido ? 1 : 0) + diasVsCorte.cantidad + edadVsCorte.cantidad + atipicos.cantidad + antiguas.cantidad,
+      + (corteDeducido ? 1 : 0) + diasVsCorte.cantidad + edadVsCorte.cantidad + atipicos.cantidad,
   };
 }

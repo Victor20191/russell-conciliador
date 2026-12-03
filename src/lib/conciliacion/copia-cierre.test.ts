@@ -152,6 +152,20 @@ describe("copia congelada del cierre", () => {
     expect(insumosDesdeCopia(nueva.copia).toleranciaDetalleActivos).toBe(10_000);
   });
 
+  it("Cartera y CxP: congela los días de la alerta de vencimiento; una copia anterior se sigue leyendo con 360", () => {
+    const vieja = leerCopiaCierre(JSON.parse(JSON.stringify(construirCopiaCierre(base()))), "NOM");
+    if (!vieja.ok) throw new Error("copia inválida");
+    expect("diasAlertaVencimiento" in vieja.copia).toBe(false);
+    expect(insumosDesdeCopia(vieja.copia).diasAlertaVencimiento).toBe(360);
+    const guardada = JSON.parse(JSON.stringify(construirCopiaCierre({ ...base(), diasAlertaVencimiento: 45 })));
+    const nueva = leerCopiaCierre(guardada, "NOM");
+    if (!nueva.ok) throw new Error("copia inválida");
+    expect(insumosDesdeCopia(nueva.copia).diasAlertaVencimiento).toBe(45);
+    // Cambiarlos después invalida la copia: están en la huella.
+    expect(leerCopiaCierre({ ...guardada, diasAlertaVencimiento: 90 }, "NOM")).toEqual({ ok: false, motivo: "invalida" });
+    expect(leerCopiaCierre({ ...guardada, diasAlertaVencimiento: 0 }, "NOM")).toEqual({ ok: false, motivo: "invalida" });
+  });
+
   it("describe de dónde salen los insumos", () => {
     const fmt = (iso: string) => iso.slice(0, 10);
     expect(descripcionCopiaCierre({ origen: "cierre", tomadaEn: "2026-10-14T15:00:00Z" }, fmt)).toBe("Insumos congelados al cerrar (2026-10-14).");

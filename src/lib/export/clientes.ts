@@ -13,6 +13,7 @@ import ExcelJS from "exceljs";
 import { EXCEL, escribirLibroMarca } from "./marca-excel";
 import { fmtDate } from "@/lib/format";
 import { PROCESOS_ERP, type CodigoProcesoErp } from "@/lib/erp-procesos";
+import { DIAS_ALERTA_VENCIMIENTO_DEFECTO } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
 
 /** Una fila de cliente ya resuelta para exportar (sin dependencias de Prisma). */
 export type FilaClienteExport = {
@@ -25,6 +26,8 @@ export type FilaClienteExport = {
   sectorName: string | null;
   /** Régimen Simple de Tributación (sin dato = No). */
   regimenSimple?: boolean;
+  /** Cartera y CxP: días de vencimiento desde los que alerta una obligación (sin dato = los de por defecto). */
+  diasAlertaVencimiento?: number;
   /** Excepción «no maneja balance por terceros» (sin dato = el cliente sí maneja terceros). */
   excepcionSinTerceros?: { por: string | null; fecha: string | null; nota: string | null } | null;
   socio: string | null;
@@ -61,6 +64,7 @@ const FIJAS = [
   ...PROCESOS_ERP.map((proceso) => `ERP · ${proceso.codigo} · ${proceso.nombre}`),
   "Sector",
   "Régimen Simple",
+  "Días de alerta de vencimiento",
   "Balance por terceros",
   "Visto bueno de la excepción",
   "Socio (firma)",
@@ -68,7 +72,7 @@ const FIJAS = [
   "Senior (revisa)",
   "Staff (ejecuta)",
 ];
-const ANCHOS_FIJAS = [14, 36, 16, 8, ...PROCESOS_ERP.map(() => 19), 22, 16, 26, 48, 24, 24, 24, 38];
+const ANCHOS_FIJAS = [14, 36, 16, 8, ...PROCESOS_ERP.map(() => 19), 22, 16, 18, 26, 48, 24, 24, 24, 38];
 
 /** Lo que dice la marca «Excepción · Sin terceros» de la lista de clientes. */
 const ETIQUETA_SIN_TERCEROS = "Excepción · Sin terceros";
@@ -232,6 +236,7 @@ export async function crearExportacionClientes(
       ),
       c.sectorName ?? "Sin sector",
       c.regimenSimple ? "Sí" : "No",
+      c.diasAlertaVencimiento ?? DIAS_ALERTA_VENCIMIENTO_DEFECTO,
       c.excepcionSinTerceros ? ETIQUETA_SIN_TERCEROS : "Sí",
       vistoBuenoExcepcion(c),
       c.socio ?? "—",
@@ -261,6 +266,7 @@ export async function crearExportacionClientes(
   // Estilos por celda en el cuerpo: zebra, bordes, alineación y color de estado.
   const colStaff = FIJAS.indexOf("Staff (ejecuta)") + 1;
   const colRegimen = FIJAS.indexOf("Régimen Simple") + 1;
+  const colDias = FIJAS.indexOf("Días de alerta de vencimiento") + 1;
   const colTerceros = FIJAS.indexOf("Balance por terceros") + 1;
   const colVistoBueno = FIJAS.indexOf("Visto bueno de la excepción") + 1;
   for (let i = 0; i < clientes.length; i++) {
@@ -274,7 +280,7 @@ export async function crearExportacionClientes(
       cell.alignment = {
         vertical: "middle",
         wrapText: col === 2 || col === colStaff || col === colVistoBueno, // razón social, staff y anotación
-        horizontal: col === 1 || col === 4 || col === colRegimen || col === colTerceros ? "center" : col >= primeraColModulo ? "center" : "left",
+        horizontal: col === 1 || col === 4 || col === colRegimen || col === colDias || col === colTerceros ? "center" : col >= primeraColModulo ? "center" : "left",
       };
       if (col >= primeraColModulo && col < primeraColDian) {
         cell.fill = relleno(estadoModulo(c, modulos[col - primeraColModulo].id).color);

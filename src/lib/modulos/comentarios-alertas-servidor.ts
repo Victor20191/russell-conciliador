@@ -13,6 +13,7 @@ import { validarAuxiliarTercero, type FilaValidacionTercero, type ValidacionesTe
 import type { ResumenCruceTerceroCartera } from "./cartera/cruce-tercero-cartera";
 import { leerFormatosCartera } from "./cartera/tipo-formato";
 import { finDePeriodo } from "./cartera/fecha-corte";
+import { DIAS_ALERTA_VENCIMIENTO_DEFECTO } from "./cartera/dias-alerta-vencimiento";
 import { validarActivos, type ValidacionesActivos } from "./activos/validaciones-activos";
 import type { CedulaConVariosNombres } from "./nomina/validaciones-nomina";
 import { cedulasConVariosNombresDelCargue } from "./nomina/cedulas-varios-nombres-servidor";
@@ -98,6 +99,8 @@ export async function validacionesTerceroDelCargue(p: {
   encabezado: EncabezadoValidacionTercero;
   filas: readonly FilaValidacionTercero[];
   cruce: ResumenCruceTerceroCartera | null;
+  /** Días de la alerta de vencimiento: los del cliente o, con la conciliación en firme, los del cierre. */
+  diasAlertaVencimiento: number;
 }): Promise<ValidacionesTercero> {
   const nivel = p.encabezado.nivelSaldo;
   return validarAuxiliarTercero({
@@ -110,10 +113,21 @@ export async function validacionesTerceroDelCargue(p: {
     // validar. Los cargues anteriores (null) se deducen de sus filas.
     nivelImputable: nivel === "documento" || nivel === "tercero" ? nivel : undefined,
     formatos: leerFormatosCartera(p.encabezado.formatosCartera),
+    diasAlertaVencimiento: p.diasAlertaVencimiento,
   });
 }
 
-/** Para el cierre: lee el encabezado y el detalle del cargue y calcula las validaciones del auxiliar. */
+/** Cartera y CxP: los días de la alerta de vencimiento de la ficha del cliente. */
+export async function diasAlertaVencimientoDelCliente(clienteId: number): Promise<number> {
+  const cliente = await prisma.client.findUnique({ where: { id: clienteId }, select: { diasAlertaVencimiento: true } });
+  return cliente?.diasAlertaVencimiento ?? DIAS_ALERTA_VENCIMIENTO_DEFECTO;
+}
+
+/**
+ * Para el cierre y los comentarios (siempre con el período abierto, así que los días de la alerta de
+ * vencimiento son los del cliente): lee el encabezado y el detalle del cargue y calcula las
+ * validaciones del auxiliar.
+ */
 export async function cargarValidacionesTercero(
   descriptor: DescriptorModulo,
   encabezadoId: number,
@@ -122,7 +136,7 @@ export async function cargarValidacionesTercero(
   const [encabezado, filas] = await Promise.all([
     prisma.moduloDatoEncabezado.findUnique({
       where: { id: encabezadoId },
-      select: { periodo: true, fechaCorte: true, nivelSaldo: true, formatosCartera: true },
+      select: { clienteId: true, periodo: true, fechaCorte: true, nivelSaldo: true, formatosCartera: true },
     }),
     prisma.moduloDatoDetalle.findMany({
       where: { encabezadoId },
@@ -136,6 +150,7 @@ export async function cargarValidacionesTercero(
     encabezado,
     filas: filas.map((f) => ({ ...f, valor: Number(f.valor), datos: (f.datos ?? {}) as Record<string, unknown> })),
     cruce,
+    diasAlertaVencimiento: await diasAlertaVencimientoDelCliente(encabezado.clienteId),
   });
 }
 

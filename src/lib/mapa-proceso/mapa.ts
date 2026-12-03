@@ -127,8 +127,6 @@ export type EntradaMapaModulo = {
   motivoSinCruce: string | null;
   /** Diferencias sin marca vigente (cédula, terceros y control de deducciones). */
   marcasPendientes: number;
-  /** Cartera y CxP: terceros con obligaciones de más de 360 días sin marcas que expliquen su saldo. */
-  obligacionesAntiguasPendientes?: number;
   /** Alertas sin comentario, sin aprobación del Senior o con comentario por revisar. */
   alertasPendientes: number;
   /** Por qué no se puede cerrar en firme todavía; null = se puede cerrar. */
@@ -213,10 +211,8 @@ export function mapaCargueModulo(p: EntradaMapaModulo): PasoMapa[] {
     p.sinCuenta > 0 ? plural(p.sinCuenta, "concepto sin cuenta", "conceptos sin cuenta") : null,
     p.multiAsignado > 0 ? plural(p.multiAsignado, "concepto con más de una cuenta", "conceptos con más de una cuenta") : null,
   ].filter(Boolean).join(" y ");
-  const antiguas = p.obligacionesAntiguasPendientes ?? 0;
   const faltaMarcas = [
     p.marcasPendientes > 0 ? plural(p.marcasPendientes, "diferencia sin marca", "diferencias sin marca") : null,
-    antiguas > 0 ? plural(antiguas, "tercero con obligaciones de más de 360 días sin marca", "terceros con obligaciones de más de 360 días sin marca") : null,
     p.alertasPendientes > 0 ? plural(p.alertasPendientes, "alerta por atender", "alertas por atender") : null,
   ].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " y $1");
   const cruceListo = f || p.cruceCalculado;
@@ -227,7 +223,7 @@ export function mapaCargueModulo(p: EntradaMapaModulo): PasoMapa[] {
     { clave: "cuentas", titulo: TITULOS_MODULO.cuentas, hecho: f || (p.sinCuenta === 0 && p.multiAsignado === 0), detalle: faltaCuentas ? `${faltaCuentas}.` : null },
     { clave: "cruce", titulo: TITULOS_MODULO.cruce, hecho: cruceListo, detalle: p.motivoSinCruce ?? "El cruce contable todavía no se puede calcular." },
     // Sin cruce no hay diferencias que marcar: el paso no se da por cumplido antes de tiempo.
-    { clave: "marcas", titulo: TITULOS_MODULO.marcas, hecho: f || (cruceListo && p.marcasPendientes === 0 && antiguas === 0 && p.alertasPendientes === 0), detalle: faltaMarcas ? `${faltaMarcas}.` : null },
+    { clave: "marcas", titulo: TITULOS_MODULO.marcas, hecho: f || (cruceListo && p.marcasPendientes === 0 && p.alertasPendientes === 0), detalle: faltaMarcas ? `${faltaMarcas}.` : null },
     { clave: "habilitado", titulo: TITULOS_MODULO.habilitado, hecho: f || p.motivoNoCerrable === null, detalle: p.motivoNoCerrable },
     { clave: "cerrado", titulo: TITULOS_MODULO.cerrado, hecho: f, detalle: "Ya se puede cerrar la conciliación en firme." },
   ]);

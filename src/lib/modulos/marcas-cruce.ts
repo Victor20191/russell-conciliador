@@ -18,7 +18,6 @@
 import { CLAVE_SIN_CUENTA, cuentasDeClaveCruce, type FilaCruceContable, type HijoContableCruce } from "./cruce-contable";
 import type { FilaCruceTerceroCartera } from "./cartera/cruce-tercero-cartera";
 import type { FilaControlDeducciones } from "./nomina/cruce-nomina";
-import type { ObligacionesAntiguas, TerceroObligacionesAntiguas } from "./cartera/validaciones-tercero";
 import { requiereMarcaPorUmbral } from "@/lib/balance/umbrales-alertas";
 
 /** Tolerancia por defecto del cruce (la misma de `construirCruceContable`): decide si la fila cuadra. */
@@ -42,8 +41,9 @@ export type CuentaNoModular = {
 
 /**
  * Qué explica una marca: una cuenta de la cédula contable, un tercero del cruce por tercero, una
- * cuenta del cliente del control de deducciones de Nómina (`control`, 17/Oct/2026) o el saldo de
- * un tercero con obligaciones de más de 360 días en Cartera y CxP (`antiguedad`, 30/Nov/2026).
+ * cuenta del cliente del control de deducciones de Nómina (`control`, 17/Oct/2026). Las de
+ * `antiguedad` son las que exigió la alerta de obligaciones vencidas de Cartera y CxP entre el 30/Nov
+ * y el 3/Dic/2026: se leen y se retiran en Novedades, pero ya no se ponen ni impiden cerrar.
  */
 export type DimensionMarca = "cuenta4" | "tercero" | "control" | "antiguedad";
 
@@ -714,66 +714,7 @@ export function anclaControl(cuentaCliente: string): string {
   return `control:${cuentaCliente}`;
 }
 
-// ===== Marcas de las OBLIGACIONES CON MÁS DE 360 DÍAS (Cartera y CxP) =====
-
-/** Un tercero con obligaciones de más de 360 días, con sus marcas. */
-export type FilaObligacionesAntiguasMarcada = TerceroObligacionesAntiguas & MarcasDelRenglon & {
-  /** Todo saldo de más de 360 días exige marca (sin tolerancia). */
-  admiteMarca: boolean;
-  requiereMarca: boolean;
-};
-
-/**
- * Pega a cada tercero con obligaciones de más de 360 días sus marcas y resume lo pendiente. No hay
- * tolerancia parametrizable: entre todas sus marcas tienen que explicar su saldo de más de 360 días
- * (al centavo). Si el saldo cambia (una versión nueva), la marca queda con saldo por explicar.
- */
-export function anotarObligacionesAntiguasConMarcas(
-  terceros: readonly TerceroObligacionesAntiguas[],
-  marcas: readonly MarcaCruce[],
-  opciones?: { tolerancia?: number },
-): { filas: FilaObligacionesAntiguasMarcada[]; resumen: ResumenMarcas } {
-  const tolerancia = opciones?.tolerancia ?? TOLERANCIA_CRUCE;
-  const porClave = agruparPorRenglon(marcas, (m) => (m.dimension === "antiguedad" && m.clave ? m.clave : null));
-  const filas: FilaObligacionesAntiguasMarcada[] = terceros.map((t) => {
-    const admite = Math.abs(t.saldo) > tolerancia;
-    return {
-      ...t,
-      admiteMarca: admite,
-      requiereMarca: admite,
-      ...explicarRenglon(t.saldo, porClave.get(t.clave) ?? [], { admite, umbral: 0, tolerancia }),
-    };
-  });
-  const resumen = filas.reduce<ResumenMarcas>(
-    (acc, fila) => {
-      if (!fila.requiereMarca) return acc;
-      acc.conDiferencia += 1;
-      if (fila.marcas.length > 0) {
-        acc.marcadas += 1;
-        if (fila.desactualizada) {
-          acc.desactualizadas += 1;
-          acc.montoPorExplicar = redondear((acc.montoPorExplicar ?? 0) + fila.porExplicar);
-        }
-      } else {
-        acc.pendientes += 1;
-        acc.montoPendiente = redondear(acc.montoPendiente + fila.saldo);
-      }
-      return acc;
-    },
-    { conDiferencia: 0, marcadas: 0, pendientes: 0, desactualizadas: 0, montoPendiente: 0, montoPorExplicar: 0, bajoUmbral: 0 },
-  );
-  return { filas, resumen };
-}
-
-/** Las obligaciones de más de 360 días del cargue con sus marcas: lo que ve Novedades y evalúa el cierre. */
-export type ObligacionesAntiguasMarcadas = Omit<ObligacionesAntiguas, "terceros"> & {
-  terceros: FilaObligacionesAntiguasMarcada[];
-  resumen: ResumenMarcas;
-  /** Marcas cuyo tercero ya no tiene obligaciones de más de 360 días (otra versión del cargue): se pueden retirar. */
-  sinRenglon: MarcaCruce[];
-};
-
-/** Ancla del hilo de comentarios de un tercero con obligaciones de más de 360 días (`antiguedad:900123456`). */
+/** Ancla de la conversación de un tercero con obligaciones vencidas (`antiguedad:900123456`). */
 export function anclaObligacionesAntiguas(clave: string): string {
   return `antiguedad:${clave}`;
 }

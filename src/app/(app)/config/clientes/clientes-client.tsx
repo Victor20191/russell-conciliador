@@ -29,6 +29,7 @@ import { confirmarDeMarca } from "@/components/controles-marca";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fechaColombiaISO } from "@/lib/fecha-hora";
 import { opcionesPeriodicidad } from "@/lib/impuestos/periodicidad";
+import { DIAS_ALERTA_VENCIMIENTO_DEFECTO, DIAS_ALERTA_VENCIMIENTO_MAXIMO, DIAS_ALERTA_VENCIMIENTO_MINIMO } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
 
 export type ModuleRef = { id: number; name: string };
 /** Catálogo de formatos DIAN seleccionables por cliente (IVA F-300…), con su periodicidad de fábrica. */
@@ -77,6 +78,8 @@ export type ClientRow = {
   balanceTercerosEn: string | null;
   /** Régimen Simple de Tributación (por defecto No). */
   regimenSimple: boolean;
+  /** Cartera y CxP: días de vencimiento desde los que alerta una obligación (por defecto 90). */
+  diasAlertaVencimiento: number;
   /** Qué puede editar quien ve la lista (19/Oct/2026): la ficha completa (Gerente/Socio en su
    *  cartera, administradores), solo los datos operativos (Staff/Senior asignados) o nada. */
   edicion: NivelEdicionCliente;
@@ -725,7 +728,7 @@ function ClientModal({
       <form id="client-form" action={formAction} className="flex flex-col gap-3">
         {nivel === "operativo" && (
           <p className="rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-[12px] text-ink-700">
-            Puedes cambiar el sector, el Régimen Simple, los aplicativos y los módulos del cliente. Los datos del
+            Puedes cambiar el sector, el Régimen Simple, los días de alerta de vencimiento, los aplicativos y los módulos del cliente. Los datos del
             cliente y sus responsables los cambian el gerente, el socio o un administrador.
           </p>
         )}
@@ -806,6 +809,19 @@ function ClientModal({
               <option value="no">No</option>
               <option value="si">Sí</option>
             </select>
+          </CField>
+          <CField label="Días de vencimiento para alertar (Cartera y CxP)" error={state?.errors?.diasAlertaVencimiento}>
+            <input
+              type="number"
+              name="diasAlertaVencimiento"
+              required
+              min={DIAS_ALERTA_VENCIMIENTO_MINIMO}
+              max={DIAS_ALERTA_VENCIMIENTO_MAXIMO}
+              step={1}
+              defaultValue={client?.diasAlertaVencimiento ?? DIAS_ALERTA_VENCIMIENTO_DEFECTO}
+              title="Las obligaciones vencidas hace más de estos días a la fecha de corte salen en Novedades de Cartera y CxP. La alerta no impide cerrar la conciliación."
+              className="w-full rounded-md border border-ink-200 px-2.5 py-1.5 tabular-nums text-[12.5px] outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:bg-ink-50 disabled:text-ink-500"
+            />
           </CField>
         </fieldset>
         </div>

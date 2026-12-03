@@ -18,7 +18,7 @@ import { Icon } from "@/components/icons";
 import { resolverDescriptorVigente } from "@/lib/parametros/cuentas-conciliacion";
 import { fmtDateTime } from "@/lib/format";
 import { leerDimensionMarca, type MarcaPeriodo } from "@/lib/modulos/marcas-cruce";
-import { obligacionesAntiguasMarcadas } from "@/lib/modulos/cartera/obligaciones-antiguas-servidor";
+import { obligacionesAntiguasComentadas } from "@/lib/modulos/cartera/obligaciones-antiguas-servidor";
 import { cedulaDelCargue, llaveAsignacion } from "@/lib/modulos/asignacion-periodo";
 import { cargarInsumosPeriodo } from "@/lib/modulos/insumos-periodo-servidor";
 import { columnasDetalleModulo } from "@/lib/modulos/cartera/columnas-cartera";
@@ -30,7 +30,7 @@ import { fechaCalendarioISO } from "@/lib/fecha-hora";
 import { ESTADO_CIERRE_FIRME, estadoEdicionCargue, evaluarCierreConciliacion } from "@/lib/conciliacion/cuentas-bloqueo";
 import { descripcionCopiaCierre } from "@/lib/conciliacion/copia-cierre";
 import { autorizarCierreConciliacion, autorizarComentarioAlertaModulo } from "@/lib/conciliacion/verificar-bloqueo";
-import { alertasConComentarioDelCargue, comentaValidacionesActivos, validacionesTerceroDelCargue } from "@/lib/modulos/comentarios-alertas-servidor";
+import { alertasConComentarioDelCargue, comentaValidacionesActivos, diasAlertaVencimientoDelCliente, validacionesTerceroDelCargue } from "@/lib/modulos/comentarios-alertas-servidor";
 import { validarActivos } from "@/lib/modulos/activos/validaciones-activos";
 import DatoCargadoClient, { type FilaDetalleVm, type ConsolidadoVm, type AgrupadorVm, type NovedadesVm, type VersionModuloVm, type CruceContableVm, type CruceTerceroVm, type CierreConciliacionVm } from "./dato-cargado-client";
 import { construirConsolidadoNominaDeGrupos } from "@/lib/modulos/nomina/consolidado-nomina";
@@ -397,6 +397,8 @@ export default async function DatoModuloPage({
           nivel: d.nivel,
         })),
         cruce: cruceTercero?.resumen ?? null,
+        // En firme, los días con que se cerró; si no, los de la ficha del cliente.
+        diasAlertaVencimiento: insumosPeriodo.diasAlertaVencimiento ?? await diasAlertaVencimientoDelCliente(encabezado.clienteId),
       })
     : null;
   // Alertas que exigen un comentario por tipo para cerrar la conciliación (Inventarios, Cartera y
@@ -413,8 +415,8 @@ export default async function DatoModuloPage({
     { id: encabezado.id, clienteId: encabezado.clienteId, moduloCodigo, periodo: encabezado.periodo },
     { filas: filasVal, validacionesTercero, validacionesActivos, cedulasNomina: novedadesFilaNomina?.cedulas },
   );
-  // Cartera y CxP: los terceros con obligaciones de más de 360 días, con sus marcas (exigen marca para cerrar).
-  const obligacionesAntiguas = await obligacionesAntiguasMarcadas(
+  // Cartera y CxP: los terceros con obligaciones vencidas, con sus comentarios (no impiden cerrar).
+  const obligacionesAntiguas = await obligacionesAntiguasComentadas(
     { clienteId: encabezado.clienteId, moduloCodigo, periodo: encabezado.periodo },
     validacionesTercero?.obligacionesAntiguas,
   );
@@ -446,7 +448,6 @@ export default async function DatoModuloPage({
         alertasComentario,
         cruce.bloqueosCierre,
         cruce.resumenMarcasControl,
-        obligacionesAntiguas?.resumen ?? null,
       )
     : null;
   const cierreVm: CierreConciliacionVm = {
@@ -604,9 +605,11 @@ export default async function DatoModuloPage({
     : descriptor.crucePorTercero.detalleTercero
     ? {
         ...novedadesBase,
-        tercero: validacionesTercero,
+        // Las obligaciones vencidas viajan una sola vez, con sus comentarios.
+        tercero: validacionesTercero ? { ...validacionesTercero, obligacionesAntiguas: undefined } : validacionesTercero,
         sinBalanceTerceros: !descriptor.crucePorTercero.habilitado,
         obligacionesAntiguas,
+        obligacionesDelCierre: insumosPeriodo.diasAlertaVencimiento != null,
       }
     : novedadesBase;
 
@@ -649,7 +652,6 @@ export default async function DatoModuloPage({
     cruceCalculado: cruce.cruceContable != null && !cruce.bloqueo,
     motivoSinCruce,
     marcasPendientes: sinMarca(cruce.resumenMarcas) + (exigeTercero ? sinMarca(cruceTercero?.resumenMarcas) : 0) + sinMarca(cruce.resumenMarcasControl),
-    obligacionesAntiguasPendientes: sinMarca(obligacionesAntiguas?.resumen),
     alertasPendientes: alertasComentario.filter((a) => a.estado !== "comentada").length,
     motivoNoCerrable: evaluacionCierre ? (evaluacionCierre.ok ? null : evaluacionCierre.motivo) : motivoSinCruce ?? "Falta el cruce contable.",
     enFirme: cierreRow?.estado === ESTADO_CIERRE_FIRME,

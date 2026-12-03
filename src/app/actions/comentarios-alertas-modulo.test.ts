@@ -29,6 +29,7 @@ vi.mock("@/lib/prisma", () => {
     default: {
       moduloDatoEncabezado: { findUnique: m.encabezado },
       moduloDatoDetalle: { findMany: m.detalle },
+      client: { findUnique: vi.fn(async () => ({ diasAlertaVencimiento: 90 })) },
       $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
     },
   };

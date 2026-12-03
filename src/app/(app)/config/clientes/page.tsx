@@ -144,6 +144,7 @@ export default async function ClientesPage() {
       balanceTercerosPor: c.balanceTercerosPor != null ? (nombrePorId.get(c.balanceTercerosPor) ?? null) : null,
       balanceTercerosEn: c.balanceTercerosEn?.toISOString() ?? null,
       regimenSimple: c.regimenSimple,
+      diasAlertaVencimiento: c.diasAlertaVencimiento,
       edicion: edicionDe(c.id),
     };
   });

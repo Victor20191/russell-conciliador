@@ -21,9 +21,8 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
 }) {
   const { formato, documentosRepetidos, posiblesColisiones, saldosContrarios, corte, diasVsCorte, edadVsCorte, vencimientosAtipicos } = validaciones;
   // Las diferencias del formato (edades y documentos contra el total) se ven en su bloque, y las
-  // obligaciones con más de 360 días en su tarjeta, donde se marcan.
-  const otras = validaciones.total - validaciones.edadesVsTotal.cantidad - (formato.documentosVsCliente?.diferencias.cantidad ?? 0)
-    - (validaciones.obligacionesAntiguas?.cantidad ?? 0);
+  // obligaciones vencidas en su tarjeta, donde se comentan (el total no las cuenta).
+  const otras = validaciones.total - validaciones.edadesVsTotal.cantidad - (formato.documentosVsCliente?.diferencias.cantidad ?? 0);
   return (
     <Card className="p-4">
       <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-500">Validaciones del auxiliar por tercero</div>

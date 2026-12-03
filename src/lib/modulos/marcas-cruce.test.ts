@@ -9,7 +9,6 @@ import {
   anclaCruceTercero,
   anclaObservacionMarca,
   anotarControlConMarcas,
-  anotarObligacionesAntiguasConMarcas,
   anotarCruceConMarcas,
   anotarCruceTerceroConMarcas,
   diferenciaAjustada,
@@ -658,29 +657,5 @@ describe("marca cuyo renglón ya no aparece: a dónde puede pasar", () => {
     expect(motivoNoPasarMarca("410510", filas[0].cuenta4, vigentes)).toMatch(/todavía tiene su renglón/);
     expect(motivoNoPasarMarca("SIN_CUENTA", filas[0].cuenta4, vigentes)).toMatch(/saldo sin cuenta/);
     expect(motivoNoPasarMarca(ORIGEN, ORIGEN, vigentes)).toMatch(/ya está en ese renglón/);
-  });
-});
-
-describe("anotarObligacionesAntiguasConMarcas", () => {
-  const tercero = (clave: string, saldo: number) => ({ clave, nombre: `TERCERO ${clave}`, cantidad: 1, saldo, obligaciones: [] });
-  const antigua = (clave: string, numero: number, monto: number) =>
-    marca({ cuenta4: "", dimension: "antiguedad", clave, numero, diferencia: monto, monto });
-
-  it("todo tercero con saldo de más de 360 días exige marca; sus marcas tienen que cubrir el saldo", () => {
-    const { filas, resumen } = anotarObligacionesAntiguasConMarcas(
-      [tercero("900000001", 1_000), tercero("900000002", 500), tercero("900000003", 300)],
-      [
-        antigua("900000002", 1, 500),
-        antigua("900000003", 2, 200),
-        // Una marca de tercero del cruce no cuenta aquí, aunque sea del mismo NIT.
-        marca({ cuenta4: "", dimension: "tercero", clave: "900000001", numero: 3, diferencia: 1_000, monto: 1_000 }),
-      ],
-    );
-    expect(filas.map((f) => [f.clave, f.requiereMarca, f.marcas.length, f.desactualizada, f.porExplicar])).toEqual([
-      ["900000001", true, 0, false, 1_000],
-      ["900000002", true, 1, false, 0],
-      ["900000003", true, 1, true, 100],
-    ]);
-    expect(resumen).toMatchObject({ conDiferencia: 3, marcadas: 2, pendientes: 1, desactualizadas: 1, montoPendiente: 1_000, montoPorExplicar: 100 });
   });
 });
