@@ -352,6 +352,33 @@ function loteIdSolicitudDesde(formData: FormData): string | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** Período que quien carga declara en el asistente ANTES de leer el archivo. */
+type PeriodoDeclarado = { inicio: string; fin: string };
+
+const MENSAJE_PERIODO_OBLIGATORIO =
+  "Indica el período del balance (desde y hasta) antes de leer el archivo: el borrador se crea con su período.";
+
+/**
+ * Lee el período declarado del formulario. Ningún borrador nace sin período: solo
+ * puede faltar cuando la lectura REEMPLAZA un borrador (`permitirHeredar`), que
+ * entonces conserva el período del borrador anterior.
+ */
+function periodoDeclaradoDesde(
+  formData: FormData,
+  permitirHeredar: boolean,
+): { ok: true; periodo: PeriodoDeclarado | null } | { ok: false; message: string } {
+  const inicio = String(formData.get("periodoInicio") ?? "").trim();
+  const fin = String(formData.get("periodoFin") ?? "").trim();
+  if (!inicio && !fin) {
+    return permitirHeredar ? { ok: true, periodo: null } : { ok: false, message: MENSAJE_PERIODO_OBLIGATORIO };
+  }
+  const parsed = ConfirmarBalanceSchema.safeParse({ clientId: 1, periodoInicio: inicio, periodoFin: fin });
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Período inválido." };
+  }
+  return { ok: true, periodo: { inicio: parsed.data.periodoInicio, fin: parsed.data.periodoFin } };
+}
+
 /** Resuelve una solicitud ya terminada sin repetir extracción ni persistencia. */
 async function destinoLoteSolicitud(loteId: string): Promise<DestinoLoteSolicitud | null> {
   const [balance, borrador] = await Promise.all([
@@ -3129,6 +3156,9 @@ export async function leerBalance(
   if (loteIdAnterior === loteIdSolicitud) {
     return { ok: false, message: "La nueva lectura debe usar un identificador distinto al borrador que reemplaza." };
   }
+  const periodoLeido = periodoDeclaradoDesde(formData, loteIdAnterior != null);
+  if (!periodoLeido.ok) return { ok: false, message: periodoLeido.message };
+  const periodoDeclarado = periodoLeido.periodo;
 
   const clienteExplicitoId = clienteIdTexto ? Number(clienteIdTexto) : null;
   if (
@@ -3206,9 +3236,9 @@ export async function leerBalance(
     }
     const proveedorIA = await proveedorIABalanceSesion(formData.get("modeloIA"));
     const iaDisponible = await iaBalanceDisponible(proveedorIA);
-    // Lectura sin parámetros de cliente/período: se detecta todo del archivo
-    // como sugerencia. El tipo de balance es regla fija de negocio.
-    const params: ParamsExtraccion = { nit: null, periodoInicial: null, periodoFinal: null, estandar: TIPO_BALANCE_CARGA };
+    // El período lo declara quien carga y manda sobre lo que diga el archivo; el
+    // cliente se detecta del archivo. El tipo de balance es regla fija de negocio.
+    const params: ParamsExtraccion = { nit: null, periodoInicial: periodoDeclarado?.inicio ?? null, periodoFinal: periodoDeclarado?.fin ?? null, estandar: TIPO_BALANCE_CARGA };
     // Hoja elegida por el usuario en Excel multi-hoja (la IA no la asume). Vacío
     // → null: archivos de una sola hoja / CSV / PDF siguen el flujo normal.
     let hoja = String(formData.get("hoja") ?? "").trim() || null;
@@ -3460,6 +3490,7 @@ export async function leerBalance(
       proveedorIA,
       loteIdSolicitud,
       loteIdAnterior,
+      periodoDeclarado,
     });
     return resultado;
   } catch (e) {
@@ -3504,6 +3535,9 @@ export async function continuarBalanceTransitorioConSpec(
     };
   }
   const { clienteId, loteIdSolicitud } = parsed.data;
+  const periodoLeido = periodoDeclaradoDesde(formData, false);
+  if (!periodoLeido.ok) return { ok: false, message: periodoLeido.message };
+  const periodoDeclarado = periodoLeido.periodo;
 
   let destinoExistente: DestinoLoteSolicitud | null;
   try {
@@ -3570,8 +3604,8 @@ export async function continuarBalanceTransitorioConSpec(
     const spec = aplicarPreferenciasCarga(specBase, ajustesCliente);
     const params: ParamsExtraccion = {
       nit: null,
-      periodoInicial: null,
-      periodoFinal: null,
+      periodoInicial: periodoDeclarado?.inicio ?? null,
+      periodoFinal: periodoDeclarado?.fin ?? null,
       estandar: TIPO_BALANCE_CARGA,
     };
     const extr = transformarTabular(spec, ingesta.hojas, params);
@@ -3593,6 +3627,7 @@ export async function continuarBalanceTransitorioConSpec(
       proveedorIA,
       loteIdSolicitud,
       loteIdAnterior: null,
+      periodoDeclarado,
     });
   } catch (e) {
     return {
@@ -3617,6 +3652,8 @@ type ParamsLoteSugerencia = {
   clienteDetectadoId: number | null;
   ajustesCliente: AjustesCarga | null;
   proveedorIA: ProveedorIABalance;
+  /** Período declarado en el asistente; null solo al reemplazar un borrador (lo hereda). */
+  periodoDeclarado: PeriodoDeclarado | null;
 };
 
 type LoteAnteriorAutorizado = {
@@ -3624,6 +3661,8 @@ type LoteAnteriorAutorizado = {
   cargadoPorId: number | null;
   nitDetectado: string | null;
   partesArchivo: Prisma.JsonValue | null;
+  periodoInicial: Date | null;
+  periodoFinal: Date | null;
 };
 
 const MENSAJE_REPROCESO_CON_PARTES =
@@ -3640,7 +3679,7 @@ async function autorizarLoteAnterior(
   const [anterior, contexto] = await Promise.all([
     prisma.balanceImportacionLote.findUnique({
       where: { loteId: loteIdAnterior },
-      select: { clienteId: true, cargadoPorId: true, nitDetectado: true, partesArchivo: true },
+      select: { clienteId: true, cargadoPorId: true, nitDetectado: true, partesArchivo: true, periodoInicial: true, periodoFinal: true },
     }),
     contextoAccesoBorradorActual(),
   ]);
@@ -3750,6 +3789,17 @@ async function persistirLoteYSugerencia(p: ParamsLoteSugerencia): Promise<LeerBa
       message: "El cliente reconocido o seleccionado no corresponde al borrador que se va a reprocesar.",
     };
   }
+  // NINGÚN borrador nace sin período: manda el declarado en el asistente; una
+  // relectura que no lo trae conserva el del borrador que reemplaza.
+  const periodoLote: PeriodoDeclarado | null =
+    p.periodoDeclarado
+    ?? (loteAnteriorAutorizado?.periodoInicial && loteAnteriorAutorizado.periodoFinal
+      ? {
+          inicio: fechaCalendarioISO(loteAnteriorAutorizado.periodoInicial),
+          fin: fechaCalendarioISO(loteAnteriorAutorizado.periodoFinal),
+        }
+      : null);
+  if (!periodoLote) return { ok: false, message: MENSAJE_PERIODO_OBLIGATORIO };
 
   // HUELLA DIAGNÓSTICA inicial (MEDICIÓN, no afecta la lectura). Se calcula sobre un
   // CLON de las filas crudas ANTES de las reclasificaciones de abajo, para que las
@@ -3938,8 +3988,8 @@ async function persistirLoteYSugerencia(p: ParamsLoteSugerencia): Promise<LeerBa
         loteId, clienteId: p.clienteDetectadoId,
         archivoNombre: p.archivoNombre, archivoTam: tamArchivo(p.archivoTamBytes),
         nitDetectado: nitFinal.valor,
-        periodoInicial: extr.cabecera.periodoInicial.valor ? fechaCalendarioPrisma(extr.cabecera.periodoInicial.valor) : null,
-        periodoFinal: extr.cabecera.periodoFinal.valor ? fechaCalendarioPrisma(extr.cabecera.periodoFinal.valor) : null,
+        periodoInicial: fechaCalendarioPrisma(periodoLote.inicio),
+        periodoFinal: fechaCalendarioPrisma(periodoLote.fin),
         estandar: extr.cabecera.estandar, convencionCredito: extr.resumen.convencionCredito,
         cuentasMovimiento: diagFinal.movimientos, filasLeidas: diagFinal.filas, filasExcluidas: extr.resumen.filasExcluidas,
         partidaDobleDiff: diagFinal.partidaDobleDiff, ecuacionDiff: diagFinal.ecuacionDiff,
@@ -4033,8 +4083,8 @@ async function persistirLoteYSugerencia(p: ParamsLoteSugerencia): Promise<LeerBa
     archivoTam: tamArchivo(p.archivoTamBytes),
     nitDetectado: nitFinal.valor,
     nitFuente: nitFinal.fuente,
-    periodoInicial: extr.cabecera.periodoInicial.valor,
-    periodoFinal: extr.cabecera.periodoFinal.valor,
+    periodoInicial: periodoLote.inicio,
+    periodoFinal: periodoLote.fin,
     estandar: extr.cabecera.estandar,
     convencionCredito: extr.resumen.convencionCredito,
     filasLeidas: diagFinal.filas,
@@ -4108,6 +4158,9 @@ export async function reprocesarBalanceConSpec(
   if (loteIdAnterior === loteIdSolicitud) {
     return { ok: false, message: "El reproceso debe usar un identificador distinto al borrador que reemplaza." };
   }
+  const periodoLeido = periodoDeclaradoDesde(formData, loteIdAnterior !== "");
+  if (!periodoLeido.ok) return { ok: false, message: periodoLeido.message };
+  const periodoDeclarado = periodoLeido.periodo;
 
   // Recuperación rápida para el caso normal (el cliente viene explícito). Se
   // ejecuta fuera del try que traduce errores para no capturar `redirect()`.
@@ -4168,7 +4221,7 @@ export async function reprocesarBalanceConSpec(
     if (ingesta.modo !== "tabular") {
       return { ok: false, message: "El editor de estructura solo aplica a archivos tabulares (Excel/CSV/TXT delimitado/JSON)." };
     }
-    const params: ParamsExtraccion = { nit: null, periodoInicial: null, periodoFinal: null, estandar: TIPO_BALANCE_CARGA };
+    const params: ParamsExtraccion = { nit: null, periodoInicial: periodoDeclarado?.inicio ?? null, periodoFinal: periodoDeclarado?.fin ?? null, estandar: TIPO_BALANCE_CARGA };
     const nitDeterminista = detectarNit(ingesta.hojas);
     const loteAnterior = loteIdAnterior
       ? await prisma.balanceImportacionLote.findUnique({
@@ -4211,6 +4264,7 @@ export async function reprocesarBalanceConSpec(
       proveedorIA,
       loteIdSolicitud,
       loteIdAnterior: loteIdAnterior || null,
+      periodoDeclarado,
     });
     return res;
   } catch (e) {

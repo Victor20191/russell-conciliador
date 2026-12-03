@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   fechaCorteSugeridaDe,
+  inicioDeMes,
   mesActualColombia,
+  mesDeFecha,
   motivoFechaFutura,
+  motivoMesesCompletos,
+  motivoPeriodoBalance,
+  ultimoMesCerradoColombia,
   motivoPeriodoFuturo,
   nombreFecha,
   nombrePeriodo,
@@ -90,5 +95,35 @@ describe("fecha de corte sugerida", () => {
 
   it("es null sin período", () => {
     expect(fechaCorteSugeridaDe("", MEDIODIA_15_OCT)).toBeNull();
+  });
+});
+
+describe("período del balance: meses completos", () => {
+  it("acepta del día 1 al último día del mes, en uno o varios meses", () => {
+    expect(motivoMesesCompletos("2026-10-01", "2026-10-31")).toBeNull();
+    expect(motivoMesesCompletos("2026-01-01", "2026-04-30")).toBeNull();
+    expect(motivoMesesCompletos("2024-02-01", "2024-02-29")).toBeNull();
+  });
+
+  it("rechaza días intermedios en el desde o en el hasta", () => {
+    expect(motivoMesesCompletos("2026-10-15", "2026-10-31")).toContain("primer día del mes");
+    expect(motivoMesesCompletos("2026-10-01", "2026-10-30")).toContain("último día del mes");
+    expect(motivoMesesCompletos("2026-02-01", "2026-02-29")).not.toBeNull();
+    expect(motivoPeriodoBalance("2026-10-02", "2026-10-31")).toContain("primer día del mes");
+  });
+
+  it("convierte entre el mes elegido y sus fechas", () => {
+    expect(inicioDeMes("2026-10")).toBe("2026-10-01");
+    expect(inicioDeMes("")).toBe("");
+    expect(mesDeFecha("2026-10-15")).toBe("2026-10");
+    expect(mesDeFecha(null)).toBe("");
+  });
+
+  it("el último mes que puede cerrar un período es el último ya terminado", () => {
+    // 3 de diciembre en Colombia: diciembre no ha terminado.
+    expect(ultimoMesCerradoColombia(new Date("2026-12-03T15:00:00Z"))).toBe("2026-11");
+    // 31 de diciembre en Colombia: diciembre ya cuenta.
+    expect(ultimoMesCerradoColombia(new Date("2026-12-31T15:00:00Z"))).toBe("2026-12");
+    expect(ultimoMesCerradoColombia(new Date("2026-01-10T15:00:00Z"))).toBe("2025-12");
   });
 });

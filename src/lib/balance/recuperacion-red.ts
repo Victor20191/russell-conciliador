@@ -30,8 +30,13 @@ export function completarFormularioLectura(
     clienteId: number | null;
     hoja: string | null;
     proveedorIA?: string;
+    /** Período declarado en el asistente: el borrador nace con él. */
+    periodoInicio?: string;
+    periodoFin?: string;
   },
 ): FormData {
+  if (contexto.periodoInicio) formData.set("periodoInicio", contexto.periodoInicio);
+  if (contexto.periodoFin) formData.set("periodoFin", contexto.periodoFin);
   formData.set("archivo", contexto.archivo);
   formData.set("loteIdSolicitud", contexto.loteIdSolicitud);
   formData.set("hoja", contexto.hoja ?? "");

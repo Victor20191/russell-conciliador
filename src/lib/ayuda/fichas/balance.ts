@@ -33,9 +33,11 @@ export const FICHA_BALANCE_LISTADO: FichaAyuda = {
         {
           nombre: "Cargar balance",
           queHace:
-            "Abre la ventana de carga: eliges el archivo del ERP (Excel, CSV, TXT, JSON o PDF), el sistema lo lee y te muestra el resultado antes de pasarlo al borrador.",
+            "Abre la ventana de carga: eliges el archivo del ERP (Excel, CSV, TXT, JSON o PDF) e indicas el período del balance; el sistema lo lee y te muestra el resultado antes de pasarlo al borrador.",
           regla: REGLAS.cargarBalance,
           condiciones: [
+            "El período es obligatorio: sin él no se lee el archivo, y el borrador se crea con ese período.",
+            "El período se elige por meses completos (mes desde y mes hasta): va del día 1 al último día del mes, sin días intermedios, y el mes final ya debe haber terminado.",
             "La lista de clientes muestra solo aquellos en los que puedes cargar.",
             "Si el archivo no trae el NIT o no coincide con un cliente, te pide elegirlo.",
             "Si el archivo tiene varias hojas, eliges cuál leer.",

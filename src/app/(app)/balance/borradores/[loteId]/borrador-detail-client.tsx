@@ -132,15 +132,10 @@ import { useHistorialCambios } from "@/lib/ui/use-historial-cambios";
 import { DescartarCambiosBoton } from "@/components/descartar-cambios-boton";
 import { detectarCuentasRepetidasEntrePartes, type ParteArchivoBalance } from "@/lib/balance/partes-archivo";
 import { AgregarParteBalance, CuentasRepetidasPartesAviso, PartesBalanceResumen } from "./partes-balance";
-import { hoyColombiaISO, motivoFechaFutura, nombreRangoFechas } from "@/lib/fecha-cargue";
+import { inicioDeMes, mesDeFecha, motivoPeriodoBalance, nombreRangoFechas } from "@/lib/fecha-cargue";
+import { finDePeriodo } from "@/lib/modulos/cartera/fecha-corte";
+import { CamposPeriodoMeses } from "@/components/periodo-meses";
 import { ConfirmacionFecha } from "@/components/confirmacion-fecha";
-
-/** Por qué el período del balance no vale (fecha futura u orden invertido), o null. */
-function motivoPeriodoBalance(desde: string, hasta: string): string | null {
-  const futura = (desde ? motivoFechaFutura(desde, "El período desde") : null) ?? (hasta ? motivoFechaFutura(hasta, "El período hasta") : null);
-  if (futura) return futura;
-  return desde && hasta && hasta < desde ? "El período hasta no puede ser anterior al período desde." : null;
-}
 
 /**
  * Fotografía de TODOS los cambios temporales de la pantalla (los que aún no se
@@ -707,8 +702,11 @@ export default function BorradorDetailClient({
   const [ayudaValidaciones, setAyudaValidaciones] = useState(false); // modal informativo: qué significa cada validación (no se monta hasta abrirlo)
   const [clienteSelId, setClienteSelId] = useState<number | null>(clienteSugeridoId); // sigue las notas del cliente
   const perfilSoloHojas = clientes.find((cliente) => cliente.id === clienteSelId)?.imputarSoloHojas;
-  const [periodoIni, setPeriodoIni] = useState(periodoInicial ?? "");
-  const [periodoFin, setPeriodoFin] = useState(periodoFinal ?? "");
+  // El período son meses completos. Un borrador anterior a esa regla puede traer días
+  // intermedios: al editarlo se propone el mes entero (día 1 y último día), que igual se
+  // confirma antes de cargar. En modo consulta se muestra tal cual está guardado.
+  const [periodoIni, setPeriodoIni] = useState(soloLectura ? (periodoInicial ?? "") : inicioDeMes(mesDeFecha(periodoInicial)));
+  const [periodoFin, setPeriodoFin] = useState(soloLectura ? (periodoFinal ?? "") : (finDePeriodo(mesDeFecha(periodoFinal)) ?? ""));
   // El período (leído del archivo o elegido) se confirma antes de cargar y nunca es futuro. Se
   // guarda QUÉ período se confirmó («desde|hasta»): cambiar una fecha vuelve a preguntar.
   const [periodoConfirmado, setPeriodoConfirmado] = useState<string | null>(null);
@@ -1746,14 +1744,14 @@ export default function BorradorDetailClient({
               name="clientId"
               className="sm:col-span-1"
             />
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[11.5px] font-medium text-ink-600">Período desde</span>
-              <input type="date" name="periodoInicio" required max={hoyColombiaISO()} value={periodoIni} onChange={(e) => { setPeriodoIni(e.target.value); guardadoPeriodo.descartar(); }} onBlur={() => guardarPeriodo()} className="rounded-md border border-ink-200 bg-white px-2.5 py-2 text-[12.5px] text-ink-700 outline-none focus:border-blue-400" />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[11.5px] font-medium text-ink-600">Período hasta</span>
-              <input type="date" name="periodoFin" required max={hoyColombiaISO()} value={periodoFin} onChange={(e) => { setPeriodoFin(e.target.value); guardadoPeriodo.descartar(); }} onBlur={() => guardarPeriodo()} className="rounded-md border border-ink-200 bg-white px-2.5 py-2 text-[12.5px] text-ink-700 outline-none focus:border-blue-400" />
-            </label>
+            <CamposPeriodoMeses
+              desde={periodoIni}
+              hasta={periodoFin}
+              onDesde={(fecha) => { setPeriodoIni(fecha); guardadoPeriodo.descartar(); }}
+              onHasta={(fecha) => { setPeriodoFin(fecha); guardadoPeriodo.descartar(); }}
+              onBlur={() => guardarPeriodo()}
+              conNombres
+            />
             <div className="flex flex-col gap-1.5">
               <span className="text-[11.5px] font-medium text-ink-600">
                 Tipo de balance <span className="text-warn-700">*</span>
@@ -4065,14 +4063,13 @@ function GateClientePeriodo({
           onChange={(clientId) => setSel(clientId == null ? "" : String(clientId))}
         />
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-ink-600">Período desde</span>
-            <input type="date" value={ini} max={hoyColombiaISO()} onChange={(e) => setIni(e.target.value)} className="rounded-md border border-ink-200 bg-white px-2.5 py-2 text-[12.5px] text-ink-700 outline-none focus:border-blue-400" />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-ink-600">Período hasta</span>
-            <input type="date" value={fin} max={hoyColombiaISO()} onChange={(e) => setFin(e.target.value)} className="rounded-md border border-ink-200 bg-white px-2.5 py-2 text-[12.5px] text-ink-700 outline-none focus:border-blue-400" />
-          </label>
+          <CamposPeriodoMeses
+            desde={ini}
+            hasta={fin}
+            onDesde={setIni}
+            onHasta={setFin}
+            claseEtiqueta="text-[11px] font-medium text-ink-600"
+          />
         </div>
         {!!ini && !!fin && (
           <ConfirmacionFecha

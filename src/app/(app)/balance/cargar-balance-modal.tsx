@@ -55,6 +55,8 @@ import {
 import { chevronDivulgacion } from "@/lib/ui/chevron-divulgacion";
 import { PREFIJO_LETRAS_PEGADAS } from "@/lib/balance/identidad-tercero";
 import { mensajeTamanoBalanceNoPermitido } from "@/lib/balance/limites-archivo";
+import { motivoPeriodoBalance, nombreRangoFechas } from "@/lib/fecha-cargue";
+import { CamposPeriodoMeses } from "@/components/periodo-meses";
 import {
   cancelarArchivoBalanceTemporal,
   cargarArchivoBalanceTemporal,
@@ -184,6 +186,16 @@ function CargarBalanceModal({
   // Solo se solicita cuando la lectura no logra reconocer un NIT asociado a la
   // cartera autorizada. El snapshot permanece en memoria para continuar sin adjuntar.
   const [clienteCarga, setClienteCarga] = useState<number | null>(null);
+  // PERÍODO del balance, obligatorio ANTES de leer: el borrador nace con él para que
+  // quien lo retome sepa de qué corte es. Viaja en cada lectura o reproceso del asistente.
+  const [periodoIni, setPeriodoIni] = useState("");
+  const [periodoFin, setPeriodoFin] = useState("");
+  const errorPeriodo = motivoPeriodoBalance(periodoIni, periodoFin);
+  const periodoListo = !!periodoIni && !!periodoFin && !errorPeriodo;
+  const ponerPeriodo = (fd: FormData) => {
+    fd.set("periodoInicio", periodoIni);
+    fd.set("periodoFin", periodoFin);
+  };
   // Copia binaria estable del archivo. El File creado por el input puede quedar
   // consumido tras una Server Action; de este snapshot nace un File NUEVO para
   // cada lectura, vinculación o reproceso.
@@ -364,6 +376,7 @@ function CargarBalanceModal({
       fd.set("archivo", archivoFile);
       fd.set("spec", JSON.stringify(spec));
       fd.set("loteIdAnterior", loteIdAnterior);
+      ponerPeriodo(fd);
       const loteIdSolicitudReproceso = obtenerSolicitudReproceso();
       if (!loteIdSolicitudReproceso) return;
       fd.set("loteIdSolicitud", loteIdSolicitudReproceso);
@@ -412,6 +425,7 @@ function CargarBalanceModal({
       if (!loteIdSolicitudReleer) return;
       fd.set("loteIdSolicitud", loteIdSolicitudReleer);
       fd.set("ignorarPerfil", "1");
+      ponerPeriodo(fd);
       fd.set("contextoTerceros", JSON.stringify(contexto));
       if (hojaElegida) fd.set("hoja", hojaElegida);
       if (proveedorIA) fd.set("modeloIA", proveedorIA);
@@ -456,12 +470,18 @@ function CargarBalanceModal({
       notifyError("No se pudo identificar esta lectura. Vuelve a seleccionar el archivo.");
       return;
     }
+    if (!periodoListo) {
+      notifyError(errorPeriodo ?? "Indica el período del balance (desde y hasta) antes de leer el archivo.");
+      return;
+    }
     completarFormularioLectura(formData, {
       archivo: archivoFile,
       loteIdSolicitud,
       clienteId: clienteCarga,
       hoja: hojaElegida,
       proveedorIA: proveedorCarga,
+      periodoInicio: periodoIni,
+      periodoFin,
     });
     if (!await prepararArchivoTemporal(formData, archivoFile, loteIdSolicitud)) return;
     // El usuario canceló mientras subía el archivo: no se lanza la lectura.
@@ -530,6 +550,7 @@ function CargarBalanceModal({
             fd.set("loteIdSolicitud", loteId);
             fd.set("clienteId", String(clientId));
             fd.set("spec", JSON.stringify(sug.render.spec));
+            ponerPeriodo(fd);
             const proveedor = sug.payload.proveedorIA ?? proveedorCarga;
             if (proveedor) fd.set("modeloIA", proveedor);
             if (!await prepararArchivoTemporal(fd, archivoFile, loteId)) return;
@@ -544,6 +565,8 @@ function CargarBalanceModal({
               clienteId: clientId,
               hoja: hojaElegida,
               proveedorIA: sug.payload.proveedorIA ?? proveedorCarga,
+              periodoInicio: periodoIni,
+              periodoFin,
             });
             if (!await prepararArchivoTemporal(fd, archivoFile, loteId)) return;
             persistido = await leerBalance({}, fd);
@@ -583,6 +606,7 @@ function CargarBalanceModal({
         fd.set("spec", JSON.stringify(sug.render.spec));
         fd.set("loteIdAnterior", loteId);
         fd.set("clienteId", String(clientId));
+        ponerPeriodo(fd);
         const loteIdSolicitudReproceso = obtenerSolicitudReproceso();
         if (!loteIdSolicitudReproceso) return;
         fd.set("loteIdSolicitud", loteIdSolicitudReproceso);
@@ -613,6 +637,7 @@ function CargarBalanceModal({
         fd.set("archivo", archivoFile);
         fd.set("clienteId", String(clientId));
         fd.set("loteIdAnterior", loteId);
+        ponerPeriodo(fd);
         const loteIdSolicitudReproceso = obtenerSolicitudReproceso();
         if (!loteIdSolicitudReproceso) return;
         fd.set("loteIdSolicitud", loteIdSolicitudReproceso);
@@ -670,6 +695,7 @@ function CargarBalanceModal({
     || !fileName
     || !loteIdSolicitud
     || clients.length === 0
+    || !periodoListo
     || (segundoPasoCliente && clienteCarga == null)
     || (requiereHoja && !hojaElegida);
   const reintentoLecturaPendiente =
@@ -757,7 +783,9 @@ function CargarBalanceModal({
         title={
           segundoPasoCliente && clienteCarga == null
             ? "Selecciona el cliente reconocido en el archivo para continuar"
-            : undefined
+            : !periodoListo
+              ? "Indica el período del balance (desde y hasta) para continuar"
+              : undefined
         }
         className="ml-auto rounded-md bg-navy-700 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60"
       >
@@ -855,6 +883,31 @@ function CargarBalanceModal({
                     className="rounded-md border border-dashed border-ink-300 bg-white p-1.5 text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white"
                   />
                 </label>
+              )}
+
+              {!segundoPasoCliente && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <CamposPeriodoMeses
+                      desde={periodoIni}
+                      hasta={periodoFin}
+                      onDesde={(fecha) => { renovarSolicitudTrasCambio(); setPeriodoIni(fecha); }}
+                      onHasta={(fecha) => { renovarSolicitudTrasCambio(); setPeriodoFin(fecha); }}
+                      obligatorio
+                    />
+                  </div>
+                  {errorPeriodo ? (
+                    <p role="alert" className="text-[11.5px] font-medium text-err-700">{errorPeriodo}</p>
+                  ) : periodoListo ? (
+                    <p className="text-[11.5px] text-ink-500">
+                      El borrador se crea con el período <span className="font-semibold text-ink-700">{nombreRangoFechas(periodoIni, periodoFin)}</span>. Lo puedes corregir después en el borrador.
+                    </p>
+                  ) : (
+                    <p className="text-[11.5px] text-ink-500">
+                      Obligatorio: el borrador se crea con su período, para que quien lo retome sepa de qué corte es. Son meses completos: del día 1 al último día del mes.
+                    </p>
+                  )}
+                </div>
               )}
 
               {mostrarSelectorCliente && (

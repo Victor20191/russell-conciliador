@@ -4,7 +4,7 @@ import { tieneDigitosNit } from "@/lib/nit";
 import { esUrlHttp } from "@/lib/soporte-estados";
 import { SpecCargaSchema } from "@/lib/balance/extraccion/esquema";
 import { SpecModuloSchema } from "@/lib/modulos/extraccion/esquema";
-import { motivoFechaFutura } from "@/lib/fecha-cargue";
+import { motivoFechaFutura, motivoMesesCompletos } from "@/lib/fecha-cargue";
 import { esFechaDespliegueValida } from "@/lib/novedades/despliegue";
 import { CLAVES_CALENDARIO, type FormularioCalendario } from "@/lib/impuestos/calendario";
 import { tieneCaracteresDeControl } from "@/lib/notificaciones/destinatarios";
@@ -396,6 +396,11 @@ export const ConfirmarBalanceSchema = z
     periodoFin: z.string().regex(ISO_FECHA, { error: "Indica el período hasta (fecha)." }),
   })
   .refine((d) => d.periodoFin >= d.periodoInicio, { error: "El período hasta no puede ser anterior al período desde.", path: ["periodoFin"] })
+  // El período son meses completos: del día 1 al último día del mes, sin días intermedios.
+  .superRefine((d, ctx) => {
+    const incompleto = motivoMesesCompletos(d.periodoInicio, d.periodoFin);
+    if (incompleto) ctx.addIssue({ code: "custom", path: ["periodoFin"], message: incompleto });
+  })
   // Ninguna fecha del balance puede ser futura (calendario de Colombia; `src/lib/fecha-cargue.ts`).
   .superRefine((d, ctx) => {
     const futura = motivoFechaFutura(d.periodoInicio, "El período desde") ?? motivoFechaFutura(d.periodoFin, "El período hasta");

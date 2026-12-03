@@ -655,6 +655,8 @@ function formLectura(
   const valores = new Map<string, FormDataEntryValue>([
     ["loteIdSolicitud", loteIdSolicitud],
     ["archivo", archivo],
+    ["periodoInicio", "2026-01-01"],
+    ["periodoFin", "2026-01-31"],
   ]);
   if (clienteId != null) valores.set("clienteId", String(clienteId));
   if (loteIdAnterior) valores.set("loteIdAnterior", loteIdAnterior);
@@ -789,6 +791,8 @@ function formContinuacion(
     ["loteIdSolicitud", loteIdSolicitud],
     ["spec", JSON.stringify(spec)],
     ["modeloIA", "anthropic"],
+    ["periodoInicio", "2026-01-01"],
+    ["periodoFin", "2026-01-31"],
   ]);
   return {
     get: vi.fn((clave: string) => valores.get(clave) ?? null),
@@ -1168,6 +1172,29 @@ describe("idempotencia y atomicidad del ciclo de balances", () => {
     expect(mocks.state.lotes).toHaveLength(1);
     expect(mocks.state.lotes[0]?.revisionContenido).toBe(1);
     expect(mocks.state.staging).toHaveLength(1);
+  });
+
+  it("no lee el archivo ni crea borrador si falta el período, y el borrador nace con el período indicado", async () => {
+    mocks.state.lotes.length = 0;
+    mocks.state.staging.length = 0;
+    mocks.ingerir.mockResolvedValue(ingestaTabular("900123456"));
+    const completo = formLectura(LOTE_ID_NUEVO);
+    const sinPeriodo = {
+      get: (clave: string) => (clave.startsWith("periodo") ? null : completo.get(clave)),
+    } as unknown as FormData;
+
+    const rechazado = await leerBalance({}, sinPeriodo);
+
+    expect(rechazado.ok).toBe(false);
+    expect(rechazado.message).toContain("período");
+    expect(mocks.ingerir).not.toHaveBeenCalled();
+    expect(mocks.state.lotes).toHaveLength(0);
+
+    const creado = await leerBalance({}, completo);
+
+    expect(creado.ok).toBe(true);
+    expect(mocks.state.lotes[0]?.periodoInicial).toEqual(new Date("2026-01-01T00:00:00.000Z"));
+    expect(mocks.state.lotes[0]?.periodoFinal).toEqual(new Date("2026-01-31T00:00:00.000Z"));
   });
 
   it("muestra una revisión transitoria sin cliente y no persiste lote ni staging", async () => {

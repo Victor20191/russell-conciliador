@@ -86,3 +86,51 @@ export function fechaCorteSugeridaDe(periodo: string, ahora: Date = new Date()):
   const hoy = hoyColombiaISO(ahora);
   return fin > hoy ? hoy : fin;
 }
+
+/** «2026-10» → «2026-10-01»: el primer día del mes; "" si no es un mes. */
+export function inicioDeMes(mes: string): string {
+  return nombrePeriodo(mes) ? `${mes.trim()}-01` : "";
+}
+
+/** «2026-10-15» → «2026-10»: el mes de una fecha, para los campos que eligen mes; "" si no es fecha. */
+export function mesDeFecha(fecha: string | null | undefined): string {
+  const f = (fecha ?? "").trim();
+  return nombreFecha(f) ? f.slice(0, 7) : "";
+}
+
+/**
+ * Último mes YA TERMINADO en Colombia («AAAA-MM»): el más reciente que puede cerrar el período de
+ * un balance, porque el período termina el último día del mes y no admite fechas futuras. El mes
+ * en curso solo cuenta el día en que termina.
+ */
+export function ultimoMesCerradoColombia(ahora: Date = new Date()): string {
+  const hoy = hoyColombiaISO(ahora);
+  const actual = hoy.slice(0, 7);
+  if (finDePeriodo(actual) === hoy) return actual;
+  const [anio, mes] = actual.split("-").map(Number);
+  return mes === 1 ? `${anio - 1}-12` : `${anio}-${String(mes - 1).padStart(2, "0")}`;
+}
+
+/**
+ * El período de un balance son MESES COMPLETOS: empieza el día 1 de un mes y termina el último
+ * día de un mes (el mismo u otro posterior). Devuelve por qué no cumple, o null.
+ */
+export function motivoMesesCompletos(desde: string, hasta: string): string | null {
+  if (desde && nombreFecha(desde) && desde.slice(8) !== "01") {
+    return `El período desde debe ser el primer día del mes (1 de ${nombrePeriodo(desde.slice(0, 7))}), no el ${nombreFecha(desde)}.`;
+  }
+  if (hasta && nombreFecha(hasta) && finDePeriodo(hasta.slice(0, 7)) !== hasta) {
+    const fin = finDePeriodo(hasta.slice(0, 7));
+    return `El período hasta debe ser el último día del mes (${fin ? nombreFecha(fin) : "fin de mes"}), no el ${nombreFecha(hasta)}.`;
+  }
+  return null;
+}
+
+/** Por qué el período del balance no vale (días intermedios, fecha futura u orden invertido), o null. */
+export function motivoPeriodoBalance(desde: string, hasta: string): string | null {
+  const incompleto = motivoMesesCompletos(desde, hasta);
+  if (incompleto) return incompleto;
+  const futura = (desde ? motivoFechaFutura(desde, "El período desde") : null) ?? (hasta ? motivoFechaFutura(hasta, "El período hasta") : null);
+  if (futura) return futura;
+  return desde && hasta && hasta < desde ? "El período hasta no puede ser anterior al período desde." : null;
+}
