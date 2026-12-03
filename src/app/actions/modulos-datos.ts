@@ -86,6 +86,8 @@ import {
   type VigentePeriodoModulo,
 } from "@/lib/modulos/ingresos/contenido-archivo";
 import { coincidenciasPorVersion, mejorVersion } from "@/lib/modulos/patrones/mejor-version";
+import { totalConVersion } from "@/lib/modulos/patrones/total-por-version";
+import type { TotalVersion } from "@/lib/modulos/patrones/total-version";
 import { detalleAuditoriaContenidoDistinto } from "@/lib/modulos/patrones/contenido-version";
 import { contenidoCargadoDe } from "@/lib/modulos/patrones/contenido-version-servidor";
 import { descripcionVersion, versionesCoincidentes, type DescripcionVersion, type VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
@@ -1197,6 +1199,87 @@ export async function probarMapeoCarga(formData: FormData): Promise<ResultadoPru
     };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("probarMapeoCarga", e) };
+  }
+}
+
+const VersionesTotalSchema = z.array(z.object({
+  versionId: z.number().int().positive(),
+  hoja: z.string().trim().min(1).max(200),
+})).min(1).max(30);
+
+/**
+ * El total que daría el archivo que se está cargando con cada versión del patrón que coincide, con lo
+ * respondido hasta ahora en la carga: la misma lectura de «Crear borrador» (`totalConVersion`), para
+ * escoger la versión viendo el resultado. Es de solo lectura: no toca el original ni crea borradores.
+ */
+export async function totalesPorVersionCarga(formData: FormData): Promise<
+  { ok: true; totales: TotalVersion[] } | { ok: false; message: string }
+> {
+  const permiso = await authorizePermiso("modulos_datos:crear");
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  const descriptor = descriptorModulo(String(formData.get("moduloCodigo") ?? "").trim().toUpperCase());
+  if (!descriptor) return { ok: false, message: "Módulo no soportado." };
+  const clienteId = Number(formData.get("clienteId"));
+  if (!Number.isInteger(clienteId) || clienteId <= 0) return { ok: false, message: "Selecciona el cliente." };
+  const alcance = await authorizePermiso("modulos_datos:crear", { clientId: clienteId });
+  if (!alcance.ok) return { ok: false, message: alcance.message };
+  const recepcionLoteId = String(formData.get("recepcionLoteId") ?? "").trim();
+  const erpId = Number(formData.get("erpId"));
+  if (!recepcionLoteId || !Number.isInteger(erpId) || erpId <= 0) return { ok: false, message: "Vuelve a analizar el archivo para calcular los totales." };
+  let pedidas: z.infer<typeof VersionesTotalSchema>;
+  try {
+    const parsed = VersionesTotalSchema.safeParse(JSON.parse(String(formData.get("versiones") ?? "")));
+    if (!parsed.success) return { ok: false, message: "Vuelve a analizar el archivo para calcular los totales." };
+    pedidas = parsed.data;
+  } catch {
+    return { ok: false, message: "Vuelve a analizar el archivo para calcular los totales." };
+  }
+  try {
+    const original = await originalRecibidoVerificado({
+      recepcionLoteId, clienteId, moduloCodigo: descriptor.codigo,
+      // «borrador»: en «Corregir lectura» se calcula sobre el original del borrador que se corrige.
+      estados: ["recibido", "no_procesable", "borrador"], contexto: "totalesPorVersionCarga", para: "calcular los totales",
+    });
+    if (!original.ok) return { ok: false, message: original.message };
+    let ingesta: Awaited<ReturnType<typeof ingerir>>;
+    try {
+      ingesta = await ingerir(original.bytes.slice().buffer as ArrayBuffer, original.nombreArchivo);
+    } catch (e) {
+      return { ok: false, message: mensajeErrorLecturaArchivoModulo("totalesPorVersionCarga.ingerir", e) };
+    }
+    if (ingesta.modo !== "tabular") return { ok: false, message: "Por ahora solo se admiten archivos tabulares (Excel/CSV) para módulos." };
+    // Solo las versiones que ese cliente puede usar (aprobadas, o las suyas pendientes).
+    const { versiones } = await versionesPatronCandidatas(descriptor, erpId, clienteId);
+    // Nómina: un anexo se agrupa como el cargue al que se suma (no se pregunta).
+    const anexoId = Number(formData.get("anexoEncabezadoId"));
+    const destino = descriptor.consolidado && Number.isInteger(anexoId) && anexoId > 0
+      ? await prisma.moduloDatoEncabezado.findFirst({ where: { id: anexoId, clienteId, moduloCodigo: descriptor.codigo }, select: { agruparPor: true } })
+      : null;
+    const respuestas = respuestasCargaDeFormulario(formData);
+    const hojaRespuestas = String(formData.get("hoja") ?? "").trim() || null;
+    const totales: TotalVersion[] = [];
+    for (const { versionId, hoja } of pedidas) {
+      const version = versiones.find((v) => v.id === versionId);
+      if (!version) {
+        totales.push({ versionId, ok: false, motivo: "Esta versión ya no está disponible." });
+        continue;
+      }
+      // Cada lectura es sincrónica: entre una y otra el servidor atiende lo demás.
+      await new Promise<void>((seguir) => setImmediate(seguir));
+      try {
+        totales.push(totalConVersion(descriptor, ingesta.hojas, version, {
+          hoja, respuestas, hojaRespuestas,
+          anexoAgruparPor: destino ? agruparPorDeEncabezado(destino.agruparPor) : null,
+        }));
+      } catch (e) {
+        // Una versión que no se puede leer no deja sin total a las demás.
+        registrarError("totalesPorVersionCarga.leer", e);
+        totales.push({ versionId, ok: false, motivo: "No se pudo leer el archivo con esta versión." });
+      }
+    }
+    return { ok: true, totales };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("totalesPorVersionCarga", e) };
   }
 }
 

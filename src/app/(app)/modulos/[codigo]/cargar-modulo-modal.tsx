@@ -38,6 +38,7 @@ import {
 } from "@/app/actions/modulos-datos";
 import { esAgruparPor } from "@/lib/modulos/nomina/agrupar-por";
 import type { VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
+import { totalesAutomaticos } from "@/lib/modulos/patrones/total-version";
 import { avisoContenidoDistinto } from "@/lib/modulos/patrones/contenido-version";
 import { esContenidoArchivo, esSignoNotasCredito, esSignoVentas } from "@/lib/modulos/ingresos/contenido-archivo";
 import { esContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
@@ -72,6 +73,7 @@ import {
   type AplicativoOpcion,
 } from "@/app/actions/aplicativos-cliente";
 import { DescripcionVersion, hayDescripcion } from "./descripcion-version";
+import { NotaTotalesVersion, TotalDeVersion, useTotalesPorVersion, type TotalesPorVersion } from "./totales-version";
 import { NotasCargaModulo } from "./notas-carga-modulo";
 import { AvisoFormatoPropio, ElegirFormatoPropio } from "./aviso-formato-propio";
 import { DestinoAjustePatron } from "./destino-ajuste-patron";
@@ -688,18 +690,24 @@ function RecuadroPatron({
 }
 
 /**
- * El archivo coincide con varias versiones del patrón: se muestran todas con su coincidencia, la
- * propuesta marcada y por qué, y se puede leer con otra. El servidor vuelve a comprobarla al leer.
+ * El archivo coincide con varias versiones del patrón: se muestran todas con su coincidencia, el
+ * total que darían, la propuesta marcada y por qué, y se puede leer con otra. El servidor vuelve a
+ * comprobarla al leer.
  */
 function ElegirVersionPatron({
   opciones,
   elegida,
   ocupado,
+  totales,
+  filasArchivo,
   onElegir,
 }: {
   opciones: NonNullable<AnalisisModulo["versionesCoincidentes"]>;
   elegida: number;
   ocupado: boolean;
+  /** El total que daría cada versión con lo respondido hasta ahora. */
+  totales: TotalesPorVersion;
+  filasArchivo: number | undefined;
   onElegir: (version: VersionCoincidente) => void;
 }) {
   const propuesta = opciones.versiones.find((v) => v.propuesta);
@@ -728,25 +736,33 @@ function ElegirVersionPatron({
                 className="mt-0.5 shrink-0 accent-navy-700"
               />
               <span className="min-w-0 flex-1 leading-snug">
-                <span className="font-semibold text-ink-800">Versión {v.version}</span>
-                <span className="text-ink-600">
-                  {" "}· {v.porcentaje} % de coincidencia · reconoce {v.columnasReconocidas} columna{v.columnasReconocidas === 1 ? "" : "s"}
-                  {v.formato ? ` · ${v.formato.toLowerCase()}` : ""}
-                  {variasHojas ? ` · hoja «${v.hoja}»` : ""}
-                  {v.estado !== "aprobada" ? " · solo para este cliente, pendiente de aprobación" : ""}
+                <span className="flex items-start gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-semibold text-ink-800">Versión {v.version}</span>
+                    {v.propuesta && (
+                      <span className="ml-1.5 rounded bg-ok-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-ok-700">
+                        propuesta
+                      </span>
+                    )}
+                    <span className="block text-ink-600">
+                      {v.porcentaje} % de coincidencia · reconoce {v.columnasReconocidas} columna{v.columnasReconocidas === 1 ? "" : "s"}
+                      {v.formato ? ` · ${v.formato.toLowerCase()}` : ""}
+                      {variasHojas ? ` · hoja «${v.hoja}»` : ""}
+                      {v.estado !== "aprobada" ? " · solo para este cliente, pendiente de aprobación" : ""}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <TotalDeVersion total={totales.totales.get(v.versionId)} calculando={totales.calculando} />
+                  </span>
                 </span>
                 <span className="mt-0.5 block"><DescripcionVersion contenido={v.contenido} resumen={v.resumen} /></span>
                 {v.nota && <span className="mt-0.5 block break-words text-[11px] text-ink-500">Nota: {v.nota}</span>}
               </span>
-              {v.propuesta && (
-                <span className="shrink-0 rounded bg-ok-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-ok-700">
-                  propuesta
-                </span>
-              )}
             </label>
           </li>
         ))}
       </ul>
+      <NotaTotalesVersion estado={totales} filasArchivo={filasArchivo} />
       <p className="text-[11px] leading-snug text-blue-700">
         Al cambiar de versión se vuelve a revisar el archivo con ella: la pregunta del total se responde de nuevo; las demás respuestas se conservan.
       </p>
@@ -1229,6 +1245,24 @@ function CargarModal({
     if (confirmarContenidoActivos && contenidoActivos) campos.contenidoActivos = contenidoActivos;
     return campos;
   };
+
+  // Varias versiones coinciden: el total que daría cada una con lo respondido hasta ahora.
+  const versionesConTotal = fase === "patron" && leePorPatron && !analizando && !leyendo ? analisis?.versionesCoincidentes?.versiones : undefined;
+  const totalesVersion = useTotalesPorVersion(
+    versionesConTotal && spec && clienteId != null && recepcionLoteId && analisis?.aplicativo
+      ? {
+          moduloCodigo,
+          clienteId,
+          erpId: analisis.aplicativo.id,
+          recepcionLoteId,
+          hoja: spec.hoja,
+          anexoEncabezadoId: anexo?.encabezadoId ?? null,
+          versiones: versionesConTotal.map((v) => ({ versionId: v.versionId, hoja: v.hoja })),
+          respuestas: camposRespuestasCarga(),
+        }
+      : null,
+    totalesAutomaticos(analisis?.totalFilas, versionesConTotal?.length ?? 0),
+  );
 
   const leer = () => {
     const aplicativo = analisis?.aplicativo;
@@ -1911,6 +1945,8 @@ function CargarModal({
               opciones={analisis.versionesCoincidentes}
               elegida={analisis.coincidencia.versionId}
               ocupado={analizando || leyendo}
+              totales={totalesVersion}
+              filasArchivo={analisis.totalFilas}
               onElegir={(v) => {
                 if (v.versionId !== analisis.coincidencia?.versionId) analizar(undefined, { patronVersionId: v.versionId, conservarRespuestas: true });
               }}

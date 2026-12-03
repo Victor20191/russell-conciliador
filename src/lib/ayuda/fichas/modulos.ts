@@ -108,11 +108,12 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           {
             nombre: "Versión del patrón",
             queHace:
-              "Si el archivo coincide con más de una versión del patrón del aplicativo, la carga las muestra todas con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato, qué lee cada una y la nota de la versión. Propone una, la marca como «propuesta» y dice por qué; se puede escoger otra y el archivo se revisa de nuevo con ella. La auditoría del cargue anota cuando se leyó con una versión distinta de la propuesta.",
+              "Si el archivo coincide con más de una versión del patrón del aplicativo, la carga las muestra todas con su porcentaje de coincidencia, las columnas que reconoce, el tipo de formato, qué lee cada una, la nota de la versión y el total que daría el archivo leído con ella (con sus filas y si cuadra con el total que trae el archivo). Propone una, la marca como «propuesta» y dice por qué; se puede escoger otra y el archivo se revisa de nuevo con ella. La auditoría del cargue anota cuando se leyó con una versión distinta de la propuesta.",
             regla: REGLAS.cargarModulo,
             condiciones: [
               "Solo se ofrecen las versiones con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias.",
               "Al cambiar de versión, la pregunta del total se responde de nuevo; las demás respuestas se conservan.",
+              "El total de cada versión sale de la misma lectura de «Crear borrador» con lo respondido hasta ese momento, y cambia con las respuestas. En un archivo grande se calcula con «Calcular totales».",
             ],
             aplica: noInv,
           },
