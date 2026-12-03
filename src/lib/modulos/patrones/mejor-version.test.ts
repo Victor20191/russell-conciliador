@@ -168,6 +168,60 @@ describe("mejorVersion · Cartera con un formato por edades y otro por documento
   });
 });
 
+describe("mejorVersion · Ingresos con una versión por fórmula y otra por columna (HGI, 2/Dic/2026)", () => {
+  const ING = descriptorModulo("ING")!;
+  const columnasIng = (mapa: Record<string, number>) => Object.fromEntries(ING.columnas.map((rol) => [rol.nombre, mapa[rol.nombre] ?? 0]));
+  const rolIng = (etiqueta: RegExp) => ING.columnas.find((rol) => etiqueta.test(rol.etiqueta))!.nombre;
+  const [documento, tercero, fecha] = [rolIng(/documento/i), rolIng(/tercero/i), rolIng(/fecha/i)];
+  const ingreso = (datos: Partial<VersionCandidata> & Pick<VersionCandidata, "id" | "encabezado" | "spec">): VersionCandidata => ({
+    version: datos.id, estado: "aprobada", clienteOrigenId: null, hoja: "X", filaEncabezado: 1, primeraFilaDatos: 2, ...datos,
+  });
+  const ENC_DEVOLUCIONES = ["Pre.", "Número     Fecha", "", "Cliente", "", "Nombre", "Doc. Ref.", "Subtotal", "Dcto. Prods.", "Impuesto", "Rte. IVA.", "Retención", "Neto"];
+  const ENC_NOTAS = ["Pre.", "Número     Fecha", "Fecha", "Cliente", "Nombre", "Doc. Ref.", "Subtotal", "Dcto. Prods.", "Impuesto", "Rte. IVA.", "Retención", "Neto"];
+  const base = { hoja: "X", filaEncabezado: 1, primeraFilaDatos: 2, clasificadorModo: "global" as const };
+  // Lee cinco columnas (la fórmula, dos); en el archivo de devoluciones le falta «Fecha».
+  const notas = ingreso({
+    id: 6,
+    encabezado: ENC_NOTAS,
+    spec: { ...base, columnas: columnasIng({ [documento]: 6, [tercero]: 4, [fecha]: 3 }), valorFormula: [{ columna: 7, signo: "+" }, { columna: 11, signo: "-" }] },
+  });
+  // Lee cuatro; la de la fecha no tiene rótulo en el archivo, así que no cuenta.
+  const devoluciones = ingreso({
+    id: 8,
+    encabezado: ENC_DEVOLUCIONES,
+    spec: { ...base, columnas: columnasIng({ [documento]: 7, [tercero]: 4, [fecha]: 3, [ING.valor]: 13 }) },
+  });
+  const fila = (encabezado: string[]) => encabezado.map((celda) => celda || null);
+
+  it("si reconocen las mismas columnas se propone la de mayor coincidencia, aunque la otra lea más", () => {
+    const libro = [hoja("DVM", [fila(ENC_DEVOLUCIONES)])];
+    for (const orden of [[notas, devoluciones], [devoluciones, notas]]) {
+      expect(mejorVersion(ING, libro, orden)?.version.id).toBe(8);
+      const { versiones, motivo } = versionesCoincidentes(ING, coincidenciasPorVersion(ING, libro, orden));
+      expect(versiones).toMatchObject([
+        { version: 8, porcentaje: 100, columnasReconocidas: 11, propuesta: true },
+        { version: 6, porcentaje: 88, columnasReconocidas: 11, propuesta: false },
+      ]);
+      expect(motivo).toBe("tiene mayor coincidencia");
+    }
+  });
+
+  it("el archivo de notas crédito se sigue leyendo con la suya: reconoce una columna más", () => {
+    const libro = [hoja("NCM", [fila(ENC_NOTAS)])];
+    for (const orden of [[notas, devoluciones], [devoluciones, notas]]) {
+      expect(mejorVersion(ING, libro, orden)?.version.id).toBe(6);
+    }
+  });
+
+  it("mismas columnas y misma coincidencia: se propone la que lee más", () => {
+    const soloNeto = ingreso({ id: 9, encabezado: ENC_NOTAS, spec: { ...base, columnas: columnasIng({ [documento]: 6, [ING.valor]: 12 }) } });
+    const libro = [hoja("NCM", [fila(ENC_NOTAS)])];
+    const { versiones, motivo } = versionesCoincidentes(ING, coincidenciasPorVersion(ING, libro, [soloNeto, notas]));
+    expect(versiones.map((v) => [v.version, v.porcentaje])).toEqual([[6, 100], [9, 100]]);
+    expect(motivo).toBe("lee más columnas del archivo");
+  });
+});
+
 describe("motivoPropuesta", () => {
   const libro = [hoja("Inventario", [["Tipo", "Referencia", "Cantidad", "Valor total"]])];
   it("en empate de columnas y coincidencia, dice si es la del cliente, la aprobada o la más reciente", () => {

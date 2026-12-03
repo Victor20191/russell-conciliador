@@ -74,6 +74,9 @@ type Opciones = {
   filasBusqueda?: number;
 };
 
+/** Cuántas columnas del ARCHIVO reconoce la versión por su rótulo. */
+const columnasReconocidas = (u: UbicacionPatron): number => u.coincidencia.encontradas.length;
+
 /** Peso de las columnas del ARCHIVO que la versión reconoce (las que lee pesan doble). */
 const pesoReconocido = (u: UbicacionPatron): number =>
   u.coincidencia.encontradas.reduce((suma, columna) => suma + columna.peso, 0);
@@ -84,13 +87,16 @@ const pesoReconocido = (u: UbicacionPatron): number =>
  * Una versión que sirve gana siempre a una que no (una con más % pero sin una columna
  * obligatoria no debe detener la carga). Entre las que sirven gana la que explica MÁS columnas
  * del archivo: las columnas de más no descuentan del %, así que un formato por edades cuyos
- * rótulos también trae el detallado coincidiría al 100 % con un archivo por documento.
+ * rótulos también trae el detallado coincidiría al 100 % con un archivo por documento. Se cuentan
+ * las columnas, no su peso: si reconocen las mismas, gana la de mayor %, aunque la otra lea más de
+ * ellas (una fórmula lee dos columnas donde otra versión lee una).
  */
 function mejorQue(a: UbicacionPatron, b: UbicacionPatron, hojaPropuesta: string | null): boolean {
   const criterios: [number, number][] = [
     [Number(a.coincidencia.elegible), Number(b.coincidencia.elegible)],
-    [pesoReconocido(a), pesoReconocido(b)],
+    [columnasReconocidas(a), columnasReconocidas(b)],
     [a.coincidencia.porcentaje, b.coincidencia.porcentaje],
+    [pesoReconocido(a), pesoReconocido(b)],
     [Number(a.version.estado === "validada_cliente"), Number(b.version.estado === "validada_cliente")],
     [Number(a.version.estado === "aprobada"), Number(b.version.estado === "aprobada")],
     [Number(a.hoja === hojaPropuesta), Number(b.hoja === hojaPropuesta)],
@@ -161,8 +167,9 @@ export function coincidenciasPorVersion(
  * en que se diferencian.
  */
 export function motivoPropuesta(a: UbicacionPatron, b: UbicacionPatron): string {
-  if (pesoReconocido(a) !== pesoReconocido(b)) return "reconoce más columnas del archivo";
+  if (columnasReconocidas(a) !== columnasReconocidas(b)) return "reconoce más columnas del archivo";
   if (a.coincidencia.porcentaje !== b.coincidencia.porcentaje) return "tiene mayor coincidencia";
+  if (pesoReconocido(a) !== pesoReconocido(b)) return "lee más columnas del archivo";
   if (a.version.estado !== b.version.estado) {
     return a.version.estado === "validada_cliente" ? "es la versión de este cliente" : "está aprobada";
   }

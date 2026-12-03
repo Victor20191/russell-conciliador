@@ -19,7 +19,8 @@ que dicen el origen.
    del bloque de SIIGO y la convención de signo, y el mapeo se memoriza en el perfil del cliente.
 3. **Tipo de formato.** Lo declara el administrador en cada versión del patrón (y el analista en
    «Archivo manual»); un aplicativo puede tener varias versiones aprobadas, p. ej. una por edades y
-   otra por documento, y la carga usa la que reconoce más columnas del archivo:
+   otra por documento, y la carga propone la que reconoce más columnas del archivo (si reconocen las
+   mismas, la de mayor coincidencia):
    - **Por documento**: cada fila es un documento; se valida que la suma de los documentos de cada
      cliente dé el total que el archivo imprime para ese cliente (renglón del cliente, columna
      «Saldo del proveedor» o fila «Total <cliente>» debajo de sus documentos).
