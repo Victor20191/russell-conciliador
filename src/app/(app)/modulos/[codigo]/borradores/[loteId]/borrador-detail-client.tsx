@@ -32,9 +32,9 @@ import type { TotalReconocido } from "@/lib/modulos/total-reconocido";
 import { ValidacionArchivo } from "../../validacion-archivo";
 import type { EnfoqueFilas } from "@/lib/modulos/enfoque-filas";
 import { EfectoCarga } from "@/components/efecto-carga";
-import type { OpcionNombreClasificador } from "@/lib/modulos/nombre-clasificador";
-import { NombreAgrupador, type GrupoSinNombreVm } from "./nombre-agrupador";
-import { avisosContenido, INFO_CONTENIDO_ARCHIVO, nombreLoQueResta, nombreLoQueSuma, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
+import type { GrupoNombrable, OpcionNombreClasificador } from "@/lib/modulos/nombre-clasificador";
+import { NombreAgrupador } from "./nombre-agrupador";
+import { avisosContenido, INFO_CONTENIDO_ARCHIVO, nombreLoQueResta, nombreLoQueSuma, type ContenidoConPrefijo, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
 import type { ContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
 import { CorregirLecturaInventario } from "../../corregir-lectura-inventario";
 import { CorregirLecturaButton } from "../../cargar-modulo-modal";
@@ -164,6 +164,7 @@ export default function BorradorModuloClient({
   contenido = null,
   totalReconocido = null,
   sinNombre = [],
+  prefijoAgrupador = null,
   opcionesNombre = [],
   version,
   hermanos,
@@ -211,8 +212,10 @@ export default function BorradorModuloClient({
   contenido?: SignoContenido | null;
   /** En la carga se respondió «No trae total» y la lectura reconoció la fila que sí lo es. */
   totalReconocido?: TotalReconocido | null;
-  /** Filas «(sin clasificar)» y «GLOBAL» (nombradas por el sistema), a las que se les puede poner nombre. */
-  sinNombre?: GrupoSinNombreVm[];
+  /** Agrupadores a los que se les puede poner nombre: los que nombró el sistema y el único para todo el archivo. */
+  sinNombre?: GrupoNombrable[];
+  /** Ingresos con un solo tipo de documento: el nombre conserva su prefijo. */
+  prefijoAgrupador?: ContenidoConPrefijo | null;
   /** Nombres que se ofrecen: los del cargue destino del anexo y los de la memoria del cliente. */
   opcionesNombre?: OpcionNombreClasificador[];
   version: number | null;
@@ -1038,6 +1041,7 @@ export default function BorradorModuloClient({
           loteId={loteId}
           grupos={sinNombre}
           opciones={opcionesNombre}
+          prefijo={prefijoAgrupador}
           clasificadorEtiqueta={clasificadorEtiqueta}
           anexo={anexo}
           bloqueado={hayCambios}

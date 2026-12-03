@@ -15,7 +15,7 @@ import { columnasDetalleModulo, conColumnaDiferencia } from "@/lib/modulos/carte
 import type { ReconciliacionModulo } from "@/lib/modulos/extraccion/transformar";
 import { SpecModuloSchema } from "@/lib/modulos/extraccion/esquema";
 import { formatoArchivoCartera, nivelCarteraDeSpec } from "@/lib/modulos/cartera/tipo-formato";
-import { grupoSinNombreDe, opcionesNombreClasificador, type GrupoSinNombre } from "@/lib/modulos/nombre-clasificador";
+import { gruposNombrables, lecturaAgrupadorDeLote, opcionesNombreClasificador, prefijoDeLectura } from "@/lib/modulos/nombre-clasificador";
 import { agruparPorDisponiblesLote, cargarResumenBorrador, filasDelLote } from "@/lib/modulos/borrador-servidor";
 import { agruparPorDeLote, agruparPorMapeadas, etiquetaAgruparPor } from "@/lib/modulos/nomina/agrupar-por";
 import { leerContenidoDeLote } from "@/lib/modulos/ingresos/contenido-archivo";
@@ -158,20 +158,23 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
     }
   }
 
-  // Grupos que nombra el sistema y no el archivo — «(sin clasificar)» y «GLOBAL» —: el usuario
-  // les puede poner nombre antes de confirmar. Cuentan las filas que se promoverían. Nómina no
-  // aplica: su clasificador es el código del concepto.
-  const gruposSinNombre = new Map<GrupoSinNombre, { filas: number; total: number }>();
+  // Agrupadores que nombra el sistema y no el archivo —«(sin clasificar)» y el único para todo el
+  // archivo—: el usuario les puede poner nombre antes de confirmar; el único, cuantas veces quiera.
+  // Cuentan las filas que se promoverían. Nómina no aplica: su clasificador es el código del concepto.
+  const lecturaAgrupador = lecturaAgrupadorDeLote(lote.specJson);
+  const prefijoAgrupador = prefijoDeLectura(lecturaAgrupador);
+  const porAgrupador = new Map<string, { clasificador: string | null; filas: number; total: number }>();
   if (!descriptor.nomina) {
     for (const f of filas) {
-      const grupo = grupoSinNombreDe(f.clasificador);
-      if (!grupo || !esImputable(f, columnasNumericas)) continue;
-      const previo = gruposSinNombre.get(grupo) ?? { filas: 0, total: 0 };
-      gruposSinNombre.set(grupo, { filas: previo.filas + 1, total: previo.total + Number(f.valor) });
+      if (!esImputable(f, columnasNumericas)) continue;
+      const clave = f.clasificador?.trim() ?? "";
+      const previo = porAgrupador.get(clave) ?? { clasificador: clave || null, filas: 0, total: 0 };
+      porAgrupador.set(clave, { ...previo, filas: previo.filas + 1, total: previo.total + Number(f.valor) });
     }
   }
+  const sinNombre = gruposNombrables([...porAgrupador.values()], lecturaAgrupador);
   // Nombres que ya tienen cuenta en la memoria del cliente: usar el mismo trae su cuenta sola.
-  const memoria = gruposSinNombre.size > 0
+  const memoria = sinNombre.length > 0
     ? await prisma.consolidacionModuloCliente.findMany({
         where: { clienteId: lote.clienteId, moduloCodigo },
         select: { clasificador: true, cuenta4: true, cuenta6: true },
@@ -179,11 +182,13 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
     : [];
   const cuentasPorNombre = new Map<string, string[]>();
   for (const m of memoria) cuentasPorNombre.set(m.clasificador, [...(cuentasPorNombre.get(m.clasificador) ?? []), m.cuenta6 || m.cuenta4]);
-  const opcionesNombre = gruposSinNombre.size > 0
+  const opcionesNombre = sinNombre.length > 0
     ? opcionesNombreClasificador({
         destino: nombresDestino,
         memoria: [...cuentasPorNombre].map(([nombre, cuentas]) => ({ nombre, cuentas })),
         delBorrador: filas.map((f) => f.clasificador),
+        prefijo: prefijoAgrupador,
+        excluir: sinNombre.map((g) => g.actual),
       })
     : [];
 
@@ -301,7 +306,8 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
         contenido={descriptor.confirmarContenidoEnCarga ? leerContenidoDeLote(lote.specJson) : null}
         totalReconocido={avisoTotalReconocido}
         contenidoActivos={descriptor.confirmarContenidoActivosEnCarga ? leerContenidoActivosDeLote(lote.specJson) : null}
-        sinNombre={[...gruposSinNombre].map(([grupo, g]) => ({ grupo, filas: g.filas, total: Math.round(g.total * 100) / 100 }))}
+        sinNombre={sinNombre.map((g) => ({ ...g, total: Math.round(g.total * 100) / 100 }))}
+        prefijoAgrupador={prefijoAgrupador}
         opcionesNombre={opcionesNombre}
         version={versionActual}
         formatoManual={formatoManual}

@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   executeRaw: vi.fn(),
   stagingUpdateMany: vi.fn(),
   transaction: vi.fn(),
+  enBorrador: vi.fn(),
+  enMemoria: vi.fn(),
+  enDestino: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({
@@ -40,7 +43,9 @@ vi.mock("@/lib/prisma", () => ({
     client: { findUnique: vi.fn(async () => ({ name: "PLASMAR S.A.S." })) },
     moduloImportacionLote: { findUnique: mocks.loteFindUnique, update: vi.fn() },
     moduloDatoEncabezado: { findUnique: mocks.encabezadoFindUnique },
-    moduloImportacionStaging: { updateMany: mocks.stagingUpdateMany },
+    moduloImportacionStaging: { updateMany: mocks.stagingUpdateMany, findFirst: mocks.enBorrador },
+    consolidacionModuloCliente: { findFirst: mocks.enMemoria },
+    moduloDatoDetalle: { findFirst: mocks.enDestino },
     archivoOriginalModulo: { updateMany: vi.fn() },
     $executeRaw: mocks.executeRaw,
     $transaction: mocks.transaction,
@@ -65,11 +70,14 @@ beforeEach(() => {
   mocks.executeRaw.mockResolvedValue(1098);
   mocks.stagingUpdateMany.mockReturnValue({ count: 1 });
   mocks.transaction.mockResolvedValue([]);
+  mocks.enBorrador.mockResolvedValue(null);
+  mocks.enMemoria.mockResolvedValue(null);
+  mocks.enDestino.mockResolvedValue(null);
 });
 
 describe("nombrarAgrupadorBorrador", () => {
   it("nombra las filas sin clasificar en la columna y en la cuenta del archivo (Cartera)", async () => {
-    const r = await nombrarAgrupadorBorrador({ loteId: "lote-1", grupo: "sin_clasificar", nombre: "  USD " });
+    const r = await nombrarAgrupadorBorrador({ loteId: "lote-1", actual: null, nombre: "  USD " });
 
     expect(r).toEqual({ ok: true, message: "Las 1098 filas quedaron como «USD»." });
     const s = sentencia(mocks.executeRaw.mock.calls[0]);
@@ -88,7 +96,7 @@ describe("nombrarAgrupadorBorrador", () => {
   it("en un anexo la auditoría dice a qué versión se suma", async () => {
     mocks.loteFindUnique.mockResolvedValue({ clienteId: 43, moduloCodigo: "CAR", anexoEncabezadoId: 64 });
 
-    await nombrarAgrupadorBorrador({ loteId: "lote-2", grupo: "sin_clasificar", nombre: "COP" });
+    await nombrarAgrupadorBorrador({ loteId: "lote-2", actual: null, nombre: "COP" });
 
     expect(mocks.logAudit.mock.calls[0][0].detail).toContain("anexo a la v3 de 2025-12");
   });
@@ -96,7 +104,7 @@ describe("nombrarAgrupadorBorrador", () => {
   it("renombra el GLOBAL de Inventarios en su rol «tipo»", async () => {
     mocks.loteFindUnique.mockResolvedValue({ clienteId: 7, moduloCodigo: "INV", anexoEncabezadoId: null });
 
-    const r = await nombrarAgrupadorBorrador({ loteId: "lote-3", grupo: "global", nombre: "BODEGA NORTE" });
+    const r = await nombrarAgrupadorBorrador({ loteId: "lote-3", actual: "GLOBAL", nombre: "BODEGA NORTE" });
 
     expect(r.ok).toBe(true);
     const s = sentencia(mocks.executeRaw.mock.calls[0]);
@@ -106,11 +114,11 @@ describe("nombrarAgrupadorBorrador", () => {
   });
 
   it("rechaza el nombre reservado, el vacío, dejarlo igual y Nómina", async () => {
-    expect((await nombrarAgrupadorBorrador({ loteId: "l", grupo: "sin_clasificar", nombre: "(sin clasificar)" })).ok).toBe(false);
-    expect((await nombrarAgrupadorBorrador({ loteId: "l", grupo: "sin_clasificar", nombre: "  " })).ok).toBe(false);
-    expect(await nombrarAgrupadorBorrador({ loteId: "l", grupo: "global", nombre: "GLOBAL" })).toEqual({ ok: false, message: "Ya se llama «GLOBAL»." });
+    expect((await nombrarAgrupadorBorrador({ loteId: "l", actual: null, nombre: "(sin clasificar)" })).ok).toBe(false);
+    expect((await nombrarAgrupadorBorrador({ loteId: "l", actual: null, nombre: "  " })).ok).toBe(false);
+    expect(await nombrarAgrupadorBorrador({ loteId: "l", actual: "GLOBAL", nombre: "GLOBAL" })).toEqual({ ok: false, message: "Ya se llama «GLOBAL»." });
     mocks.loteFindUnique.mockResolvedValue({ clienteId: 7, moduloCodigo: "NOM", anexoEncabezadoId: null });
-    expect(await nombrarAgrupadorBorrador({ loteId: "l", grupo: "sin_clasificar", nombre: "X" })).toEqual({
+    expect(await nombrarAgrupadorBorrador({ loteId: "l", actual: null, nombre: "X" })).toEqual({
       ok: false,
       message: "En Nómina el agrupador es el código del concepto: no se renombra.",
     });
@@ -119,7 +127,7 @@ describe("nombrarAgrupadorBorrador", () => {
 
   it("sin filas del grupo lo dice y no audita; sin alcance no escribe", async () => {
     mocks.executeRaw.mockResolvedValue(0);
-    expect(await nombrarAgrupadorBorrador({ loteId: "l", grupo: "global", nombre: "X" })).toEqual({
+    expect(await nombrarAgrupadorBorrador({ loteId: "l", actual: "GLOBAL", nombre: "X" })).toEqual({
       ok: false,
       message: "No hay filas «GLOBAL» en este borrador.",
     });
@@ -128,7 +136,52 @@ describe("nombrarAgrupadorBorrador", () => {
     mocks.executeRaw.mockClear();
     mocks.authorizePermiso.mockImplementation(async (_p: string, opciones?: { clientId?: number }) =>
       opciones?.clientId ? { ok: false, message: "Sin acceso al cliente." } : { ok: true });
-    expect(await nombrarAgrupadorBorrador({ loteId: "l", grupo: "sin_clasificar", nombre: "X" })).toEqual({ ok: false, message: "Sin acceso al cliente." });
+    expect(await nombrarAgrupadorBorrador({ loteId: "l", actual: null, nombre: "X" })).toEqual({ ok: false, message: "Sin acceso al cliente." });
+    expect(mocks.executeRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("nombrarAgrupadorBorrador · Ingresos con agrupador único", () => {
+  const lote = (contenido: string, clasificadorModo = "global") => ({
+    clienteId: 52, moduloCodigo: "ING", anexoEncabezadoId: null,
+    specJson: { clasificadorModo, signoContenido: { contenido, invertido: false, positivos: 1, negativos: 0 } },
+  });
+
+  it.each([
+    ["facturas", "Facturas · GLOBAL", "Facturas · NACIONALES"],
+    ["notas_credito", "Notas crédito · GLOBAL", "Notas crédito · NACIONALES"],
+    ["devoluciones", "Devoluciones · GLOBAL", "Devoluciones · NACIONALES"],
+    ["notas_debito", "Notas débito · GLOBAL", "Notas débito · NACIONALES"],
+    ["mixto", "GLOBAL", "NACIONALES"],
+  ])("%s: «%s» se nombra y queda «%s»", async (contenido, actual, esperado) => {
+    mocks.loteFindUnique.mockResolvedValue(lote(contenido));
+    expect((await nombrarAgrupadorBorrador({ loteId: "l", actual, nombre: "NACIONALES" })).ok).toBe(true);
+    const s = sentencia(mocks.executeRaw.mock.calls[0]);
+    expect(s).toMatchObject({ valor: esperado, rol: "concepto" });
+    expect(s.filtroValores).toEqual([actual]);
+  });
+
+  it("ya nombrado se puede cambiar otra vez, y no repite el prefijo", async () => {
+    mocks.loteFindUnique.mockResolvedValue(lote("notas_credito"));
+    await nombrarAgrupadorBorrador({ loteId: "l", actual: "Notas crédito · NACIONALES", nombre: "Notas crédito · EXPORTACIÓN" });
+    expect(sentencia(mocks.executeRaw.mock.calls[0])).toMatchObject({ valor: "Notas crédito · EXPORTACIÓN" });
+    expect(await nombrarAgrupadorBorrador({ loteId: "l", actual: "Notas crédito · NACIONALES", nombre: "NACIONALES" })).toEqual({ ok: false, message: "Ya se llama «Notas crédito · NACIONALES»." });
+  });
+
+  it("las facturas toman tal cual un nombre que el cliente ya usa; las notas crédito no se juntan con él", async () => {
+    mocks.enDestino.mockResolvedValue(null);
+    mocks.enMemoria.mockResolvedValue({ id: 1 });
+    mocks.loteFindUnique.mockResolvedValue(lote("facturas"));
+    await nombrarAgrupadorBorrador({ loteId: "l", actual: "Facturas · GLOBAL", nombre: "VENTAS" });
+    expect(sentencia(mocks.executeRaw.mock.calls[0])).toMatchObject({ valor: "VENTAS" });
+    mocks.loteFindUnique.mockResolvedValue(lote("notas_credito"));
+    await nombrarAgrupadorBorrador({ loteId: "l", actual: "Notas crédito · GLOBAL", nombre: "VENTAS" });
+    expect(sentencia(mocks.executeRaw.mock.calls[1])).toMatchObject({ valor: "Notas crédito · VENTAS" });
+  });
+
+  it("con columna de agrupador, lo que trae el archivo no se renombra", async () => {
+    mocks.loteFindUnique.mockResolvedValue(lote("facturas", "columna"));
+    expect(await nombrarAgrupadorBorrador({ loteId: "l", actual: "FV", nombre: "X" })).toEqual({ ok: false, message: "«FV» lo trae el archivo: no se renombra aquí." });
     expect(mocks.executeRaw).not.toHaveBeenCalled();
   });
 });

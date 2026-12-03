@@ -434,7 +434,11 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Poner nombre",
-            queHace: "Nombra las filas «(sin clasificar)» o «GLOBAL» para que formen su propio renglón en el Consolidado.",
+            queHace:
+              "Nombra las filas «(sin clasificar)» o el agrupador único para todo el archivo («GLOBAL»), para que formen su propio renglón en el Consolidado. El del agrupador único se puede cambiar las veces que haga falta antes de confirmar." +
+              (esIng(d)
+                ? " Con un solo tipo de documento el sistema sugiere «Facturas · GLOBAL», «Notas crédito · GLOBAL», «Devoluciones · GLOBAL» o «Notas débito · GLOBAL», y el nombre que escribas conserva ese prefijo; si el archivo trae facturas y notas crédito queda solo «GLOBAL», sin prefijo. Las facturas pueden tomar un nombre que el cliente ya usa, para juntarse con ese renglón."
+                : ""),
             regla: REGLAS.cargarModulo,
             aplica: noNomina,
           },

@@ -2039,9 +2039,9 @@ function ConsolidadoTab({
       {buscando != null && (
         <ModalCuentas
           clasificador={buscando}
-          // El atajo «Todas las cuentas» nació para el renglón «GLOBAL»; como ese agrupador se puede
-          // renombrar en el borrador, se ofrece en cualquier renglón de Inventarios.
-          esGlobal={buscando === "GLOBAL" || esInventarios}
+          // El atajo «Todas las cuentas» nació para el renglón «GLOBAL» (en Ingresos, «Facturas · GLOBAL»);
+          // como ese agrupador se puede renombrar en el borrador, se ofrece en cualquier renglón de Inventarios.
+          esGlobal={buscando === "GLOBAL" || buscando === "Facturas · GLOBAL" || esInventarios}
           autoguardado
           cuentas={cuentas}
           homologacionCliente={homologacionCliente}

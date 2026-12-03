@@ -1140,14 +1140,18 @@ describe("transformarModulo (ING) · qué trae el archivo: facturas o notas cré
     expect(negativas.contenido).toEqual({ contenido: "notas_debito", invertido: true, positivos: 0, negativos: 1, ventas: "negativo" });
   });
 
-  it("con un agrupador único el renglón es «Devoluciones» o «Notas débito»; las notas crédito conservan su nombre", () => {
+  it("con un agrupador único el renglón se llama como el tipo de archivo; en uno mixto queda «GLOBAL»", () => {
     const grid = hojaIng([["x", "1", 40]]);
     const global = { ...SPEC_ING, columnas: { ...SPEC_ING.columnas, concepto: 0 }, clasificadorModo: "global" as const };
     const renglon = (extra: Partial<SpecModulo>) => imputables(transformarModulo(ING, { ...global, ...extra }, grid).filas).map((f) => f.clasificador);
-    expect(renglon({ contenidoArchivo: "devoluciones", signoNotasCredito: "positivo" })).toEqual(["Devoluciones"]);
-    expect(renglon({ contenidoArchivo: "notas_debito", signoVentas: "positivo" })).toEqual(["Notas débito"]);
+    expect(renglon({ contenidoArchivo: "devoluciones", signoNotasCredito: "positivo" })).toEqual(["Devoluciones · GLOBAL"]);
+    expect(renglon({ contenidoArchivo: "notas_debito", signoVentas: "positivo" })).toEqual(["Notas débito · GLOBAL"]);
     expect(renglon({ contenidoArchivo: "notas_credito", signoNotasCredito: "positivo" })).toEqual(["Notas crédito · GLOBAL"]);
-    expect(renglon({ contenidoArchivo: "facturas", signoVentas: "positivo" })).toEqual(["GLOBAL"]);
+    expect(renglon({ contenidoArchivo: "facturas", signoVentas: "positivo" })).toEqual(["Facturas · GLOBAL"]);
+    expect(renglon({ contenidoArchivo: "mixto", signoVentas: "positivo", signoNotasCredito: "negativo" })).toEqual(["GLOBAL"]);
+    // Con columna de agrupador, las facturas conservan lo que trae el archivo.
+    const conColumna = transformarModulo(ING, { ...SPEC_ING, contenidoArchivo: "facturas", signoVentas: "positivo" }, grid);
+    expect(imputables(conColumna.filas).map((f) => [f.clasificador, f.datos.concepto])).toEqual([["x", "x"]]);
   });
 
   it("un módulo que no pregunta el contenido lo ignora", () => {

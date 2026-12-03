@@ -1458,10 +1458,9 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     for (let i = 0; i < filas.length; i++) {
       const f = filas[i];
       if (f.tipoFila !== "movimiento" && f.clasificador == null) continue;
-      // Con un agrupador único el renglón es «Devoluciones», sin «· GLOBAL». Las notas crédito lo
-      // conservan: una cuenta ya guardada para «Notas crédito · GLOBAL» debe seguir sirviendo.
-      const sinConcepto = renglonPropio !== "notas_credito" && f.clasificador === CLASIFICADOR_GLOBAL;
-      const rotulado = clasificadorRenglonPropio(renglonPropio, sinConcepto ? null : f.clasificador);
+      // Con un agrupador único queda «Notas crédito · GLOBAL», «Devoluciones · GLOBAL»…: es el nombre
+      // sugerido, que el borrador deja cambiar (`nombre-clasificador.ts`).
+      const rotulado = clasificadorRenglonPropio(renglonPropio, f.clasificador);
       filas[i] = {
         ...f,
         clasificador: rotulado,
@@ -1469,6 +1468,15 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
         contenido: renglonPropio,
         ...(signoContenido.invertido ? { signoInvertido: true } : {}),
       };
+    }
+  } else if (signoContenido?.contenido === "facturas" && modo === "global") {
+    // Solo facturas con agrupador único: «Facturas · GLOBAL», como los demás tipos. Un archivo mixto
+    // queda «GLOBAL» y uno con columna de agrupador conserva lo que trae.
+    const rotulado = clasificadorRenglonPropio("facturas", CLASIFICADOR_GLOBAL);
+    for (let i = 0; i < filas.length; i++) {
+      const f = filas[i];
+      if (f.clasificador !== CLASIFICADOR_GLOBAL) continue;
+      filas[i] = { ...f, clasificador: rotulado, datos: { ...f.datos, [descriptor.clasificador]: rotulado } };
     }
   }
 

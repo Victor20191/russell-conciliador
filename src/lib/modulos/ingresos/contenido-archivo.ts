@@ -42,6 +42,13 @@ export type ContenidoArchivo = (typeof CONTENIDOS_ARCHIVO)[number];
 /** Archivos de un solo tipo de documento cuyas filas van a renglones propios del Consolidado. */
 export type ContenidoRenglonPropio = Extract<ContenidoArchivo, "notas_credito" | "devoluciones" | "notas_debito">;
 
+/**
+ * Archivos de un solo tipo de documento, facturas incluidas: con un agrupador único para todo el
+ * archivo el renglón se llama como su tipo («Facturas · GLOBAL», «Notas crédito · GLOBAL»). En un
+ * archivo mixto queda «GLOBAL»: trae los dos.
+ */
+export type ContenidoConPrefijo = Exclude<ContenidoArchivo, "mixto">;
+
 export function tieneRenglonPropio(c: ContenidoArchivo | null | undefined): c is ContenidoRenglonPropio {
   return c === "notas_credito" || c === "devoluciones" || c === "notas_debito";
 }
@@ -257,22 +264,32 @@ export function esFilaNotaCredito(concepto: unknown, documento: unknown): boolea
   return nombraNotaCredito(texto(concepto)) || nombraNotaCredito(texto(documento));
 }
 
-const RENGLON_PROPIO: Record<ContenidoRenglonPropio, { prefijo: string; loNombra: (texto: string) => boolean }> = {
+/** ¿El texto ya nombra facturas («FACTURAS NACIONALES», «Factura :»)? */
+export function nombraFactura(texto: string | null | undefined): boolean {
+  return /\bfacturas?\b/.test(normalizar(texto ?? ""));
+}
+
+const RENGLON_PROPIO: Record<ContenidoConPrefijo, { prefijo: string; loNombra: (texto: string) => boolean }> = {
+  facturas: { prefijo: "Facturas", loNombra: nombraFactura },
   notas_credito: { prefijo: PREFIJO_NOTAS_CREDITO, loNombra: nombraNotaCredito },
   devoluciones: { prefijo: "Devoluciones", loNombra: nombraDevolucion },
   notas_debito: { prefijo: "Notas débito", loNombra: nombraNotaDebito },
 };
 
 /** Con qué empieza el renglón propio del Consolidado de un archivo de un solo tipo de documento. */
-export const prefijoRenglonPropio = (c: ContenidoRenglonPropio): string => RENGLON_PROPIO[c].prefijo;
+export const prefijoRenglonPropio = (c: ContenidoConPrefijo): string => RENGLON_PROPIO[c].prefijo;
+
+/** ¿El nombre ya es de ese tipo («NC ventas» en notas crédito)? Entonces no se le antepone el prefijo. */
+export const nombraContenido = (c: ContenidoConPrefijo, nombre: string): boolean => RENGLON_PROPIO[c].loNombra(nombre);
 
 /**
  * El renglón del Consolidado de una fila de un archivo de notas crédito, devoluciones o notas
- * débito: «Notas crédito · <concepto>», o solo «Notas crédito» si la fila no trae concepto. Si el
+ * débito: «Notas crédito · <concepto>», o solo «Notas crédito» si la fila no trae concepto. Igual
+ * el de un archivo de solo facturas con agrupador único («Facturas · GLOBAL»). Si el
  * concepto ya lo nombra se deja igual, así un renglón que el cliente ya tenía asignado conserva su
  * cuenta. Idempotente.
  */
-export function clasificadorRenglonPropio(contenido: ContenidoRenglonPropio, clasificador: string | null | undefined): string {
+export function clasificadorRenglonPropio(contenido: ContenidoConPrefijo, clasificador: string | null | undefined): string {
   const { prefijo, loNombra } = RENGLON_PROPIO[contenido];
   const texto = (clasificador ?? "").replace(/\s+/g, " ").trim();
   if (!texto) return prefijo;

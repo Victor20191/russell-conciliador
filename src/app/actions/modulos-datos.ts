@@ -61,8 +61,8 @@ import { leerAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-es
 import { confirmacionValor, detalleAuditoriaValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { textoValorFormula, tieneValorFormula } from "@/lib/modulos/extraccion/valor-formula";
 import { letraColumnaModulo, modoClasificadorDe, normalizarSpecModulo, normalizarSpecModuloArchivo, validarSpecModulo } from "@/lib/modulos/perfil-modulo";
-import { CLASIFICADOR_GLOBAL, transformarModulo, resultadoAReconciliacion } from "@/lib/modulos/extraccion/transformar";
-import { ETIQUETA_GRUPO_SIN_NOMBRE, esGrupoSinNombre, normalizarNombreClasificador, type GrupoSinNombre } from "@/lib/modulos/nombre-clasificador";
+import { transformarModulo, resultadoAReconciliacion } from "@/lib/modulos/extraccion/transformar";
+import { esNombrable, lecturaAgrupadorDeLote, nombreFinalAgrupador, normalizarNombreClasificador, prefijoDeLectura } from "@/lib/modulos/nombre-clasificador";
 import { aCeldaMuestra, textoCeldaMuestra, vistaAnalisisHoja, type CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
 import { mapeoDeCarga, respuestasCargaDeFormulario, type RespuestasCarga } from "@/lib/modulos/mapeo-de-carga";
@@ -119,7 +119,7 @@ import {
   OPCIONES_AGRUPAR_POR,
   type AgruparPorNomina,
 } from "@/lib/modulos/nomina/agrupar-por";
-import { esImputable, promoverStaging, type FilaStagingModulo } from "@/lib/modulos/promocion";
+import { esImputable, promoverStaging, SIN_CLASIFICAR, type FilaStagingModulo } from "@/lib/modulos/promocion";
 import { CLAVE_MONEDA, datosConExtrasCartera, filaCarteraDesdeDetalle, rotulosDeEdades } from "@/lib/modulos/cartera/detalle-cartera";
 import { columnasDetalleModulo, conColumnaDiferencia, type ColumnaDetalle } from "@/lib/modulos/cartera/columnas-cartera";
 import { filtrarFilasDetalleModulo, hayFiltrosDetalleModulo } from "@/lib/modulos/filtros-detalle-modulo";
@@ -2305,27 +2305,39 @@ export async function aplicarCambiosBorradorModulo(
   }
 }
 
+/** ¿El cliente ya usa ese agrupador: en el cargue al que se suma, en sus cuentas guardadas o en el borrador? */
+async function nombreEnUso(e: { loteId: string; clienteId: number; moduloCodigo: string; anexoEncabezadoId: number | null; nombre: string }): Promise<boolean> {
+  const encontrados = await Promise.all([
+    prisma.consolidacionModuloCliente.findFirst({ where: { clienteId: e.clienteId, moduloCodigo: e.moduloCodigo, clasificador: e.nombre }, select: { id: true } }),
+    prisma.moduloImportacionStaging.findFirst({ where: { loteId: e.loteId, clasificador: e.nombre }, select: { id: true } }),
+    e.anexoEncabezadoId != null
+      ? prisma.moduloDatoDetalle.findFirst({ where: { encabezadoId: e.anexoEncabezadoId, clasificador: e.nombre, encabezado: { esOficial: true } }, select: { id: true } })
+      : Promise.resolve(null),
+  ]);
+  return encontrados.some((x) => x != null);
+}
+
 /**
- * Le pone NOMBRE a uno de los dos grupos del borrador que nombra el sistema y no el archivo: las
- * filas «(sin clasificar)» (el archivo no trae la columna del clasificador) o las «GLOBAL» (modo
- * «único para todo el archivo»). Con un nombre propio se concilian como un renglón más del
- * Consolidado; en un anexo, un nombre que ya usa el cargue destino junta las filas en ese renglón.
+ * Le pone NOMBRE a un agrupador del borrador que nombra el sistema y no el archivo: las filas «(sin
+ * clasificar)» (el archivo no trae la columna del clasificador) o el agrupador único para todo el
+ * archivo («GLOBAL», «Facturas · GLOBAL»…), que se puede cambiar siempre. En un archivo de Ingresos de
+ * un solo tipo el nombre conserva su prefijo. Con un nombre propio se concilian como un renglón más
+ * del Consolidado; en un anexo, un nombre que ya usa el cargue destino junta las filas en ese renglón.
  * Nómina no aplica: su clasificador es el código del concepto y de él depende la homologación.
  */
-export async function nombrarAgrupadorBorrador(input: { loteId: string; grupo: GrupoSinNombre; nombre: string }): Promise<ActionState> {
+export async function nombrarAgrupadorBorrador(input: { loteId: string; actual: string | null; nombre: string }): Promise<ActionState> {
   const authz = await authorizePermiso("modulos_datos:crear");
   if (!authz.ok) return { ok: false, message: authz.message };
   const id = String(input?.loteId ?? "").trim();
   if (!id) return { ok: false, message: "Borrador inválido." };
-  if (!esGrupoSinNombre(input?.grupo)) return { ok: false, message: "Agrupador inválido." };
-  const grupo = input.grupo;
-  const nombre = normalizarNombreClasificador(input?.nombre);
-  if (!nombre.ok) return nombre;
-  if (grupo === "global" && nombre.nombre === CLASIFICADOR_GLOBAL) return { ok: false, message: `Ya se llama «${CLASIFICADOR_GLOBAL}».` };
+  if (input?.actual !== null && typeof input?.actual !== "string") return { ok: false, message: "Agrupador inválido." };
+  const actual = input.actual?.trim() || null;
+  const escrito = normalizarNombreClasificador(input?.nombre);
+  if (!escrito.ok) return escrito;
   try {
     const lote = await prisma.moduloImportacionLote.findUnique({
       where: { loteId: id },
-      select: { clienteId: true, moduloCodigo: true, anexoEncabezadoId: true },
+      select: { clienteId: true, moduloCodigo: true, anexoEncabezadoId: true, specJson: true },
     });
     if (!lote?.clienteId) return { ok: false, message: "El borrador ya no existe o no tiene cliente." };
     const scope = await authorizePermiso("modulos_datos:crear", { clientId: lote.clienteId });
@@ -2334,11 +2346,21 @@ export async function nombrarAgrupadorBorrador(input: { loteId: string; grupo: G
     if (!descriptor) return { ok: false, message: "Módulo no soportado." };
     if (descriptor.nomina) return { ok: false, message: "En Nómina el agrupador es el código del concepto: no se renombra." };
 
-    const filtro = grupo === "global"
-      ? Prisma.sql`"clasificador" = ${CLASIFICADOR_GLOBAL}`
+    const lectura = lecturaAgrupadorDeLote(lote.specJson);
+    if (!esNombrable(actual, lectura)) return { ok: false, message: `«${actual}» lo trae el archivo: no se renombra aquí.` };
+    const prefijo = prefijoDeLectura(lectura);
+    // Solo las facturas toman tal cual un nombre que el cliente ya usa (el mismo criterio de la pantalla).
+    const yaSeUsa = prefijo === "facturas" && await nombreEnUso({
+      loteId: id, clienteId: lote.clienteId, moduloCodigo: lote.moduloCodigo, anexoEncabezadoId: lote.anexoEncabezadoId, nombre: escrito.nombre,
+    });
+    const nombre = normalizarNombreClasificador(nombreFinalAgrupador(escrito.nombre, prefijo, yaSeUsa ? [escrito.nombre] : []));
+    if (!nombre.ok) return nombre;
+    const etiqueta = actual ?? SIN_CLASIFICAR;
+    if (nombre.nombre === actual) return { ok: false, message: `Ya se llama «${etiqueta}».` };
+    const filtro = actual != null
+      ? Prisma.sql`"clasificador" = ${actual}`
       : Prisma.sql`("clasificador" IS NULL OR btrim("clasificador") = '')`;
     const filas = await asignarAgrupadorStaging(id, descriptor.clasificador, nombre.nombre, filtro);
-    const etiqueta = ETIQUETA_GRUPO_SIN_NOMBRE[grupo];
     if (filas === 0) return { ok: false, message: `No hay filas «${etiqueta}» en este borrador.` };
 
     const [user, cliente, destino] = await Promise.all([
