@@ -39,6 +39,11 @@ export type UmbralesAlertas = {
    * (decisión del usuario del 6/Nov/2026; antes $6.000, el redondeo de 12 meses).
    */
   impuestos_diferencia: number;
+  /**
+   * Nómina · porcentaje mínimo de los conceptos distintos del archivo que tienen que estar en el
+   * catálogo de conceptos del cliente para darlo por cargado. Es un porcentaje, no un monto.
+   */
+  nomina_cobertura_catalogo: number;
 };
 
 export type ClaveUmbral = keyof UmbralesAlertas;
@@ -53,6 +58,7 @@ export const UMBRAL_TERCERO_DIFERENCIA = 2_000;
 export const UMBRAL_TERCERO_NATURALEZA = 10_000;
 export const UMBRAL_AFI_DETALLE = 10_000;
 export const UMBRAL_IMPUESTOS_DIFERENCIA = 501;
+export const UMBRAL_NOMINA_COBERTURA_CATALOGO = 80;
 // Un movimiento (débito o crédito) que vino con signo CONTRARIO al dominante de su
 // columna se sube en NEGATIVO. Ese negativo es la "alerta de magnitud".
 export const UMBRAL_MAGNITUD_ALERTA = 50_000;
@@ -66,10 +72,14 @@ export const UMBRALES_ALERTAS_DEFECTO: UmbralesAlertas = {
   tercero_naturaleza: UMBRAL_TERCERO_NATURALEZA,
   afi_detalle: UMBRAL_AFI_DETALLE,
   impuestos_diferencia: UMBRAL_IMPUESTOS_DIFERENCIA,
+  nomina_cobertura_catalogo: UMBRAL_NOMINA_COBERTURA_CATALOGO,
 };
 
 /** Dónde vive el umbral: lo usa la pantalla de parámetros para agruparlos. */
 export type SeccionUmbral = "balance" | "modulos" | "impuestos";
+
+/** En qué se expresa el valor: un monto en pesos (lo habitual) o un porcentaje. */
+export type UnidadUmbral = "pesos" | "porcentaje";
 
 export type UmbralDef = {
   clave: ClaveUmbral;
@@ -81,6 +91,8 @@ export type UmbralDef = {
   defecto: number;
   minimo: number;
   maximo: number;
+  /** Ausente = pesos. */
+  unidad?: UnidadUmbral;
 };
 
 // Tope de cordura: por encima de mil millones el umbral dejaría de filtrar nada
@@ -170,6 +182,19 @@ export const UMBRALES_CATALOGO: UmbralDef[] = [
     maximo: UMBRAL_MAXIMO,
   },
   {
+    clave: "nomina_cobertura_catalogo",
+    seccion: "modulos",
+    nombre: "Cobertura mínima del catálogo de conceptos de nómina",
+    descripcion:
+      "Porcentaje mínimo de los conceptos distintos del archivo de Nómina que tienen que estar en el catálogo de conceptos del cliente para darlo por cargado. Por debajo sale «Catálogo incompleto» y la conciliación no se puede cerrar en firme, salvo que el gerente o el socio haya aprobado que el cliente no tiene catálogo. Se cuentan conceptos; no su valor.",
+    dondeAplica:
+      "Paso 1 del mapa del proceso, alerta del catálogo y cierre en firme de Nómina. No aplica a los archivos que se agrupan por la cuenta contable del cliente.",
+    defecto: UMBRAL_NOMINA_COBERTURA_CATALOGO,
+    minimo: 1,
+    maximo: 100,
+    unidad: "porcentaje",
+  },
+  {
     clave: "impuestos_diferencia",
     seccion: "impuestos",
     nombre: "Diferencias de impuestos",
@@ -185,6 +210,11 @@ export const UMBRALES_CATALOGO: UmbralDef[] = [
 const POR_CLAVE = new Map<string, UmbralDef>(UMBRALES_CATALOGO.map((u) => [u.clave, u]));
 
 export const CLAVES_UMBRAL: ClaveUmbral[] = UMBRALES_CATALOGO.map((u) => u.clave);
+
+/** El valor de un umbral como se lee: «$ 2.000» o «80 %». */
+export function valorUmbralTexto(valor: number, unidad: UnidadUmbral | undefined, enPesos: (n: number) => string): string {
+  return unidad === "porcentaje" ? `${valor} %` : enPesos(valor);
+}
 
 /** Definición de catálogo del umbral indicado (undefined si la clave no existe). */
 export function getUmbralDef(clave: string): UmbralDef | undefined {

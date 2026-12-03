@@ -28,8 +28,10 @@ import BorradorModuloClient from "./borrador-detail-client";
 import { propsCargaDeModulo } from "../../props-carga";
 import { lecturaUsada } from "@/lib/modulos/lectura-usada-servidor";
 import { MapaProceso } from "@/components/mapa-proceso";
-import { mapaBorradorModulo, pasoCatalogoConceptosNomina } from "@/lib/mapa-proceso/mapa";
-import { conceptosDelCatalogoPorDimension } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
+import { mapaBorradorModulo } from "@/lib/mapa-proceso/mapa";
+import { estadoCatalogoDelArchivo } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
+import { autorizarComentarioAlertaModulo } from "@/lib/conciliacion/verificar-bloqueo";
+import { AlertaCatalogoNomina } from "../../alerta-catalogo-nomina";
 
 export default async function BorradorModuloPage({ params }: { params: Promise<{ codigo: string; loteId: string }> }) {
   await requirePermiso("modulos_datos:crear");
@@ -267,10 +269,15 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
       }
     : null;
 
-  // Nómina: el catálogo de conceptos del cliente es un paso opcional en paralelo del mapa.
-  const pasoCatalogo = descriptor.nomina && agruparPor
-    ? pasoCatalogoConceptosNomina({ clienteId: lote.clienteId, agruparPor, porDimension: await conceptosDelCatalogoPorDimension(lote.clienteId) })
-    : null;
+  // Nómina: el catálogo de conceptos del cliente es el paso 1 del mapa, medido contra los conceptos
+  // que se cargarían de este borrador.
+  const [estadoCatalogo, declararAuth, aprobarCatalogoAuth] = descriptor.nomina && agruparPor
+    ? await Promise.all([
+        estadoCatalogoDelArchivo({ clienteId: lote.clienteId, agruparPor, conceptos: resumen.grupos.filter((g) => g.items > 0).map((g) => g.clasificador) }),
+        autorizarComentarioAlertaModulo(lote.clienteId),
+        authorizePermiso("clientes:configurar", { clientId: lote.clienteId, modo: "lectura" }),
+      ])
+    : [null, null, null];
 
   return (
     <div>
@@ -279,7 +286,16 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
         title={`Borrador · ${descriptor.label}`}
         subtitle={`${versionActual ? `v${versionActual} · ` : ""}${lote.archivoNombre}${lote.archivoTam ? ` · ${lote.archivoTam}` : ""}.${leidoCon ? ` Leído con ${leidoCon}.` : ""} Revisa el mapeo y confirma la carga.`}
       />
-      <MapaProceso className="mb-4" pasos={mapaBorradorModulo()} paralelo={pasoCatalogo} />
+      <MapaProceso className="mb-4" pasos={mapaBorradorModulo({ catalogo: estadoCatalogo })} />
+      {estadoCatalogo && (
+        <AlertaCatalogoNomina
+          className="mb-4"
+          estado={estadoCatalogo}
+          puedeDeclarar={declararAuth?.ok === true}
+          puedeAprobar={aprobarCatalogoAuth?.ok === true}
+          usuarioId={scope.userId}
+        />
+      )}
       <BorradorModuloClient
         // Cambiar «Agrupar por» cambia las claves de los grupos: la pantalla se remonta.
         key={`${loteId}:${originalInventario?.revisionAsistencia ?? 0}:${agruparPor ?? ""}`}

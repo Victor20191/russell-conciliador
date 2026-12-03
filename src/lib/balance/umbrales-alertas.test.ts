@@ -99,6 +99,7 @@ describe("catálogo de umbrales", () => {
       "tercero_diferencia",
       "tercero_naturaleza",
       "afi_detalle",
+      "nomina_cobertura_catalogo",
       "impuestos_diferencia",
     ]);
     expect(getUmbralDef("descuadre")?.defecto).toBe(2_000);
@@ -112,7 +113,8 @@ describe("catálogo de umbrales", () => {
     expect(getUmbralDef("tercero_naturaleza")?.defecto).toBe(10_000);
     expect(getUmbralDef("afi_detalle")?.defecto).toBe(10_000);
     expect(UMBRALES_CATALOGO.filter((u) => u.seccion === "balance").map((u) => u.clave)).toEqual(["descuadre", "naturaleza", "corte_saldo_final"]);
-    expect(UMBRALES_CATALOGO.filter((u) => u.seccion === "modulos")).toHaveLength(4);
+    expect(UMBRALES_CATALOGO.filter((u) => u.seccion === "modulos")).toHaveLength(5);
+    expect(getUmbralDef("nomina_cobertura_catalogo")).toMatchObject({ seccion: "modulos", defecto: 80, minimo: 1, maximo: 100, unidad: "porcentaje" });
     expect(getUmbralDef("impuestos_diferencia")).toMatchObject({ seccion: "impuestos", defecto: 501, nombre: "Diferencias de impuestos" });
   });
 

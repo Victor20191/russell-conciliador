@@ -8,7 +8,7 @@ import { fmt, fmtDateTime } from "@/lib/format";
 import { notifyActionState } from "@/lib/client-notifications";
 import { actualizarUmbral, restaurarUmbral } from "@/app/actions/parametros";
 import type { ActionState } from "@/lib/definitions";
-import type { SeccionUmbral } from "@/lib/balance/umbrales-alertas";
+import { valorUmbralTexto, type SeccionUmbral } from "@/lib/balance/umbrales-alertas";
 import type { UmbralVista } from "@/lib/parametros/umbrales";
 
 /** Solo dígitos: el input acepta pegar «$ 50.000» y se queda con 50000. */
@@ -90,6 +90,8 @@ function UmbralEditor({ umbral, soloLectura }: { umbral: UmbralVista; soloLectur
     notifyActionState(restaurarState, { success: "Umbral restaurado al predeterminado.", error: "No se pudo restaurar el umbral." });
   }, [restaurarState]);
 
+  const porcentaje = umbral.unidad === "porcentaje";
+  const texto = (n: number) => valorUmbralTexto(n, umbral.unidad, fmt);
   const numero = valor === "" ? null : Number(valor);
   const fueraDeRango = numero != null && (numero < umbral.minimo || numero > umbral.maximo);
   const sucio = valor !== String(umbral.valor);
@@ -123,8 +125,8 @@ function UmbralEditor({ umbral, soloLectura }: { umbral: UmbralVista; soloLectur
 
       {soloLectura ? (
         <p className="mt-3 flex flex-wrap items-baseline gap-2">
-          <span className="tabular-nums text-[13px] font-semibold text-ink-800">{fmt(umbral.valor)}</span>
-          <span className="text-[11px] text-ink-400">Predeterminado {fmt(umbral.predeterminado)}</span>
+          <span className="tabular-nums text-[13px] font-semibold text-ink-800">{texto(umbral.valor)}</span>
+          <span className="text-[11px] text-ink-400">Predeterminado {texto(umbral.predeterminado)}</span>
         </p>
       ) : (
       <form action={guardarAction} className="mt-3 flex flex-wrap items-center gap-2">
@@ -133,21 +135,22 @@ function UmbralEditor({ umbral, soloLectura }: { umbral: UmbralVista; soloLectur
             separadores de miles para leerse, pero al servidor viaja el número. */}
         <input type="hidden" name="valor" value={valor} />
         <div className="flex items-center gap-1.5">
-          <span className="text-[13px] font-semibold text-ink-400">$</span>
+          {!porcentaje && <span className="text-[13px] font-semibold text-ink-400">$</span>}
           <input
             inputMode="numeric"
             value={conSeparadores(valor)}
             onChange={(e) => setValor(soloDigitos(e.target.value))}
-            aria-label={`Monto del umbral ${umbral.nombre}`}
-            className={`w-44 rounded-md border bg-white px-3 py-1.5 text-right tabular-nums text-[13px] text-ink-800 outline-none focus:border-blue-400 ${fueraDeRango ? "border-err-500" : "border-ink-200"}`}
+            aria-label={`${porcentaje ? "Porcentaje" : "Monto"} del umbral ${umbral.nombre}`}
+            className={`${porcentaje ? "w-20" : "w-44"} rounded-md border bg-white px-3 py-1.5 text-right tabular-nums text-[13px] text-ink-800 outline-none focus:border-blue-400 ${fueraDeRango ? "border-err-500" : "border-ink-200"}`}
           />
+          {porcentaje && <span className="text-[13px] font-semibold text-ink-400">%</span>}
         </div>
         <span className="text-[11px] text-ink-400">
-          Predeterminado {fmt(umbral.predeterminado)}
+          Predeterminado {texto(umbral.predeterminado)}
         </span>
         {fueraDeRango ? (
           <span className="text-[11.5px] font-medium text-err-700">
-            Debe estar entre {fmt(umbral.minimo)} y {fmt(umbral.maximo)}.
+            Debe estar entre {texto(umbral.minimo)} y {texto(umbral.maximo)}.
           </span>
         ) : null}
 
@@ -155,7 +158,7 @@ function UmbralEditor({ umbral, soloLectura }: { umbral: UmbralVista; soloLectur
           {/* Restaurar predeterminado: confirmación en dos pasos (descarta cambios). */}
           {confirmarReset ? (
             <div className="flex items-center gap-1.5">
-              <span className="text-[11.5px] text-ink-500">¿Restaurar {fmt(umbral.predeterminado)}?</span>
+              <span className="text-[11.5px] text-ink-500">¿Restaurar {texto(umbral.predeterminado)}?</span>
               <button
                 type="submit"
                 form={`reset-${umbral.clave}`}

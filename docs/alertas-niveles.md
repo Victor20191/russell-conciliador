@@ -45,6 +45,8 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 |---|---|
 | Reporte con documentos repetidos, lectura pendiente | bloquea |
 | Archivo sin patrón o sin formato propio, valor con IVA sin confirmar | bloquea |
+| Nómina: cliente sin catálogo de conceptos o catálogo incompleto (paso 1 del mapa; impide cerrar) | bloquea |
+| Nómina: declaración «el cliente no tiene catálogo» por aprobar / aprobada y vigente | acción / resuelta |
 | ¿Signo contrario? (hay que recargar o revisar el archivo) | bloquea |
 | Verificaciones sin responder y signo de ventas o notas crédito por declarar (hasta responder) | acción |
 | Marcas pendientes, vencimiento imposible, cédula con varios nombres, documentos o edades que no cuadran con el total del cliente, fechas y saldos por comentar | acción |

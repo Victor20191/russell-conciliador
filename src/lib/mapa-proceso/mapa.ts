@@ -2,12 +2,19 @@
 // PURA: cada pantalla entrega qué pasos ya se cumplieron (con lo que ya calculó) y aquí se
 // decide cuál es el paso en el que está el usuario. No consulta nada.
 
-import { etiquetaAgruparPor, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
+import { faltaCatalogo, type EstadoCatalogoNomina } from "@/lib/modulos/nomina/estado-catalogo";
 
 /** Un paso tal como lo entrega la pantalla. `detalle` dice qué falta para cumplirlo. */
-export type PasoEntrada = { clave: string; titulo: string; hecho: boolean; detalle?: string | null };
+export type PasoEntrada = {
+  clave: string;
+  titulo: string;
+  hecho: boolean;
+  detalle?: string | null;
+  /** Sin cumplir no detiene el proceso (el «estás aquí» sigue): «falta» en magenta, «espera» en ámbar. */
+  noDetiene?: "falta" | "espera";
+};
 
-export type EstadoPaso = "hecho" | "actual" | "pendiente";
+export type EstadoPaso = "hecho" | "actual" | "pendiente" | "falta" | "espera";
 
 export type PasoMapa = { clave: string; titulo: string; estado: EstadoPaso; detalle: string | null };
 
@@ -19,7 +26,7 @@ export type PasoMapa = { clave: string; titulo: string; estado: EstadoPaso; deta
 export function armarMapa(pasos: readonly PasoEntrada[]): PasoMapa[] {
   let hayActual = false;
   return pasos.map((p) => {
-    const estado: EstadoPaso = p.hecho ? "hecho" : hayActual ? "pendiente" : "actual";
+    const estado: EstadoPaso = p.hecho ? "hecho" : p.noDetiene ? p.noDetiene : hayActual ? "pendiente" : "actual";
     if (estado === "actual") hayActual = true;
     return { clave: p.clave, titulo: p.titulo, estado, detalle: p.detalle?.trim() || null };
   });
@@ -103,8 +110,9 @@ const TITULOS_MODULO = {
 } as const;
 
 /** Mapa en la pantalla del BORRADOR de un módulo. */
-export function mapaBorradorModulo(p: { motivoNoConfirmable?: string | null } = {}): PasoMapa[] {
+export function mapaBorradorModulo(p: { motivoNoConfirmable?: string | null; catalogo?: EstadoCatalogoNomina | null } = {}): PasoMapa[] {
   return armarMapa([
+    ...pasoCatalogo(p.catalogo),
     { clave: "patron", titulo: TITULOS_MODULO.patron, hecho: true },
     { clave: "borrador", titulo: TITULOS_MODULO.borrador, hecho: true },
     { clave: "cargue", titulo: TITULOS_MODULO.cargue, hecho: false, detalle: p.motivoNoConfirmable ?? "Revisa el borrador y confírmalo para cargarlo." },
@@ -132,79 +140,21 @@ export type EntradaMapaModulo = {
   /** Por qué no se puede cerrar en firme todavía; null = se puede cerrar. */
   motivoNoCerrable: string | null;
   enFirme: boolean;
+  /** Nómina: estado del catálogo de conceptos (paso 1). */
+  catalogo?: EstadoCatalogoNomina | null;
 };
 
 /**
- * Paso OPCIONAL que corre en paralelo a los pasos del proceso: no cuenta para el «estás aquí» ni
- * bloquea nada. Va debajo de la franja con su aviso y un enlace para resolverlo.
+ * Nómina: el paso 1, el catálogo de conceptos del cliente. No detiene a los demás; sin cumplir queda en
+ * magenta (falta) o en ámbar (declaración por aprobar). Con la conciliación en firme muestra su estado real.
  */
-export type PasoParalelo = {
-  clave: string;
-  titulo: string;
-  hecho: boolean;
-  /** Lo primero que se lee del aviso. */
-  titular: string;
-  /** La explicación que lo acompaña. */
-  detalle: string;
-  enlace: { href: string; texto: string };
-};
-
-/**
- * Nómina: el catálogo de conceptos del cliente (/config/conceptos-nomina), en paralelo al
- * proceso. Cuenta como cargado si tiene conceptos guardados por la dimensión con que se agrupa
- * este archivo («Agrupar por»): los de otra dimensión no se usan en la asignación de cuentas.
- */
-export function pasoCatalogoConceptosNomina(p: {
-  clienteId: number;
-  agruparPor: AgruparPorNomina;
-  /** Conceptos del catálogo del cliente (por centro de costo), por dimensión. */
-  porDimension: Partial<Record<AgruparPorNomina, number>>;
-}): PasoParalelo {
-  const total = Object.values(p.porDimension).reduce((s: number, n) => s + (n ?? 0), 0);
-  const enDimension = p.porDimension[p.agruparPor] ?? 0;
-  const base = { clave: "catalogo-conceptos", titulo: "Catálogo de conceptos (opcional)" };
-  const href = `/config/conceptos-nomina?cliente=${p.clienteId}`;
-  if (enDimension > 0) {
-    return {
-      ...base,
-      hecho: true,
-      titular: `Este cliente ya tiene cargado un catálogo de conceptos de nómina: ${plural(total, "concepto", "conceptos")}.`,
-      detalle: "La asignación de cuentas lo usa. Si cambió, lo puedes reemplazar o editar.",
-      enlace: { href, texto: "Ver catálogo" },
-    };
-  }
-  // Agrupado por la cuenta contable del cliente, cada renglón cruza por su cuenta: el catálogo (que
-  // la carga guarda por código o por nombre) no interviene.
-  if (p.agruparPor === "cuenta") {
-    return {
-      ...base,
-      hecho: false,
-      titular: total === 0
-        ? "Este cliente NO tiene cargado un catálogo de conceptos de nómina."
-        : `Este cliente tiene un catálogo de conceptos de nómina (${plural(total, "concepto", "conceptos")}).`,
-      detalle: "Este archivo se agrupa por la cuenta contable del cliente: cruza por esa cuenta y no necesita el catálogo.",
-      enlace: { href, texto: total === 0 ? "Cargar catálogo" : "Ver catálogo" },
-    };
-  }
-  if (total === 0) {
-    return {
-      ...base,
-      hecho: false,
-      titular: "Este cliente NO tiene cargado un catálogo de conceptos de nómina.",
-      detalle: "Recuerda que es opcional y puede facilitarte la asignación de cuentas.",
-      enlace: { href, texto: "Cargar catálogo" },
-    };
-  }
-  return {
-    ...base,
-    hecho: false,
-    titular: `Este cliente tiene un catálogo de conceptos de nómina (${plural(total, "concepto", "conceptos")}), pero ninguno por «${etiquetaAgruparPor(p.agruparPor)}».`,
-    detalle: "Así se agrupa este archivo, de modo que el catálogo no ayudará en la asignación de cuentas. Es opcional: puedes cargarlo con esa llave.",
-    enlace: { href, texto: "Ver catálogo" },
-  };
+function pasoCatalogo(e: EstadoCatalogoNomina | null | undefined): PasoEntrada[] {
+  if (!e) return [];
+  const falta = faltaCatalogo(e);
+  return [{ clave: "catalogo", titulo: "Catálogo de conceptos", hecho: falta === null, detalle: falta, noDetiene: e.tipo === "en_aprobacion" ? "espera" : "falta" }];
 }
 
-/** Mapa en la pantalla del CARGUE de un módulo. En firme = todo cumplido. */
+/** Mapa en la pantalla del CARGUE de un módulo. En firme = todo cumplido (salvo el catálogo de Nómina, que muestra su estado). */
 export function mapaCargueModulo(p: EntradaMapaModulo): PasoMapa[] {
   const f = p.enFirme;
   const faltaCuentas = [
@@ -217,6 +167,7 @@ export function mapaCargueModulo(p: EntradaMapaModulo): PasoMapa[] {
   ].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " y $1");
   const cruceListo = f || p.cruceCalculado;
   return armarMapa([
+    ...pasoCatalogo(p.catalogo),
     { clave: "patron", titulo: TITULOS_MODULO.patron, hecho: true },
     { clave: "borrador", titulo: TITULOS_MODULO.borrador, hecho: true },
     { clave: "cargue", titulo: TITULOS_MODULO.cargue, hecho: true },

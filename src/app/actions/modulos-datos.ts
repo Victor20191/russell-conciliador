@@ -121,6 +121,8 @@ import {
   OPCIONES_AGRUPAR_POR,
   type AgruparPorNomina,
 } from "@/lib/modulos/nomina/agrupar-por";
+import { estadoCatalogoDelArchivo } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
+import { motivoCierreCatalogo } from "@/lib/modulos/nomina/estado-catalogo";
 import { esImputable, promoverStaging, SIN_CLASIFICAR, type FilaStagingModulo } from "@/lib/modulos/promocion";
 import { CLAVE_MONEDA, CLAVE_TRM, datosConExtrasCartera, filaCarteraDesdeDetalle, rotulosDeEdades } from "@/lib/modulos/cartera/detalle-cartera";
 import { columnasDetalleModulo, conColumnaDiferencia, type ColumnaDetalle } from "@/lib/modulos/cartera/columnas-cartera";
@@ -5994,6 +5996,14 @@ export async function cerrarConciliacionModulo(input: {
       ? await cargarValidacionesTercero(descriptor, encabezado.id, tercero?.resumen ?? null)
       : null;
     const alertasComentario = descriptor ? await alertasConComentarioDelCargue(descriptor, encabezado, { validacionesTercero }) : [];
+    // Nómina: sin catálogo de conceptos suficiente ni declaración aprobada vigente no se cierra.
+    const motivoCatalogo = descriptor?.nomina && insumos.encabezado.gruposNomina
+      ? motivoCierreCatalogo(await estadoCatalogoDelArchivo({
+          clienteId: encabezado.clienteId,
+          agruparPor: insumos.encabezado.agruparPorNomina ?? AGRUPAR_POR_DEFECTO,
+          conceptos: insumos.encabezado.gruposNomina.map((g) => g.codigo),
+        }))
+      : null;
     const evaluacion = evaluarCierreConciliacion(
       cruce.cruceContable,
       cruce.resumenMarcas,
@@ -6001,7 +6011,7 @@ export async function cerrarConciliacionModulo(input: {
         ? { exigido: true, estado: tercero?.estado ?? "sin_balance", mensaje: tercero?.mensaje ?? null, resumenMarcas: tercero?.resumenMarcas ?? null }
         : null,
       alertasComentario,
-      cruce.bloqueosCierre,
+      motivoCatalogo ? [...cruce.bloqueosCierre, motivoCatalogo] : cruce.bloqueosCierre,
       cruce.resumenMarcasControl,
     );
     if (!evaluacion.ok) return { ok: false, message: `No se puede cerrar: ${evaluacion.motivo}` };

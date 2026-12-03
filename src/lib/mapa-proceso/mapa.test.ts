@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { armarMapa, mapaBalance, mapaBorradorBalance, mapaBorradorModulo, mapaCargueModulo, pasoActual, pasoCatalogoConceptosNomina, type EntradaMapaBalance, type EntradaMapaModulo } from "./mapa";
+import { armarMapa, mapaBalance, mapaBorradorBalance, mapaBorradorModulo, mapaCargueModulo, pasoActual, type EntradaMapaBalance, type EntradaMapaModulo } from "./mapa";
+import { estadoCatalogoNomina } from "@/lib/modulos/nomina/estado-catalogo";
 
 const estados = (m: { clave: string; estado: string }[]) => Object.fromEntries(m.map((p) => [p.clave, p.estado]));
 
@@ -87,34 +88,30 @@ describe("mapa de Módulos", () => {
   });
 });
 
-describe("Nómina: catálogo de conceptos en paralelo", () => {
-  it("sin catálogo: pendiente, recuerda que es opcional y ofrece cargarlo con el cliente elegido", () => {
-    const p = pasoCatalogoConceptosNomina({ clienteId: 69, agruparPor: "codigo", porDimension: {} });
-    expect(p).toMatchObject({
-      hecho: false,
-      titular: "Este cliente NO tiene cargado un catálogo de conceptos de nómina.",
-      enlace: { href: "/config/conceptos-nomina?cliente=69", texto: "Cargar catálogo" },
-    });
-    expect(p.detalle).toContain("opcional");
+describe("Nómina: el catálogo de conceptos es el paso 1", () => {
+  const estado = (p: Partial<Parameters<typeof estadoCatalogoNomina>[0]> = {}) => estadoCatalogoNomina({
+    clienteId: 69, agruparPor: "codigo", cobertura: { enCatalogo: 0, total: 343 }, totalCatalogo: 0, minimo: 80, declaraciones: [], fechaISO: "2026-12-03", ...p,
+  });
+  const pendiente = {
+    id: 1, justificacion: "x", estado: "pendiente" as const, declaradoPor: null, declaradoPorId: null, declaradoEn: "2026-12-03T00:00:00Z",
+    resueltoPor: null, resueltoEn: null, notaResolucion: null, vigenteDesde: null, vigenteHasta: null,
+  };
+
+  it("sin catálogo queda en falta y no detiene a los demás", () => {
+    const m = mapaBorradorModulo({ catalogo: estado() });
+    expect(m[0]).toMatchObject({ clave: "catalogo", estado: "falta" });
+    expect(m).toHaveLength(9);
+    expect(pasoActual(m)?.clave).toBe("cargue");
   });
 
-  it("con catálogo por la llave del archivo: cumplido, con el total de conceptos", () => {
-    const p = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "codigo", porDimension: { codigo: 52, concepto: 1 } });
-    expect(p).toMatchObject({ hecho: true, titular: "Este cliente ya tiene cargado un catálogo de conceptos de nómina: 53 conceptos.", enlace: { texto: "Ver catálogo" } });
+  it("por aprobar queda en espera; completo, cumplido", () => {
+    expect(mapaBorradorModulo({ catalogo: estado({ declaraciones: [pendiente] }) })[0].estado).toBe("espera");
+    expect(mapaBorradorModulo({ catalogo: estado({ totalCatalogo: 343, cobertura: { enCatalogo: 343, total: 343 } }) })[0].estado).toBe("hecho");
   });
 
-  it("agrupado por la cuenta del cliente: dice que el archivo no necesita el catálogo", () => {
-    const sin = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "cuenta", porDimension: {} });
-    expect(sin).toMatchObject({ hecho: false, titular: "Este cliente NO tiene cargado un catálogo de conceptos de nómina.", enlace: { texto: "Cargar catálogo" } });
-    expect(sin.detalle).toContain("no necesita el catálogo");
-    const otro = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "cuenta", porDimension: { codigo: 52 } });
-    expect(otro).toMatchObject({ hecho: false, titular: "Este cliente tiene un catálogo de conceptos de nómina (52 conceptos).", enlace: { texto: "Ver catálogo" } });
-    expect(pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "cuenta", porDimension: { cuenta: 3 } }).hecho).toBe(true);
-  });
-
-  it("con catálogo solo por otra llave: no cuenta, y dice por qué", () => {
-    const p = pasoCatalogoConceptosNomina({ clienteId: 7, agruparPor: "concepto", porDimension: { codigo: 1 } });
-    expect(p.hecho).toBe(false);
-    expect(p.titular).toBe("Este cliente tiene un catálogo de conceptos de nómina (1 concepto), pero ninguno por «Nombre del concepto».");
+  it("en firme conserva su estado real; los demás módulos no lo tienen", () => {
+    const base = { sinCuenta: 0, multiAsignado: 0, cruceCalculado: true, motivoSinCruce: null, marcasPendientes: 0, alertasPendientes: 0, motivoNoCerrable: null, enFirme: true };
+    expect(mapaCargueModulo({ ...base, catalogo: estado() }).map((p) => p.estado)).toEqual(["falta", ...Array(8).fill("hecho")]);
+    expect(mapaCargueModulo(base)).toHaveLength(8);
   });
 });

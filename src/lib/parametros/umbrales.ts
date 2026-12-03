@@ -14,6 +14,7 @@ import {
   CLAVES_UMBRAL,
   type ClaveUmbral,
   type SeccionUmbral,
+  type UnidadUmbral,
   type UmbralesAlertas,
 } from "@/lib/balance/umbrales-alertas";
 
@@ -76,6 +77,7 @@ export type UmbralVista = {
   esPredeterminado: boolean;
   minimo: number;
   maximo: number;
+  unidad: UnidadUmbral;
   actualizadoPor: string | null;
   actualizadoEn: string | null; // ISO
 };
@@ -104,6 +106,7 @@ export async function getUmbralesVista(): Promise<UmbralVista[]> {
       esPredeterminado: valor === predeterminado,
       minimo: def.minimo,
       maximo: def.maximo,
+      unidad: def.unidad ?? "pesos",
       actualizadoPor: fila?.actualizadoPor ?? null,
       actualizadoEn: fila?.actualizadoEn ? fila.actualizadoEn.toISOString() : null,
     };

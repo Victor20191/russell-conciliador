@@ -1512,6 +1512,30 @@ model ComentarioAlertaModulo {
   @@map("comentario_alerta_modulo")
 }
 
+/// DECLARACIÓN «el cliente definitivamente NO tiene catálogo de conceptos de nómina»: la escribe quien
+/// trabaja el cargue, con su justificación, y la aprueba o rechaza el gerente o el socio. Es por CLIENTE
+/// y la aprobación vale unos meses (`vigente_desde`/`vigente_hasta`, ambos incluidos). Historial: una fila
+/// por declaración; a lo sumo una pendiente por cliente (índice único parcial de la migración). FK suaves.
+model DeclaracionSinCatalogoNomina {
+  id             Int       @id @default(autoincrement()) @map("id")
+  clienteId      Int       @map("cliente_id")
+  justificacion  String    @map("justificacion")
+  /// pendiente | aprobada | rechazada | retirada
+  estado         String    @default("pendiente") @map("estado")
+  declaradoPor   String?   @map("declarado_por")
+  declaradoPorId Int?      @map("declarado_por_id")
+  declaradoEn    DateTime  @default(now()) @map("declarado_en") @db.Timestamptz(3)
+  resueltoPor    String?   @map("resuelto_por")
+  resueltoPorId  Int?      @map("resuelto_por_id")
+  resueltoEn     DateTime? @map("resuelto_en") @db.Timestamptz(3)
+  notaResolucion String?   @map("nota_resolucion")
+  vigenteDesde   DateTime? @map("vigente_desde") @db.Date
+  vigenteHasta   DateTime? @map("vigente_hasta") @db.Date
+
+  @@index([clienteId], map: "declaraciones_sin_catalogo_nomina_cliente_idx")
+  @@map("declaraciones_sin_catalogo_nomina")
+}
+
 /// MARCA DE AUDITORÍA sobre una DIFERENCIA del cruce contable de un módulo (saldo del
 /// balance de comprobación vs. valor consolidado de los archivos del módulo), por cuenta
 /// Russell de 4 dígitos. Sustituye a la antigua «justificación» de la misma tabla.

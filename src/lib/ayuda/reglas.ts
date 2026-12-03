@@ -36,6 +36,8 @@ export const REGLAS = {
   eliminarModulo: [via("modulos_datos:eliminar", "escritura")],
   eliminarHistorialModulo: [via(["modulos_datos:eliminar", "perfiles_carga:administrar"], "escritura")],
   comentarAlertaModulo: [via("modulos_datos:editar", "escritura"), via("modulos_datos:ver", "senior_o_gerente")],
+  /** Aprobar o rechazar que el cliente no tiene catálogo de conceptos de nómina: gerente, socio y administradores. */
+  aprobarSinCatalogoNomina: [via("clientes:configurar", "lectura")],
   cerrarConciliacion: [via("conciliaciones:cerrar", "senior_o_gerente")],
   desbloquearConciliacion: [via("conciliaciones:desbloquear", "senior_o_gerente")],
 

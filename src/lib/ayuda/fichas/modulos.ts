@@ -6,7 +6,7 @@ import type { DescriptorModulo } from "@/lib/modulos/descriptores";
 import { notaFormulaValor } from "@/lib/modulos/extraccion/nota-formula-valor";
 import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { REGLAS } from "../reglas";
-import type { AplicaModulo, FichaAyuda } from "../tipos";
+import type { AplicaModulo, EtapaAyuda, FichaAyuda } from "../tipos";
 
 const ACCIONES_MODULOS = "src/app/actions/modulos-datos.ts";
 
@@ -83,6 +83,42 @@ function motivosNoCierre(d: DescriptorModulo): string {
   ].join(", ") + ".";
 }
 
+/** Nómina: la alerta del catálogo de conceptos, en el borrador y en el cargue. */
+const ETAPA_CATALOGO_NOMINA: EtapaAyuda = {
+  titulo: "Catálogo de conceptos",
+  aplica: esNomina,
+  acciones: [
+    {
+      nombre: "Cargar catálogo · Completar catálogo",
+      queHace:
+        "La alerta debajo del mapa abre Conceptos de nómina con el cliente elegido. «Catálogo incompleto» dice cuántos conceptos distintos del archivo están en el catálogo («5 de 343 conceptos») y el mínimo de «Parámetros de alertas» (80 % de fábrica). Se cuentan conceptos, no su valor, por la llave con que se agrupa el archivo.",
+      regla: REGLAS.verConceptosNomina,
+    },
+    {
+      nombre: "Declarar que el cliente no tiene catálogo · Renovar la declaración",
+      queHace:
+        "Declara, con una justificación, que el cliente definitivamente no tiene catálogo de conceptos. Queda por aprobar y avisa en la campana al gerente y al socio del cliente.",
+      regla: REGLAS.comentarAlertaModulo,
+      condiciones: ["De 10 a 1.000 caracteres.", "Una sola declaración por aprobar en cada cliente.", "Se renueva cuando faltan 30 días o menos para que venza.", "No con la conciliación en firme."],
+      fuente: { archivo: "src/lib/conciliacion/verificar-bloqueo.ts", funcion: "autorizarComentarioAlertaModulo" },
+    },
+    {
+      nombre: "Aprobar · Rechazar (sin catálogo)",
+      queHace:
+        "Aprueba o rechaza la declaración. Aprobada vale 4 meses desde ese día para todos los períodos de Nómina del cliente —la alerta muestra desde y hasta cuándo— y permite cerrar en firme sin catálogo. El rechazo pide decir por qué.",
+      regla: REGLAS.aprobarSinCatalogoNomina,
+      condiciones: ["No con la conciliación en firme."],
+      fuente: { archivo: "src/app/actions/catalogo-nomina-declaracion.ts", funcion: "resolverDeclaracionCatalogo" },
+    },
+    {
+      nombre: "Retirar · Retirar aprobación",
+      queHace: "Quita la declaración. Mientras está por aprobar también la retira quien la escribió. Las conciliaciones ya en firme no se abren.",
+      regla: REGLAS.aprobarSinCatalogoNomina,
+      fuente: { archivo: "src/app/actions/catalogo-nomina-declaracion.ts", funcion: "retirarDeclaracionCatalogo" },
+    },
+  ],
+};
+
 export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
   return {
     id: "modulo.cargados",
@@ -103,6 +139,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
               "Abre la carga: eliges cliente, aplicativo, archivo y período. Si el archivo coincide en un 80 % o más con un patrón del aplicativo se lee solo; si no, la carga se detiene hasta que un administrador cree el patrón en «Patrones». Con «Formato propio», si el cliente tiene un formato guardado que coincida se lee con su mapeo y solo se responden los datos del cargue (fecha de corte, TRM, celda del total). Solo un administrador mapea las columnas a mano, cambia el mapeo o usa «No usar este formato» (vuelve a la sugerencia automática); sin un formato que coincida, los demás no pueden seguir.",
             regla: REGLAS.cargarModulo,
             condiciones: [
+              ...(esNomina(d) ? ["Al elegir un cliente sin catálogo de conceptos de nómina, la carga lo avisa con el enlace a Conceptos de nómina. No impide cargar el archivo."] : []),
               "El período es el mes de corte de la conciliación, aunque el archivo traiga varios meses. No puede ser futuro y se confirma con «Sí, es correcto».",
               "No se carga sobre un período con la conciliación en firme.",
             ],
@@ -357,12 +394,13 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
       "Arriba, el mapa del proceso muestra los pasos de la conciliación y resalta que vas en el cargue.",
       ...(d.nomina
         ? [
-            "Debajo del mapa, en paralelo, va el paso opcional «Catálogo de conceptos»: un aviso verde dice que el cliente ya tiene catálogo de conceptos de nómina y uno azul que no lo tiene (o no por la llave con que se agrupa este archivo). Es opcional y facilita la asignación de cuentas; agrupado por la cuenta contable del cliente no hace falta. Su botón abre Conceptos de nómina con el cliente elegido.",
+            "El paso 1 del mapa es el «Catálogo de conceptos» del cliente: verde si está cumplido, ámbar si falta aprobar que el cliente no lo tiene y magenta si falta o está incompleto. Se puede seguir con los demás pasos, pero sin él la conciliación no se cierra en firme. Agrupado por la cuenta contable del cliente no aplica.",
           ]
         : []),
       "Las ediciones de filas quedan pendientes hasta «Guardar cambios».",
     ],
     etapas: [
+      ETAPA_CATALOGO_NOMINA,
       {
         titulo: "Revisar la lectura",
         acciones: [
@@ -741,13 +779,14 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
       "Arriba, en la versión vigente, el mapa del proceso marca los pasos cumplidos (patrón, borrador, cargue, asignación de cuentas, cruce contable, alertas y marcas atendidas, habilitado para cierre y conciliación en firme), resalta en cuál vas y dice qué falta para avanzar.",
       ...(d.nomina
         ? [
-            "Debajo del mapa, mientras la conciliación no esté en firme, va el paso opcional «Catálogo de conceptos»: verde si el cliente ya tiene catálogo de conceptos de nómina, azul si no lo tiene (o no por la llave con que se agrupa este cargue); agrupado por la cuenta contable del cliente no hace falta. Su botón abre Conceptos de nómina con el cliente elegido.",
+            "El paso 1 del mapa es el «Catálogo de conceptos» del cliente: verde si está cumplido, ámbar si falta aprobar que el cliente no lo tiene y magenta si falta o está incompleto, también con la conciliación en firme. Se puede seguir con los demás pasos, pero sin él no se cierra en firme. Agrupado por la cuenta contable del cliente no aplica.",
           ]
         : []),
       requisitoBalance(d),
       "Con la conciliación en firme, el cargue es de solo lectura.",
     ],
     etapas: [
+      ETAPA_CATALOGO_NOMINA,
       {
         titulo: "Consultar",
         acciones: [

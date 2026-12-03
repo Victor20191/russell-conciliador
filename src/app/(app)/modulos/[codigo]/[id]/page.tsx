@@ -42,8 +42,10 @@ import { cuentasClientePorClasificador, motivoPropuestaClasificador, proponerCue
 import { leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
 import { lecturaUsadaDelCargue } from "@/lib/modulos/lectura-usada-servidor";
 import { MapaProceso } from "@/components/mapa-proceso";
-import { mapaCargueModulo, pasoCatalogoConceptosNomina } from "@/lib/mapa-proceso/mapa";
-import { conceptosDelCatalogoPorDimension } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
+import { mapaCargueModulo } from "@/lib/mapa-proceso/mapa";
+import { estadoCatalogoDelArchivo } from "@/lib/modulos/nomina/catalogo-conceptos-servidor";
+import { motivoCierreCatalogo } from "@/lib/modulos/nomina/estado-catalogo";
+import { AlertaCatalogoNomina } from "../alerta-catalogo-nomina";
 
 export default async function DatoModuloPage({
   params,
@@ -437,6 +439,17 @@ export default async function DatoModuloPage({
     // Quién puede editar las cuentas que concilia el módulo (Filtros de cuentas): el panel del cruce por tercero lo enlaza.
     authorizePermiso("parametros:administrar"),
   ]);
+  // Nómina: el catálogo de conceptos del cliente frente a este cargue (paso 1 del mapa). Sin catálogo
+  // suficiente ni declaración aprobada no se cierra. En firme se mide al día del cierre.
+  const enFirme = cierreRow?.estado === ESTADO_CIERRE_FIRME;
+  const [estadoCatalogo, declararAuth, aprobarCatalogoAuth] = descriptor.nomina && gruposNomina
+    ? await Promise.all([
+        estadoCatalogoDelArchivo({ clienteId: encabezado.clienteId, agruparPor, conceptos: gruposNomina.map((g) => g.codigo), cerradoEn: enFirme ? cierreRow?.cerradoEn : null }),
+        autorizarComentarioAlertaModulo(encabezado.clienteId),
+        authorizePermiso("clientes:configurar", { clientId: encabezado.clienteId, modo: "lectura" }),
+      ])
+    : [null, null, null];
+  const motivoCatalogo = motivoCierreCatalogo(estadoCatalogo);
   const exigeTercero = descriptor.crucePorTercero.habilitado && descriptor.crucePorTercero.exigidoParaCierre === true;
   const evaluacionCierre = cruce.cruceContable
     ? evaluarCierreConciliacion(
@@ -446,7 +459,7 @@ export default async function DatoModuloPage({
           ? { exigido: true, estado: cruceTercero?.estado ?? "sin_balance", mensaje: cruceTercero?.mensaje ?? null, resumenMarcas: cruceTercero?.resumenMarcas ?? null }
           : null,
         alertasComentario,
-        cruce.bloqueosCierre,
+        motivoCatalogo ? [...cruce.bloqueosCierre, motivoCatalogo] : cruce.bloqueosCierre,
         cruce.resumenMarcasControl,
       )
     : null;
@@ -654,13 +667,9 @@ export default async function DatoModuloPage({
     marcasPendientes: sinMarca(cruce.resumenMarcas) + (exigeTercero ? sinMarca(cruceTercero?.resumenMarcas) : 0) + sinMarca(cruce.resumenMarcasControl),
     alertasPendientes: alertasComentario.filter((a) => a.estado !== "comentada").length,
     motivoNoCerrable: evaluacionCierre ? (evaluacionCierre.ok ? null : evaluacionCierre.motivo) : motivoSinCruce ?? "Falta el cruce contable.",
-    enFirme: cierreRow?.estado === ESTADO_CIERRE_FIRME,
+    enFirme,
+    catalogo: estadoCatalogo,
   });
-  // Nómina: el catálogo de conceptos del cliente, paso opcional en paralelo (no con la conciliación
-  // en firme: ahí el catálogo ya no cambia lo conciliado).
-  const pasoCatalogo = descriptor.nomina && encabezado.esOficial && cierreRow?.estado !== ESTADO_CIERRE_FIRME
-    ? pasoCatalogoConceptosNomina({ clienteId: encabezado.clienteId, agruparPor, porDimension: await conceptosDelCatalogoPorDimension(encabezado.clienteId) })
-    : null;
 
   return (
     <div>
@@ -689,7 +698,17 @@ export default async function DatoModuloPage({
         </div>
       )}
       {/* En qué parte del proceso va la conciliación del período (solo la versión vigente). */}
-      {encabezado.esOficial && <MapaProceso className="mb-4" pasos={mapaProceso} paralelo={pasoCatalogo} />}
+      {encabezado.esOficial && <MapaProceso className="mb-4" pasos={mapaProceso} />}
+      {encabezado.esOficial && estadoCatalogo && (
+        <AlertaCatalogoNomina
+          className="mb-4"
+          estado={estadoCatalogo}
+          enFirme={enFirme}
+          puedeDeclarar={declararAuth?.ok === true}
+          puedeAprobar={aprobarCatalogoAuth?.ok === true}
+          usuarioId={scope.userId}
+        />
+      )}
       <DatoCargadoClient
         moduloCodigo={moduloCodigo}
         moduloLabel={descriptor.label}

@@ -9,7 +9,7 @@ import { mensajeErrorBD } from "@/lib/errores";
 import { fmt } from "@/lib/format";
 import { ActualizarUmbralSchema, type ActionState } from "@/lib/definitions";
 import { getUmbralesAlertas, UMBRALES_CACHE_TAG } from "@/lib/parametros/umbrales";
-import { getUmbralDef } from "@/lib/balance/umbrales-alertas";
+import { getUmbralDef, valorUmbralTexto } from "@/lib/balance/umbrales-alertas";
 import { idsBalancesAbiertos, recalcularEstadoBalances } from "@/lib/balance/alertas-balance-datos";
 import { getCuentasEstandar } from "@/lib/balance/cuentas-estandar";
 
@@ -52,7 +52,7 @@ export async function actualizarUmbral(_prev: ActionState, formData: FormData): 
   const def = getUmbralDef(clave);
   if (!def) return { ok: false, message: "Umbral desconocido." };
   if (valor < def.minimo || valor > def.maximo) {
-    return { ok: false, message: `El monto debe estar entre ${fmt(def.minimo)} y ${fmt(def.maximo)}.` };
+    return { ok: false, message: `El valor debe estar entre ${valorUmbralTexto(def.minimo, def.unidad, fmt)} y ${valorUmbralTexto(def.maximo, def.unidad, fmt)}.` };
   }
 
   try {
@@ -69,7 +69,7 @@ export async function actualizarUmbral(_prev: ActionState, formData: FormData): 
       user: user?.name ?? "Sistema",
       action: "EDITÓ UMBRAL DE ALERTAS",
       entity: `Parámetros · ${def.nombre}`,
-      detail: `Cambió «${def.nombre}» de ${fmt(Number(previo?.valor ?? def.defecto))} a ${fmt(valor)}`,
+      detail: `Cambió «${def.nombre}» de ${valorUmbralTexto(Number(previo?.valor ?? def.defecto), def.unidad, fmt)} a ${valorUmbralTexto(valor, def.unidad, fmt)}`,
     });
     // `updateTag` es la API de Next 16 para expiración inmediata desde Server
     // Actions (invalida el unstable_cache de getUmbralesAlertas).
@@ -110,7 +110,7 @@ export async function restaurarUmbral(_prev: ActionState, formData: FormData): P
       user: user?.name ?? "Sistema",
       action: "RESTAURÓ UMBRAL DE ALERTAS",
       entity: `Parámetros · ${def.nombre}`,
-      detail: `Restauró «${def.nombre}» al valor predeterminado (${fmt(defecto)})`,
+      detail: `Restauró «${def.nombre}» al valor predeterminado (${valorUmbralTexto(defecto, def.unidad, fmt)})`,
     });
     updateTag(UMBRALES_CACHE_TAG);
     revalidatePath(PATH);

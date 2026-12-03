@@ -242,6 +242,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
   proposito:
     "Qué cuenta contable del cliente —y su cuenta Russell— corresponde a cada concepto de la nómina de cada cliente. El código del concepto es la llave con la que se homologa el archivo de nómina.",
   antesDeEmpezar: [
+    "El catálogo es el paso 1 de Nómina: sin él (o sin cubrir el mínimo de conceptos del archivo) la conciliación no se cierra en firme, salvo que el gerente o el socio apruebe que el cliente no lo tiene. Lo asignado en el Consolidado no cuenta como catálogo.",
     "Se consultan los conceptos de todos los clientes; se cargan, editan y eliminan en los clientes donde estás asignado como staff o senior.",
     "Hay dos pestañas: «Catálogo cargado» (lo cargado con la plantilla o el catálogo del ERP) y «Asignado en el Consolidado» (lo guardado a mano en el Consolidado de un cargue). Una no borra a la otra.",
     "En cada concepto y centro rige lo asignado en el Consolidado si existe; si no, el catálogo. Desde el Consolidado se puede volver al catálogo con «Usar el catálogo».",

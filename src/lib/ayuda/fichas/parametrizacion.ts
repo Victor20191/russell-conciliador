@@ -162,7 +162,7 @@ export const FICHA_PARAMETROS_ALERTAS: FichaAyuda = {
       acciones: [
         {
           nombre: "Guardar cambios",
-          queHace: "Guarda el nuevo monto del umbral (entre $0 y $1.000.000.000).",
+          queHace: "Guarda el nuevo monto del umbral (entre $0 y $1.000.000.000) o, en la cobertura del catálogo de nómina, el porcentaje (entre 1 % y 100 %).",
           regla: REGLAS.administrarParametros,
           fuente: { archivo: `${ACCIONES}/parametros.ts`, funcion: "actualizarUmbral" },
         },
@@ -189,6 +189,11 @@ export const FICHA_PARAMETROS_ALERTAS: FichaAyuda = {
     {
       etiqueta: "Diferencia entre balances del mismo corte",
       significado: "Desde el monto, dos balances que terminan el mismo día no coinciden y no se pueden cerrar. De fábrica, $1.000.",
+    },
+    {
+      etiqueta: "Cobertura mínima del catálogo de conceptos de nómina",
+      significado:
+        "Porcentaje de los conceptos distintos del archivo que tienen que estar en el catálogo del cliente; por debajo es «Catálogo incompleto» e impide cerrar Nómina en firme. De fábrica, 80 %.",
     },
     {
       etiqueta: "Tolerancia de la cédula contable",

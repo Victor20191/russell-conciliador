@@ -77,6 +77,8 @@ import { PreguntaDestinoCarga } from "./pregunta-destino-carga";
 import { DescripcionVersion, hayDescripcion } from "./descripcion-version";
 import { NotaTotalesVersion, TotalDeVersion, useTotalesPorVersion, type TotalesPorVersion } from "./totales-version";
 import { NotasCargaModulo } from "./notas-carga-modulo";
+import { AvisoCatalogoCarga } from "./alerta-catalogo-nomina";
+import { catalogoNominaDelCliente } from "@/app/actions/catalogo-nomina-declaracion";
 import { AvisoFormatoPropio, ElegirFormatoPropio } from "./aviso-formato-propio";
 import { DestinoAjustePatron } from "./destino-ajuste-patron";
 import type { DestinoAjuste } from "@/lib/modulos/patrones/ajuste-correccion";
@@ -950,6 +952,8 @@ function CargarModal({
   const etiquetaClasificador = roles.find((rol) => rol.nombre === clasificadorRol)?.etiqueta ?? "Clasificador";
   // Preferencias de carga del cliente (Configuración › Perfiles de carga): se muestran las notas.
   const [prefs, setPrefs] = useState<PrefsCarga | null>(null);
+  // Nómina: si el cliente elegido tiene catálogo de conceptos (o una declaración de que no lo tiene).
+  const [catalogoNomina, setCatalogoNomina] = useState<Awaited<ReturnType<typeof catalogoNominaDelCliente>> | null>(null);
   const solicitudClienteRef = useRef(0);
 
   // Corregir lectura: el original se analiza una vez, al conocer los aplicativos del cliente, y las
@@ -995,6 +999,11 @@ function CargarModal({
         if (solicitud === solicitudClienteRef.current && r.ok) setPrefs({ hojaPreferida: r.hojaPreferida, observaciones: r.observaciones });
       })
       .catch(() => { /* las preferencias son informativas */ });
+    if (moduloCodigo === "NOM") {
+      catalogoNominaDelCliente(id)
+        .then((r) => { if (solicitud === solicitudClienteRef.current && r.ok) setCatalogoNomina(r); })
+        .catch(() => { /* el aviso también sale en el borrador */ });
+    }
     listarAplicativosCargaModulo(id, moduloCodigo)
       .then((r) => {
         if (solicitud !== solicitudClienteRef.current) return;
@@ -1013,6 +1022,7 @@ function CargarModal({
   };
   const cargarDatosCliente = (id: number) => {
     setPrefs(null);
+    setCatalogoNomina(null);
     setAplicativos(null);
     setEleccion("");
     setOtroElegido("");
@@ -1033,6 +1043,7 @@ function CargarModal({
     if (id == null) {
       solicitudClienteRef.current += 1;
       setPrefs(null);
+      setCatalogoNomina(null);
       setAplicativos(null);
       return;
     }
@@ -1761,6 +1772,8 @@ function CargarModal({
           ) : (
             <SelectorClienteBuscable clients={clientes} value={clienteId} onChange={elegirCliente} />
           )}
+
+          {clienteId != null && catalogoNomina && <AvisoCatalogoCarga clienteId={clienteId} {...catalogoNomina} />}
 
           {clienteId != null && (
             <fieldset className="flex flex-col gap-1.5">
