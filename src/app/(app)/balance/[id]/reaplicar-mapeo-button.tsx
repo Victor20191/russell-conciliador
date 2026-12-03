@@ -114,8 +114,8 @@ export function ReaplicarMapeoButton({
           </ol>
 
           {fueraDeClase > 0 && (
-            <div className="flex gap-2 rounded-lg border border-warn-200 bg-warn-50 px-3 py-2.5 text-[11.5px] leading-relaxed text-warn-800">
-              <span className="mt-0.5 shrink-0"><Icon name="warn" size={14} /></span>
+            <div className="flex gap-2 rounded-lg border border-info-200 bg-info-50 px-3 py-2.5 text-[11.5px] leading-relaxed text-info-800">
+              <span className="mt-0.5 shrink-0"><Icon name="info" size={14} /></span>
               <p>
                 Hoy este balance tiene <b>{fueraDeClase} cuenta(s)</b> homologadas a una clase
                 contable distinta, que reubican <b>{fmt(montoFueraDeClase)}</b> en saldos. Son las

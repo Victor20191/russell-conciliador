@@ -9,13 +9,13 @@ import type { ResumenMarcas } from "@/lib/modulos/marcas-cruce";
  */
 
 /**
- * El «!» de un renglón con diferencia. Magenta —el color de error de la marca; la paleta no tiene
- * rojo— si exige marca para cerrar; gris si queda por debajo del umbral y la marca es opcional.
+ * El «!» de un renglón con diferencia. Ámbar (exige acción) si exige marca para cerrar; azul claro
+ * (informativa) si queda por debajo del umbral y la marca es opcional. Ver docs/alertas-niveles.md.
  */
 export function IconoDiferencia({ exigeMarca = true, titulo }: { exigeMarca?: boolean; titulo?: string }) {
   const texto = titulo ?? (exigeMarca ? "Diferencia: exige marca para cerrar" : "Diferencia por debajo del umbral: la marca es opcional");
   return (
-    <span role="img" title={texto} aria-label={texto} className={`inline-flex shrink-0 align-middle ${exigeMarca ? "text-err-700" : "text-ink-400"}`}>
+    <span role="img" title={texto} aria-label={texto} className={`inline-flex shrink-0 align-middle ${exigeMarca ? "text-warn-500" : "text-info-500"}`}>
       <Icon name="alerta" size={20} />
     </span>
   );

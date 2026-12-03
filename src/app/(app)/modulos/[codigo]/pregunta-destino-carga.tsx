@@ -18,7 +18,7 @@ export function PreguntaDestinoCarga({
   const oferta = ofertaAgregarAlVigente(vigente);
   if (!oferta.ofrecer) {
     return oferta.aviso
-      ? <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11px] leading-snug text-warn-700">{oferta.aviso}</p>
+      ? <p className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[11px] leading-snug text-info-700">{oferta.aviso}</p>
       : null;
   }
   return (

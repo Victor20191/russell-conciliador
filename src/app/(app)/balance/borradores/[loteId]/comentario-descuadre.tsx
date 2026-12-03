@@ -99,7 +99,7 @@ export function ComentarioDescuadre({
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
-                    l.listo ? "bg-ok-100 text-ok-700" : "bg-err-100 text-err-700"
+                    l.listo ? "bg-ok-100 text-ok-700" : "bg-warn-100 text-warn-700"
                   }`}
                 >
                   {l.listo ? "Comentario listo" : "Falta comentario"}
@@ -124,7 +124,7 @@ export function ComentarioDescuadre({
           </span>
           <span
             className={`rounded-full px-2 py-0.5 text-[9px] uppercase tracking-wide ${
-              todosListos ? "bg-ok-100 text-ok-700" : "bg-err-100 text-err-700"
+              todosListos ? "bg-ok-100 text-ok-700" : "bg-warn-100 text-warn-700"
             }`}
           >
             {todosListos ? "Listo" : lineas.length === 1 ? "Obligatorio" : `${listos} de ${lineas.length}`}
@@ -176,7 +176,7 @@ export function ComentarioDescuadre({
               <label key={l.tipo} htmlFor={id} className="flex flex-col gap-1.5">
                 <span className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-ink-700">
                   {l.etiqueta}
-                  <span className="rounded-full bg-err-100 px-2 py-0.5 text-[9px] uppercase tracking-wide text-err-700">
+                  <span className="rounded-full bg-warn-100 px-2 py-0.5 text-[9px] uppercase tracking-wide text-warn-700">
                     Obligatorio
                   </span>
                 </span>

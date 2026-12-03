@@ -142,14 +142,26 @@
   --color-err-800: var(--color-mind-magenta);
   --color-err-900: var(--color-mind-magenta);
 
-  /* IA: Sky Blue */
-  --color-ai-50: var(--color-sky-blue-20);
-  --color-ai-100: var(--color-sky-blue-20);
-  --color-ai-200: var(--color-sky-blue-40);
-  --color-ai-300: var(--color-sky-blue-60);
-  --color-ai-400: var(--color-sky-blue-80);
-  --color-ai-500: var(--color-sky-blue);
-  --color-ai-600: var(--color-sky-blue);
+  /* Información (alertas que solo informan): Sky Blue */
+  --color-info-50: var(--color-sky-blue-20);
+  --color-info-100: var(--color-sky-blue-20);
+  --color-info-200: var(--color-sky-blue-40);
+  --color-info-300: var(--color-sky-blue-60);
+  --color-info-400: var(--color-sky-blue-80);
+  --color-info-500: var(--color-sky-blue);
+  --color-info-600: var(--color-sky-blue);
+  --color-info-700: var(--color-space-blue);
+  --color-info-800: var(--color-space-blue);
+  --color-info-900: var(--color-space-blue);
+
+  /* IA: Space Blue, para que el azul claro de las alertas signifique una sola cosa */
+  --color-ai-50: var(--color-space-blue-20);
+  --color-ai-100: var(--color-space-blue-20);
+  --color-ai-200: var(--color-space-blue-40);
+  --color-ai-300: var(--color-space-blue-60);
+  --color-ai-400: var(--color-space-blue-80);
+  --color-ai-500: var(--color-space-blue);
+  --color-ai-600: var(--color-space-blue);
   --color-ai-700: var(--color-space-blue);
   --color-ai-800: var(--color-space-blue);
   --color-ai-900: var(--color-space-blue);

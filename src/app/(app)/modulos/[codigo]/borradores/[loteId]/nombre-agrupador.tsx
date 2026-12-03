@@ -91,9 +91,9 @@ function BloqueGrupo({
   };
 
   return (
-    // En ámbar mientras tenga el nombre que sugirió el sistema; ya nombrado, en gris.
-    <div className={`rounded-md border px-3 py-2.5 text-[12px] text-ink-700 ${grupo.sugerido ? "border-warn-500 bg-warn-100" : "border-ink-200 bg-ink-50"}`}>
-      <div className={`font-semibold ${grupo.sugerido ? "text-warn-700" : "text-ink-700"}`}>
+    // En azul claro (informativo) mientras tenga el nombre que sugirió el sistema; ya nombrado, en gris.
+    <div className={`rounded-md border px-3 py-2.5 text-[12px] text-ink-700 ${grupo.sugerido ? "border-info-500 bg-info-100" : "border-ink-200 bg-ink-50"}`}>
+      <div className={`font-semibold ${grupo.sugerido ? "text-info-700" : "text-ink-700"}`}>
         {grupo.grupo === "global" ? `Agrupador «${etiqueta}»` : `Filas sin ${clasificadorEtiqueta.toLowerCase()}`}
       </div>
       <p className="mt-0.5 leading-snug">

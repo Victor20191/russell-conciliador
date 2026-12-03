@@ -122,8 +122,8 @@ export function CruceRevision({ cruce, revisionId, puedeEditar, enConstruccion =
     return (
       <div className="flex flex-col gap-3">
       {selectorBalance}
-      <Card className="flex items-start gap-3 p-4 text-[12.5px]">
-        <Icon name="warn" size={16} className="mt-0.5 shrink-0 text-warn-700" />
+      <Card className="flex items-start gap-3 border-l-4 border-l-err-500 p-4 text-[12.5px]">
+        <Icon name="alerta" size={16} className="mt-0.5 shrink-0 text-err-700" />
         <div className="flex flex-col gap-1">
           <span className="font-semibold text-navy-800">{cruce.estado === "sin_balance" ? "Aún no hay balance para el cruce" : "El cruce está bloqueado"}</span>
           <span className="text-ink-600">{cruce.mensaje}</span>
@@ -158,12 +158,12 @@ export function CruceRevision({ cruce, revisionId, puedeEditar, enConstruccion =
         </p>
         {/* Los terceros agregados ya traen solo el movimiento del año: no arrastran saldo inicial. */}
         {!inicioEnero && !deMovimientos && (
-          <FranjaAviso tono="warn">
+          <FranjaAviso>
             <span className="font-semibold">El balance no empieza el 1 de enero:</span> no se puede medir el saldo inicial que arrastran los terceros.
           </FranjaAviso>
         )}
         {deMovimientos && (
-          <FranjaAviso tono="warn">
+          <FranjaAviso>
             <span className="font-semibold">Balance por cuenta con terceros agregados</span>: el cliente tiene la excepción de balance por terceros y sus terceros salen del archivo de movimientos del ERP. Cada tercero suma su movimiento de enero al corte. Los movimientos sin NIT van como «Sin tercero» y, si dejan diferencia, se explican con marca.
           </FranjaAviso>
         )}
@@ -259,12 +259,11 @@ export function CruceRevision({ cruce, revisionId, puedeEditar, enConstruccion =
  * El saldo inicial de todo el cruce. Con un balance desde el 1 de enero se resta siempre; una copia
  * congelada antigua puede traerlo sin restar. El detalle y su marca están en Novedades.
  */
-/** Franja de aviso bajo el encabezado del cruce: azul con ícono de información, o naranja con ícono de alerta. */
-function FranjaAviso({ tono, children }: { tono: "info" | "warn"; children: React.ReactNode }) {
-  const info = tono === "info";
+/** Franja informativa bajo el encabezado del cruce. */
+function FranjaAviso({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`mt-1.5 flex items-start gap-2 rounded-md border border-l-4 px-3 py-2.5 text-[12.5px] ${info ? "border-navy-300 border-l-navy-600 bg-navy-50 text-ink-800" : "border-warn-300 border-l-warn-500 bg-warn-50 text-warn-700"}`}>
-      <Icon name={info ? "info" : "warn"} size={15} className={`mt-px shrink-0 ${info ? "text-navy-600" : "text-warn-600"}`} />
+    <div className="mt-1.5 flex items-start gap-2 rounded-md border border-l-4 px-3 py-2.5 text-[12.5px] border-info-300 border-l-info-500 bg-info-100 text-ink-800">
+      <Icon name="info" size={15} className="mt-px shrink-0 text-info-700" />
       <span>{children}</span>
     </div>
   );
@@ -274,7 +273,7 @@ function ResumenSaldoInicial({ saldoInicial }: { saldoInicial: NonNullable<Resul
   if (!saldoInicial) return null;
   const { restado } = saldoInicial;
   return (
-    <FranjaAviso tono={restado ? "info" : "warn"}>
+    <FranjaAviso>
       {restado ? (
         <>
           Se restó el saldo inicial de <span className="font-semibold text-navy-800">{alcanceSaldoInicial(saldoInicial)}</span>, por{" "}
@@ -325,12 +324,12 @@ function FilaTabla({ fila, abierta, onAlternar, puedeEditar, onMarcar }: { fila:
         {fila.saldoInicial?.restado && <div className={NOTA_CIFRA}>Saldo inicial restado {fmt(fila.saldoInicial.monto)}</div>}
         {((fila.saldoInicial && !fila.saldoInicial.restado) || fila.posiblesDian.length > 0) && (
           <div className="mt-1 flex flex-wrap justify-end gap-1">
-            {fila.saldoInicial && !fila.saldoInicial.restado && <Chip label="Saldo inicial" tone="warn" />}
-            {fila.posiblesDian.length > 0 && <Chip label="¿DIAN sin NIT?" tone="warn" />}
+            {fila.saldoInicial && !fila.saldoInicial.restado && <Chip label="Saldo inicial" tone="info" />}
+            {fila.posiblesDian.length > 0 && <Chip label="¿DIAN sin NIT?" tone="info" />}
           </div>
         )}
       </td>
-      <td className={`${NUM} ${BORDE_RESULTADO} ${FONDO_RESULTADO} font-semibold ${fila.nivel === "alerta" ? "text-err-700" : fila.nivel === "informativa" ? "text-ink-600" : "text-ok-700"}`}>{fmtContable(fila.diferencia)}</td>
+      <td className={`${NUM} ${BORDE_RESULTADO} ${FONDO_RESULTADO} font-semibold ${fila.nivel === "alerta" ? "text-warn-700" : fila.nivel === "informativa" ? "text-info-700" : "text-ok-700"}`}>{fmtContable(fila.diferencia)}</td>
       <td className={`${FONDO_RESULTADO} px-3 py-1.5`}><EstadoFila fila={fila} /></td>
       <td className={`${BORDE_RESULTADO} px-3 py-1.5 text-center`}>
         <CeldaMarca
@@ -348,8 +347,8 @@ function FilaTabla({ fila, abierta, onAlternar, puedeEditar, onMarcar }: { fila:
 }
 
 /**
- * Estado del renglón: solo se señalan las diferencias, con el mismo «!» de todos los cruces —magenta
- * si exige marca, gris si es informativa (por debajo del umbral)—. Que exija marca lo dice el aviso
+ * Estado del renglón: solo se señalan las diferencias, con el mismo «!» de todos los cruces —ámbar
+ * si exige marca, azul claro si es informativa (por debajo del umbral)—. Que exija marca lo dice el aviso
  * de arriba; si la tiene, la columna Marca. El renglón que cuadra no lleva nada.
  */
 function EstadoFila({ fila }: { fila: FilaCruce }) {
@@ -551,7 +550,7 @@ function DetalleFila({ fila, codigo, inicioEnero, ocultos, deMovimientos = false
       )}
 
       {hayAvisos && (
-        <div className="flex flex-col gap-1 rounded-md border border-warn-300 bg-warn-50 px-3 py-2 text-warn-700">
+        <div className="flex flex-col gap-1 rounded-md border border-info-300 bg-info-50 px-3 py-2 text-info-700">
           {fila.saldoInicial && (
             <p>
               {fila.saldoInicial.restado
@@ -603,7 +602,7 @@ function ControlPorPagarCard({ control, impuesto }: { control: ControlPorPagar; 
           <h4 className="text-[12.5px] font-semibold text-navy-800">{control.titulo}</h4>
           <p className="mt-0.5 text-[11.5px] text-ink-500">La {renglon} de los recibos sin pagar al corte contra {contabilidad}.</p>
         </div>
-        <Chip label={control.nivel === "cero" ? "Cuadra" : cuadra ? "Diferencia menor al umbral" : "Diferencia · aviso en Novedades"} tone={cuadra ? "ok" : "warn"} />
+        <Chip label={control.nivel === "cero" ? "Cuadra" : cuadra ? "Diferencia menor al umbral" : "Diferencia · aviso en Novedades"} tone={cuadra ? "ok" : "info"} />
       </div>
 
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -688,9 +687,9 @@ function ControlPorPagarCard({ control, impuesto }: { control: ControlPorPagar; 
 
 function CifraControl({ etiqueta, valor, resaltar = false }: { etiqueta: string; valor: number; resaltar?: boolean }) {
   return (
-    <div className={`rounded-md border px-3 py-2 ${resaltar ? "border-warn-300 bg-warn-50" : "border-ink-150 bg-ink-50"}`}>
+    <div className={`rounded-md border px-3 py-2 ${resaltar ? "border-info-300 bg-info-50" : "border-ink-150 bg-ink-50"}`}>
       <div className="text-[11px] text-ink-500">{etiqueta}</div>
-      <div className={`text-[14px] font-semibold tabular-nums ${resaltar ? "text-warn-700" : "text-navy-800"}`}>{fmtContable(valor)}</div>
+      <div className={`text-[14px] font-semibold tabular-nums ${resaltar ? "text-info-700" : "text-navy-800"}`}>{fmtContable(valor)}</div>
     </div>
   );
 }

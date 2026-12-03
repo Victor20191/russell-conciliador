@@ -1,6 +1,7 @@
 "use client";
 
 import { hayReporteConErrores, motivoReporteConErrores, type ReporteConErrores } from "@/lib/modulos/cartera/reporte-con-errores";
+import { LeyendaAlertas } from "@/components/leyenda-alertas";
 import type { CedulaConVariosNombres } from "@/lib/modulos/nomina/validaciones-nomina";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
@@ -789,17 +790,18 @@ export default function BorradorModuloClient({
         </span>
       </div>
 
+      <LeyendaAlertas />
       {notasCliente && <NotasCargaModulo notas={notasCliente} />}
-      {asistenciaSinResolver && <p role="status" className="rounded-md border border-warn-300 bg-warn-100 px-3 py-2.5 text-[12px] leading-relaxed text-warn-700"><EfectoCarga efecto="bloquea" />Hay una lectura pendiente de resolver. El borrador actual se conserva; abre «Corregir lectura» para revisar y aplicar la propuesta antes de confirmar la carga.</p>}
+      {asistenciaSinResolver && <p role="status" className="rounded-md border border-err-300 bg-err-100 px-3 py-2.5 text-[12px] leading-relaxed text-err-700"><EfectoCarga efecto="bloquea" />Hay una lectura pendiente de resolver. El borrador actual se conserva; abre «Corregir lectura» para revisar y aplicar la propuesta antes de confirmar la carga.</p>}
 
       {/* Novedades: validación automática + checklist de verificación (arriba para que se vea siempre) */}
       <Card className="flex flex-col gap-3 p-4">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">Novedades de la carga</div>
 
         {reconciliacion && reconciliacion.filasOmitidasArriba > 0 && (
-          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+          <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[12px] text-info-700">
             <EfectoCarga efecto="informativa" />
-            <span className="font-semibold"><IconoEnTexto name="warn" />{reconciliacion.filasOmitidasArriba} fila(s) con valor se excluyeron al leer (posible fila de datos por encima del inicio detectado).</span>
+            <span className="font-semibold"><IconoEnTexto name="info" />{reconciliacion.filasOmitidasArriba} fila(s) con valor se excluyeron al leer (posible fila de datos por encima del inicio detectado).</span>
             {reconciliacion.muestra.length > 0 && (
               <span className="ml-1">{reconciliacion.filasOmitidasArriba === 1 ? "Fila" : "Filas"} del Excel: {reconciliacion.muestra.map((f) => `${f.filaNum} (${fmtContable(f.valor)})`).join(", ")}{reconciliacion.filasOmitidasArriba > reconciliacion.muestra.length ? "…" : ""}.</span>
             )}
@@ -808,7 +810,7 @@ export default function BorradorModuloClient({
         )}
 
         {anexo && (
-          <div className={`rounded-md border px-3 py-2 text-[12px] ${anexo.repetidos.length > 0 ? "border-err-500 bg-err-100 text-err-700" : "border-navy-600 bg-blue-50 text-navy-800"}`}>
+          <div className={`rounded-md border px-3 py-2 text-[12px] ${anexo.repetidos.length > 0 ? "border-info-500 bg-info-100 text-info-700" : "border-navy-600 bg-blue-50 text-navy-800"}`}>
             <span className="font-semibold">
               {anexo.vigente
                 ? `→ Este archivo se AGREGARÁ a la v${anexo.version} de ${anexo.periodo}.`
@@ -827,7 +829,7 @@ export default function BorradorModuloClient({
             ) : anexo.repetidos.length > 0 ? (
               <span className="ml-1">
                 <EfectoCarga efecto="informativa" />
-                <IconoEnTexto name="warn" />{anexo.repetidos.length} ítem(s) del archivo YA están en esa versión y quedarían duplicados:{" "}
+                <IconoEnTexto name="info" />{anexo.repetidos.length} ítem(s) del archivo YA están en esa versión y quedarían duplicados:{" "}
                 {anexo.repetidos.slice(0, 6).map((k) => k.trim() || "(sin referencia)").join(", ")}
                 {anexo.repetidos.length > 6 ? "…" : ""}. Si el archivo es una re-subida y no una adición, descarta este
                 borrador y cárgalo con «Cargar {moduloCodigo === "INV" ? "inventarios" : "el módulo"}», que crea una versión nueva.
@@ -851,7 +853,7 @@ export default function BorradorModuloClient({
               {contenido.declarado ? ` · ${nombreLoQueResta(contenido.contenido)} en ${contenido.declarado}` : ""}.
             </span>
             {avisosContenido(contenido).map((a) => (
-              <span key={a.texto} className={a.tono === "aviso" ? "font-medium text-warn-700" : undefined}>
+              <span key={a.texto} className={a.tono === "aviso" ? "font-medium text-info-700" : undefined}>
                 {a.tono === "aviso" && <EfectoCarga efecto="informativa" />}
                 {a.texto}
               </span>
@@ -859,10 +861,10 @@ export default function BorradorModuloClient({
           </div>
         )}
         {totalizadoras.length > 0 && (
-          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+          <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[12px] text-info-700">
             <EfectoCarga efecto="informativa" />
             <span className="font-semibold">
-              <IconoEnTexto name="warn" />{totalizadoras.length === 1 ? "Hay 1 fila que parece el TOTAL del archivo" : `Hay ${totalizadoras.length} filas que parecen el TOTAL del archivo`}, no un ítem.
+              <IconoEnTexto name="info" />{totalizadoras.length === 1 ? "Hay 1 fila que parece el TOTAL del archivo" : `Hay ${totalizadoras.length} filas que parecen el TOTAL del archivo`}, no un ítem.
             </span>
             <span className="ml-1">
               {totalizadoras.length === 1 ? "Fila del Excel: " : "Filas del Excel: "}
@@ -883,7 +885,7 @@ export default function BorradorModuloClient({
           </div>
         )}
         {negativos.length > 0 && (
-          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+          <div className={`rounded-md border px-3 py-2 text-[12px] ${negativosPidenComentario ? "border-warn-500 bg-warn-100 text-warn-700" : "border-info-500 bg-info-100 text-info-700"}`}>
             <EfectoCarga efecto={negativosPidenComentario ? "cierre" : "informativa"} />
             <span className="font-semibold"><IconoEnTexto name="warn" />{resumen.negativosFilas} ítem(s) con existencias o costos negativos.</span>
             <span className="ml-1">{resumen.negativosFilas === 1 ? "Fila" : "Filas"} del Excel: {[...new Set(negativos.slice(0, 8).map((n) => `${n.filaNum} (${n.etiqueta})`))].join(", ")}{resumen.negativosFilas > 8 ? "…" : ""}.</span>
@@ -892,14 +894,14 @@ export default function BorradorModuloClient({
         )}
         {/* Solo el aviso: los ítems se ven, se ordenan y se filtran en el detalle (columna Diferencia). */}
         {descuadres.length > 0 && (
-          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+          <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[12px] text-info-700">
             <EfectoCarga efecto="informativa" />
-            <span className="font-semibold"><IconoEnTexto name="warn" />{resumen.descuadresFilas} ítem(s) donde el valor total no cuadra con cantidad × valor unitario.</span>
+            <span className="font-semibold"><IconoEnTexto name="info" />{resumen.descuadresFilas} ítem(s) donde el valor total no cuadra con cantidad × valor unitario.</span>
             <span className="ml-1">Se ven en el detalle con «Ver solo novedades»; la columna Diferencia los ordena.</span>
           </div>
         )}
         {alertasCosto.map((a) => (
-          <div key={a.tipo} className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
+          <div key={a.tipo} className={`rounded-md border px-3 py-2 text-[12px] ${alertasConComentario.includes(a.tipo) ? "border-warn-500 bg-warn-100 text-warn-700" : "border-info-500 bg-info-100 text-info-700"}`}>
             <EfectoCarga efecto={alertasConComentario.includes(a.tipo) ? "cierre" : "informativa"} />
             <span className="font-semibold">
               <IconoEnTexto name="warn" />{a.referencias} {a.referencias === 1 ? "referencia" : "referencias"} · {a.etiqueta.toLowerCase()}
@@ -977,7 +979,7 @@ export default function BorradorModuloClient({
             className="rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12.5px] text-ink-700 outline-none focus:border-blue-400" />
         </label>
         {!verifCompletas && verificaciones.length > 0 && (
-          <div className="flex flex-wrap items-start gap-2 rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] font-medium text-warn-700 sm:items-center">
+          <div className="flex flex-wrap items-start gap-2 rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[11.5px] font-medium text-err-700 sm:items-center">
             <EfectoCarga efecto="bloquea" />
             <span className="shrink-0"><Icon name="warn" size={14} /></span>
             Responde todas las verificaciones (Sí / No / No aplica) para poder confirmar la carga.

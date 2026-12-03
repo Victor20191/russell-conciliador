@@ -137,11 +137,11 @@ function TablaBorradores({
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center gap-2 border-b border-ink-100 bg-warn-100 px-4 py-2.5">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-warn-700">
+      <div className="flex flex-wrap items-center gap-2 border-b border-ink-100 bg-info-100 px-4 py-2.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-info-700">
           Borradores por confirmar
         </span>
-        <span className="rounded-full bg-warn-100 px-1.5 text-[10px] font-semibold text-warn-700">
+        <span className="rounded-full bg-info-100 px-1.5 text-[10px] font-semibold text-info-700">
           {rows.length}
         </span>
       </div>

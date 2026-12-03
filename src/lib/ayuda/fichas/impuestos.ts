@@ -1,6 +1,7 @@
 // Ayuda en pantalla — fichas de Impuestos · DIAN (Mapeo cuentas DIAN y Calendario tributario).
 // Describen la pantalla tal como funciona hoy.
 
+import { ESTADOS_ALERTAS } from "../estados-alertas";
 import { REGLAS } from "../reglas";
 import type { FichaAyuda } from "../tipos";
 
@@ -303,7 +304,7 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
           queHace:
             "Confirma lo leído: fecha del sello (renglón 997), si es corrección y a cuál corrige, o el concepto y el 350 que paga el recibo, y los valores.",
           regla: REGLAS.cargarImpuestos,
-          condiciones: ["Todos los controles en rojo están corregidos: los totales cuadran y el NIT, el año y el período son los de la revisión."],
+          condiciones: ["Todos los controles en magenta («Para confirmar falta corregir») están corregidos: los totales cuadran y el NIT, el año y el período son los de la revisión."],
           fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "confirmarFormularioDian" },
         },
         {
@@ -399,7 +400,7 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
       id: "cruce",
       titulo: "Cruce contable",
       proposito:
-        "Lo declarado en los 350 vigentes hasta el corte contra el saldo final del balance del corte, por cuenta Russell de 2365 y 2367, con subtotales de renta (130), IVA (134) y timbre (135) y el total (136). Los conceptos que comparten cuenta van en una fila; la contabilidad va en positivo porque son pasivos. En las cuentas que lo indican en Mapeo cuentas DIAN, el saldo de la DIAN (los pagos registrados en la misma cuenta) se tacha y no suma. Si el balance empieza el 1 de enero, siempre se resta del saldo final el saldo inicial de los demás terceros, sin que nadie lo active: el tercero sin movimiento queda tachado y el que se movió suma solo lo del año. El detalle de lo restado y su marca, obligatoria para cerrar, están en Novedades. Abajo se informan, sin impedir el cierre, las cuentas homologadas a una cuenta Russell de 2365 o 2367 que no está en el mapeo y las cuentas del cliente en 2365 o 2367 homologadas fuera de retención, cuyo saldo no llega al cruce. Usa un balance cerrado y vigente que termine el último día del mes de corte, con detalle por tercero y con el prevalidador aprobado; si sirven varios, se escoge cuál. Cada fila con diferencia lleva un «!» en Estado: magenta si exige marca (desde el umbral «Diferencias de impuestos»), gris si es informativa; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta; queda en verde cuando no falta ninguna.",
+        "Lo declarado en los 350 vigentes hasta el corte contra el saldo final del balance del corte, por cuenta Russell de 2365 y 2367, con subtotales de renta (130), IVA (134) y timbre (135) y el total (136). Los conceptos que comparten cuenta van en una fila; la contabilidad va en positivo porque son pasivos. En las cuentas que lo indican en Mapeo cuentas DIAN, el saldo de la DIAN (los pagos registrados en la misma cuenta) se tacha y no suma. Si el balance empieza el 1 de enero, siempre se resta del saldo final el saldo inicial de los demás terceros, sin que nadie lo active: el tercero sin movimiento queda tachado y el que se movió suma solo lo del año. El detalle de lo restado y su marca, obligatoria para cerrar, están en Novedades. Abajo se informan, sin impedir el cierre, las cuentas homologadas a una cuenta Russell de 2365 o 2367 que no está en el mapeo y las cuentas del cliente en 2365 o 2367 homologadas fuera de retención, cuyo saldo no llega al cruce. Usa un balance cerrado y vigente que termine el último día del mes de corte, con detalle por tercero y con el prevalidador aprobado; si sirven varios, se escoge cuál. Cada fila con diferencia lleva un «!» en Estado: ámbar si exige marca (desde el umbral «Diferencias de impuestos»), azul claro si es informativa; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta; queda en verde cuando no falta ninguna.",
       etapas: [
         {
           titulo: "Escoger el balance",
@@ -541,6 +542,7 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
     },
   ],
   estados: [
+    ...ESTADOS_ALERTAS,
     { etiqueta: "Completo", significado: "El período tiene su 350 confirmado y los recibos 490 de lo que declaró." },
     { etiqueta: "Por confirmar", significado: "Hay un formulario del período leído y sin confirmar." },
     { etiqueta: "Falta el 350", significado: "No hay un 350 confirmado ni una causal de mes sin formulario." },
@@ -734,7 +736,7 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
                 "Confirma lo leído: fecha del sello (renglón 997), si es corrección y a cuál corrige, o el concepto y el 300 que paga el recibo, y los valores. En el 300 se ve también la periodicidad marcada en la casilla 24.",
               regla: REGLAS.cargarImpuestos,
               condiciones: [
-                "Todos los controles en rojo están corregidos: los totales cuadran (82, 83, 86, 88 y 89 van en cero si dan negativo) y el NIT, el año, el período y la periodicidad son los de la revisión.",
+                "Todos los controles en magenta («Para confirmar falta corregir») están corregidos: los totales cuadran (82, 83, 86, 88 y 89 van en cero si dan negativo) y el NIT, el año, el período y la periodicidad son los de la revisión.",
                 "Si 90 + 91 + 92 no da el 89, solo se avisa.",
               ],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "confirmarFormularioDian" },
@@ -831,7 +833,7 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
       id: "cruce",
       titulo: "Cruce contable",
       proposito:
-        "Lo declarado en los 300 vigentes hasta el corte contra el saldo final del balance del corte, por cuenta Russell, en las secciones del levantamiento: impuesto generado (subtotal 67), impuesto descontable (81), retención de IVA (85) e ingresos al final (43). No hay total general. Los renglones que van a la misma cuenta se reúnen en una fila, y una fila puede tener varias cuentas, como las once de las operaciones no gravadas (40). La contabilidad lleva el signo de la naturaleza de la cuenta en el plan Russell, así que todo queda en positivo; las devoluciones en ventas (42) y el ajuste de descontables (80) restan en el subtotal de su sección. Las cuentas de IVA y la de retención de IVA se sustentan por tercero: el saldo de la DIAN (los pagos registrados en la misma cuenta) se tacha y no suma, y si el balance empieza el 1 de enero se resta del saldo final el saldo inicial de los demás terceros. Los ingresos se toman por el saldo de la cuenta, sin terceros. Abajo se informan, sin impedir el cierre, las cuentas homologadas a una cuenta de 2408 o a la 135517 que no está en el mapeo y las cuentas del cliente en 2408 homologadas fuera de IVA. Usa un balance cerrado y vigente que termine el último día del mes de corte, con detalle por tercero y con el prevalidador aprobado; si sirven varios, se escoge cuál. Cada fila con diferencia lleva un «!» en Estado: magenta si exige marca (desde el umbral «Diferencias de impuestos»), gris si es informativa; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta; queda en verde cuando no falta ninguna.",
+        "Lo declarado en los 300 vigentes hasta el corte contra el saldo final del balance del corte, por cuenta Russell, en las secciones del levantamiento: impuesto generado (subtotal 67), impuesto descontable (81), retención de IVA (85) e ingresos al final (43). No hay total general. Los renglones que van a la misma cuenta se reúnen en una fila, y una fila puede tener varias cuentas, como las once de las operaciones no gravadas (40). La contabilidad lleva el signo de la naturaleza de la cuenta en el plan Russell, así que todo queda en positivo; las devoluciones en ventas (42) y el ajuste de descontables (80) restan en el subtotal de su sección. Las cuentas de IVA y la de retención de IVA se sustentan por tercero: el saldo de la DIAN (los pagos registrados en la misma cuenta) se tacha y no suma, y si el balance empieza el 1 de enero se resta del saldo final el saldo inicial de los demás terceros. Los ingresos se toman por el saldo de la cuenta, sin terceros. Abajo se informan, sin impedir el cierre, las cuentas homologadas a una cuenta de 2408 o a la 135517 que no está en el mapeo y las cuentas del cliente en 2408 homologadas fuera de IVA. Usa un balance cerrado y vigente que termine el último día del mes de corte, con detalle por tercero y con el prevalidador aprobado; si sirven varios, se escoge cuál. Cada fila con diferencia lleva un «!» en Estado: ámbar si exige marca (desde el umbral «Diferencias de impuestos»), azul claro si es informativa; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta; queda en verde cuando no falta ninguna.",
       etapas: [
         {
           titulo: "Escoger el balance",
@@ -969,6 +971,7 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
     },
   ],
   estados: [
+    ...ESTADOS_ALERTAS,
     { etiqueta: "Completo", significado: "El período tiene su 300 confirmado y, si el 88 es mayor que cero, su recibo 490." },
     { etiqueta: "Por confirmar", significado: "Hay formularios del período leídos y sin confirmar." },
     { etiqueta: "Falta el 300", significado: "No se ha cargado la declaración del período ni registrado que no hubo." },
@@ -1150,7 +1153,7 @@ export const FICHA_RST_REVISION: FichaAyuda = {
                 "Confirma lo leído: en el 2593, si es un ajuste y a cuál ajusta, y los valores (con el total de 76 a 79 calculado); en el 490, la fecha del sello (renglón 997), el concepto, el 2593 que paga y los valores.",
               regla: REGLAS.cargarImpuestos,
               condiciones: [
-                "Todos los controles en rojo están corregidos: el NIT, el año y el bimestre son los de la revisión y, en el 490, 34 + 35 + 36 dan el 980.",
+                "Todos los controles en magenta («Para confirmar falta corregir») están corregidos: el NIT, el año y el bimestre son los de la revisión y, en el 490, 34 + 35 + 36 dan el 980.",
                 "Las fórmulas del 2593 (por ejemplo, 77 = 56, 78 = 64, 79 = 74 y que la 59 sea el 8 % de la 58, con hasta $1.000 de redondeo a miles) solo avisan si no cuadran.",
                 "La hoja 2 también solo avisa: que la suma de los 104 de los municipios sea el 76, la de los 99 el 43 y la de los 106 el 37; en cada municipio, sus fórmulas (90, 94 = 92 × 93 / 1000, 95, 97, 99, 101, 104 y 105); y que el recibo traiga la hoja 2.",
               ],
@@ -1247,7 +1250,7 @@ export const FICHA_RST_REVISION: FichaAyuda = {
       id: "cruce",
       titulo: "Cruce contable",
       proposito:
-        "Lo declarado en los 2593 vigentes hasta el corte contra el saldo final del balance del corte, por cuenta Russell, en seis secciones sin total general: anticipo SIMPLE (44 contra la 135595), ICA consolidado (43, la suma de las 99 de la hoja 2, contra la 511505), impuesto nacional al consumo (59 contra la 249505), impuesto sobre las ventas (66 contra 240855 + 240856 y 67 contra 240857 + 240858; el 67 resta en el subtotal), retenciones de IVA que le practicaron (70 contra la 135517) e ingresos brutos (39) al final. La contabilidad lleva el signo de la naturaleza de la cuenta en el plan Russell, así que todo queda en positivo. El anticipo, el impuesto al consumo, el IVA y sus retenciones se sustentan por tercero: en la 2408, la 249505 y la 135517 el saldo de la DIAN (el pago o la aplicación del recibo registrados en la misma cuenta) se tacha y no suma; en la 135595 no, porque el anticipo es justamente lo pagado a la DIAN. Si el balance empieza el 1 de enero, se resta del saldo final el saldo inicial de los terceros distintos de la DIAN. Los ingresos y el gasto de ICA se toman por el saldo de la cuenta, sin terceros, y las devoluciones (417505) restan. Los excedentes, saldos a favor y retenciones de antes del SIMPLE no se cruzan: se controlan en Novedades. Debajo de la tabla van tres controles de lo que falta pagar al corte: el impuesto al consumo (casilla 64 contra la 249505 menos la 249510), el IVA (casilla 74 contra el neto de las 2408 del recibo, la 240899 y la 135517) y el ICA (casilla 76, la suma de las 104, contra la 241205). Cada uno toma los recibos que a la fecha de corte no se habían pagado (sin 490, o con el 490 pagado después); no suman, no exigen marca ni impiden cerrar, y si la diferencia llega al umbral sale un aviso en Novedades. Abajo se informan también, sin impedir el cierre, las otras cuentas de IVA del cliente (homologadas a una 2408 distinta de las del Régimen Simple, como las genéricas 240805 y 240810 o la 240830) y las cuentas del cliente en 2408 homologadas fuera de IVA. Usa un balance cerrado y vigente que termine el último día del mes de corte, con detalle por tercero y con el prevalidador aprobado; si sirven varios, se escoge cuál. Cada fila con diferencia lleva un «!» en Estado: magenta si exige marca (desde el umbral «Diferencias de impuestos»), gris si es informativa; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta.",
+        "Lo declarado en los 2593 vigentes hasta el corte contra el saldo final del balance del corte, por cuenta Russell, en seis secciones sin total general: anticipo SIMPLE (44 contra la 135595), ICA consolidado (43, la suma de las 99 de la hoja 2, contra la 511505), impuesto nacional al consumo (59 contra la 249505), impuesto sobre las ventas (66 contra 240855 + 240856 y 67 contra 240857 + 240858; el 67 resta en el subtotal), retenciones de IVA que le practicaron (70 contra la 135517) e ingresos brutos (39) al final. La contabilidad lleva el signo de la naturaleza de la cuenta en el plan Russell, así que todo queda en positivo. El anticipo, el impuesto al consumo, el IVA y sus retenciones se sustentan por tercero: en la 2408, la 249505 y la 135517 el saldo de la DIAN (el pago o la aplicación del recibo registrados en la misma cuenta) se tacha y no suma; en la 135595 no, porque el anticipo es justamente lo pagado a la DIAN. Si el balance empieza el 1 de enero, se resta del saldo final el saldo inicial de los terceros distintos de la DIAN. Los ingresos y el gasto de ICA se toman por el saldo de la cuenta, sin terceros, y las devoluciones (417505) restan. Los excedentes, saldos a favor y retenciones de antes del SIMPLE no se cruzan: se controlan en Novedades. Debajo de la tabla van tres controles de lo que falta pagar al corte: el impuesto al consumo (casilla 64 contra la 249505 menos la 249510), el IVA (casilla 74 contra el neto de las 2408 del recibo, la 240899 y la 135517) y el ICA (casilla 76, la suma de las 104, contra la 241205). Cada uno toma los recibos que a la fecha de corte no se habían pagado (sin 490, o con el 490 pagado después); no suman, no exigen marca ni impiden cerrar, y si la diferencia llega al umbral sale un aviso en Novedades. Abajo se informan también, sin impedir el cierre, las otras cuentas de IVA del cliente (homologadas a una 2408 distinta de las del Régimen Simple, como las genéricas 240805 y 240810 o la 240830) y las cuentas del cliente en 2408 homologadas fuera de IVA. Usa un balance cerrado y vigente que termine el último día del mes de corte, con detalle por tercero y con el prevalidador aprobado; si sirven varios, se escoge cuál. Cada fila con diferencia lleva un «!» en Estado: ámbar si exige marca (desde el umbral «Diferencias de impuestos»), azul claro si es informativa; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta.",
       etapas: [
         {
           titulo: "Escoger el balance",
@@ -1364,6 +1367,7 @@ export const FICHA_RST_REVISION: FichaAyuda = {
     },
   ],
   estados: [
+    ...ESTADOS_ALERTAS,
     { etiqueta: "Completo", significado: "El bimestre tiene su 2593 confirmado y, si los valores a pagar suman más de cero, su recibo 490 concepto 27." },
     { etiqueta: "Por confirmar", significado: "Hay formularios del bimestre leídos y sin confirmar." },
     { etiqueta: "Falta el 2593", significado: "No se ha cargado el recibo del bimestre ni registrado que no hubo." },

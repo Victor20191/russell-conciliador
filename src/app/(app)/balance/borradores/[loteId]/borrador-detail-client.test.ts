@@ -252,7 +252,8 @@ describe("nombre de cuenta con descuadre en el árbol", () => {
     );
 
     expect(html).toContain("GENERALES");
-    expect(html).toContain("text-err-700");
+    expect(html).toContain("text-warn-700");
+    expect(html).toContain("decoration-warn-500");
     expect(html).toContain("underline");
     expect(html).not.toContain("title=");
     expect(html).not.toContain("tabindex=");
@@ -270,7 +271,7 @@ describe("nombre de cuenta con descuadre en el árbol", () => {
       }),
     );
 
-    expect(html).toContain("text-err-500");
+    expect(html).toContain("text-info-700");
     expect(html).toContain("underline");
     expect(html).toContain("tabindex=\"0\"");
     expect(html).toContain("cursor-help");

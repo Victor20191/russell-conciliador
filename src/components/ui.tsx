@@ -57,12 +57,13 @@ export function Chip({
   tone = "ink",
 }: {
   label: string;
-  tone?: "ok" | "warn" | "err" | "ink" | "blue" | "ai";
+  tone?: "ok" | "warn" | "err" | "info" | "ink" | "blue" | "ai";
 }) {
   const tones: Record<string, string> = {
     ok: "bg-ok-100 text-ok-700",
     warn: "bg-warn-100 text-warn-700",
     err: "bg-err-100 text-err-700",
+    info: "bg-info-100 text-info-700",
     ink: "bg-ink-100 text-ink-600",
     blue: "bg-blue-100 text-navy-700",
     ai: "bg-ai-100 text-ai-700",

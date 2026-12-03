@@ -175,7 +175,7 @@ export function FormularioModal({
               </div>
             )}
             {avisos.length > 0 && (
-              <div className="rounded-md border border-warn-100 bg-warn-100 px-3 py-2 text-warn-700">
+              <div className="rounded-md border border-info-100 bg-info-100 px-3 py-2 text-info-700">
                 <ul className="list-disc pl-4">{avisos.map((c) => <li key={c.clave}>{c.mensaje}</li>)}</ul>
               </div>
             )}
@@ -281,7 +281,7 @@ function HojaIca({ municipios }: { municipios: readonly MunicipioIca[] }) {
         <span className="text-[11.5px] text-ink-500">Tal como la leyó la IA; si algo no coincide con el original, los avisos de arriba lo dicen.</span>
       </div>
       {municipios.length === 0 ? (
-        <p className="rounded-md border border-warn-300 bg-warn-50 px-3 py-2 text-[12px] text-warn-700">
+        <p className="rounded-md border border-info-300 bg-info-50 px-3 py-2 text-[12px] text-info-700">
           No se leyó la hoja 2. Si el recibo la trae, vuelve a importarlo para guardarla.
         </p>
       ) : (

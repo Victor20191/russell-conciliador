@@ -1,6 +1,7 @@
 "use client";
 
 import { EstadoProcesando } from "@/components/estado-procesando";
+import { LeyendaAlertas } from "@/components/leyenda-alertas";
 import { EstadoGuardado } from "@/components/estado-guardado";
 import { useEstadoGuardado } from "@/lib/usar-estado-guardado";
 
@@ -1408,6 +1409,7 @@ export default function BorradorDetailClient({
         }
       />
       {!soloLectura && <MapaProceso pasos={mapaBorradorBalance({ motivoNoCargable })} />}
+      <LeyendaAlertas />
       {clientes.find((c) => c.id === clienteSelId)?.regimenSimple && <AvisoRegimenSimple />}
       <PartesBalanceResumen partes={partes} />
       <CuentasRepetidasPartesAviso
@@ -1595,7 +1597,7 @@ export default function BorradorDetailClient({
             <span className="min-w-0 flex-1 truncate">Solo consulta: puedes revisar este borrador y descartarlo. Editarlo y cargarlo lo hace quien carga el balance.</span>
           </div>
         ) : (
-        <div className={`flex items-center gap-2 border-b px-3 py-2 text-[12px] ${hayCambios ? "border-warn-200 bg-warn-50" : "border-ink-100 bg-white"}`}>
+        <div className={`flex items-center gap-2 border-b px-3 py-2 text-[12px] ${hayCambios ? "border-err-200 bg-err-50" : "border-ink-100 bg-white"}`}>
           {hayCambios && <Icon name="warn" size={13} />}
           <span
             className="min-w-0 flex-1 truncate"
@@ -1603,8 +1605,8 @@ export default function BorradorDetailClient({
           >
             {hayCambios ? (
               <>
-                <span className="font-semibold text-warn-800">{nCambios} cambio(s) sin guardar</span>
-                <span className="text-warn-700"> — se aplican en pantalla; guárdalos para persistirlos en el borrador.</span>
+                <span className="font-semibold text-err-800">{nCambios} cambio(s) sin guardar</span>
+                <span className="text-err-700"> — se aplican en pantalla; guárdalos para persistirlos en el borrador.</span>
               </>
             ) : (
               <span className="text-ink-400">Sin cambios pendientes.</span>
@@ -1825,16 +1827,16 @@ export default function BorradorDetailClient({
             )}
           </div>
           {clienteSelId == null && (
-            <span className="inline-flex flex-wrap items-center gap-2 text-[11px] text-warn-700">
+            <span className="inline-flex flex-wrap items-center gap-2 text-[11px] text-err-700">
               <EfectoCarga efecto="bloquea" alineacion="self-center" />
               {nitDetectado ? <>NIT detectado <span className="tabular-nums">{nitDetectado}</span> sin cliente coincidente.</> : <>No se detectó el cliente.</>}
-              <button type="button" onClick={() => setGateAbierto(true)} className="rounded border border-warn-300 bg-warn-50 px-2 py-0.5 font-semibold text-warn-700 hover:bg-warn-200">
+              <button type="button" onClick={() => setGateAbierto(true)} className="rounded border border-err-300 bg-err-50 px-2 py-0.5 font-semibold text-err-700 hover:bg-err-200">
                 Elegir cliente y período
               </button>
             </span>
           )}
           {cargarState?.message && !cargarState.ok && <p className="text-[12px] font-medium text-err-700">{cargarState.message}</p>}
-          {hayCambios && <p className="text-[11.5px] font-medium text-warn-700"><EfectoCarga efecto="bloquea" />Tienes cambios sin guardar: guárdalos o descártalos antes de cargar (el balance se carga desde lo guardado).</p>}
+          {hayCambios && <p className="text-[11.5px] font-medium text-err-700"><EfectoCarga efecto="bloquea" />Tienes cambios sin guardar: guárdalos o descártalos antes de cargar (el balance se carga desde lo guardado).</p>}
           {faltaComentarioPromocion ? (
             <p className="text-[11.5px] font-medium text-warn-700">
               <EfectoCarga efecto="comentario" />
@@ -1846,8 +1848,8 @@ export default function BorradorDetailClient({
             </p>
           ) : null}
           {manipulacionesPendientes.length > 0 ? (
-            <p className="text-[11.5px] font-medium text-err-700">
-              <EfectoCarga efecto="bloquea" />
+            <p className="text-[11.5px] font-medium text-warn-700">
+              <EfectoCarga efecto="comentario" />
               Revisa y justifica {manipulacionesPendientes.length} reubicación(es) entre clases contables antes de cargar.
             </p>
           ) : null}
@@ -1936,7 +1938,7 @@ function ValidacionHeader({
 /** Colores de cada nivel de diferencia en el encabezado de validación. */
 const TONO_NIVEL: Record<NivelDiferencia, string> = {
   cero: "border-ok-100 bg-ok-100 text-ok-700",
-  informativa: "border-err-100 bg-err-100 text-err-500",
+  informativa: "border-info-300 bg-info-100 text-info-700",
   alerta: "border-warn-200 bg-warn-50 text-warn-700",
 };
 
@@ -2054,7 +2056,7 @@ function AdvertenciaArchivoFuente({
               className={`rounded-full px-2 py-0.5 text-[9px] uppercase tracking-wide ${
                 comentarioListo
                   ? "bg-ok-100 text-ok-700"
-                  : "bg-err-100 text-err-700"
+                  : "bg-warn-100 text-warn-700"
               }`}
             >
               {comentarioListo ? "Listo" : "Obligatorio"}
@@ -2113,7 +2115,7 @@ function AdvertenciaArchivoFuente({
               <label htmlFor="comentario-promocion-balance" className="flex flex-col gap-1.5">
                 <span className="flex items-center gap-2 text-[11.5px] font-semibold text-ink-700">
                   Argumento de aprobación
-                  <span className="rounded-full bg-err-100 px-2 py-0.5 text-[9px] uppercase tracking-wide text-err-700">
+                  <span className="rounded-full bg-warn-100 px-2 py-0.5 text-[9px] uppercase tracking-wide text-warn-700">
                     Obligatorio
                   </span>
                 </span>
@@ -2158,7 +2160,7 @@ function ClaseCard({ label, calc, archivo, cuadra, diff, umbrales, explicacion }
   const nivel = cuadra == null ? null : nivelDiferencia(diff, umbrales);
   const informativo = nivel === "informativa" && explicacion?.resuelta !== true;
   const resuelta = nivel === "cero" || explicacion?.resuelta === true;
-  const tono = cuadra == null ? "border-ink-150 bg-ink-50" : resuelta ? "border-ok-100 bg-ok-100" : informativo ? "border-err-100 bg-err-100" : "border-err-200 bg-err-50";
+  const tono = cuadra == null ? "border-ink-150 bg-ink-50" : resuelta ? "border-ok-100 bg-ok-100" : informativo ? "border-info-300 bg-info-100" : "border-warn-300 bg-warn-100";
   return (
     <div className={`rounded-md border px-3 py-2 ${tono}`}>
       <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">{label}</div>
@@ -2172,7 +2174,7 @@ function ClaseCard({ label, calc, archivo, cuadra, diff, umbrales, explicacion }
           <IconoEnTexto name="check" />archivo {fmt(archivo)} · Δ {fmt(diff ?? 0)} explicada por {explicacion.filas.length} {explicacion.filas.length === 1 ? "reubicación aprobada" : "reubicaciones aprobadas"} · residual {fmt(explicacion.residual)}
         </div>
       ) : (
-        <div className={`mt-0.5 text-[10.5px] ${informativo ? "text-err-500" : "text-err-700"}`}>
+        <div className={`mt-0.5 text-[10.5px] ${informativo ? "text-info-700" : "text-warn-700"}`}>
           archivo {fmt(archivo)} · Δ {fmt(diff ?? 0)}
           {explicacion ? ` · residual ${fmt(explicacion.residual)}` : ""}
           {informativo ? " · informativo" : ""}
@@ -2187,7 +2189,7 @@ function MiniDato({ k, v, archivo, cuadra, diff, umbrales, explicacion }: { k: s
   const nivel = cuadra == null ? null : nivelDiferencia(diff, umbrales);
   const informativo = nivel === "informativa" && explicacion?.resuelta !== true;
   const resuelta = nivel === "cero" || explicacion?.resuelta === true;
-  const tono = cuadra == null ? "border-ink-150 bg-ink-50" : resuelta ? "border-ok-100 bg-ok-100" : informativo ? "border-err-100 bg-err-100" : "border-err-200 bg-err-50";
+  const tono = cuadra == null ? "border-ink-150 bg-ink-50" : resuelta ? "border-ok-100 bg-ok-100" : informativo ? "border-info-300 bg-info-100" : "border-warn-300 bg-warn-100";
   return (
     <div className={`rounded-md border px-2.5 py-1.5 ${tono}`}>
       <div className="text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">{k}</div>
@@ -2201,7 +2203,7 @@ function MiniDato({ k, v, archivo, cuadra, diff, umbrales, explicacion }: { k: s
           <IconoEnTexto name="check" />archivo {fmt(archivo)} · Δ {fmt(diff ?? 0)} explicada · residual {fmt(explicacion.residual)}
         </div>
       ) : (
-        <div className={`mt-0.5 text-[10px] ${informativo ? "text-err-500" : "text-err-700"}`}>
+        <div className={`mt-0.5 text-[10px] ${informativo ? "text-info-700" : "text-warn-700"}`}>
           archivo {fmt(archivo)} · Δ {fmt(diff ?? 0)}
           {explicacion ? ` · residual ${fmt(explicacion.residual)}` : ""}
           {informativo ? " · informativo" : ""}
@@ -2234,10 +2236,10 @@ function ManipulacionesRiesgosasPanel({
   }[clase] ?? null);
 
   return (
-    <section className="overflow-hidden rounded-lg border border-l-4 border-err-200 border-l-err-500 bg-err-50 shadow-sm">
+    <section className="overflow-hidden rounded-lg border border-l-4 border-warn-300 border-l-warn-500 bg-warn-100 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-err-700">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-warn-700">
             Control de manipulaciones manuales
           </div>
           <p className="mt-0.5 text-[12.5px] font-semibold text-ink-800">
@@ -2247,7 +2249,7 @@ function ManipulacionesRiesgosasPanel({
             Estas cuentas conservan su código, pero fueron movidas manualmente a una masa contable distinta.
           </p>
         </div>
-        <EfectoCarga efecto="bloquea" />
+        <EfectoCarga efecto="comentario" />
       </div>
       <div className="border-t border-ink-150 bg-white">
         {riesgos.map((riesgo) => {
@@ -2264,7 +2266,7 @@ function ManipulacionesRiesgosasPanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="tabular-nums text-[11px] text-ink-500">{riesgo.codigoCrudo || riesgo.codigo}</span>
                   <span className="text-[12px] font-semibold text-ink-800">{riesgo.nombre}</span>
-                  <span className="rounded border border-err-200 bg-err-50 px-1.5 py-0.5 text-[10px] font-semibold text-err-700">
+                  <span className="rounded border border-warn-300 bg-warn-100 px-1.5 py-0.5 text-[10px] font-semibold text-warn-700">
                     {nombreClaseContable(riesgo.claseOrigen)} → {nombreClaseContable(riesgo.claseDestino)}
                   </span>
                 </div>
@@ -2273,7 +2275,7 @@ function ManipulacionesRiesgosasPanel({
                   <span className="font-semibold">{riesgo.destino.codigoCrudo || riesgo.destino.codigo} {riesgo.destino.nombre}</span>
                 </div>
                 {clasesQueExplica.length > 0 && (
-                  <div className="mt-1 text-[10.5px] font-medium text-err-700">
+                  <div className="mt-1 text-[10.5px] font-medium text-warn-700">
                     Este saldo explica el 100% de la diferencia visible en {clasesQueExplica.join(" y ")}.
                   </div>
                 )}
@@ -2319,7 +2321,7 @@ function DiagnosticoPanel({ hallazgos, diferenciasClase, manipulaciones, onAyuda
   const colapsarTodo = () => setExpandidos(new Set());
   const hayContenidoExpandido = indicesConDetalle.some((indice) => expandidos.has(indice));
   return (
-    <div className={`rounded-lg border p-4 shadow-sm ${hay ? "border-err-100 bg-err-100" : "border-ok-100 bg-ok-100"}`}>
+    <div className={`rounded-lg border p-4 shadow-sm ${hay ? "border-info-300 bg-info-100" : "border-ok-100 bg-ok-100"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <button
@@ -2327,11 +2329,11 @@ function DiagnosticoPanel({ hallazgos, diferenciasClase, manipulaciones, onAyuda
             onClick={() => setAbierto((v) => !v)}
             disabled={!hay}
             aria-expanded={hay ? abierto : undefined}
-            className={`flex min-w-0 items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wider ${hay ? "text-err-700" : "cursor-default text-ok-700"}`}
+            className={`flex min-w-0 items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wider ${hay ? "text-info-700" : "cursor-default text-ok-700"}`}
           >
             <Icon name={hay ? chevronDivulgacion(abierto) : "check"} size={14} />
             Diagnóstico del descuadre
-            <span className={`ml-1 rounded-full border bg-white px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal ${hay ? "border-err-100 text-err-700" : "border-ok-100 text-ok-700"}`}>
+            <span className={`ml-1 rounded-full border bg-white px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal ${hay ? "border-info-300 text-info-700" : "border-ok-100 text-ok-700"}`}>
               {hay ? total : "sin hallazgos"}
             </span>
           </button>
@@ -2340,7 +2342,7 @@ function DiagnosticoPanel({ hallazgos, diferenciasClase, manipulaciones, onAyuda
             onClick={onAyuda}
             aria-label="Qué significa este diagnóstico"
             title="Qué significa este diagnóstico"
-            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${hay ? "text-err-400 hover:text-err-700" : "text-ok-500 hover:text-ok-700"}`}
+            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition ${hay ? "text-info-700" : "text-ok-500 hover:text-ok-700"}`}
           >
             <Icon name="info" size={13} />
           </button>
@@ -2537,7 +2539,7 @@ export function NombreCuentaArbol({
     );
   }
 
-  const className = `text-[12px] ${omitida ? "text-ink-400 line-through" : descuadreAccionable ? "font-semibold text-err-700 underline decoration-err-500 decoration-2 underline-offset-2" : "font-medium text-err-500 underline decoration-err-100 decoration-1 underline-offset-2"}`;
+  const className = `text-[12px] ${omitida ? "text-ink-400 line-through" : descuadreAccionable ? "font-semibold text-warn-700 underline decoration-warn-500 decoration-2 underline-offset-2" : "font-medium text-info-700 underline decoration-info-300 decoration-1 underline-offset-2"}`;
 
   if (!descuadreAccionable) {
     return (
@@ -2680,7 +2682,7 @@ export function GestionarAgrupadoraModal({ indice, filaNum, onConfirmar, onClose
           </p>
         </div>
 
-        <div className={`rounded-md border px-3 py-2 ${sugeridas.length > 0 ? "border-ok-200 bg-ok-100 text-ok-800" : "border-warn-200 bg-warn-50 text-warn-800"}`}>
+        <div className={`rounded-md border px-3 py-2 ${sugeridas.length > 0 ? "border-ok-200 bg-ok-100 text-ok-800" : "border-info-300 bg-info-100 text-info-800"}`}>
           <div className="flex items-center justify-between gap-3">
             <span>
               {sugeridas.length > 0
@@ -2919,7 +2921,7 @@ function MoverModal({ indice, filaNumInicial, revisarActual = false, revisionIni
         {origen && destino && (
           <>
             {cruceRiesgoso ? (
-              <div className="rounded-md border border-err-200 bg-err-50 px-3 py-3 text-[11.5px] text-err-800">
+              <div className="rounded-md border border-l-4 border-warn-300 border-l-warn-500 bg-warn-100 px-3 py-3 text-[11.5px] text-warn-800">
                 <div className="flex items-start gap-2">
                   <Icon name="warn" size={15} className="mt-0.5 shrink-0" />
                   <div>
@@ -2937,7 +2939,7 @@ function MoverModal({ indice, filaNumInicial, revisarActual = false, revisionIni
                     maxLength={600}
                     rows={3}
                     placeholder="Explica por qué esta ubicación es correcta (mínimo 10 caracteres)…"
-                    className="mt-1 w-full resize-y rounded-md border border-err-200 bg-white px-2.5 py-2 text-[12px] text-ink-800 outline-none focus:border-err-400"
+                    className="mt-1 w-full resize-y rounded-md border border-warn-300 bg-white px-2.5 py-2 text-[12px] text-ink-800 outline-none focus:border-warn-500"
                   />
                 </label>
                 <label className="mt-2 flex items-start gap-2 text-ink-700">
@@ -3517,7 +3519,7 @@ function ArbolTabla({ arbol, riesgosPorFila, onReclasificar, onGestionarAgrupado
             {riesgoClase && (
               <span
                 title={`Reubicación manual entre ${nombreClaseContable(riesgoClase.claseOrigen)} y ${nombreClaseContable(riesgoClase.claseDestino)}. Debe revisarse antes de cargar.`}
-                className="rounded border border-err-200 bg-err-50 px-1.5 py-0.5 text-[10px] font-semibold text-err-700"
+                className="rounded border border-warn-300 bg-warn-100 px-1.5 py-0.5 text-[10px] font-semibold text-warn-700"
               >
                 Clase cruzada {riesgoClase.claseOrigen}→{riesgoClase.claseDestino}
               </span>
@@ -3531,7 +3533,7 @@ function ArbolTabla({ arbol, riesgosPorFila, onReclasificar, onGestionarAgrupado
             ) : null}
             {descuadrado && (
               <AyudaInstantanea
-                className={`cursor-help rounded px-1.5 py-0.5 text-[10.5px] ${descuadreAccionable ? "font-semibold text-err-700" : "border border-err-100 bg-err-100 font-medium text-err-500"}`}
+                className={`cursor-help rounded px-1.5 py-0.5 text-[10.5px] ${descuadreAccionable ? "border border-warn-300 bg-warn-100 font-semibold text-warn-700" : "border border-info-300 bg-info-100 font-medium text-info-700"}`}
                 texto={descuadreAccionable
                   ? `Δ subrayado = total del archivo (${fmt(n.saldoFinal)}) − suma de sus ${n.hijos.length} cuentas (por prefijo de código) = ${fmt(n.descuadre!)}. El subtotal no cuadra con su desglose: puede ser una cuenta faltante, o que el ERP numere el detalle sin anidar por código (el subtotal y su detalle no comparten prefijo — la plata está, pero en otra rama).`
                   : `Δ informativo = ${fmt(n.descuadre!)} (menor a ${fmt(umbrales.descuadre)}). Se muestra para referencia, pero no cuenta como alerta ni en el diagnóstico superior.`}
@@ -3546,7 +3548,7 @@ function ArbolTabla({ arbol, riesgosPorFila, onReclasificar, onGestionarAgrupado
             )}
             {magnitudContraria && (
               <span
-                className={`rounded px-1.5 py-0.5 text-[10.5px] ${magnitudAcc ? "border border-warn-300 bg-warn-50 font-semibold text-warn-700" : "border border-warn-100 bg-warn-100 font-medium text-warn-600"}`}
+                className={`rounded px-1.5 py-0.5 text-[10.5px] ${magnitudAcc ? "border border-warn-300 bg-warn-50 font-semibold text-warn-700" : "border border-info-300 bg-info-100 font-medium text-info-700"}`}
                 title={`Vino con signo CONTRARIO al dominante de su columna y se subió en negativo (déb ${fmt(n.debitos)} / créd ${fmt(n.creditos)}). Alerta de MAGNITUD: el saldo es correcto; verifica que la naturaleza de la cuenta sea la esperada.`}
               >
                 ± magnitud
@@ -3781,10 +3783,10 @@ function celdaValidacionBorrador(
 ): ReactNode {
   const estado = estadoValidacionBorrador(nodo, umbrales, riesgos);
   if (estado === "ok") return <Chip label="OK" tone="ok" />;
-  if (estado === "alerta") return <Chip label="Alerta" tone="err" />;
+  if (estado === "alerta") return <Chip label="Alerta" tone="warn" />;
   if (estado === "informativa") {
     return (
-      <span className="inline-flex items-center rounded border border-err-100 bg-err-100 px-1.5 py-0.5 text-[10px] font-medium text-err-500">
+      <span className="inline-flex items-center rounded border border-info-300 bg-info-100 px-1.5 py-0.5 text-[10px] font-medium text-info-700">
         Informativo
       </span>
     );
@@ -3989,7 +3991,7 @@ function DetalleReubicacionModal({
         </div>
 
         {riesgo && (
-          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] leading-5 text-err-700">
+          <div className="rounded-md border border-l-4 border-warn-300 border-l-warn-500 bg-warn-100 px-3 py-2 text-[12px] leading-5 text-warn-700">
             <span className="font-semibold">Advertencia: cruce de clase contable.</span>{" "}
             Esta reubicación mueve la cuenta de {nombreClaseContable(riesgo.claseOrigen)} a {nombreClaseContable(riesgo.claseDestino)}. Debe revisarse y aprobarse antes de cargar el balance.
           </div>
@@ -4053,7 +4055,7 @@ function GateClientePeriodo({
           Elige el cliente y el período para aplicar sus preferencias y notas de carga, y poder cargar el balance.
         </p>
         {obligatorio && (
-          <p className="rounded-md border border-warn-200 bg-warn-50 px-3 py-2 text-[12px] font-medium text-warn-800">
+          <p className="rounded-md border border-l-4 border-err-300 border-l-err-500 bg-err-100 px-3 py-2 text-[12px] font-medium text-err-800">
             Asignar el cliente es <span className="font-semibold">obligatorio</span>: sin él no se puede revisar ni cargar el borrador. Búscalo por nombre o NIT en el selector; el borrador quedará vinculado a ese cliente.
           </p>
         )}

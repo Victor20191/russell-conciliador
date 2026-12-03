@@ -39,7 +39,7 @@ export type ResumenValidacionArchivo = {
 
 const TONO = {
   cuadra: "border-ok-100 bg-ok-100 text-ok-700",
-  descuadre: "border-err-200 bg-err-50 text-err-700",
+  descuadre: "border-info-200 bg-info-50 text-info-700",
   no_validado: "border-ink-150 bg-ink-50 text-ink-600",
 } as const;
 
@@ -63,7 +63,7 @@ function EnlaceFila({ texto, titulo, onClick }: { texto: string; titulo: string;
 function AvisoTotalReconocido({ total, onVerFilas }: { total: TotalReconocido; onVerFilas?: (enfoque: EnfoqueFilas) => void }) {
   const fila = `fila ${total.filaNum} del Excel`;
   return (
-    <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] text-warn-700">
+    <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[11.5px] text-info-700">
       <span className="font-semibold">Total reconocido por el aplicativo.</span>{" "}
       En la carga se respondió «No trae total», pero la{" "}
       {onVerFilas
@@ -176,7 +176,7 @@ export function ValidacionArchivo({
   const chip = estado === "cuadra"
     ? { label: "Cuadra", tone: "ok" as const }
     : estado === "descuadre"
-      ? { label: "No cuadra", tone: "err" as const }
+      ? { label: "No cuadra", tone: "info" as const }
       : { label: "Sin total en el archivo", tone: "ink" as const };
 
   return (
@@ -246,7 +246,7 @@ export function ValidacionArchivo({
       {controlesFormato && <ControlesFormato controles={controlesFormato} />}
 
       {gruposDescuadrados.length > 0 && (
-        <div className="rounded-md border border-err-200 bg-err-50 px-3 py-2 text-[11.5px] text-err-700">
+        <div className="rounded-md border border-info-200 bg-info-50 px-3 py-2 text-[11.5px] text-info-700">
           {modo === "borrador" && <EfectoCarga efecto="informativa" />}
           <span className="font-semibold">
             {gruposDescuadrados.length} subtotal{gruposDescuadrados.length === 1 ? "" : "es"} de grupo no cuadra

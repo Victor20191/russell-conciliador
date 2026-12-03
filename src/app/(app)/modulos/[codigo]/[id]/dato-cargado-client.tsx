@@ -595,7 +595,7 @@ function ChipAgrupada({ clasificadores, abierta, onAlternar }: { clasificadores:
 
 function AvisoCuentasDispares({ dispares, etiqueta }: { dispares: CuentaDisparCruce[]; etiqueta: (clave: string) => string }) {
   return (
-    <details className="mt-1 w-full rounded border border-warn-500 bg-warn-100 px-2 py-1 text-[11px] font-normal leading-snug text-warn-700">
+    <details className="mt-1 w-full rounded border border-info-500 bg-info-100 px-2 py-1 text-[11px] font-normal leading-snug text-info-700">
       <summary className="cursor-pointer font-semibold">
         Revisa las cuentas: {dispares.length === 1 ? "1 concepto no tiene" : `${dispares.length} conceptos no tienen`} todas las cuentas de este renglón
       </summary>
@@ -2792,7 +2792,7 @@ function AvisoSignoContrario({ resumen, moduloCodigo, moduloLabel }: { resumen: 
   };
   const una = resumen.filas.length === 1 ? resumen.filas[0] : null;
   return (
-    <div role="alert" className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] leading-snug text-warn-700">
+    <div role="alert" className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] leading-snug text-err-700">
       <span className="font-semibold">
         El archivo de {moduloLabel.toLocaleLowerCase("es")} parece venir con el signo contrario a la contabilidad
       </span>{" "}
@@ -2811,7 +2811,7 @@ function AvisoSignoContrario({ resumen, moduloCodigo, moduloLabel }: { resumen: 
 function ChipSignoContrario({ fila }: { fila: SignoContrarioFila }) {
   return (
     <span title={`El módulo es casi igual a la contabilidad con el signo contrario: con el signo invertido la diferencia sería ${fmtContable(fila.diferenciaInvertida)}.`}>
-      <Chip label="¿Signo contrario?" tone="warn" />
+      <Chip label="¿Signo contrario?" tone="err" />
     </span>
   );
 }
@@ -3071,7 +3071,7 @@ function CruceContableTab({
         </p>
       )}
       {cruceContable.avisoBalance && (
-        <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] leading-snug text-warn-700">{cruceContable.avisoBalance}</div>
+        <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[12px] leading-snug text-info-700">{cruceContable.avisoBalance}</div>
       )}
       {signoContrario && <AvisoSignoContrario resumen={signoContrario} moduloCodigo={moduloCodigo} moduloLabel={moduloLabel} />}
       {resumenMarcas && (resumenMarcas.conDiferencia > 0 || (resumenMarcas.bajoUmbral ?? 0) > 0) && (
@@ -3456,7 +3456,7 @@ function CruceContableTab({
             </div>
           )}
           {sinReglaContableFilas > 0 && (
-            <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
+            <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[12px] text-info-700">
               Se omitieron <b>{sinReglaContableFilas}</b> {sinReglaContableFilas === 1 ? "fila contable" : "filas contables"} porque no tienen una regla activa del prevalidador para {moduloEnMinuscula}: sin ella no se sabe si la cuenta es del módulo.
             </div>
           )}
@@ -3804,7 +3804,7 @@ function NovedadesNominaPanel({ v }: { v: ValidacionesNomina }) {
             </div>
           )}
           {(v.cuentaArchivoPorEstructura ?? []).length > 0 && (
-            <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-warn-700">
+            <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-info-700">
               <b>{v.cuentaArchivoPorEstructura.length}</b> concepto(s) cruzan por una cuenta del archivo que el balance no tiene homologada: la cuenta Russell se derivó por su estructura PUC.{" "}
               {v.cuentaArchivoPorEstructura.slice(0, 12).map((c) => `${c.clasificador}${c.descripcion ? ` ${c.descripcion}` : ""}: ${c.cuentaCliente} → ${c.cuenta6} (${fmtContable(c.total)})`).join("  ·  ")}
               {v.cuentaArchivoPorEstructura.length > 12 ? " …" : ""}. Homológalas en el balance para que no dependan de la estructura.

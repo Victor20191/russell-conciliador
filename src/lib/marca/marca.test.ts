@@ -161,7 +161,7 @@ describe("ningún color fuera de la paleta en el código", () => {
 
   it("las transparencias caen en los tintes del manual (20, 40, 60 u 80 %), también en grises, blanco y negro", () => {
     const malos = hallazgos(
-      /(?<=[\s"'`{:])(?:[\w-]+:)*(?:bg|text|border(?:-[trblxyse])?|ring|outline|divide|fill|stroke|from|via|to|shadow|decoration|accent|caret|placeholder)-(?:navy|blue|ok|warn|err|ai|ink|paper|white|black|space-blue|sea-green|earth-orange|sky-blue|mind-magenta)(?:-\d+)?\/(\d+)\b/g,
+      /(?<=[\s"'`{:])(?:[\w-]+:)*(?:bg|text|border(?:-[trblxyse])?|ring|outline|divide|fill|stroke|from|via|to|shadow|decoration|accent|caret|placeholder)-(?:navy|blue|ok|warn|err|info|ai|ink|paper|white|black|space-blue|sea-green|earth-orange|sky-blue|mind-magenta)(?:-\d+)?\/(\d+)\b/g,
       (clase) => ["20", "40", "60", "80"].includes(clase.split("/").pop() ?? ""),
     );
     expect(malos).toEqual([]);

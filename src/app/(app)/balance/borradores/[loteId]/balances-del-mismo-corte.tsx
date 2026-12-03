@@ -35,7 +35,7 @@ export function BalancesDelMismoCorte({ resultado, cargando }: { resultado: Comp
         Comparación previa del saldo final por cuenta, con la homologación guardada; la definitiva se calcula al cargar. Una diferencia menor a {fmt(resultado.tolerancia)} se muestra, pero no impide cerrar.
       </p>
       {resultado.bloqueo && (
-        <p role="alert" className="mt-2 rounded-md border border-err-200 bg-err-50 px-3 py-2 text-[12px] font-medium text-err-700">
+        <p role="alert" className="mt-2 rounded-md border border-l-4 border-err-300 border-l-err-500 bg-err-100 px-3 py-2 text-[12px] font-medium text-err-700">
           <EfectoCarga efecto="bloquea" />
           {resultado.bloqueo.mensaje}{" "}
           <Link href={`/balance/${resultado.bloqueo.balanceId}`} className="underline">Abrir esa versión</Link>
@@ -43,7 +43,7 @@ export function BalancesDelMismoCorte({ resultado, cargando }: { resultado: Comp
       )}
       <div className="mt-2 space-y-2">
         {resultado.balances.map((b) => (
-          <details key={b.id} open className={`rounded-md border ${!b.coincide && !b.mismaLinea ? "border-err-200" : "border-ink-150"}`}>
+          <details key={b.id} open className={`rounded-md border ${!b.coincide && !b.mismaLinea ? "border-warn-300" : "border-ink-150"}`}>
             <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
               <span className="font-medium text-ink-800">{b.nombre}</span>
               <span className="text-ink-500">· {b.version}</span>
@@ -51,7 +51,7 @@ export function BalancesDelMismoCorte({ resultado, cargando }: { resultado: Comp
               {b.mismaLinea && <Chip label="Esta carga la reemplaza" tone="ink" />}
               {b.coincide
                 ? <Chip label={b.menores > 0 ? `Coincide · ${b.menores} diferencia(s) menor(es) a ${fmt(resultado.tolerancia)}` : `Coincide · ${b.cuentasComparadas} cuentas`} tone="ok" />
-                : <Chip label={`Difiere en ${b.totalDiferencias - b.menores} cuenta(s)`} tone={b.mismaLinea ? "warn" : "err"} />}
+                : <Chip label={`Difiere en ${b.totalDiferencias - b.menores} cuenta(s)`} tone={b.mismaLinea ? "info" : "warn"} />}
             </summary>
             {b.totalDiferencias > 0 && (
               <>

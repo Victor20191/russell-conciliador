@@ -129,8 +129,8 @@ export function ListaNoModulares({
 export function ResumenNoModulares({ cuentas }: { cuentas: readonly CuentaNoModular[] }) {
   if (cuentas.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-warn-200 bg-warn-100 px-2.5 py-1.5">
-      <span className="text-[11px] font-semibold text-warn-700">
+    <div className="flex flex-col gap-1 rounded-md border border-info-200 bg-info-100 px-2.5 py-1.5">
+      <span className="text-[11px] font-semibold text-info-700">
         {cuentas.length === 1 ? "Cuenta no modular restada" : `${cuentas.length} cuentas no modulares restadas`}
       </span>
       <ul className="flex flex-col gap-0.5">
@@ -231,8 +231,8 @@ export function ResumenClasificadoresNoModulares({
       ? "Concepto no contabilizado restado"
       : `${clasificadores.length} conceptos no contabilizados restados`;
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-warn-200 bg-warn-100 px-2.5 py-1.5">
-      <span className="text-[11px] font-semibold text-warn-700">{titulo}</span>
+    <div className="flex flex-col gap-1 rounded-md border border-info-200 bg-info-100 px-2.5 py-1.5">
+      <span className="text-[11px] font-semibold text-info-700">{titulo}</span>
       <ul className="flex flex-col gap-0.5">
         {clasificadores.map((c) => (
           <li key={c.clasificador} className="flex items-baseline gap-2 text-[11.5px] text-ink-700">

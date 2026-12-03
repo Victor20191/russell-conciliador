@@ -25,7 +25,7 @@ export function ValidacionesActivosCard({ v }: { v: ValidacionesActivos }) {
       )}
       <div className="flex flex-col gap-3">
         {v.faltaCosto && (
-          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2 text-[12px] text-err-700">
+          <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
             El cargue trae la depreciación y ningún costo de adquisición. Exige un comentario para cerrar la conciliación.
           </div>
         )}

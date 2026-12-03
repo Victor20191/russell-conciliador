@@ -31,7 +31,7 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
         <ControlesFormato controles={formato} detalle />
       </div>
       {sinBalanceTerceros && (
-        <div className="mb-2 rounded-md border border-warn-300 bg-warn-50 px-3 py-1.5 text-[12px] text-warn-700">
+        <div className="mb-2 rounded-md border border-info-300 bg-info-50 px-3 py-1.5 text-[12px] text-info-700">
           Saldos contrarios a la naturaleza por tercero: no aplica, porque el cliente no maneja balance por terceros.
         </div>
       )}
@@ -45,7 +45,7 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
       ) : (
         <div className="flex flex-col gap-4">
           {corte.fecha && corte.deducido && (
-            <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
+            <div className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[12px] text-info-700">
               Los días vencidos del archivo están calculados al <b>{fechaLegible(corte.deducido.fecha)}</b> ({corte.deducido.coincidencias} de {corte.deducido.filasConDias} documentos con días), no al corte del cargue ({fechaLegible(corte.fecha)}): sus edades están corridas. Pide el reporte al corte o ajusta la fecha de corte del cargue.
             </div>
           )}
@@ -122,8 +122,8 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
 
           {documentosRepetidos.cantidad > 0 && (
             <section>
-              <div className="mb-1 text-[12.5px] font-semibold text-err-700">
-                <IconoEnTexto name="warn" />{documentosRepetidos.cantidad.toLocaleString("es-CO")} {documentosRepetidos.cantidad === 1 ? "documento aparece" : "documentos aparecen"} por el mismo valor bajo terceros distintos
+              <div className="mb-1 text-[12.5px] font-semibold text-info-700">
+                <IconoEnTexto name="info" />{documentosRepetidos.cantidad.toLocaleString("es-CO")} {documentosRepetidos.cantidad === 1 ? "documento aparece" : "documentos aparecen"} por el mismo valor bajo terceros distintos
               </div>
               <div className="overflow-x-auto rounded-md border border-ink-150">
                 <table className="w-full text-[12px]">

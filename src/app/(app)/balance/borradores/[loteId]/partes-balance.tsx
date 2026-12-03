@@ -198,9 +198,9 @@ export function CuentasRepetidasPartesAviso({
   const sumadas = repetidas.filter((r) => !r.importesIguales);
   const visibles = verTodas ? repetidas : repetidas.slice(0, 8);
   return (
-    <div className={`rounded-md border px-3 py-2 text-[12px] ${duplicadas.length > 0 ? "border-warn-200 bg-warn-50 text-warn-800" : "border-blue-200 bg-blue-50 text-blue-800"}`}>
+    <div className={`rounded-md border px-3 py-2 text-[12px] ${"border-info-300 bg-info-100 text-info-800"}`}>
       <div className="flex items-start gap-2">
-        <Icon name="warn" size={14} />
+        <Icon name="info" size={14} />
         <span>
           <EfectoCarga efecto="informativa" />
           <span className="font-semibold">{repetidas.length} cuenta(s) de movimiento aparecen en más de una parte.</span>{" "}

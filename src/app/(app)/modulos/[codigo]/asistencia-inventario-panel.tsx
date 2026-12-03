@@ -247,7 +247,7 @@ export function AsistenciaInventarioPanel({
       {/* Sin hoja aún no se ha leído nada: una tabla en ceros parecería un archivo vacío. */}
       {resultado.resumen?.hoja && <ResumenAsistencia actual={resultado.resumen} anterior={propuesta ? resultado.resumenAnterior : null} />}
       {(resultado.advertencias?.length ?? 0) > 0 && (
-        <ul className="list-disc space-y-1 rounded-md border border-warn-300 bg-warn-100 py-2 pl-7 pr-3 text-[11.5px] leading-relaxed text-warn-700">
+        <ul className="list-disc space-y-1 rounded-md border border-info-300 bg-info-100 py-2 pl-7 pr-3 text-[11.5px] leading-relaxed text-info-700">
           {resultado.advertencias?.map((aviso, index) => <li key={`${index}-${aviso}`}>{aviso}</li>)}
         </ul>
       )}

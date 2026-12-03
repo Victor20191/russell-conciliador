@@ -464,8 +464,8 @@ function ConfirmarContenidoActivos({
       </div>
       {contenido && <span className="text-[11px] leading-snug text-ink-500">{INFO_CONTENIDO_ACTIVOS[contenido].ayuda}</span>}
       {aviso && (
-        <span role="status" className="rounded-md border border-warn-500 bg-warn-100 px-2.5 py-1.5 text-[11px] leading-snug text-warn-700">
-          <IconoEnTexto name="warn" />{aviso}
+        <span role="status" className="rounded-md border border-info-500 bg-info-100 px-2.5 py-1.5 text-[11px] leading-snug text-info-700">
+          <IconoEnTexto name="info" />{aviso}
         </span>
       )}
       {oferta.ofrecer && vigente && (
@@ -488,7 +488,7 @@ function ConfirmarContenidoActivos({
         </div>
       )}
       {oferta.aviso && (
-        <span className="rounded-md border border-warn-500 bg-warn-100 px-2.5 py-1.5 text-[11px] leading-snug text-warn-700">{oferta.aviso}</span>
+        <span className="rounded-md border border-info-500 bg-info-100 px-2.5 py-1.5 text-[11px] leading-snug text-info-700">{oferta.aviso}</span>
       )}
       {contenido && contenido !== "ambos" && !oferta.ofrecer && (
         <span className="text-[11px] leading-snug text-ink-600">
@@ -545,8 +545,8 @@ function ConfirmarContenidoCarga({
         <span className="text-[11px] leading-snug text-ink-500">{INFO_CONTENIDO_ARCHIVO[contenido].ayuda}</span>
       )}
       {aviso && (
-        <span role="status" className="rounded-md border border-warn-500 bg-warn-100 px-2.5 py-1.5 text-[11px] leading-snug text-warn-700">
-          <IconoEnTexto name="warn" />{aviso}
+        <span role="status" className="rounded-md border border-info-500 bg-info-100 px-2.5 py-1.5 text-[11px] leading-snug text-info-700">
+          <IconoEnTexto name="info" />{aviso}
         </span>
       )}
       {exigeSignoVentas(contenido) && (
@@ -607,7 +607,7 @@ function ConfirmarContenidoCarga({
         </div>
       )}
       {oferta.aviso && (
-        <span className="rounded-md border border-warn-500 bg-warn-100 px-2.5 py-1.5 text-[11px] leading-snug text-warn-700">{oferta.aviso}</span>
+        <span className="rounded-md border border-info-500 bg-info-100 px-2.5 py-1.5 text-[11px] leading-snug text-info-700">{oferta.aviso}</span>
       )}
       <span className="text-[11px] leading-snug text-ink-500">Vale solo para este cargue: el patrón y el mapeo guardado no se modifican.</span>
     </div>
@@ -1771,7 +1771,7 @@ function CargarModal({
               ) : (
                 <>
                   {aplicativos.delCliente.length === 0 ? (
-                    <p className="rounded-md border border-warn-500 bg-warn-100 px-2.5 py-1.5 text-[11px] leading-snug text-warn-700">
+                    <p className="rounded-md border border-info-500 bg-info-100 px-2.5 py-1.5 text-[11px] leading-snug text-info-700">
                       El cliente no tiene aplicativo de {aplicativos.campoNombre.toLowerCase()} registrado. El que elijas se agregará a su ficha.
                     </p>
                   ) : (
@@ -1894,7 +1894,7 @@ function CargarModal({
 
       {fase === "sin_patron" && analisis?.modo === "manual" && (
         <div className="flex flex-col gap-3 text-[12.5px]">
-          <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2.5 text-[12px] leading-relaxed text-warn-700">
+          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2.5 text-[12px] leading-relaxed text-err-700">
             <p className="font-semibold">
               Este archivo no coincide con ningún formato propio de {nombreCliente} para {moduloLabel.toLowerCase()}.
             </p>
@@ -1913,7 +1913,7 @@ function CargarModal({
 
       {fase === "sin_patron" && analisis && analisis.modo !== "manual" && (
         <div className="flex flex-col gap-3 text-[12.5px]">
-          <div className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2.5 text-[12px] leading-relaxed text-warn-700">
+          <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2.5 text-[12px] leading-relaxed text-err-700">
             <p className="font-semibold">
               Este archivo no coincide con ningún patrón de {aplicativoAnalizado?.nombre ?? "este aplicativo"} para {moduloLabel.toLowerCase()}.
             </p>
@@ -1994,7 +1994,7 @@ function CargarModal({
             </div>
           )}
           {analisis.coincidencia.advertencias.length > 0 && (
-            <ul className="list-disc rounded-md border border-warn-500 bg-warn-100 py-2 pl-7 pr-3 text-[11.5px] leading-relaxed text-warn-700">
+            <ul className="list-disc rounded-md border border-info-500 bg-info-100 py-2 pl-7 pr-3 text-[11.5px] leading-relaxed text-info-700">
               {analisis.coincidencia.advertencias.map((a) => <li key={a}>{a}</li>)}
             </ul>
           )}
@@ -2011,7 +2011,7 @@ function CargarModal({
             const { rotulo, confirmado } = confirmacionValor({ valor: rolValor, confirmarValorSinImpuestos }, spec, analisis.encabezado ?? []);
             if (!rotulo) return null;
             return (
-              <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] leading-relaxed text-warn-700">
+              <p className={`rounded-md border px-3 py-2 text-[11.5px] leading-relaxed ${confirmado ? "border-info-500 bg-info-100 text-info-700" : "border-err-300 bg-err-100 text-err-700"}`}>
                 {confirmado
                   ? <>El patrón lee el valor de <b>«{rotulo}»</b>; el administrador confirmó que excluye el IVA.</>
                   : <>El patrón lee el valor de <b>«{rotulo}»</b> y nadie confirmó que excluya el IVA: la carga se detendrá. Pide a un administrador que lo confirme en el patrón.</>}
@@ -2019,7 +2019,7 @@ function CargarModal({
             );
           })()}
           {analisis.advertenciaHojas && (
-            <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] leading-relaxed text-warn-700">{analisis.advertenciaHojas}</p>
+            <p className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[11.5px] leading-relaxed text-info-700">{analisis.advertenciaHojas}</p>
           )}
           {(analisis.hojas?.length ?? 0) > 1 && (
             <label className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

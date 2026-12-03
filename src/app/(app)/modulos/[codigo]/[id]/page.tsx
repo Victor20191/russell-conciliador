@@ -668,10 +668,10 @@ export default async function DatoModuloPage({
         subtitle={`Período ${encabezado.periodo} · v${encabezado.version}${encabezado.esOficial ? " vigente" : " histórica"} · ${encabezado.filas} filas${leidoCon ? ` · leído con ${leidoCon}` : ""}`}
       />
       {descriptor.crucePorTercero.detalleTercero && !descriptor.crucePorTercero.habilitado && (
-        <div className="mb-4 flex items-start gap-2.5 rounded-md border border-warn-300 border-l-4 border-l-warn-500 bg-warn-50 p-3">
-          <Icon name="warn" size={18} className="mt-0.5 shrink-0 text-warn-600" />
+        <div className="mb-4 flex items-start gap-2.5 rounded-md border border-info-300 border-l-4 border-l-info-500 bg-info-50 p-3">
+          <Icon name="info" size={18} className="mt-0.5 shrink-0 text-info-600" />
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="text-[13.5px] font-bold text-warn-700">Excepción activa: Cliente no maneja balance por terceros</span>
+            <span className="text-[13.5px] font-bold text-info-700">Excepción activa: Cliente no maneja balance por terceros</span>
             <span className="text-[12px] text-ink-700">
               {descriptor.label} se concilia contra el balance por cuenta, sin detalle de terceros.
             </span>

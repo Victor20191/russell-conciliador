@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { Alerta } from "@/components/alerta";
 import Link from "next/link";
 import { Icon, IconoEnTexto } from "@/components/icons";
 import { Modal } from "@/components/modal";
@@ -865,9 +866,7 @@ function CargarBalanceModal({
           )}
 
           {clients.length === 0 ? (
-            <div className="rounded-md border border-warn-100 bg-warn-100 px-3 py-2.5 text-[12.5px] text-warn-700">
-              No tienes clientes asignados con alcance para cargar balances.
-            </div>
+            <Alerta nivel="bloquea">No tienes clientes asignados con alcance para cargar balances.</Alerta>
           ) : (
             <>
               {!segundoPasoCliente && (
@@ -950,9 +949,9 @@ function CargarBalanceModal({
 
               {!segundoPasoCliente && inspeccionando && <p className="text-[12px] text-ink-500"><EstadoProcesando>Analizando las hojas del archivo</EstadoProcesando></p>}
               {!segundoPasoCliente && archivoGrande && !resultadoLectura.rechazo && (
-                <p className="rounded-md border border-err-200 bg-err-50 px-3 py-2.5 text-[12px] font-medium text-err-700">
-                  <span className="font-semibold"><IconoEnTexto name="warn" />¡Archivo muy pesado!</span> Su carga toma más tiempo de lo normal. Puedes cambiar de pestaña; si la conexión se interrumpe, Russell comprobará el mismo intento sin duplicar el borrador.
-                </p>
+                <Alerta nivel="informativa" titulo="¡Archivo muy pesado!">
+                  Su carga toma más tiempo de lo normal. Puedes cambiar de pestaña; si la conexión se interrumpe, Russell comprobará el mismo intento sin duplicar el borrador.
+                </Alerta>
               )}
               {cancelando && leyendo && (
                 <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-2.5 text-[12px] text-ink-600">
@@ -980,13 +979,12 @@ function CargarBalanceModal({
           )}
           {resultadoLectura.mensaje &&
             (leerState.errorProveedorIA ? (
-              <div className="rounded-md border border-warn-100 bg-warn-100 px-3 py-2.5 text-[12px] text-warn-700">
-                <p className="font-semibold"><IconoEnTexto name="warn" />Inconveniente temporal del proveedor de IA</p>
-                <p className="mt-1 font-medium">{leerState.message}</p>
+              <Alerta nivel="bloquea" titulo="Inconveniente temporal del proveedor de IA">
+                <p className="font-medium">{leerState.message}</p>
                 <p className="mt-1">
                   Es una falla del servicio externo de IA, <span className="font-semibold">no del aplicativo ni de tu archivo</span>. Espera unos minutos y vuelve a intentar la lectura.
                 </p>
-              </div>
+              </Alerta>
             ) : (
               <p
                 role="alert"

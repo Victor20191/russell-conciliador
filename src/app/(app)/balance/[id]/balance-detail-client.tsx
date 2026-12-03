@@ -521,7 +521,7 @@ function filas(nodo: NodoBalance, depth: number, open: Set<string>, toggle: (k: 
         {c && (c.mapeo > 0 || c.naturaleza > 0) && (
           <span className="ml-2 inline-flex items-center gap-1 align-middle">
             {c.mapeo > 0 && <span title={`${c.mapeo} cuenta(s) sin mapeo`} className="inline-flex items-center gap-0.5 rounded bg-warn-100 px-1 text-[10px] font-semibold text-warn-700"><Icon name="warn" size={9} />{c.mapeo}</span>}
-            {c.naturaleza > 0 && <span title={`${c.naturaleza} cuenta(s) del cliente con naturaleza contraria sin OK`} className="rounded bg-err-100 px-1 text-[10px] font-semibold text-err-700">±{c.naturaleza}</span>}
+            {c.naturaleza > 0 && <span title={`${c.naturaleza} cuenta(s) del cliente con naturaleza contraria sin OK`} className="rounded bg-warn-100 px-1 text-[10px] font-semibold text-warn-700">±{c.naturaleza}</span>}
           </span>
         )}
       </td>
@@ -582,7 +582,7 @@ function celdaNaturaleza(nodo: NodoBalance, val: ValCtx): React.ReactNode {
     return (
       <span
         title={`Naturaleza contraria de hasta ${fmt(val.umbrales.naturaleza)}: se muestra como información y no requiere “Dar OK”.`}
-        className="inline-flex items-center rounded border border-err-100 bg-err-100 px-1.5 py-0.5 text-[10px] font-medium text-err-500"
+        className="inline-flex items-center rounded border border-info-300 bg-info-100 px-1.5 py-0.5 text-[10px] font-medium text-info-700"
       >
         Naturaleza contraria · informativa
       </span>
@@ -608,7 +608,7 @@ function celdaNaturaleza(nodo: NodoBalance, val: ValCtx): React.ReactNode {
   }
   return (
     <span className="inline-flex flex-col items-start gap-1">
-      <span title={`Saldo contrario a la naturaleza de la cuenta, por encima de ${fmt(val.umbrales.naturaleza)}.`}><Chip label="Naturaleza contraria" tone="err" /></span>
+      <span title={`Saldo contrario a la naturaleza de la cuenta, por encima de ${fmt(val.umbrales.naturaleza)}.`}><Chip label="Naturaleza contraria" tone="warn" /></span>
       {val.puede && (
         <button type="button" onClick={(e) => { e.stopPropagation(); val.onOk(nodo); }} title="Dar OK a esta alerta (exige un comentario justificativo)" className="whitespace-nowrap rounded border border-ok-500 bg-ok-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ok-700 hover:bg-ok-500 hover:text-navy-800">Dar OK</button>
       )}
@@ -1029,7 +1029,7 @@ function ClasesTab({ sums, balanced, diffCuadre, umbrales }: { sums: Sums; balan
             <Chip label={`Descuadra · dif ${fmt(diffCuadre)}`} tone="err" />
           ) : informativa ? (
             <span title={`Menor a ${fmt(umbrales.descuadre)}: se muestra como información y no cuenta como alerta.`} className="cursor-help">
-              <Chip label={`Diferencia informativa · dif ${fmt(diffCuadre)}`} tone="ink" />
+              <Chip label={`Diferencia informativa · dif ${fmt(diffCuadre)}`} tone="info" />
             </span>
           ) : (
             <Chip label="Cuadrado" tone="ok" />

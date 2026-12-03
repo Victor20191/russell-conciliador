@@ -1,5 +1,6 @@
 // Ayuda en pantalla — fichas del borrador de balance (listado y detalle).
 
+import { ESTADOS_ALERTAS } from "../estados-alertas";
 import { REGLAS } from "../reglas";
 import type { FichaAyuda } from "../tipos";
 
@@ -191,6 +192,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
     },
   ],
   estados: [
+    ...ESTADOS_ALERTAS,
     {
       etiqueta: "Cuadra · Diferencia informativa · No cuadra",
       significado:

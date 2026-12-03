@@ -1,6 +1,7 @@
 // Ayuda en pantalla — fichas del balance de comprobación (listado, detalle, diff y terceros).
 // Describen la pantalla tal como funciona hoy; los roles salen de la matriz (ver `../roles.ts`).
 
+import { ESTADOS_ALERTAS } from "../estados-alertas";
 import { ESTADO_CERRADO, ESTADO_EN_PROCESO, ESTADO_EN_PROCESO_CON_ALERTAS } from "@/lib/balance/estado-balance";
 import { REGLAS } from "../reglas";
 import type { EstadoAyuda, FichaAyuda } from "../tipos";
@@ -390,6 +391,7 @@ export const FICHA_BALANCE_DETALLE: FichaAyuda = {
     },
   ],
   estados: [
+    ...ESTADOS_ALERTAS,
     ...ESTADOS_BALANCE,
     {
       etiqueta: "Naturaleza contraria",

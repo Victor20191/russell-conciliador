@@ -53,6 +53,7 @@ Next.js 16 (App Router, React 19, Tailwind v4) + Server Actions + Prisma 7/Postg
 - **Modales** (`src/components/modal.tsx`): se cierran solo con la X; sin Escape/backdrop. Nunca un botón «Cerrar» en el footer.
 - **UI**: toasts con `notifySuccess/Error/Info` (`src/lib/client-notifications.ts`); no usar `confirm()`, `alert()` ni `prompt()`.
 - **Marca Russell Bedford** (`docs/marca-corporativa.md`): solo la paleta oficial (`src/lib/marca/paleta.ts`, clases de Tailwind de la marca) y Lato/Arial; símbolos fuera de Lato/Arial van como ícono SVG (`Icon`/`IconoEnTexto`). Excel con `escribirLibroMarca`. `marca.test.ts` lo vigila.
+- **Alertas** (`docs/alertas-niveles.md`): el color dice qué hacer —azul claro informa, ámbar se resuelve ahí mismo (marca, comentario, aprobación), magenta exige corregir, recargar o ir a otra pantalla, verde ya se atendió—. Usar `<Alerta nivel>` / `RotuloNivel` / `EfectoCarga`; fuente única en `src/lib/alertas/nivel.ts`.
 - **Fichas de ayuda**: si un cambio altera una acción, quién la hace o sus condiciones, actualizar la ficha (y su regla) en el mismo cambio, describiendo el sistema como funciona hoy (sin fechas ni historia), e informarlo en el resumen.
 - **Excel**: generadores puros en `src/lib/export/`; la route handler reverifica permiso y alcance.
 - **Textos y comentarios** en español.

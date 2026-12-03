@@ -1,0 +1,63 @@
+# Niveles y colores de las alertas
+
+Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. Fuente en código:
+`src/lib/alertas/nivel.ts`; dibujo: `src/components/alerta.tsx` (`Alerta`, `RotuloNivel`); leyenda:
+`src/components/leyenda-alertas.tsx`; vigilancia: `src/lib/alertas/esquema.test.ts`.
+
+| Nivel | Qué significa | Color | Familia |
+|---|---|---|---|
+| `informativa` | Se lee; no hay que hacer nada | Azul claro · Sky Blue | `info` |
+| `accion` | Se resuelve aquí mismo con marca, comentario o aprobación | Ámbar · Earth Orange | `warn` |
+| `bloquea` | Hay que corregir el dato, recargar el archivo o ir a otra pantalla | Magenta · Mind Magenta | `err` |
+| `resuelta` | Ya se marcó, se comentó o se aprobó | Verde · Sea Green | `ok` |
+
+- **Frontera acción / bloquea: cómo se resuelve**, no si impide avanzar. Una marca pendiente impide
+  cerrar y es `accion`; un descuadre que se comenta es `accion`.
+- El color nunca va solo: lo acompañan ícono y rótulo (o el texto que dice qué falta). El texto va en
+  Space Blue o neutro: Sky Blue, Earth Orange y Sea Green no son legibles como texto pequeño.
+- El mismo hecho puede cambiar de nivel según lo que pide (los negativos son `accion` si el módulo
+  exige comentario al cerrar, e `informativa` si no). El nivel sale de la condición, no de la pantalla.
+- Avisos nuevos: usar `<Alerta nivel=…>`; en borradores, `EfectoCarga` (su color sale de
+  `nivelDeEfectoCarga`). Los avisos del asistente de lectura y de formularios que solo piden un dato
+  (elegir hoja, cliente sin asignar) son `accion` si se contestan ahí y `bloquea` si no dejan cargar.
+- `blue` (Sky Blue) sigue siendo selección y foco; `ai`, tintes de Space Blue. No son alertas.
+- Excel, PDF y correo usan los mismos colores: `COLOR.info/advertencia/error/exito`
+  (`src/lib/marca/paleta.ts`).
+- Fuera del esquema: errores de una acción que falló, botones destructivos y cifras negativas
+  (magenta de error de siempre), y las etiquetas de estado que no son alertas.
+
+## Inventario
+
+### Balance
+
+| Alerta | Nivel |
+|---|---|
+| Cambios sin guardar, cliente sin asignar, versión cerrada del mismo corte, lectura rechazada | bloquea |
+| Cuentas obligatorias sin terceros en el archivo | bloquea |
+| Descuadre por comentar, manipulaciones por justificar, reubicación entre clases, advertencia del archivo fuente | acción |
+| Naturaleza contraria sin OK | acción |
+| Balance abierto para corregirlo | acción |
+| Comentario de aprobación ya escrito | resuelta |
+| Diferencia por debajo del umbral, diagnóstico, cuentas repetidas entre partes, Régimen Simple, excepción sin terceros | informativa |
+
+### Módulos
+
+| Alerta | Nivel |
+|---|---|
+| Reporte con documentos repetidos, lectura pendiente, verificaciones sin responder (rótulo de la carga) | bloquea |
+| Archivo sin patrón o sin formato propio, valor con IVA sin confirmar | bloquea |
+| ¿Signo contrario? (hay que recargar o revisar el archivo) | bloquea |
+| Marcas pendientes, obligaciones de más de 360 días, vencimiento imposible, cédula con varios nombres | acción |
+| Negativos y alertas de costo, si el módulo exige comentario; depreciación sin costo | acción |
+| Los mismos, si no exige comentario | informativa |
+| Filas excluidas, filas que parecen total, ítems ya cargados, total ≠ cantidad × unitario, control del archivo que no cuadra, subtotales, aviso de columna doble o de hojas | informativa |
+| Cuentas restadas o que no entran al cruce, otro balance que sirve | informativa |
+| «!» del cruce: exige marca / por debajo del umbral | acción / informativa |
+
+### Impuestos
+
+| Alerta | Nivel |
+|---|---|
+| Controles por corregir, falta el formulario original | bloquea |
+| Formulario por confirmar, diferencia o recibo 490 que exige marca, recibo de otro formulario | acción |
+| Extemporáneo, sin fecha o calendario, saldo inicial, balance que no empieza el 1 de enero, ¿DIAN sin NIT?, formulario fuera de la cadena, hoja 2 sin leer | informativa |

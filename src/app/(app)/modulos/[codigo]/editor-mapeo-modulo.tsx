@@ -493,7 +493,7 @@ export function EditorMapeoModulo({
       className={`flex flex-col gap-4${mapeoBloqueado ? " [&_fieldset:disabled_:is(select,input,button)]:cursor-not-allowed [&_fieldset:disabled_:is(select,input)]:bg-ink-50 [&_fieldset:disabled_:is(select,input)]:text-ink-500 [&_fieldset:disabled_button]:opacity-60" : ""}`}
     >
       {analisis.advertenciaHojas && (
-        <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] font-medium leading-relaxed text-warn-700">
+        <p className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[11.5px] font-medium leading-relaxed text-info-700">
           {analisis.advertenciaHojas}
         </p>
       )}

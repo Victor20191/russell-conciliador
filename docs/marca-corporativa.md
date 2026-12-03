@@ -70,7 +70,7 @@ Un sitio web deja, por defecto, que el navegador dibuje con los colores y la fue
 
 En todos los casos se usa algo del manual:
 
-1. **Error en Mind Magenta**: el manual no tiene rojo; el error usa uno de sus cinco colores, el complementario de lectura más fuerte (7,5:1 sobre blanco).
+1. **Error en Mind Magenta** (qué significa cada color de alerta: [alertas-niveles.md](alertas-niveles.md)): el manual no tiene rojo; el error usa uno de sus cinco colores, el complementario de lectura más fuerte (7,5:1 sobre blanco).
 2. **Texto de los complementarios claros**: Sea Green, Earth Orange y Sky Blue no alcanzan 3:1 sobre blanco, así que su texto va en Space Blue y sus fondos sólidos llevan texto Space Blue (el «positivo» del manual).
 3. **Grises**: tintes del negro de proceso con que el manual compone su texto; las sombras son ese mismo negro con transparencia.
 4. **Glifos que Lato no trae**: los dibuja Arial, como dispone §2.2.

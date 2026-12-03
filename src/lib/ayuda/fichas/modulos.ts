@@ -1,6 +1,7 @@
 // Ayuda en pantalla — fichas de los módulos de conciliación. Se arman con el descriptor de cada
 // módulo: el texto lleva su nombre y lo que solo aplica a algunos va con `aplica`.
 
+import { ESTADOS_ALERTAS } from "../estados-alertas";
 import type { DescriptorModulo } from "@/lib/modulos/descriptores";
 import { notaFormulaValor } from "@/lib/modulos/extraccion/nota-formula-valor";
 import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
@@ -328,6 +329,7 @@ export function fichaModuloBorradores(d: DescriptorModulo): FichaAyuda {
       },
     ],
     estados: [
+      ...ESTADOS_ALERTAS,
       { etiqueta: "Por confirmar", significado: "Borrador listo para revisar y confirmar." },
       {
         etiqueta: declaradoBorrador(d),
@@ -377,7 +379,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Filas que parecen el total del archivo",
-            queHace: "Aviso rojo: una fila que está sumando vale lo mismo que todas las demás juntas, o dos o tres filas traen ese mismo valor (por ejemplo «Total Mes» y «TOTAL GENERAL»). Dice las filas del Excel y cómo quedaría el módulo si se cargan: al doble con una, al triple con dos. Si son el total, se quitan con «Omitir»; es informativo y no bloquea la carga.",
+            queHace: "Aviso informativo: una fila que está sumando vale lo mismo que todas las demás juntas, o dos o tres filas traen ese mismo valor (por ejemplo «Total Mes» y «TOTAL GENERAL»). Dice las filas del Excel y cómo quedaría el módulo si se cargan: al doble con una, al triple con dos. Si son el total, se quitan con «Omitir»; es informativo y no bloquea la carga.",
             regla: REGLAS.cargarModulo,
           },
           {
@@ -544,13 +546,14 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
       },
     ],
     estados: [
+      ...ESTADOS_ALERTAS,
       { etiqueta: "en cero · no se carga", significado: "Fila con valor cero: no entra al cargue." },
       { etiqueta: "Anexo", significado: "El archivo se agregará a la versión indicada; se muestra el total combinado." },
     ],
     preguntas: [
       {
         pregunta: "¿Por qué no se habilita «Confirmar carga»?",
-        respuesta: "Falta guardar los cambios, confirmar el período o resolver una novedad que bloquea la carga; el aviso en rojo dice cuál.",
+        respuesta: "Falta guardar los cambios, confirmar el período o resolver una novedad que bloquea la carga; el aviso en magenta («Bloquea la carga») dice cuál.",
       },
     ],
   };
@@ -860,7 +863,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
         id: "cruce",
         titulo: "Cruce contable",
         proposito:
-          "Compara lo que suma el módulo en cada cuenta contra el saldo final del balance cerrado. Cada diferencia desde la tolerancia necesita una marca para poder cerrar. El renglón con diferencia lleva un «!» a la derecha de la diferencia ajustada: magenta si exige marca, gris si queda por debajo de la tolerancia y la marca es opcional; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta; queda en verde cuando no falta ninguna.",
+          "Compara lo que suma el módulo en cada cuenta contra el saldo final del balance cerrado. Cada diferencia desde la tolerancia necesita una marca para poder cerrar. El renglón con diferencia lleva un «!» a la derecha de la diferencia ajustada: ámbar si exige marca, azul claro si queda por debajo de la tolerancia y la marca es opcional; arriba, un aviso dice cuántas diferencias exigen marca para cerrar, cuántas la tienen y cuánto falta; queda en verde cuando no falta ninguna.",
         etapas: [
           {
             titulo: "Escoger el balance",
@@ -991,7 +994,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
         id: "cruceTercero",
         titulo: "Cruce por tercero",
         proposito:
-          "Compara el saldo de cada tercero en el balance contra el auxiliar del módulo. Es obligatorio para cerrar la conciliación. Arriba, el mismo aviso de la cédula dice cuántas diferencias exigen marca para cerrar. La columna «Saldos» señala solo las diferencias: un «!» si el tercero está en los dos lados con saldos distintos (magenta si exige marca, gris si queda por debajo del umbral), o «Solo en el módulo» / «Solo en contabilidad». «Cruce del NIT» dice si encontró su pareja del otro lado: queda vacía con el NIT exacto; si el tercero está en un solo lado ofrece «Emparejar…», y muestra «Sin NIT», el candidato o la unión que hizo el sistema con su confianza.",
+          "Compara el saldo de cada tercero en el balance contra el auxiliar del módulo. Es obligatorio para cerrar la conciliación. Arriba, el mismo aviso de la cédula dice cuántas diferencias exigen marca para cerrar. La columna «Saldos» señala solo las diferencias: un «!» si el tercero está en los dos lados con saldos distintos (ámbar si exige marca, azul claro si queda por debajo del umbral), o «Solo en el módulo» / «Solo en contabilidad». «Cruce del NIT» dice si encontró su pareja del otro lado: queda vacía con el NIT exacto; si el tercero está en un solo lado ofrece «Emparejar…», y muestra «Sin NIT», el candidato o la unión que hizo el sistema con su confianza.",
         aplica: porTercero,
         etapas: [
           {
@@ -1119,6 +1122,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
       },
     ],
     estados: [
+      ...ESTADOS_ALERTAS,
       { etiqueta: "Conciliación abierta", significado: "Se puede editar, marcar y cerrar." },
       { etiqueta: "Conciliación en firme", significado: "Cerrada: el cargue es de solo lectura hasta que se desbloquee." },
       { etiqueta: "propuesta · sin guardar", significado: "Cuenta sugerida que no cruza hasta guardarse." },

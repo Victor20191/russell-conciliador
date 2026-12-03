@@ -143,10 +143,10 @@ export function MovimientosTerceroPanel({
   const enFlujo = paso.tipo === "mapeo" || paso.tipo === "leyendo" || paso.tipo === "rechazo";
 
   return (
-    <section className="mb-4 rounded-lg border border-warn-200 bg-warn-50 px-4 py-3" aria-label="Terceros agregados para impuestos">
+    <section className="mb-4 rounded-lg border border-info-200 bg-info-50 px-4 py-3" aria-label="Terceros agregados para impuestos">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-warn-700">Cliente con excepción de balance por terceros</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-info-700">Cliente con excepción de balance por terceros</p>
           <p className="mt-0.5 text-[13.5px] font-semibold text-ink-800">
             {captura ? "Balance por cuenta con terceros agregados · para impuestos" : "Terceros agregados para impuestos"}
           </p>

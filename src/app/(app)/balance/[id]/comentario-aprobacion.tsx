@@ -63,12 +63,12 @@ export function ComentarioAprobacion({
           tituloId="advertencia-archivo-fuente-oficial"
           className="mb-4"
           detalle={justificacionArchivoFuente ? (
-            <div className="border-t border-warn-100 bg-white px-4 py-3.5 sm:pl-16">
+            <div className="border-t border-ok-100 bg-white px-4 py-3.5 sm:pl-16">
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                <h3 className="text-[10.5px] font-semibold uppercase tracking-wider text-warn-700">
+                <h3 className="text-[10.5px] font-semibold uppercase tracking-wider text-ok-700">
                   Justificación de aprobación
                 </h3>
-                <span className="rounded-full border border-warn-100 bg-white px-2 py-0.5 text-[10px] font-semibold text-warn-700">
+                <span className="rounded-full border border-ok-100 bg-white px-2 py-0.5 text-[10px] font-semibold text-ok-700">
                   {version}
                 </span>
               </div>
@@ -86,21 +86,21 @@ export function ComentarioAprobacion({
       {muestraDescuadre && (
         <section
           aria-labelledby="justificacion-descuadre"
-          className="mb-4 overflow-hidden rounded-lg border border-warn-100 border-l-4 border-l-warn-500 bg-white shadow-sm"
+          className="mb-4 overflow-hidden rounded-lg border border-ok-100 border-l-4 border-l-ok-500 bg-white shadow-sm"
         >
           <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-warn-500 text-navy-800 shadow-sm">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-ok-500 text-navy-800 shadow-sm">
               <Icon name="warn" size={18} stroke={2} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <h2
                   id="justificacion-descuadre"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-warn-700"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-ok-700"
                 >
                   Justificación del descuadre
                 </h2>
-                <span className="rounded-full border border-warn-100 bg-white px-2 py-0.5 text-[10px] font-semibold text-warn-700">
+                <span className="rounded-full border border-ok-100 bg-white px-2 py-0.5 text-[10px] font-semibold text-ok-700">
                   {version}
                 </span>
               </div>
@@ -110,7 +110,7 @@ export function ComentarioAprobacion({
               {v2 ? (
                 <ul className="mt-2 flex flex-col gap-2.5">
                   {motivosV2.map((m) => (
-                    <li key={m.tipo} className="rounded-md border border-warn-100 bg-white px-3 py-2">
+                    <li key={m.tipo} className="rounded-md border border-ok-100 bg-white px-3 py-2">
                       <div className="text-[12px] font-semibold text-ink-700">
                         × {ETIQUETA_CONDICION[m.tipo]}
                         <span className="ml-1.5 font-normal text-ink-500">{textoMotivoDescuadre(m).titulo}</span>
@@ -147,21 +147,21 @@ export function ComentarioAprobacion({
       {comentario && !muestraAdvertenciaArchivoFuente && !muestraDescuadre && (
         <section
           aria-labelledby="comentario-aprobacion"
-          className="mb-4 overflow-hidden rounded-lg border border-warn-100 border-l-4 border-l-warn-500 bg-white shadow-sm"
+          className="mb-4 overflow-hidden rounded-lg border border-ok-100 border-l-4 border-l-ok-500 bg-white shadow-sm"
         >
           <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-warn-500 text-navy-800 shadow-sm">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-ok-500 text-navy-800 shadow-sm">
               <Icon name="warn" size={18} stroke={2} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <h2
                   id="comentario-aprobacion"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-warn-700"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-ok-700"
                 >
                   Nota aclaratoria adicional
                 </h2>
-                <span className="rounded-full border border-warn-100 bg-white px-2 py-0.5 text-[10px] font-semibold text-warn-700">
+                <span className="rounded-full border border-ok-100 bg-white px-2 py-0.5 text-[10px] font-semibold text-ok-700">
                   {version}
                 </span>
               </div>

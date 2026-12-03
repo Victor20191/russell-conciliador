@@ -39,8 +39,8 @@ const BORDE_RESULTADO = "border-l border-ink-200";
 const FONDO_RESULTADO = "";
 const ENCABEZADO_GRUPO = "bg-ink-50 px-3 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-ink-600";
 const fecha = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
-const TONO_OPORTUNIDAD: Record<EstadoOportunidad, "ok" | "warn" | "err" | "ink"> = {
-  oportuno: "ok", extemporaneo: "err", sin_formulario: "ink", falta_350: "err", falta_original: "warn", sin_fecha: "warn", sin_calendario: "warn", sin_pago: "err", nada_que_pagar: "ink", no_aplica: "ink",
+const TONO_OPORTUNIDAD: Record<EstadoOportunidad, "ok" | "warn" | "err" | "ink" | "info"> = {
+  oportuno: "ok", extemporaneo: "info", sin_formulario: "ink", falta_350: "err", falta_original: "err", sin_fecha: "info", sin_calendario: "info", sin_pago: "warn", nada_que_pagar: "ink", no_aplica: "ink",
 };
 
 function EstadoOportunidadChip({ estado, dias, codigo }: { estado: EstadoOportunidad; dias: number | null; codigo: string }) {
@@ -407,7 +407,7 @@ function FilaPago({ f, impuesto, etiqueta, abierta, onAlternar, puedeEditar, onM
             <td className={`${NUM} ${INICIO_SECCION}`}>{fmt(f.impuestoPagado)}</td>
             <td className={NUM}>{fmt(f.sancionPagada)}</td>
             <td className={`${NUM} ${TOTAL_SECCION}`}>{fmt(f.totalPagado)}</td>
-            <td className={`${NUM} ${BORDE_RESULTADO} ${FONDO_RESULTADO} font-semibold ${f.diferencia === 0 ? "text-ok-700" : "text-err-700"}`}>{fmt(f.diferencia)}</td>
+            <td className={`${NUM} ${BORDE_RESULTADO} ${FONDO_RESULTADO} font-semibold ${f.diferencia === 0 ? "text-ok-700" : "text-warn-700"}`}>{fmt(f.diferencia)}</td>
           </>
         ) : (
           <>
@@ -424,7 +424,7 @@ function FilaPago({ f, impuesto, etiqueta, abierta, onAlternar, puedeEditar, onM
             <Chip label={etiquetaPago(f.estado, codigo)} tone={f.estado === "completo" ? "ok" : f.estado === "falta_350" ? "err" : "ink"} />
           )}
         </td>
-        <td className={`${FONDO_RESULTADO} whitespace-nowrap px-2 py-1.5 text-[11.5px] font-semibold leading-5 text-err-700`}>
+        <td className={`${FONDO_RESULTADO} whitespace-nowrap px-2 py-1.5 text-[11.5px] font-semibold leading-5 text-warn-700`}>
           {conceptosSinRecibo(f).map((d) => (
             <div key={d.concepto} title={`Paga el renglón ${d.renglon}: ${fmt(d.declarado)}. Exige marca: por qué no se tiene el recibo.`}>{alertaSinRecibo(d)}</div>
           ))}
@@ -465,7 +465,7 @@ function FilaPago({ f, impuesto, etiqueta, abierta, onAlternar, puedeEditar, onM
                     <td className="py-0.5 pr-6 text-ink-700">Concepto {d.concepto} contra el {d.renglon}</td>
                     <td className="py-0.5 pr-6 text-right tabular-nums">{fmt(d.declarado)}</td>
                     <td className="py-0.5 pr-6 text-right tabular-nums">{fmt(d.pagado)}</td>
-                    <td className={`py-0.5 pr-6 text-right tabular-nums ${d.diferencia === 0 ? "text-ink-500" : "font-semibold text-err-700"}`}>{fmt(d.diferencia)}</td>
+                    <td className={`py-0.5 pr-6 text-right tabular-nums ${d.diferencia === 0 ? "text-ink-500" : "font-semibold text-warn-700"}`}>{fmt(d.diferencia)}</td>
                     <td className="py-0.5 tabular-nums text-ink-500">{d.recibos}</td>
                   </tr>
                 ))}
@@ -541,7 +541,7 @@ function TablaPagosComponentes({ resultado, impuesto, etiquetaPeriodo, puedeEdit
                   </>
                 )}
                 <td className={`${NUM} ${INICIO_SECCION} ${conPagos ? "" : "text-ink-400"}`}>{conPagos ? fmt(f.impuestoPagado) : "—"}</td>
-                <td className={`${NUM} ${BORDE_RESULTADO} ${conPagos ? `font-semibold ${f.diferencia === 0 ? "text-ok-700" : "text-err-700"}` : "text-ink-400"}`}>{conPagos ? fmt(f.diferencia) : "—"}</td>
+                <td className={`${NUM} ${BORDE_RESULTADO} ${conPagos ? `font-semibold ${f.diferencia === 0 ? "text-ok-700" : "text-warn-700"}` : "text-ink-400"}`}>{conPagos ? fmt(f.diferencia) : "—"}</td>
                 <td className="px-2 py-1.5">
                   {f.estado === "diferencia" ? (
                     <IconoDiferencia titulo="Diferencia en el pago: exige marca" />
@@ -549,7 +549,7 @@ function TablaPagosComponentes({ resultado, impuesto, etiquetaPeriodo, puedeEdit
                     <Chip label={etiquetaPago(f.estado, codigo)} tone={f.estado === "completo" ? "ok" : f.estado === "falta_350" ? "err" : "ink"} />
                   )}
                 </td>
-                <td className="whitespace-nowrap px-2 py-1.5 text-[11.5px] font-semibold leading-5 text-err-700">
+                <td className="whitespace-nowrap px-2 py-1.5 text-[11.5px] font-semibold leading-5 text-warn-700">
                   {conceptosSinRecibo(f).map((d) => (
                     <div key={d.concepto} title={`Paga los renglones ${rotuloRenglon(def, d.renglon)}: ${fmt(d.declarado)}. Exige marca: por qué no se tiene el recibo.`}>{alertaSinRecibo(d)}</div>
                   ))}

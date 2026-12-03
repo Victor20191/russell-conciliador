@@ -19,12 +19,12 @@ export const CUENTAS_AVISO_REGIMEN_SIMPLE: readonly string[] = [...CUENTAS_IVA_R
 
 export function AvisoRegimenSimple({ className = "" }: { className?: string }) {
   return (
-    <div role="note" className={`flex items-start gap-3 rounded-lg border border-warn-300 bg-warn-50 px-4 py-3 ${className}`}>
-      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-warn-500 text-white">
-        <Icon name="warn" size={15} />
+    <div role="note" className={`flex items-start gap-3 rounded-lg border border-l-4 border-info-300 border-l-info-500 bg-info-100 px-4 py-3 ${className}`}>
+      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-info-500 text-navy-800">
+        <Icon name="info" size={15} />
       </span>
       <div className="min-w-0">
-        <p className="text-[13px] font-bold uppercase tracking-wide text-warn-800">Cliente de Régimen Simple de Tributación</p>
+        <p className="text-[13px] font-bold uppercase tracking-wide text-info-800">Cliente de Régimen Simple de Tributación</p>
         <p className="mt-0.5 text-[12.5px] text-ink-700">
           Recuerda homologar el IVA generado, el descontable y el de devoluciones con las cuentas propias del RST:
         </p>

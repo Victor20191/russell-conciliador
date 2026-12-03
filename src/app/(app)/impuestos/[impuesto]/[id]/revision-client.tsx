@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { LeyendaAlertas } from "@/components/leyenda-alertas";
+import { ICONO_NIVEL } from "@/lib/alertas/nivel";
 import { Pestana } from "@/components/pestanas";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
@@ -50,7 +52,7 @@ const BOTON_PRIMARIO = "rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semi
 const BOTON_SECUNDARIO = "rounded-md border border-ink-200 px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
 const ENLACE = "tabular-nums font-semibold text-blue-700 hover:underline";
 const TONO_ESTADO: Record<EstadoPeriodo, "ok" | "warn" | "err" | "ink" | "blue"> = {
-  completo: "ok", por_confirmar: "warn", falta_350: "err", sin_formulario: "ink", falta_original: "warn", faltan_pagos: "warn",
+  completo: "ok", por_confirmar: "warn", falta_350: "err", sin_formulario: "ink", falta_original: "err", faltan_pagos: "warn",
 };
 const CONCURRENCIA_LECTURA = 2;
 type Etiqueta = (periodo: number) => string;
@@ -128,6 +130,8 @@ export default function RevisionClient({
         )}
         <p className="mt-2 text-[11.5px] text-ink-400">Creada {fmtDateTime(revision.creadoEn)}{revision.creadoPor ? ` · ${revision.creadoPor}` : ""}. Los formularios son del cliente y el año: los comparten el precierre y el cierre.</p>
       </Card>
+
+      <LeyendaAlertas />
 
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Vistas de la revisión">
         <TabBtn on={tab === "formularios"} onClick={() => setTab("formularios")} label="Formularios" />
@@ -331,7 +335,8 @@ function FilaPeriodo({
   );
 }
 
-type AlertaPeriodo = { clave: string; texto: string; detalle: string; tono: "err" | "warn"; nota?: string };
+const NIVEL_TONO = { err: "bloquea", warn: "accion", info: "informativa" } as const;
+type AlertaPeriodo = { clave: string; texto: string; detalle: string; tono: "err" | "warn" | "info"; nota?: string };
 
 /**
  * Lo que hay que resolver en el mes, en texto corto; al pasar el mouse, el detalle. La nota dice qué
@@ -344,19 +349,20 @@ function AlertasPeriodo({ p, def }: { p: PeriodoRevision; def: DefinicionFormula
   const alertas: AlertaPeriodo[] = [
     ...p.pagos
       .filter((x) => x.esperado && x.formularios.length === 0 && x.porConfirmar === 0)
-      .map((x): AlertaPeriodo => ({ clave: `falta-${x.concepto}`, texto: alertaSinRecibo(x), detalle: `Paga ${elRenglon(def, x.renglon)}: ${fmt(x.declarado)}. Sin el recibo no se bloquea el cierre, pero ${codigo === "350" ? "el mes" : "el período"} exige una marca en Pagos efectuados que diga por qué no se tiene.`, tono: "err", nota: "exige marca en Pagos" })),
+      .map((x): AlertaPeriodo => ({ clave: `falta-${x.concepto}`, texto: alertaSinRecibo(x), detalle: `Paga ${elRenglon(def, x.renglon)}: ${fmt(x.declarado)}. Sin el recibo no se bloquea el cierre, pero ${codigo === "350" ? "el mes" : "el período"} exige una marca en Pagos efectuados que diga por qué no se tiene.`, tono: "warn", nota: "exige marca en Pagos" })),
     ...(p.cadena.faltaOriginal
       ? [{ clave: "original", texto: `Falta el ${codigo} original`, detalle: avisoFaltaOriginal(p.cadena.faltaOriginal), tono: "err", nota: "hay que cargarlo para cerrar" } satisfies AlertaPeriodo]
       : []),
-    ...p.cadena.fueraDeCadena.map((f): AlertaPeriodo => ({ clave: `fuera-${f.numero}`, texto: `${codigo} fuera de la cadena`, detalle: avisoFueraDeCadena(f.numero), tono: "warn" })),
-    ...(p.recibosDeOtro350 ?? []).map((r): AlertaPeriodo => ({ clave: `otro-${r.numero}`, texto: `Recibo de otro ${codigo}`, detalle: avisoReciboDeOtro350(r, codigo), tono: "err", nota: "exige marca en Pagos" })),
-    ...(sin350.length > 0 ? [{ clave: "sin350", texto: alertaRecibosSin350(sin350, codigo), detalle: avisoRecibosSin350(sin350, codigo), tono: "err", nota: "exige marca en Pagos" } satisfies AlertaPeriodo] : []),
+    ...p.cadena.fueraDeCadena.map((f): AlertaPeriodo => ({ clave: `fuera-${f.numero}`, texto: `${codigo} fuera de la cadena`, detalle: avisoFueraDeCadena(f.numero), tono: "info" })),
+    ...(p.recibosDeOtro350 ?? []).map((r): AlertaPeriodo => ({ clave: `otro-${r.numero}`, texto: `Recibo de otro ${codigo}`, detalle: avisoReciboDeOtro350(r, codigo), tono: "warn", nota: "exige marca en Pagos" })),
+    ...(sin350.length > 0 ? [{ clave: "sin350", texto: alertaRecibosSin350(sin350, codigo), detalle: avisoRecibosSin350(sin350, codigo), tono: "warn", nota: "exige marca en Pagos" } satisfies AlertaPeriodo] : []),
   ];
   if (alertas.length === 0) return null;
   return (
     <ul className="flex flex-col gap-0.5 text-[11.5px] leading-5">
       {alertas.map((a) => (
-        <li key={a.clave} title={a.detalle} className={`font-semibold ${a.tono === "err" ? "text-err-700" : "text-warn-700"}`}>
+        <li key={a.clave} title={a.detalle} className={`font-semibold ${a.tono === "err" ? "text-err-700" : a.tono === "warn" ? "text-warn-700" : "text-info-700"}`}>
+          <Icon name={ICONO_NIVEL[NIVEL_TONO[a.tono]]} size={12} stroke={2.2} className={`mr-1 inline-block align-[-2px] ${a.tono === "err" ? "text-err-700" : a.tono === "warn" ? "text-warn-500" : "text-info-500"}`} />
           {a.texto}
           {a.nota && <span className="font-normal text-ink-500"> · {a.nota}</span>}
         </li>
@@ -468,7 +474,7 @@ function ListaPorConfirmar({ revisionId, impuesto, etq, formularios, puedeConfir
                   <td className="whitespace-nowrap px-3 py-2">
                     <span className="inline-flex gap-1.5">
                       {f.formulario === "490" && f.concepto && <Chip label={`Concepto ${f.concepto}`} tone="blue" />}
-                      {f.codigoCorreccion === 1 && <Chip label={impuesto.declaracion.correccion ? "Ajuste" : "Corrección"} tone="warn" />}
+                      {f.codigoCorreccion === 1 && <Chip label={impuesto.declaracion.correccion ? "Ajuste" : "Corrección"} tone="info" />}
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">
@@ -514,7 +520,7 @@ function ListaPorConfirmar({ revisionId, impuesto, etq, formularios, puedeConfir
               {seleccionados.map((f) => (
                 <li key={f.id} className="px-2.5 py-1.5">
                   <span className="font-semibold text-navy-800">F{f.formulario} · {etq(f.periodo)}</span> <span className="tabular-nums text-ink-600">{f.numero}</span>
-                  {f.controles.filter((c) => !c.bloquea && !c.ok).map((c) => <div key={c.clave} className="text-[11.5px] text-warn-700">{c.mensaje}</div>)}
+                  {f.controles.filter((c) => !c.bloquea && !c.ok).map((c) => <div key={c.clave} className="text-[11.5px] text-info-700">{c.mensaje}</div>)}
                 </li>
               ))}
             </ul>
@@ -605,7 +611,7 @@ function DescartarFormulariosModal({ revision, impuesto, etq, puedeDescartarConf
           Elige los formularios que quieres sacar para volver a importarlos. Los originales se conservan y cada descarte queda en la bitácora. Después
           importa los PDF nuevos con «Elegir archivos».
         </p>
-        <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[12px] text-warn-700">
+        <p className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[12px] text-info-700">
           Los formularios son del cliente y del año: dejan de contar en todas las revisiones de {impuesto.nombre} {revision.anio} de este cliente
           {revisionesDelAnio.length > 0 ? ` (${revisionesDelAnio.map(nombreRevision).join(", ")})` : ""}.
         </p>
@@ -649,7 +655,7 @@ function DescartarFormulariosModal({ revision, impuesto, etq, puedeDescartarConf
                     <td className="whitespace-nowrap px-3 py-2">
                       <span className="inline-flex gap-1.5">
                         {f.formulario === "490" && f.concepto && <Chip label={`Concepto ${f.concepto}`} tone="blue" />}
-                        {f.codigoCorreccion === 1 && <Chip label={impuesto.declaracion.correccion ? "Ajuste" : "Corrección"} tone="warn" />}
+                        {f.codigoCorreccion === 1 && <Chip label={impuesto.declaracion.correccion ? "Ajuste" : "Corrección"} tone="info" />}
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">
