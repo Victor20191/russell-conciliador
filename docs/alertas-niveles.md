@@ -53,6 +53,7 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 | Filas excluidas, filas que parecen total, ítems ya cargados, total ≠ cantidad × unitario, control del archivo que no cuadra, subtotales, aviso de columna doble o de hojas | informativa |
 | Cuentas restadas o que no entran al cruce, otro balance que sirve | informativa |
 | Obligaciones con más días de vencidas que los de la ficha del cliente: sin comentario / todos los terceros con comentario | informativa / resuelta |
+| Obligaciones vencidas: saldo que «No se pudo medir» | informativa |
 | «!» del cruce: exige marca / por debajo del umbral | acción / informativa |
 
 ### Impuestos

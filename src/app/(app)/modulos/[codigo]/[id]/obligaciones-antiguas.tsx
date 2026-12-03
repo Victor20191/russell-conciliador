@@ -20,7 +20,7 @@ import { quitarMarcaCruce } from "@/app/actions/modulos-datos";
 import { guardarComentarioObligaciones, quitarComentarioObligacion } from "@/app/actions/comentarios-obligaciones";
 import { MAX_COMENTARIO_ALERTA, MIN_COMENTARIO_ALERTA } from "@/lib/modulos/comentarios-alertas";
 import { textoMasDeDias } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
-import { estaAtendido, type ObligacionesAntiguasComentadas, type TerceroObligacionesComentado } from "@/lib/modulos/cartera/comentarios-obligaciones";
+import { estaAtendido, haySaldoSinMedir, type ObligacionesAntiguasComentadas, type TerceroObligacionesComentado } from "@/lib/modulos/cartera/comentarios-obligaciones";
 import { anclaObligacionesAntiguas, anclaObservacionMarca, montoDeMarca, type MarcaCruce } from "@/lib/modulos/marcas-cruce";
 import { InsigniaMarca, ListaSoportesMarca } from "./soportes-marca";
 
@@ -67,7 +67,8 @@ export function ObligacionesAntiguasCard({
   const [comentando, setComentando] = useState<TerceroObligacionesComentado[] | null>(null);
   const [ocupado, startOcupado] = useTransition();
 
-  const { terceros, sinMedir, marcasSinTercero, dias } = datos;
+  const { terceros, sinMedir, sinDatos, marcasSinTercero, dias } = datos;
+  const conSaldoSinMedir = haySaldoSinMedir(datos);
   const textoDias = textoMasDeDias(dias);
   const texto = comparable(busqueda.trim());
   const filtrados = terceros.filter((t) =>
@@ -79,7 +80,7 @@ export function ObligacionesAntiguasCard({
   const enPagina = pg.pageItems.filter((t) => seleccion.has(t.clave)).length;
   const sinComentario = terceros.length - datos.atendidos;
 
-  if (terceros.length === 0 && marcasSinTercero.length === 0 && sinMedir.cantidad === 0) return null;
+  if (terceros.length === 0 && marcasSinTercero.length === 0 && !conSaldoSinMedir) return null;
 
   const alternar = (clave: string, set: typeof setAbiertos) =>
     set((prev) => {
@@ -141,10 +142,22 @@ export function ObligacionesAntiguasCard({
           Obligaciones vencidas hace {textoDias} a la fecha de corte: desde su vencimiento o, si el archivo no lo trae, por sus días vencidos o sus rangos de edad. Los saldos a favor del tercero no cuentan.{" "}
           {enFirme ? "Los días son los que regían cuando se cerró la conciliación." : "Los días son los de la ficha del cliente (Clientes)."}
         </p>
-        {sinMedir.cantidad > 0 && (
-          <p className="text-[11px] text-info-700">
-            {contar(sinMedir.cantidad, "fila tiene", "filas tienen")} {fmtContable(sinMedir.saldo)} en {sinMedir.rangos.map((r) => `«${r}»`).join(", ")}, sin vencimiento ni días: el archivo no separa lo que pasa de {contar(dias, "día", "días")} y ese saldo no se pudo medir.
-          </p>
+        {conSaldoSinMedir && (
+          <Alerta nivel="informativa" titulo={sinDatos.todo ? "No se pudo medir" : `No se pudo medir ${fmtContable(sinDatos.saldo + sinMedir.saldo)}`}>
+            {sinDatos.cantidad > 0 && (
+              <p>
+                {sinDatos.todo
+                  ? <>El archivo no trae vencimiento, días vencidos ni rangos de edad: no se sabe si su saldo ({contar(sinDatos.cantidad, "fila", "filas")} de {contar(sinDatos.terceros, "tercero", "terceros")} · {fmtContable(sinDatos.saldo)}) tiene {textoDias} de vencido. Que no se listen obligaciones no quiere decir que todo esté al día.</>
+                  : <>{contar(sinDatos.cantidad, "fila", "filas")} de {contar(sinDatos.terceros, "tercero", "terceros")} con saldo ({fmtContable(sinDatos.saldo)}) {sinDatos.cantidad === 1 ? "no trae" : "no traen"} vencimiento, días vencidos ni rangos de edad.</>}
+              </p>
+            )}
+            {sinMedir.cantidad > 0 && (
+              <p>
+                {contar(sinMedir.cantidad, "fila tiene", "filas tienen")} {fmtContable(sinMedir.saldo)} en {sinMedir.rangos.map((r) => `«${r}»`).join(", ")}, sin vencimiento ni días: el archivo no separa lo que pasa de {contar(dias, "día", "días")}.
+              </p>
+            )}
+            <p>No impide cerrar la conciliación.</p>
+          </Alerta>
         )}
       </div>
 

@@ -266,6 +266,18 @@ describe("obligacionesConMasDe", () => {
     expect(obligacionesConMasDe(filas, CORTE, 45)).toMatchObject({ saldo: 700, sinMedir: { cantidad: 1, saldo: 200, rangos: ["31 - 60"] } });
   });
 
+  it("lo que no trae vencimiento, días ni edades se informa como no medido; si no se midió nada, lo dice", () => {
+    const sin = (filaNum: number, valor: number, nit: string, edades?: Record<string, number>) =>
+      fila({ filaNum, valor, nitCanonico: nit, datos: edades ? { [CLAVE_EDADES]: edades } : {} });
+    const nada = obligacionesConMasDe([sin(1, 500, "900000001"), sin(2, 300, "900000001", { "1 - 30": 0 }), sin(3, 200, "900000002", { "Deuda dudosa": 200 }), sin(4, -900, "900000003")], CORTE, 90);
+    expect(nada).toMatchObject({ cantidad: 0, sinDatos: { cantidad: 3, terceros: 2, saldo: 1_000, todo: true } });
+    const parte = obligacionesConMasDe([sin(1, 500, "900000001"), doc(2, 100, "900000002", { vencimiento: "2025-12-20" }), sin(3, 40, "900000003", { "Por vencer": 40 }), doc(4, 60, "900000004", { diasVencidos: 0 })], CORTE, 90);
+    expect(parte.sinDatos).toEqual({ cantidad: 1, terceros: 1, saldo: 500, todo: false });
+    // Lo medido, vencido o no, y los saldos a favor no cuentan como «no medido».
+    expect(obligacionesConMasDe([doc(1, 100, "900000001", { vencimiento: "2025-12-20" }), sin(2, -50, "900000002")], CORTE, 90).sinDatos).toEqual({ cantidad: 0, terceros: 0, saldo: 0, todo: false });
+    expect(obligacionesConMasDe([], CORTE, 90).sinDatos.todo).toBe(false);
+  });
+
   it("lista las obligaciones más vencidas de cada tercero, hasta 50", () => {
     const filas = Array.from({ length: 60 }, (_, i) => doc(i + 1, 10, "900000001", { diasVencidos: 100 + i }));
     const [t] = obligacionesConMasDe(filas, CORTE, 90).terceros;

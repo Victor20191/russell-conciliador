@@ -19,6 +19,7 @@ const obligaciones = (...terceros: ReturnType<typeof tercero>[]): ObligacionesAn
   saldo: terceros.reduce((s, t) => s + t.saldo, 0),
   terceros,
   sinMedir: { cantidad: 0, saldo: 0, rangos: [] },
+  sinDatos: { cantidad: 0, terceros: 0, saldo: 0, todo: false },
 });
 const comentario = (clave: string, saldo: number, cantidad = 1): ComentarioObligacion =>
   ({ clave, comentario: "Se está validando con el cliente.", cantidad, saldo, comentadoPor: "Ana", comentadoEn: "hoy" });

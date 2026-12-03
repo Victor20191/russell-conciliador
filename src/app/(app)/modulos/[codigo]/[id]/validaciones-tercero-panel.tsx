@@ -14,10 +14,12 @@ function Mas({ cantidad, mostradas }: { cantidad: number; mostradas: number }) {
 }
 
 /** Novedades de Cartera y CxP: lo que el auxiliar por tercero muestra que hay que revisar. */
-export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = false }: {
+export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = false, sinEdades = false }: {
   validaciones: ValidacionesTercero;
   /** Cliente con la excepción: su balance no tiene terceros, así que los saldos contrarios no se revisan. */
   sinBalanceTerceros?: boolean;
+  /** El archivo no trae vencimiento, días ni rangos: no hay edades que cuadrar con el corte. */
+  sinEdades?: boolean;
 }) {
   const { formato, documentosRepetidos, posiblesColisiones, saldosContrarios, corte, diasVsCorte, edadVsCorte, vencimientosAtipicos } = validaciones;
   // Las diferencias del formato (edades y documentos contra el total) se ven en su bloque, y las
@@ -38,8 +40,8 @@ export function ValidacionesTerceroPanel({ validaciones, sinBalanceTerceros = fa
         <div className="rounded-md border border-ok-500 bg-ok-100 px-3 py-1.5 text-[12px] text-ok-700">
           <IconoEnTexto name="check" />
           {sinBalanceTerceros
-            ? "Las edades cuadran con la fecha de corte y no hay documentos repetidos entre terceros ni claves que colisionen."
-            : "Las edades cuadran con la fecha de corte, no hay documentos repetidos entre terceros ni claves que colisionen, y la contabilidad de los terceros no tiene saldos contrarios a su naturaleza por encima del umbral."}
+            ? `${sinEdades ? "No hay" : "Las edades cuadran con la fecha de corte y no hay"} documentos repetidos entre terceros ni claves que colisionen.`
+            : `${sinEdades ? "No hay" : "Las edades cuadran con la fecha de corte, no hay"} documentos repetidos entre terceros ni claves que colisionen, y la contabilidad de los terceros no tiene saldos contrarios a su naturaleza por encima del umbral.`}
         </div>
       ) : (
         <div className="flex flex-col gap-4">

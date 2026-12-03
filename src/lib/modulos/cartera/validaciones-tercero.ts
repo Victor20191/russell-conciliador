@@ -122,6 +122,11 @@ export type ObligacionesAntiguas = {
    * 90), en filas sin vencimiento ni días: no se puede saber cuánto pasa. Se informa aparte.
    */
   sinMedir: { cantidad: number; saldo: number; rangos: string[] };
+  /**
+   * Filas con saldo que no traen vencimiento, días vencidos ni rangos de edad: no se sabe si están
+   * vencidas. `todo` = no hubo ninguna fila con saldo que se pudiera medir.
+   */
+  sinDatos: { cantidad: number; terceros: number; saldo: number; todo: boolean };
 };
 
 /** `suma`: Σ de los importes de TODOS los casos (no solo de los listados); solo donde hay importe. */
@@ -257,17 +262,20 @@ const rangoSinMedir = (rotulo: RotuloEdad, dias: number): boolean =>
  * OBLIGACIONES VENCIDAS HACE MÁS DE `diasAlerta` DÍAS al corte, por tercero. Los días son los de la
  * ficha del cliente. Cada fila se mide con lo mejor que trae: el vencimiento contra la fecha de corte;
  * sin vencimiento, los días vencidos del archivo; sin ninguno, el saldo en sus rangos de edad que
- * pasan de esos días. Un saldo a favor del tercero no envejece, y el vencimiento imposible tiene su
+ * pasan de esos días; lo que no trae nada de eso se informa como no medido. Un saldo a favor del tercero no envejece, y el vencimiento imposible tiene su
  * propia alerta. Toda obligación con saldo cuenta. La alerta informa y admite un comentario por
  * tercero: no impide cerrar.
  */
 export function obligacionesConMasDe(filas: readonly FilaReporteTercero[], fechaCorte: string | null, diasAlerta: number): ObligacionesAntiguas {
   const porTercero = new Map<string, TerceroObligacionesAntiguas>();
   const sinMedir = { cantidad: 0, saldo: 0, rangos: new Set<string>() };
+  const sinDatos = { cantidad: 0, saldo: 0, terceros: new Set<string>() };
+  let conSaldoMedidas = 0;
   let cantidad = 0;
   let saldo = 0;
   for (const f of filas) {
     let obligacion: ObligacionAntigua | null = null;
+    const clave = f.nitCanonico ?? claveSinNit(texto(f.datos.nombre)) ?? `fila:${f.filaNum}`;
     const documento = texto(f.datos.documento);
     const vencimiento = fechaISO(f.datos.vencimiento);
     const diasArchivo = numero(f.datos.diasVencidos);
@@ -279,10 +287,12 @@ export function obligacionesConMasDe(filas: readonly FilaReporteTercero[], fecha
       if (f.valor > 0 && diasArchivo > diasAlerta) obligacion = { filaNum: f.filaNum, documento, vencimiento, dias: diasArchivo, rango: null, valor: redondear(f.valor) };
     } else {
       let antiguo = 0;
+      let conEdad = false;
       const rangos: string[] = [];
       for (const [etiqueta, importe] of Object.entries(leerEdades(f.datos) ?? {})) {
         const rotulo = esRotuloEdad(etiqueta);
         if (!rotulo || importe === 0) continue;
+        if (rotulo.clase === "corriente" || rotulo.clase === "vencido") conEdad = true;
         if (rangoDeObligacionAntigua(rotulo, diasAlerta)) {
           antiguo += importe;
           rangos.push(etiqueta);
@@ -293,9 +303,16 @@ export function obligacionesConMasDe(filas: readonly FilaReporteTercero[], fecha
         }
       }
       if (redondear(antiguo) > 0) obligacion = { filaNum: f.filaNum, documento, vencimiento: null, dias: null, rango: rangos.join(", "), valor: redondear(antiguo) };
+      // Con vencimiento pero sin fecha de corte no es el archivo el que calla.
+      if (!conEdad && !vencimiento && redondear(f.valor) > 0) {
+        sinDatos.cantidad += 1;
+        sinDatos.saldo += f.valor;
+        sinDatos.terceros.add(clave);
+        continue;
+      }
     }
+    if (redondear(f.valor) > 0 || obligacion) conSaldoMedidas += 1;
     if (!obligacion) continue;
-    const clave = f.nitCanonico ?? claveSinNit(texto(f.datos.nombre)) ?? `fila:${f.filaNum}`;
     const tercero = porTercero.get(clave) ?? { clave, nombre: texto(f.datos.nombre), cantidad: 0, saldo: 0, diasMaximo: null, obligaciones: [] };
     tercero.cantidad += 1;
     tercero.saldo = redondear(tercero.saldo + obligacion.valor);
@@ -315,6 +332,7 @@ export function obligacionesConMasDe(filas: readonly FilaReporteTercero[], fecha
     saldo,
     terceros,
     sinMedir: { cantidad: sinMedir.cantidad, saldo: redondear(sinMedir.saldo), rangos: [...sinMedir.rangos] },
+    sinDatos: { cantidad: sinDatos.cantidad, terceros: sinDatos.terceros.size, saldo: redondear(sinDatos.saldo), todo: sinDatos.cantidad > 0 && conSaldoMedidas === 0 },
   };
 }
 

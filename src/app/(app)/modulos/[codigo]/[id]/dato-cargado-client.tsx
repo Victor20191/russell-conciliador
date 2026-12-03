@@ -267,7 +267,7 @@ import {
   type HijoModuloSinCuenta,
   type ResumenMarcas,
 } from "@/lib/modulos/marcas-cruce";
-import type { ObligacionesAntiguasComentadas } from "@/lib/modulos/cartera/comentarios-obligaciones";
+import { haySaldoSinMedir, type ObligacionesAntiguasComentadas } from "@/lib/modulos/cartera/comentarios-obligaciones";
 import { MAX_JUSTIFICACION_DESBLOQUEO, MIN_JUSTIFICACION_DESBLOQUEO } from "@/lib/conciliacion/cuentas-bloqueo";
 import { useAnunciarPestanaAyuda } from "@/components/ayuda/contexto";
 import type { TabCargue } from "./tabs";
@@ -758,6 +758,8 @@ export default function DatoCargadoClient({
   const alertas = filasNovedad.size + (novedades.tercero?.total ?? 0);
   // Aparte y en azul claro: la alerta de obligaciones vencidas informa, no hay que resolverla.
   const obligacionesSinComentario = novedades.obligacionesAntiguas ? novedades.obligacionesAntiguas.terceros.length - novedades.obligacionesAntiguas.atendidos : 0;
+  // Sin terceros en la lista, el saldo que no se pudo medir es el único aviso de que hay algo que leer.
+  const soloSaldoSinMedir = !!novedades.obligacionesAntiguas && novedades.obligacionesAntiguas.terceros.length === 0 && haySaldoSinMedir(novedades.obligacionesAntiguas);
   const tabs: TabId[] = [
     "consolidado",
     "detalle",
@@ -875,6 +877,9 @@ export default function DatoCargadoClient({
                 <span title="Terceros con obligaciones vencidas sin comentario (no impiden cerrar)" className="ml-1 rounded-full bg-info-100 px-1.5 text-[10px] font-bold text-info-700">
                   {obligacionesSinComentario.toLocaleString("es-CO")}
                 </span>
+              )}
+              {t === "novedades" && soloSaldoSinMedir && (
+                <span title="Obligaciones vencidas: hay saldo que no se pudo medir (no impide cerrar)" className="ml-1 rounded-full bg-info-100 px-1.5 text-[10px] font-bold text-info-700">1</span>
               )}
               {t === "versiones" && <span className="ml-1.5 rounded-full bg-ink-100 px-1.5 text-[10px] font-bold text-ink-600">{versiones.length}</span>}
             </button>
@@ -5210,7 +5215,7 @@ function NovedadesTab({
       {novedades.nomina ? (
         <NovedadesNominaPanel v={novedades.nomina} />
       ) : novedades.tercero ? (
-        <ValidacionesTerceroPanel validaciones={novedades.tercero} sinBalanceTerceros={novedades.sinBalanceTerceros} />
+        <ValidacionesTerceroPanel validaciones={novedades.tercero} sinBalanceTerceros={novedades.sinBalanceTerceros} sinEdades={novedades.obligacionesAntiguas?.sinDatos.todo === true} />
       ) : (
         <>
       <Card className="p-4">

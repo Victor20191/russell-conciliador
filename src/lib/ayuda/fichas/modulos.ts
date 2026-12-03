@@ -1093,7 +1093,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
                 aplica: porTercero,
                 condiciones: [
                   "Es una alerta informativa: no exige nada y no impide cerrar la conciliación.",
-                  "Un rango de edad que empieza antes de esos días y sigue después se informa como saldo que no se pudo medir.",
+                  "«No se pudo medir» avisa del saldo que no se puede comparar con esos días: las filas sin vencimiento, días vencidos ni rangos de edad, y los rangos que empiezan antes de esos días y siguen después. Si el archivo no trae con qué medir ninguna fila, lo dice. No impide cerrar.",
                   "Con la conciliación en firme se ve con los días que regían al cerrarla, aunque la ficha del cliente cambie.",
                 ],
               },

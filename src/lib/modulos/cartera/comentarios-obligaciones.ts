@@ -54,6 +54,9 @@ export type ObligacionesAntiguasComentadas = Omit<ObligacionesAntiguas, "tercero
 /** ¿El tercero ya tiene algo escrito? */
 export const estaAtendido = (t: Pick<TerceroObligacionesComentado, "comentario" | "marcas">): boolean => t.comentario != null || t.marcas.length > 0;
 
+/** ¿Hay saldo que no se pudo medir? (por el rango de edad o porque el archivo no trae con qué). */
+export const haySaldoSinMedir = (o: Pick<ObligacionesAntiguas, "sinMedir" | "sinDatos">): boolean => o.sinMedir.cantidad > 0 || o.sinDatos.cantidad > 0;
+
 /** Pega a cada tercero su comentario y sus marcas. Los comentarios de terceros que ya no están no se muestran. */
 export function anotarObligacionesConComentarios(
   obligaciones: ObligacionesAntiguas,
