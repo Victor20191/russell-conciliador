@@ -1055,6 +1055,9 @@ function ClasesTab({ sums, balanced, diffCuadre, umbrales }: { sums: Sums; balan
   );
 }
 
+/** Validaciones que se cuentan como alerta pero no piden nada: cuadre de movimientos del período. */
+const VALIDACION_INFORMA = new Set(["V5"]);
+
 function ValidationsTab({ validations }: { validations: Validation[] }) {
   const { filaSeleccionada, onClickFila, onDoubleClickFila } = useSeleccionFilaTabla();
   return (
@@ -1074,8 +1077,8 @@ function ValidationsTab({ validations }: { validations: Validation[] }) {
                 <td className="px-4 py-2.5 font-medium text-ink-800">{v.rule}</td>
                 <td className="px-4 py-2.5">
                   {v.status === "ok" ? <Chip label="OK" tone="ok" />
-                    : v.status === "info" ? <Chip label={`${v.count ?? ""} ${v.count === 1 ? "informativa" : "informativas"}`} tone="ink" />
-                    : <Chip label={`${v.count ?? ""} ${v.count === 1 ? "alerta" : "alertas"}`} tone="warn" />}
+                    : v.status === "info" ? <Chip label={`${v.count ?? ""} ${v.count === 1 ? "informativa" : "informativas"}`} tone="info" />
+                    : <Chip label={`${v.count ?? ""} ${v.count === 1 ? "alerta" : "alertas"}`} tone={VALIDACION_INFORMA.has(v.id) ? "info" : "warn"} />}
                 </td>
                 <td className="px-4 py-2.5 text-ink-500">{v.detail}</td>
               </tr>

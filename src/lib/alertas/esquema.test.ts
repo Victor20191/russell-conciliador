@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Alerta } from "@/components/alerta";
+import { alertaPideAccion } from "@/lib/balance/alerta-borrador";
+import { UMBRALES_ALERTAS_DEFECTO } from "@/lib/balance/umbrales-alertas";
 import { IconoDiferencia } from "@/components/diferencias";
 import { EfectoCarga, ROTULO_EFECTO_CARGA, type EfectoEnCarga } from "@/components/efecto-carga";
 import { LeyendaAlertas } from "@/components/leyenda-alertas";
@@ -82,5 +84,12 @@ describe("esquema de colores de las alertas", () => {
   it("el «!» de los cruces es ámbar si exige marca y azul claro si no", () => {
     expect(renderToStaticMarkup(createElement(IconoDiferencia, {}))).toContain("text-warn-500");
     expect(renderToStaticMarkup(createElement(IconoDiferencia, { exigeMarca: false }))).toContain("text-info-500");
+  });
+
+  it("en el borrador de balance solo piden acción la agrupadora descuadrada y la reubicación", () => {
+    const fila = (x: object) => ({ filaNum: 1, tipoFila: "descuadre", descuadre: null, saldoInicial: 0, debitos: -900_000, creditos: 0, saldoFinal: 5_000_000, hijos: [], ...x }) as never;
+    expect(alertaPideAccion(fila({}), UMBRALES_ALERTAS_DEFECTO, new Set())).toBe(false);
+    expect(alertaPideAccion(fila({ tipoFila: "agrupadora", descuadre: 5_000 }), UMBRALES_ALERTAS_DEFECTO, new Set())).toBe(true);
+    expect(alertaPideAccion(fila({}), UMBRALES_ALERTAS_DEFECTO, new Set([1]))).toBe(true);
   });
 });

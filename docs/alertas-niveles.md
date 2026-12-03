@@ -37,7 +37,7 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 | Naturaleza contraria sin OK | acción |
 | Balance abierto para corregirlo | acción |
 | Comentario de aprobación ya escrito | resuelta |
-| Cuentas obligatorias sin terceros, diferencia por debajo del umbral, diagnóstico, cuentas repetidas entre partes, Régimen Simple, excepción sin terceros | informativa |
+| Control por cuenta, signo contrario en movimientos, agrupadora manual sin movimientos, cuadre de movimientos del período, cuentas obligatorias sin terceros, diferencia por debajo del umbral, diagnóstico, cuentas repetidas entre partes, Régimen Simple, excepción sin terceros | informativa |
 
 ### Módulos
 

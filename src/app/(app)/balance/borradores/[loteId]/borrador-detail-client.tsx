@@ -74,6 +74,7 @@ import {
 } from "@/lib/balance/comentarios-descuadre";
 import {
   esAlertaNodo,
+  alertaPideAccion,
   estadoValidacionBorrador,
 } from "@/lib/balance/alerta-borrador";
 import {
@@ -3543,12 +3544,12 @@ function ArbolTabla({ arbol, riesgosPorFila, onReclasificar, onGestionarAgrupado
             )}
             {esAgrupadora && n.tipoFilaForzado === "agrupadora" && !hasHijos && (
               <span title="La decisión manual se conserva. Si permanece vacía al cargar el balance oficial, su propio saldo se tratará como movimiento para evitar que se pierda dinero.">
-                <Chip label="Agrupadora manual sin movimientos" tone="warn" />
+                <Chip label="Agrupadora manual sin movimientos" tone="info" />
               </span>
             )}
             {magnitudContraria && (
               <span
-                className={`rounded px-1.5 py-0.5 text-[10.5px] ${magnitudAcc ? "border border-warn-300 bg-warn-50 font-semibold text-warn-700" : "border border-info-300 bg-info-100 font-medium text-info-700"}`}
+                className={`rounded px-1.5 py-0.5 text-[10.5px] ${magnitudAcc ? "border border-info-500 bg-info-100 font-semibold text-info-700" : "border border-info-300 bg-info-100 font-medium text-info-700"}`}
                 title={`Vino con signo CONTRARIO al dominante de su columna y se subió en negativo (déb ${fmt(n.debitos)} / créd ${fmt(n.creditos)}). Alerta de MAGNITUD: el saldo es correcto; verifica que la naturaleza de la cuenta sea la esperada.`}
               >
                 ± magnitud
@@ -3783,7 +3784,7 @@ function celdaValidacionBorrador(
 ): ReactNode {
   const estado = estadoValidacionBorrador(nodo, umbrales, riesgos);
   if (estado === "ok") return <Chip label="OK" tone="ok" />;
-  if (estado === "alerta") return <Chip label="Alerta" tone="warn" />;
+  if (estado === "alerta") return <Chip label="Alerta" tone={alertaPideAccion(nodo, umbrales, riesgos) ? "warn" : "info"} />;
   if (estado === "informativa") {
     return (
       <span className="inline-flex items-center rounded border border-info-300 bg-info-100 px-1.5 py-0.5 text-[10px] font-medium text-info-700">

@@ -321,7 +321,7 @@ export const FICHA_BALANCE_DETALLE: FichaAyuda = {
             {
               nombre: "Tabla de validaciones",
               queHace:
-                "Cada regla con su estado («OK», «N alerta(s)» o «N informativa(s)») y su detalle. Las variaciones mayores al 25 % solo informan.",
+                "Cada regla con su estado («OK», «N alerta(s)» o «N informativa(s)») y su detalle. Las variaciones mayores al 25 % solo informan; el cuadre de movimientos cuenta como alerta, pero va en azul claro porque no pide nada.",
               regla: REGLAS.verBalance,
             },
           ],

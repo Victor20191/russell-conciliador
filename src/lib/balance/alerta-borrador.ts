@@ -36,6 +36,15 @@ export function esAlertaNodo(n: NodoBorrador, umbrales: UmbralesAlertas): boolea
   return esMagnitudAccionable(n.debitos) || esMagnitudAccionable(n.creditos);
 }
 
+/**
+ * ¿La alerta de la fila pide algo aquí mismo (ámbar)? Sí la reubicación entre clases por justificar y la
+ * agrupadora que no cuadra con su desglose, que se comenta. El control por cuenta, el signo contrario y la
+ * agrupadora manual sin movimientos solo informan (azul claro), aunque sigan en el filtro «Alertas».
+ */
+export function alertaPideAccion(n: NodoBorrador, umbrales: UmbralesAlertas, riesgos: { has(filaNum: number): boolean }): boolean {
+  return esDescuadreAccionable(n.descuadre, umbrales) || riesgos.has(n.filaNum);
+}
+
 export type EstadoValidacionBorrador = Exclude<FiltroValidacionDetalle, "todas"> | "informativa" | "vacia";
 
 /** Replica lo que pinta la columna Validación del borrador. */

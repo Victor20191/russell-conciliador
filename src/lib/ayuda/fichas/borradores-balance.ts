@@ -198,6 +198,11 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
       significado:
         "Estado de la partida doble y de la ecuación: diferencia cero; por debajo del umbral de descuadre, informativa (no bloquea la carga); o desde el umbral, alerta (bloquea la carga hasta comentarla).",
     },
+    {
+      etiqueta: "Alerta (columna Validación)",
+      significado:
+        "En ámbar si pide algo: una agrupadora que no cuadra con su desglose o una reubicación por justificar. En azul claro si solo informa: control por cuenta, signo contrario en movimientos o agrupadora manual sin movimientos.",
+    },
     { etiqueta: "Omitida · no cuenta", significado: "Fila que quedó fuera del cálculo." },
     { etiqueta: "Clase cruzada", significado: "Cuenta reubicada a otra clase contable; necesita justificación." },
     { etiqueta: "Subtotal duplicado · no se carga", significado: "Subtotal del archivo que repite lo que ya suman sus cuentas." },
