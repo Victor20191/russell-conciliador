@@ -71,8 +71,8 @@ export default function TercerosClient({ arbol, resumen, fuenteTercero, gruposCo
       <StatCard label="Incompletas" value={fmtNum(resumen.incompletas)} tone={resumen.incompletas ? "err" : "ok"} />
       <StatCard label="Saldo balance / Σ terceros" value={`${fmt(resumen.saldoBalance)} / ${fmt(resumen.saldoTercero)}`} tone={Math.abs(resumen.saldoBalance - resumen.saldoTercero) > 0.01 ? "warn" : "blue"} valueClassName="text-[14px]" />
     </div>
-    {resumen.sinDetalleObligatorio > 0 && <p className="mb-4 flex items-start gap-2 rounded-md border border-err-300 bg-err-100 px-3 py-2 text-[12px] text-err-700">
-      <Icon name="warn" size={13} className="mt-0.5 shrink-0" />
+    {resumen.sinDetalleObligatorio > 0 && <p className="mb-4 flex items-start gap-2 rounded-md border border-info-300 bg-info-100 px-3 py-2 text-[12px] text-info-700">
+      <Icon name="info" size={13} className="mt-0.5 shrink-0" />
       <span><span className="font-semibold">{fmtNum(resumen.sinDetalleObligatorio)} cuenta(s) de {PREFIJOS_TERCERO_OBLIGATORIO.join(", ")} con saldo o movimiento no traen terceros.</span> En esas cuentas el detalle por tercero es obligatorio: usa «Solo con diferencia» para verlas y revisa si el archivo las trae desagregadas.</span>
     </p>}
     {/* Espejo de las pestañas del balance: «Ver por terceros» es la activa y «Detalle por niveles»

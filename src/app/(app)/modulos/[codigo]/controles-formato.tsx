@@ -12,6 +12,8 @@ const TONO: Record<EstadoControlFormato, string> = {
   descuadre: "border-info-200 bg-info-50 text-info-700",
   no_validado: "border-ink-150 bg-ink-50 text-ink-600",
 };
+/** Documentos y edades: el descuadre pide un comentario para cerrar (ámbar). El de cuenta solo informa. */
+const TONO_COMENTARIO: Record<EstadoControlFormato, string> = { ...TONO, descuadre: "border-warn-300 bg-warn-50 text-warn-700" };
 const VEREDICTO: Record<EstadoControlFormato, string> = {
   cuadra: "cuadra",
   descuadre: "no coincide",
@@ -57,7 +59,7 @@ export function ControlesFormato({
       )}
 
       {docs && (
-        <div className={`rounded-md border px-3 py-2 text-[12px] ${TONO[docs.estado]}`}>
+        <div className={`rounded-md border px-3 py-2 text-[12px] ${TONO_COMENTARIO[docs.estado]}`}>
           <span className="font-semibold">Documentos vs subtotal del cliente — {VEREDICTO[docs.estado]}:</span>{" "}
           {docs.estado === "no_validado" ? (
             docs.motivo
@@ -173,7 +175,7 @@ export function ControlesFormato({
       )}
 
       {edades && (
-        <div className={`rounded-md border px-3 py-2 text-[12px] ${TONO[edades.estado]}`}>
+        <div className={`rounded-md border px-3 py-2 text-[12px] ${TONO_COMENTARIO[edades.estado]}`}>
           <span className="font-semibold">Edades vs total — {VEREDICTO[edades.estado]}:</span>{" "}
           {edades.estado !== "no_validado" && edades.saldoEnPrimeraFila && (
             <>el archivo trae el saldo de cada cliente solo en su primera fila, así que se compara contra las edades de todos sus documentos: </>

@@ -22,14 +22,14 @@ import {
 } from "@/lib/modulos/comentarios-alertas";
 
 const CHIP: Record<EstadoComentarioAlerta, { label: string; tone: "ok" | "warn" | "err" }> = {
-  pendiente: { label: "Falta comentario", tone: "err" },
+  pendiente: { label: "Falta comentario", tone: "warn" },
   por_revisar: { label: "Por revisar", tone: "warn" },
   comentada: { label: "Comentada", tone: "ok" },
 };
 
 /** Los mismos estados cuando el comentario es la aprobación del senior. */
 const CHIP_APROBACION: Record<EstadoComentarioAlerta, { label: string; tone: "ok" | "warn" | "err" }> = {
-  pendiente: { label: "Falta aprobación del Senior", tone: "err" },
+  pendiente: { label: "Falta aprobación del Senior", tone: "warn" },
   por_revisar: { label: "Aprobación por revisar", tone: "warn" },
   comentada: { label: "Aprobada", tone: "ok" },
 };
@@ -65,7 +65,7 @@ export function ComentariosAlertasCard({
         Cada tipo de alerta del cargue necesita un comentario de al menos {MIN_COMENTARIO_ALERTA} caracteres para poder cerrar la conciliación.
         {hayAprobaciones && " Las que piden aprobación del Senior solo las aprueba, con su comentario, un senior o gerente asignado al cliente."}
         {faltan > 0
-          ? <> Faltan <b className="text-err-700">{faltan}</b>.</>
+          ? <> Faltan <b className="text-warn-700">{faltan}</b>.</>
           : <span className="text-ok-700"> Todas están comentadas.</span>}
       </p>
       <ul className="flex flex-col divide-y divide-ink-100 rounded-md border border-ink-150">

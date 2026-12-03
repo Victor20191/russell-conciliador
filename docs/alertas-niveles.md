@@ -33,12 +33,11 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 | Alerta | Nivel |
 |---|---|
 | Cambios sin guardar, cliente sin asignar, versión cerrada del mismo corte, lectura rechazada | bloquea |
-| Cuentas obligatorias sin terceros en el archivo | bloquea |
 | Descuadre por comentar, manipulaciones por justificar, reubicación entre clases, advertencia del archivo fuente | acción |
 | Naturaleza contraria sin OK | acción |
 | Balance abierto para corregirlo | acción |
 | Comentario de aprobación ya escrito | resuelta |
-| Diferencia por debajo del umbral, diagnóstico, cuentas repetidas entre partes, Régimen Simple, excepción sin terceros | informativa |
+| Cuentas obligatorias sin terceros, diferencia por debajo del umbral, diagnóstico, cuentas repetidas entre partes, Régimen Simple, excepción sin terceros | informativa |
 
 ### Módulos
 
@@ -47,7 +46,7 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 | Reporte con documentos repetidos, lectura pendiente, verificaciones sin responder (rótulo de la carga) | bloquea |
 | Archivo sin patrón o sin formato propio, valor con IVA sin confirmar | bloquea |
 | ¿Signo contrario? (hay que recargar o revisar el archivo) | bloquea |
-| Marcas pendientes, obligaciones de más de 360 días, vencimiento imposible, cédula con varios nombres | acción |
+| Marcas pendientes, obligaciones de más de 360 días, vencimiento imposible, cédula con varios nombres, documentos o edades que no cuadran con el total del cliente, fechas y saldos por comentar | acción |
 | Negativos y alertas de costo, si el módulo exige comentario; depreciación sin costo | acción |
 | Los mismos, si no exige comentario | informativa |
 | Filas excluidas, filas que parecen total, ítems ya cargados, total ≠ cantidad × unitario, control del archivo que no cuadra, subtotales, aviso de columna doble o de hojas | informativa |

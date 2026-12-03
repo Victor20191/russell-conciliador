@@ -4213,7 +4213,7 @@ function TablaCedulaActivos({
                             : "No exige marca."
                         }`}
                       >
-                        <Chip label="Revisar columnas" tone="warn" />
+                        <Chip label="Revisar columnas" tone={f.requiereMarca ? "warn" : "info"} />
                       </span>
                     )}
                     {(f.noModular !== 0 || f.noModularModulo !== 0) && (
