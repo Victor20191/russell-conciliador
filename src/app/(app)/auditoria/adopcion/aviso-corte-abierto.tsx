@@ -14,6 +14,9 @@ const dia = (instante: Date) => fmtCalendarDate(instante.toISOString().slice(0, 
  * descargar» y «Enviar a la lista»; se acepta y entonces aparece el reporte.
  */
 export function AvisoCorteAbierto({ aviso }: { aviso: CorteAbierto }) {
+  const primero = dia(aviso.anterior.desde);
+  const ultimo = dia(aviso.anterior.hasta);
+  const unDia = primero === ultimo;
   return (
     <div className="flex flex-col gap-3 text-[13px] leading-relaxed text-ink-700">
       <p
@@ -26,13 +29,11 @@ export function AvisoCorteAbierto({ aviso }: { aviso: CorteAbierto }) {
         </span>
       </p>
       <p>
-        Las cifras llegan hasta el <strong>{fmtDateTime(aviso.corte)}</strong>. Para que la comparación sea pareja, el
-        período anterior (
-        <strong>
-          {dia(aviso.anterior.desde)} al {dia(aviso.anterior.hasta)}
-        </strong>
-        ) también se mide solo hasta la misma hora de su último día: <strong>{fmtDateTime(aviso.anterior.corte)}</strong>.
-        Por eso el período anterior puede mostrar menos operaciones que el tablero, que cuenta sus días completos.
+        Las cifras llegan hasta el <strong>{fmtDateTime(aviso.corte)}</strong>. Para que la comparación sea pareja,{" "}
+        {unDia ? "el día anterior" : "el período anterior"} (<strong>{unDia ? ultimo : `${primero} al ${ultimo}`}</strong>)
+        también se mide solo hasta la misma hora{unDia ? "" : " de su último día"}:{" "}
+        <strong>{fmtDateTime(aviso.anterior.corte)}</strong>. Por eso {unDia ? "ese día" : "el período anterior"} puede
+        mostrar menos operaciones que el tablero, que cuenta {unDia ? "el día completo" : "sus días completos"}.
       </p>
       <p className="text-[12px] text-ink-500">
         Para comparar períodos completos, elige uno que ya haya terminado; si ya terminó, vuelve a generarlo con

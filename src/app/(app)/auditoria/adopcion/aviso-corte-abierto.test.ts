@@ -17,4 +17,13 @@ describe("aviso del corte antes de ver el reporte", () => {
     expect(html).toContain("24/Nov/2026 10:28 a. m.");
     expect(html).toContain("que cuenta sus días completos");
   });
+
+  it("con un solo día («Hoy») habla del día anterior, sin repetir la fecha como rango", () => {
+    const aviso = corteAbiertoDelReporte({ desde: "2026-12-03", hasta: "2026-12-03", generadoEn: "2026-12-03T22:47:00.000Z" });
+    const html = renderToStaticMarkup(createElement(AvisoCorteAbierto, { aviso: aviso! }));
+    expect(html).toContain("el día anterior (<strong>02/Dic/2026</strong>)");
+    expect(html).toContain("02/Dic/2026 5:47 p. m.");
+    expect(html).not.toContain("02/Dic/2026 al 02/Dic/2026");
+    expect(html).not.toContain("último día");
+  });
 });

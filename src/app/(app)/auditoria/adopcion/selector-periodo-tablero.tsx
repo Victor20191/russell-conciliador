@@ -7,17 +7,17 @@
 
 import { useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ultimosDias } from "@/lib/auditoria/reporte-ejecutivo/periodo-sugerido";
+import { DIAS_TABLERO_POR_DEFECTO, ultimosDias } from "@/lib/auditoria/reporte-ejecutivo/periodo-sugerido";
 import { leerRangoElegido } from "@/lib/auditoria/reporte-ejecutivo/rango";
 
 export type PeriodoIndicadores = {
   /** AAAA-MM-DD del período que muestran hoy los indicadores. */
   desde: string;
   hasta: string;
-  /** true si viene de la URL; false si es el período por defecto (últimos 30 días). */
+  /** true si viene de la URL; false si es el período por defecto (últimos 7 días). */
   elegido: boolean;
   /**
-   * «Hoy» del servidor, con el que se calcularon los últimos 30 días por defecto.
+   * «Hoy» en Colombia según el servidor, con el que se calculó el período por defecto.
    * Los atajos parten de aquí (y no del reloj del navegador) para coincidir con él.
    */
   hoy: string;
@@ -25,7 +25,7 @@ export type PeriodoIndicadores = {
   aviso?: string | null;
 };
 
-const ATAJOS = [
+const ATAJOS_ULTIMOS = [
   ["7 días", 7],
   ["15 días", 15],
   ["30 días", 30],
@@ -69,35 +69,39 @@ export function SelectorPeriodoTablero({ periodo }: { periodo: PeriodoIndicadore
 
   const sinCambios = desde === periodo.desde && hasta === periodo.hasta;
 
+  const atajo = (etiqueta: string, dias: number, nombre: string) => {
+    const rango = ultimosDias(periodo.hoy, dias);
+    const activo = rango.desde === periodo.desde && rango.hasta === periodo.hasta;
+    return (
+      <button
+        key={etiqueta}
+        type="button"
+        aria-pressed={activo}
+        aria-label={nombre}
+        disabled={cargando}
+        className={activo ? BTN_ATAJO_ACTIVO : BTN_ATAJO}
+        // El período por defecto no se fija en la URL: así mañana sigue siendo «los últimos 7 días».
+        onClick={() => {
+          if (dias !== DIAS_TABLERO_POR_DEFECTO) return aplicar(rango);
+          setDesde(rango.desde);
+          setHasta(rango.hasta);
+          ir(null);
+        }}
+      >
+        {etiqueta}
+      </button>
+    );
+  };
+
   return (
     <div className="flex flex-col items-start gap-1.5 lg:items-end">
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Período de los indicadores">
         <span className="mr-1.5 text-[11.5px] font-semibold text-ink-600">Período</span>
+        {/* «Hoy» va aparte: no se lee «Últimos: hoy». */}
+        {atajo("Hoy", 1, "Hoy")}
         {/* «Últimos» deja claro que los atajos terminan hoy: «Últimos: 7 días». */}
         <span className="text-[11.5px] text-ink-600">Últimos:</span>
-        {ATAJOS.map(([etiqueta, dias]) => {
-          const rango = ultimosDias(periodo.hoy, dias);
-          const activo = rango.desde === periodo.desde && rango.hasta === periodo.hasta;
-          return (
-            <button
-              key={etiqueta}
-              type="button"
-              aria-pressed={activo}
-              aria-label={`Últimos ${etiqueta}`}
-              disabled={cargando}
-              className={activo ? BTN_ATAJO_ACTIVO : BTN_ATAJO}
-              // Los 30 días son la vista por defecto: se vuelve a ella en vez de fijarla en la URL.
-              onClick={() => {
-                if (dias !== 30) return aplicar(rango);
-                setDesde(rango.desde);
-                setHasta(rango.hasta);
-                ir(null);
-              }}
-            >
-              {etiqueta}
-            </button>
-          );
-        })}
+        {ATAJOS_ULTIMOS.map(([etiqueta, dias]) => atajo(etiqueta, dias, `Últimos ${etiqueta}`))}
         {/* Separa los atajos del rango que se escribe a mano. */}
         <span aria-hidden className="mx-1.5 h-5 w-px bg-ink-300" />
         <label className="flex items-center gap-1 text-[11.5px] text-ink-600">

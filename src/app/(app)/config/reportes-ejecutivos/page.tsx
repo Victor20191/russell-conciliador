@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { PageHeader } from "@/components/ui";
+import { fechaColombiaISO } from "@/lib/fecha-hora";
 import { fmtNum } from "@/lib/format";
 import { leerRangoElegido, parseRangoReporte } from "@/lib/auditoria/reporte-ejecutivo/rango";
 import { requireReporteEjecutivo } from "@/lib/rbac/reporte-ejecutivo";
@@ -31,7 +32,7 @@ import { construirComparativoUso, construirUsoComparable } from "@/lib/auditoria
 import { construirCostosIAReporte } from "@/lib/auditoria/reporte-ejecutivo/costos-ia-servidor";
 import { construirTicketsAtendidosReporte } from "@/lib/auditoria/reporte-ejecutivo/tickets-atendidos-servidor";
 import { vistaTicketsAtendidos } from "@/lib/auditoria/reporte-ejecutivo/tickets-atendidos";
-import { ultimosDias } from "@/lib/auditoria/reporte-ejecutivo/periodo-sugerido";
+import { DIAS_TABLERO_POR_DEFECTO, ultimosDias } from "@/lib/auditoria/reporte-ejecutivo/periodo-sugerido";
 import {
   actorUnificado,
   aliasDeActores,
@@ -60,13 +61,6 @@ export const maxDuration = 300;
 const MAX_EVENTOS = 25_000;
 const ETIQUETA_MODULO = new Map<string, string>(MODULOS_PLATAFORMA.map((m) => [m.key, m.label]));
 
-function aYYYYMMDD(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 export default async function ReportesEjecutivosPage({
   searchParams,
 }: {
@@ -75,13 +69,15 @@ export default async function ReportesEjecutivosPage({
   await requireReporteEjecutivo();
 
   // Período de TODA la página: el que se elige arriba, junto al título
-  // (`?desde=…&hasta=…`) o, si no se eligió o no sirve, los últimos 30 días. Manda
+  // (`?desde=…&hasta=…`) o, si no se eligió o no sirve, los últimos 7 días. Manda
   // sobre los indicadores, las novedades, los tickets y el reporte que se genere,
   // y se convierte a instantes con la misma regla que el generador
   // (`parseRangoReporte`), así que el tablero y el PDF miden lo mismo.
   const ahora = new Date();
   const elegido = leerRangoElegido(await searchParams);
-  const porDefecto = ultimosDias(aYYYYMMDD(ahora), 30);
+  // «Hoy» es el de Colombia, no el de la zona del servidor.
+  const hoy = fechaColombiaISO(ahora);
+  const porDefecto = ultimosDias(hoy, DIAS_TABLERO_POR_DEFECTO);
   const tableroDesde = elegido.estado === "valido" ? elegido.desdeTexto : porDefecto.desde;
   const tableroHasta = elegido.estado === "valido" ? elegido.hastaTexto : porDefecto.hasta;
   const { desde, hasta } =
@@ -344,10 +340,10 @@ export default async function ReportesEjecutivosPage({
     desde: tableroDesde,
     hasta: tableroHasta,
     elegido: elegido.estado === "valido",
-    hoy: aYYYYMMDD(ahora),
+    hoy,
     aviso:
       elegido.estado === "invalido"
-        ? `${elegido.motivo} Se muestran los últimos 30 días.`
+        ? `${elegido.motivo} Se muestran los últimos ${DIAS_TABLERO_POR_DEFECTO} días.`
         : eventosRaw.length >= MAX_EVENTOS
           ? `El período tiene más de ${fmtNum(MAX_EVENTOS)} registros y las cifras quedan incompletas. Acorta el rango.`
           : null,
