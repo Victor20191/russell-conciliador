@@ -10,7 +10,7 @@ import { totalesPorArchivo } from "@/lib/modulos/reparto-archivos-servidor";
 import { fmtDate, fmtDateTime, fmtHora12 } from "@/lib/format";
 import { ESTADO_CIERRE_FIRME } from "@/lib/conciliacion/cuentas-bloqueo";
 import { agruparCargasModuloPorCliente } from "@/lib/modulos/versiones";
-import { leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
+import { opcionesQueTrae, queTraeDelCargue } from "@/lib/modulos/que-trae";
 import ModulosDatosClient, { type GrupoClienteRow } from "./modulos-datos-client";
 import { PestanasModulo } from "./pestanas-modulo";
 
@@ -59,6 +59,7 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
         cargadoPor: true,
         loteId: true,
         contenidoArchivos: true,
+        formatosCartera: true,
       },
     }),
     moduloCodigo === "INV"
@@ -67,14 +68,14 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
         })
       : Promise.resolve(0),
   ]);
-  // Qué trae cada archivo del cargue (Ingresos): se rotula en la lista de archivos del período.
-  const contenidoPorEncabezado = new Map(cargados.map((c) => [c.id, { loteId: c.loteId, contenidos: leerContenidoArchivos(c.contenidoArchivos) }]));
+  // Qué trae cada archivo del cargue: se rotula en la lista de archivos del período.
+  const queTraePorEncabezado = new Map(cargados.map((c) => [c.id, { loteId: c.loteId, queTrae: queTraeDelCargue(descriptor, c) }]));
   const clientePorId = new Map(clientes.map((c) => [c.id, c]));
 
   // Conteo de comentarios por dato cargado (encabezado), más los alcances de la
   // eliminación: perfiles de formato aprendidos y marcas del cruce que caerían con
   // el período o con el cliente. Solo alimentan los conteos del modal.
-  const [comentCargados, perfilesPorCliente, marcasPorPeriodo, cierresEnFirme, autorizacionEliminar, autorizacionCrear, autorizacionPatrones] = await Promise.all([
+  const [comentCargados, perfilesPorCliente, marcasPorPeriodo, cierresEnFirme, autorizacionEliminar, autorizacionCrear, autorizacionEditar, autorizacionPatrones] = await Promise.all([
     prisma.comment.groupBy({ by: ["entityId"], where: { entityType: "modulos_datos", entityId: { in: cargados.map((c) => c.id) } }, _count: { _all: true } }),
     prisma.perfilCargaModulo.groupBy({ by: ["clienteId"], where: { moduloCodigo, ...filtroCliente }, _count: { _all: true } }),
     prisma.marcaCruceModulo.groupBy({ by: ["clienteId", "periodo"], where: { moduloCodigo, ...filtroCliente }, _count: { _all: true } }),
@@ -90,6 +91,8 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
     authorizePermiso("modulos_datos:eliminar"),
     // Pestaña «Borradores»: mismo permiso que su pantalla.
     authorizePermiso("modulos_datos:crear"),
+    // Declarar qué trae un archivo ya cargado: la acción revalida permiso y alcance.
+    authorizePermiso("modulos_datos:editar"),
     // Crear y aprobar patrones de archivo (Administrador).
     authorizePermiso("perfiles_carga:administrar"),
   ]);
@@ -160,8 +163,8 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
       archivoNombre: p.archivoNombre,
       hoja: p.hoja,
       observaciones: p.observaciones,
-      loteId: contenidoPorEncabezado.get(p.id)?.loteId ?? null,
-      contenidoArchivos: contenidoPorEncabezado.get(p.id)?.contenidos ?? null,
+      loteId: queTraePorEncabezado.get(p.id)?.loteId ?? null,
+      queTrae: queTraePorEncabezado.get(p.id)?.queTrae ?? [],
       origen: p.origen,
       leidoCon: leidoPorEncabezado.get(p.id) ?? null,
       totalesArchivos: totalesArchivos.get(p.id) ?? null,
@@ -202,6 +205,7 @@ export default async function ModuloDatosPage({ params }: { params: Promise<{ co
         gruposCargados={filasCargados}
         puedeCrear={autorizacionCrear.ok}
         puedeEliminar={autorizacionEliminar.ok}
+        puedeDeclararQueTrae={autorizacionEditar.ok && opcionesQueTrae(descriptor).length > 0}
         puedeAdministrarPatrones={autorizacionPatrones.ok}
       />
     </div>

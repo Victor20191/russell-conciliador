@@ -67,7 +67,8 @@ import { aCeldaMuestra, textoCeldaMuestra, vistaAnalisisHoja, type CeldaMuestra 
 import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
 import { mapeoDeCarga, respuestasCargaDeFormulario, type RespuestasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { datosCorreccionDeLote, lecturaParaCorregir } from "@/lib/modulos/correccion-lectura";
-import { esContenidoActivos, INFO_CONTENIDO_ACTIVOS } from "@/lib/modulos/activos/contenido-archivo";
+import { esContenidoActivos, INFO_CONTENIDO_ACTIVOS, leerContenidoActivosDeLote } from "@/lib/modulos/activos/contenido-archivo";
+import { guardaQueTrae, leerQueTrae } from "@/lib/modulos/que-trae";
 import {
   agregarContenidoArchivo,
   detalleAuditoriaContenido,
@@ -2594,6 +2595,8 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
     if (!descriptor) return { ok: false, message: "Módulo no soportado." };
     // Ingresos: qué traía el archivo y si su signo se invirtió (lo dejó la lectura en el lote).
     const signoContenidoLote = descriptor.confirmarContenidoEnCarga ? leerContenidoDeLote(lote.specJson) : null;
+    // Activos fijos: si el archivo traía costo, depreciación o las dos cosas.
+    const contenidoActivosLote = descriptor.confirmarContenidoActivosEnCarga ? leerContenidoActivosDeLote(lote.specJson) : null;
     // Nómina: cómo se agrupan los conceptos del Consolidado (lo respondió el analista al leer). Un
     // lote anterior a la pregunta toma la de por defecto entre lo que su mapeo trae.
     const agruparPorLote: AgruparPorNomina | null = descriptor.consolidado ? agruparPorDeLote(lote.specJson) : null;
@@ -2863,12 +2866,12 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
         clavesNuevas,
         clavesExistentes,
       });
-      // Ingresos: qué trae ESTE archivo, para la lista por archivo del cargue.
-      const entradaContenido: ContenidoArchivoCargue | null = descriptor.confirmarContenidoEnCarga
+      // Ingresos y Activos fijos: qué trae ESTE archivo, para la lista por archivo del cargue.
+      const entradaContenido: ContenidoArchivoCargue<string> | null = guardaQueTrae(descriptor)
         ? {
             loteId,
             archivo: loteActual.archivoNombre,
-            contenido: signoContenidoLote?.contenido ?? null,
+            contenido: signoContenidoLote?.contenido ?? contenidoActivosLote,
             signoInvertido: signoContenidoLote?.invertido === true,
             filas: promocion.filas,
             total: promocion.total,
@@ -2913,7 +2916,10 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
         // queda en la propia línea de observaciones, junto al resto de la evidencia.
         const hojaTxt = hojaLote ? ` · hoja: ${hojaLote}` : "";
         // El contenido va DESPUÉS de «(+N ítems)», que es el ancla con que se leen estas líneas.
-        const contenidoTxt = signoContenidoLote ? ` · ${INFO_CONTENIDO_ARCHIVO[signoContenidoLote.contenido].rotulo}` : "";
+        const rotuloContenido = signoContenidoLote
+          ? INFO_CONTENIDO_ARCHIVO[signoContenidoLote.contenido].rotulo
+          : contenidoActivosLote ? INFO_CONTENIDO_ACTIVOS[contenidoActivosLote].rotulo : null;
+        const contenidoTxt = rotuloContenido ? ` · ${rotuloContenido}` : "";
         const linea = `Anexo: ${loteActual.archivoNombre}${hojaTxt} (+${promocion.filas} ítems)${contenidoTxt} · ${ahora.toISOString().slice(0, 10)}${observaciones ? ` — ${observaciones}` : ""} ${marcaAnexoModulo(loteId)}`;
         const observacionesFinal = vigente.observaciones ? `${vigente.observaciones}\n${linea}` : linea;
 
@@ -2952,7 +2958,7 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
             ...(entradaContenido
               ? {
                   contenidoArchivos: agregarContenidoArchivo(
-                    leerContenidoArchivos(vigente.contenidoArchivos),
+                    leerQueTrae(descriptor, vigente.contenidoArchivos),
                     { loteId: vigente.loteId, archivo: vigente.archivoNombre, filas: vigente.filas, total: Number(vigente.total) },
                     entradaContenido,
                   ) as unknown as Prisma.InputJsonValue,
@@ -3145,13 +3151,16 @@ export async function cargarBorradorModulo(_prev: ActionState | undefined, formD
       ? `Agregado a ${descriptor.label} del período ${periodo} (${resultado.aportados} ítems nuevos, total ${resultado.filas}).`
       : `Nueva versión v${resultado.version} cargada (${resultado.filas} filas).`) + textoFormato;
     if (!resultado.reutilizado) {
+      const detalleContenido = contenidoActivosLote
+        ? ` · contenido: ${INFO_CONTENIDO_ACTIVOS[contenidoActivosLote].rotulo}`
+        : detalleAuditoriaContenido(signoContenidoLote);
       await logAudit({
         user: user?.name ?? "Sistema",
         action: resultado.modo === "agregar" ? `AGREGÓ ítems a ${descriptor.label}` : `CARGÓ ${descriptor.label}`,
         entity: cliente.name,
         detail: resultado.modo === "agregar"
-          ? `${periodo} · v${resultado.version} · +${resultado.aportados} filas (total ${resultado.filas}) · total $ ${resultado.total}${detalleAuditoriaContenido(signoContenidoLote)}${detalleValorLote}${detalleFormatoCargue}`
-          : `${periodo} · v${resultado.version} · ${resultado.filas} filas · total ${resultado.total}${detalleAuditoriaContenido(signoContenidoLote)}${detalleValorLote}${detalleAuditoriaAgruparPor(agruparPorLote)}${detalleFormatoCargue}`,
+          ? `${periodo} · v${resultado.version} · +${resultado.aportados} filas (total ${resultado.filas}) · total $ ${resultado.total}${detalleContenido}${detalleValorLote}${detalleFormatoCargue}`
+          : `${periodo} · v${resultado.version} · ${resultado.filas} filas · total ${resultado.total}${detalleContenido}${detalleValorLote}${detalleAuditoriaAgruparPor(agruparPorLote)}${detalleFormatoCargue}`,
         clientId: lote.clienteId,
       });
     }
@@ -5812,7 +5821,7 @@ export async function retirarArchivoCargueModulo(input: z.input<typeof RetirarAr
             .map((d) => ({ datos: (d.datos ?? {}) as Record<string, unknown> }))
         : [];
       const formatos = leerFormatosCartera(cargue.formatosCartera)?.filter((f) => f.loteId !== loteId) ?? null;
-      const contenidos = contenidosSinArchivo(leerContenidoArchivos(cargue.contenidoArchivos), retirado);
+      const contenidos = contenidosSinArchivo(leerQueTrae(descriptor, cargue.contenidoArchivos), retirado);
 
       await tx.moduloDatoEncabezado.update({
         where: { id: encabezadoId },

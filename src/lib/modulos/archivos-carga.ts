@@ -11,7 +11,7 @@
  * parsear esas líneas y ensamblar la lista sin duplicar la lógica en la UI.
  */
 
-import type { ContenidoArchivo, ContenidoArchivoCargue } from "./ingresos/contenido-archivo";
+import type { QueTraeDeArchivo, RotuloQueTrae } from "./que-trae";
 
 /** Un archivo de la versión, con su hoja (si se registró) y si es un anexo. */
 export type ArchivoCarga = { archivo: string; hoja: string | null; esAnexo: boolean };
@@ -57,7 +57,7 @@ export function archivosDeVersion(
   return lista;
 }
 
-// ===== Con lo que traía cada archivo (Ingresos: facturas / notas crédito) =====
+// ===== Con lo que trae cada archivo (`que-trae.ts`) =====
 
 const RE_MARCA_LOTE = /\[lote:([^\]]+)\]/;
 
@@ -115,39 +115,40 @@ export function observacionesSinAnexo(observaciones: string | null, loteId: stri
 }
 
 /**
- * Un archivo de la versión con lo que traía y con qué se leyó; `contenido` o `leidoCon` null = no
- * se registró (cargue anterior).
+ * Un archivo de la versión con lo que trae y con qué se leyó; `rotulo` o `leidoCon` null = no se
+ * registró (cargue anterior). `loteId` null en un anexo = no se identifica (línea sin marca).
  */
-export type ArchivoCargaRotulado = ArchivoCarga & { contenido: ContenidoArchivo | null; signoInvertido: boolean; leidoCon: string | null };
+export type ArchivoCargaRotulado = ArchivoCarga & { loteId: string | null; rotulo: RotuloQueTrae | null; leidoCon: string | null };
 
 /** Con qué se leyó cada archivo del cargue: el principal (su encabezado) y los agregados, por lote. */
 export type LecturasDelCargue = { principal: string | null; porLote: Readonly<Record<string, string | null>> };
 
 /**
- * `archivosDeVersion` con lo que traía cada archivo (`modulo_dato_encabezado.contenido_archivos`).
- * El principal se empareja por el lote del encabezado (o por la entrada «previo», que resume lo
- * cargado antes de registrar el contenido) y cada anexo por su marca de lote. Igual la lectura.
+ * `archivosDeVersion` con lo que trae cada archivo (`queTraeDelCargue`). El principal se empareja
+ * por el lote del encabezado (o por la entrada «previo», que resume lo cargado antes de registrar el
+ * contenido) y cada anexo por su marca de lote. Igual la lectura.
  */
 export function archivosRotuladosDeVersion(
   archivoNombre: string | null,
   hoja: string | null,
   observaciones: string | null,
-  contenidos: readonly ContenidoArchivoCargue[] | null,
+  queTrae: readonly QueTraeDeArchivo[],
   loteIdPrincipal: string | null,
   lecturas: LecturasDelCargue = { principal: null, porLote: {} },
 ): ArchivoCargaRotulado[] {
-  const porLote = new Map<string, ContenidoArchivoCargue>();
-  for (const c of contenidos ?? []) if (c.loteId && !c.previo) porLote.set(c.loteId, c);
-  const rotulo = (c: ContenidoArchivoCargue | undefined) => ({ contenido: c?.contenido ?? null, signoInvertido: c?.signoInvertido === true });
+  const porLote = new Map<string, RotuloQueTrae | null>();
+  for (const q of queTrae) if (q.loteId && !q.previo) porLote.set(q.loteId, q.rotulo);
   const lista: ArchivoCargaRotulado[] = [];
   if (archivoNombre) {
-    const principal = (loteIdPrincipal ? porLote.get(loteIdPrincipal) : undefined) ?? contenidos?.find((c) => c.previo);
-    lista.push({ archivo: archivoNombre, hoja: hoja ?? null, esAnexo: false, ...rotulo(principal), leidoCon: lecturas.principal });
+    const rotulo = loteIdPrincipal && porLote.has(loteIdPrincipal)
+      ? porLote.get(loteIdPrincipal)
+      : queTrae.find((q) => q.previo || q.loteId == null)?.rotulo;
+    lista.push({ archivo: archivoNombre, hoja: hoja ?? null, esAnexo: false, loteId: loteIdPrincipal, rotulo: rotulo ?? null, leidoCon: lecturas.principal });
   }
   for (const anexo of parsearAnexosConLote(observaciones)) {
     lista.push({
-      archivo: anexo.archivo, hoja: anexo.hoja, esAnexo: true,
-      ...rotulo(anexo.loteId ? porLote.get(anexo.loteId) : undefined),
+      archivo: anexo.archivo, hoja: anexo.hoja, esAnexo: true, loteId: anexo.loteId,
+      rotulo: anexo.loteId ? porLote.get(anexo.loteId) ?? null : null,
       leidoCon: anexo.loteId ? lecturas.porLote[anexo.loteId] ?? null : null,
     });
   }

@@ -8,7 +8,6 @@ import { AvisoMarcas, avisoDesdeResumenMarcas, IconoDiferencia, RanuraDiferencia
 import { Icon, IconoEnTexto } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { fmtContable } from "@/lib/format";
-import { descripcionContenidoCargado, type ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
 import { ALERTAS_COSTO, resumirAlertasCosto, type TipoAlertaCosto } from "@/lib/modulos/validaciones";
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/client-notifications";
 import ComentarioAncla from "@/components/comentario-ancla";
@@ -413,8 +412,8 @@ export type NovedadesVm = {
   /** Inventarios: referencias con alertas de costo. `null`/ausente = el módulo no las calcula. */
   alertasCosto?: { tipo: TipoAlertaCosto; filaNum: number; referencia: string | null; cantidad: number | null; unitario: number | null; total: number | null }[] | null;
   observaciones: string | null;
-  /** Ingresos: qué trae cada archivo del cargue; null en cargues anteriores o en otros módulos. */
-  archivosCargue?: ContenidoArchivoCargue[] | null;
+  /** Ingresos y Activos fijos: qué trae cada archivo del cargue; null en cargues anteriores o en otros módulos. */
+  archivosCargue?: { loteId: string | null; archivo: string; queTrae: string; filas: number; total: number }[] | null;
   verificaciones: { texto: string; respuesta: "si" | "no" | "na" | null; nota: string | null }[];
   /** Cartera y CxP: validaciones del auxiliar por tercero (reemplazan las de existencias). */
   tercero?: ValidacionesTercero | null;
@@ -5278,7 +5277,7 @@ function NovedadesTab({
               <thead className="bg-ink-50 text-left text-ink-500">
                 <tr>
                   <th className="px-2.5 py-1.5 font-semibold">Archivo</th>
-                  <th className="px-2.5 py-1.5 font-semibold">Contenido</th>
+                  <th className="px-2.5 py-1.5 font-semibold">Qué trae</th>
                   <th className="px-2.5 py-1.5 text-right font-semibold">Filas</th>
                   <th className="px-2.5 py-1.5 text-right font-semibold">Total</th>
                 </tr>
@@ -5287,13 +5286,7 @@ function NovedadesTab({
                 {novedades.archivosCargue.map((a, i) => (
                   <tr key={`${a.loteId ?? a.archivo}-${i}`} className="border-t border-ink-100">
                     <td className="max-w-[320px] break-words px-2.5 py-1.5 text-ink-700">{a.archivo}</td>
-                    <td className="px-2.5 py-1.5 text-ink-600">
-                      {a.previo
-                        ? "Cargado antes de registrar el contenido"
-                        : a.contenido
-                          ? descripcionContenidoCargado(a.contenido, a.signoInvertido)
-                          : "No declarado"}
-                    </td>
+                    <td className="px-2.5 py-1.5 text-ink-600">{a.queTrae}</td>
                     <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-ink-600">{a.filas.toLocaleString("es-CO")}</td>
                     <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${a.total < 0 ? "text-err-700" : "text-ink-700"}`}>{fmtContable(a.total)}</td>
                   </tr>

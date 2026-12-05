@@ -89,33 +89,40 @@ describe("archivosRotuladosDeVersion", () => {
     expect(parsearAnexosConLote(OBS).map((a) => a.loteId)).toEqual(["nc-1", "viejo"]);
   });
 
+  const rotulo = (texto: string) => ({ texto, resta: false, detalle: "", posterior: false });
+
   it("empareja el principal por su lote y cada anexo por su marca", () => {
     const lista = archivosRotuladosDeVersion("facturas.xlsx", "Ventas", OBS, [
-      { loteId: "f-1", archivo: "facturas.xlsx", contenido: "facturas", signoInvertido: false, filas: 10, total: 1200 },
-      { loteId: "nc-1", archivo: "notas.xlsx", contenido: "notas_credito", signoInvertido: true, filas: 4, total: -80 },
+      { loteId: "f-1", previo: false, rotulo: rotulo("Facturas") },
+      { loteId: "nc-1", previo: false, rotulo: rotulo("Notas crédito") },
     ], "f-1");
-    expect(lista.map((a) => [a.archivo, a.esAnexo, a.contenido, a.signoInvertido])).toEqual([
-      ["facturas.xlsx", false, "facturas", false],
-      ["notas.xlsx", true, "notas_credito", true],
-      ["viejo.xlsx", true, null, false],
+    expect(lista.map((a) => [a.archivo, a.esAnexo, a.loteId, a.rotulo?.texto])).toEqual([
+      ["facturas.xlsx", false, "f-1", "Facturas"],
+      ["notas.xlsx", true, "nc-1", "Notas crédito"],
+      ["viejo.xlsx", true, "viejo", undefined],
     ]);
   });
 
+  it("el principal de un cargue que no guardó su lote se empareja por la entrada sin lote", () => {
+    expect(archivosRotuladosDeVersion("a.xlsx", null, null, [{ loteId: null, previo: false, rotulo: rotulo("Facturas") }], null).map((a) => a.rotulo?.texto))
+      .toEqual(["Facturas"]);
+  });
+
   it("un cargue anterior (sin lista) queda sin rótulos; la entrada «previo» no rotula a nadie", () => {
-    expect(archivosRotuladosDeVersion("a.xlsx", null, null, null, "x").map((a) => a.contenido)).toEqual([null]);
+    expect(archivosRotuladosDeVersion("a.xlsx", null, null, [], "x").map((a) => a.rotulo)).toEqual([null]);
     const conPrevio = archivosRotuladosDeVersion("a.xlsx", null, OBS, [
-      { loteId: "x", archivo: "a.xlsx", contenido: null, signoInvertido: false, filas: 10, total: 1200, previo: true },
-      { loteId: "nc-1", archivo: "notas.xlsx", contenido: "notas_credito", signoInvertido: true, filas: 4, total: -80 },
+      { loteId: "x", previo: true, rotulo: null },
+      { loteId: "nc-1", previo: false, rotulo: rotulo("Notas crédito") },
     ], "x");
-    expect(conPrevio.map((a) => a.contenido)).toEqual([null, "notas_credito", null]);
+    expect(conPrevio.map((a) => a.rotulo?.texto ?? null)).toEqual([null, "Notas crédito", null]);
   });
 
   it("cada archivo dice con qué se leyó: el principal el del cargue y cada anexo el suyo", () => {
-    const lista = archivosRotuladosDeVersion("facturas.xlsx", "Ventas", OBS, null, "f-1", {
+    const lista = archivosRotuladosDeVersion("facturas.xlsx", "Ventas", OBS, [], "f-1", {
       principal: "patrón Ilimitada v1 (100 %)", porLote: { "nc-1": "patrón Ilimitada v2 (100 %)" },
     });
     expect(lista.map((a) => a.leidoCon)).toEqual(["patrón Ilimitada v1 (100 %)", "patrón Ilimitada v2 (100 %)", null]);
-    expect(archivosRotuladosDeVersion("a.xlsx", null, OBS, null, "x").map((a) => a.leidoCon)).toEqual([null, null, null]);
+    expect(archivosRotuladosDeVersion("a.xlsx", null, OBS, [], "x").map((a) => a.leidoCon)).toEqual([null, null, null]);
   });
 });
 

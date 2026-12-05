@@ -39,7 +39,7 @@ import { agruparPorDisponibles, columnasConDatosCargue, conteoDetalleCargue, gru
 import { agruparPorDeEncabezado, etiquetaAgruparPor, etiquetaAgruparPorPlural } from "@/lib/modulos/nomina/agrupar-por";
 import type { ClaseNomina } from "@/lib/modulos/nomina/homologacion";
 import { cuentasClientePorClasificador, motivoPropuestaClasificador, proponerCuentaDeClasificador, type PropuestaCuentaClasificador } from "@/lib/modulos/cuenta-clasificador";
-import { leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
+import { descripcionQueTrae, guardaQueTrae, leerQueTrae } from "@/lib/modulos/que-trae";
 import { lecturaUsadaDelCargue } from "@/lib/modulos/lectura-usada-servidor";
 import { MapaProceso } from "@/components/mapa-proceso";
 import { mapaCargueModulo } from "@/lib/mapa-proceso/mapa";
@@ -242,8 +242,13 @@ export default async function DatoModuloPage({
     // Inventarios: costo cero con existencias, sin existencias y con costo, costo unitario 1.
     alertasCosto: alertasCosto?.map((a) => ({ tipo: a.tipo, filaNum: a.filaNum, referencia: a.referencia, cantidad: a.cantidad, unitario: a.unitario, total: a.total })) ?? null,
     observaciones: encabezado.observaciones ?? null,
-    // Ingresos: qué trae cada archivo del cargue (facturas / notas crédito) y si se invirtió.
-    archivosCargue: leerContenidoArchivos(encabezado.contenidoArchivos),
+    // Ingresos y Activos fijos: qué trae cada archivo del cargue. Cartera y CxP lo dicen en sus controles.
+    archivosCargue: guardaQueTrae(descriptor)
+      ? leerQueTrae(descriptor, encabezado.contenidoArchivos)?.map((a) => ({
+          loteId: a.loteId, archivo: a.archivo, filas: a.filas, total: a.total,
+          queTrae: descripcionQueTrae(descriptor, a) ?? (a.previo ? "Cargado antes de registrar qué trae" : "Sin declarar"),
+        })) ?? null
+      : null,
     verificaciones: (descriptor.verificaciones ?? []).map((v) => ({ texto: v.texto, respuesta: verifGuardadas[v.id]?.respuesta ?? null, nota: verifGuardadas[v.id]?.nota ?? null })),
     // Único control que NO se recalcula del detalle: el total que declaró el archivo vive en
     // una fila no imputable y el staging que la traía se purga al promover, así que se lee de

@@ -11,20 +11,21 @@ import { Chip } from "@/components/ui";
 import { fmtContable, fmtNum } from "@/lib/format";
 import type { ArchivoCargaRotulado } from "@/lib/modulos/archivos-carga";
 import type { TotalArchivo } from "@/lib/modulos/reparto-archivos";
-import { contenidoResta, descripcionContenidoCargado, INFO_CONTENIDO_ARCHIVO, type ContenidoArchivo } from "@/lib/modulos/ingresos/contenido-archivo";
 import { capitalizarLectura } from "@/lib/modulos/lectura-usada";
+import type { RotuloQueTrae } from "@/lib/modulos/que-trae";
 import { chevronDivulgacion } from "@/lib/ui/chevron-divulgacion";
+import { DeclararQueTraeButton } from "./declarar-que-trae";
 import { etiquetaOrigen } from "./listado-compartido";
 import { RetirarArchivoButton, type CargueDelArchivo } from "./retirar-archivo-modal";
 
-/** Qué trae un archivo del cargue (Ingresos): «Facturas», «Notas crédito», «Devoluciones»… En ámbar, lo que resta. */
-function RotuloContenido({ contenido, invertido, archivo }: { contenido: ContenidoArchivo; invertido: boolean; archivo?: string }) {
+/** Qué trae un archivo del cargue: «Facturas», «Costo y depreciación», «Por documento»… En ámbar, lo que resta. */
+function RotuloContenido({ rotulo, archivo }: { rotulo: RotuloQueTrae; archivo?: string }) {
   return (
     <span
-      className={`rounded px-1 text-[9.5px] font-medium uppercase tracking-wide ${contenidoResta(contenido) ? "bg-warn-100 text-warn-700" : "bg-blue-50 text-navy-700"}`}
-      title={`${archivo ? `${archivo} · ` : ""}Declarado al cargarlo: ${descripcionContenidoCargado(contenido, invertido)}.`}
+      className={`rounded px-1 text-[9.5px] font-medium uppercase tracking-wide ${rotulo.resta ? "bg-warn-100 text-warn-700" : "bg-blue-50 text-navy-700"}`}
+      title={`${archivo ? `${archivo} · ` : ""}${rotulo.detalle}`}
     >
-      {INFO_CONTENIDO_ARCHIVO[contenido].rotulo}
+      {rotulo.texto}
     </span>
   );
 }
@@ -43,6 +44,7 @@ export function ArchivosCargue({
   archivos,
   totales = null,
   retiro = null,
+  declarar = null,
   archivoNombre,
   hoja,
   leidoCon,
@@ -58,6 +60,8 @@ export function ArchivosCargue({
   totales?: readonly TotalArchivo[] | null;
   /** Quien puede eliminar el cargue puede retirar un archivo; `bloqueo` dice por qué no se puede hoy. */
   retiro?: { cargue: CargueDelArchivo; bloqueo: string | null } | null;
+  /** Quien edita el cargue puede declarar qué trae un archivo que no lo registró; `bloqueo` dice por qué hoy no. */
+  declarar?: { cargue: CargueDelArchivo; bloqueo: string | null } | null;
   archivoNombre: string | null;
   hoja: string | null;
   leidoCon: string | null;
@@ -96,6 +100,19 @@ export function ArchivosCargue({
           : null)}
     />
   );
+  /** Qué trae el archivo o, si no lo registró al cargarlo, cómo declararlo. */
+  const queTrae = (a: ArchivoCargaRotulado | null) => {
+    // Un anexo sin lote es de un cargue antiguo: no se identifica.
+    const declarable = declarar && a && (!a.esAnexo || a.loteId != null) && (!a.rotulo || a.rotulo.posterior) ? declarar : null;
+    return (
+      <>
+        {a?.rotulo && <RotuloContenido rotulo={a.rotulo} />}
+        {declarable && a && (declarable.bloqueo
+          ? !a.rotulo && <span className="text-[9.5px] uppercase tracking-wide text-ink-400" title={declarable.bloqueo}>Sin declarar qué trae</span>
+          : <DeclararQueTraeButton cargue={declarable.cargue} archivo={a.archivo} hoja={a.hoja} loteId={a.loteId} cambiar={a.rotulo != null} />)}
+      </>
+    );
+  };
   /** Un archivo con su X a la derecha (sin ella, ocupa todo el ancho). */
   const conBoton = (contenido: ReactNode, boton: ReactNode) => (boton ? (
     <div className="flex items-start gap-1.5">
@@ -122,7 +139,7 @@ export function ArchivosCargue({
             · hoja «{hoja}»
           </span>
         )}
-        {principal?.contenido && <RotuloContenido contenido={principal.contenido} invertido={principal.signoInvertido} />}
+        {queTrae(principal)}
         {!varios && comentarios}
       </span>
       {/* Con qué se leyó el archivo principal; cada anexo dice el suyo. */}
@@ -146,7 +163,7 @@ export function ArchivosCargue({
                   {anexo.archivo}
                 </span>
                 {anexo.hoja && <span className="text-[10.5px] text-ink-400">· hoja «{anexo.hoja}»</span>}
-                {anexo.contenido && <RotuloContenido contenido={anexo.contenido} invertido={anexo.signoInvertido} />}
+                {queTrae(anexo)}
               </span>
               {anexo.leidoCon && <span className="block text-[10.5px] text-ink-400">{capitalizarLectura(anexo.leidoCon)}</span>}
               <AporteArchivo total={totales?.[i + 1]} />
@@ -177,9 +194,7 @@ export function ArchivosCargue({
           <Icon name={chevronDivulgacion(abierto)} size={12} className="shrink-0" />
           <Chip label={`${total} archivos`} tone="warn" />
         </button>
-        {archivos.map((a, i) => a.contenido && (
-          <RotuloContenido key={`${a.archivo}-${i}`} contenido={a.contenido} invertido={a.signoInvertido} archivo={a.archivo} />
-        ))}
+        {archivos.map((a, i) => a.rotulo && <RotuloContenido key={`${a.archivo}-${i}`} rotulo={a.rotulo} archivo={a.archivo} />)}
         {comentarios}
       </span>
       <div id={idDetalle} hidden={!abierto} className="mt-1.5 border-l-2 border-ink-150 pl-2">

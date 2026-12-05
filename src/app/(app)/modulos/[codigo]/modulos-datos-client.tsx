@@ -15,7 +15,7 @@ import { Card, Chip, EmptyState } from "@/components/ui";
 import ConversacionesEntidad from "@/components/conversaciones-entidad";
 import { fmtContable } from "@/lib/format";
 import { archivosRotuladosDeVersion } from "@/lib/modulos/archivos-carga";
-import type { ContenidoArchivoCargue } from "@/lib/modulos/ingresos/contenido-archivo";
+import type { QueTraeDeArchivo } from "@/lib/modulos/que-trae";
 import type { TotalArchivo } from "@/lib/modulos/reparto-archivos";
 import {
   contarPeriodosPorEstado,
@@ -60,10 +60,10 @@ export type PeriodoModuloRow = {
   hoja: string | null;
   /** De aquí se derivan los anexos por fraccionamiento (ver `archivosDeVersion`). */
   observaciones: string | null;
-  /** Lote del archivo principal: empareja su contenido declarado. */
+  /** Lote del archivo principal: empareja lo que trae. */
   loteId: string | null;
-  /** Qué trae cada archivo del cargue (Ingresos); null en cargues anteriores o en otros módulos. */
-  contenidoArchivos: ContenidoArchivoCargue[] | null;
+  /** Qué trae cada archivo del cargue, por su lote; los que no lo registraron no están. */
+  queTrae: QueTraeDeArchivo[];
   origen: string | null;
   /** «patrón SIESA v3 (100 %)»: con qué se leyó; sin él, el tipo de origen. */
   leidoCon: string | null;
@@ -106,6 +106,7 @@ export default function ModulosDatosClient({
   gruposCargados,
   puedeCrear,
   puedeEliminar,
+  puedeDeclararQueTrae,
   puedeAdministrarPatrones,
   confirmarClasificador,
   confirmarTotal,
@@ -142,6 +143,8 @@ export default function ModulosDatosClient({
   puedeCrear: boolean;
   /** `modulos_datos:eliminar` (administradores y, desde el 19/Oct/2026, el senior): pinta la papelera del cargue. */
   puedeEliminar: boolean;
+  /** `modulos_datos:editar` en un módulo cuyos archivos dicen qué traen. */
+  puedeDeclararQueTrae: boolean;
   /** `perfiles_carga:administrar`: la carga ofrece «Crear patrón» cuando un archivo no coincide. */
   puedeAdministrarPatrones: boolean;
   confirmarClasificador: boolean;
@@ -204,6 +207,7 @@ export default function ModulosDatosClient({
         onConversar={setConversando}
         puedeCrear={puedeCrear}
         puedeEliminar={puedeEliminar}
+        puedeDeclararQueTrae={puedeDeclararQueTrae}
         puedeAdministrarPatrones={puedeAdministrarPatrones}
         confirmarClasificador={confirmarClasificador}
         confirmarTotal={confirmarTotal}
@@ -234,6 +238,7 @@ function CargadosPorCliente({
   onConversar,
   puedeCrear,
   puedeEliminar,
+  puedeDeclararQueTrae,
   puedeAdministrarPatrones,
   confirmarClasificador,
   confirmarTotal,
@@ -259,6 +264,7 @@ function CargadosPorCliente({
   onConversar: OnConversar;
   puedeCrear: boolean;
   puedeEliminar: boolean;
+  puedeDeclararQueTrae: boolean;
   puedeAdministrarPatrones: boolean;
   confirmarClasificador: boolean;
   confirmarTotal: { rolValor: string } | null;
@@ -409,9 +415,10 @@ function CargadosPorCliente({
                   // Archivos que componen la versión vigente: el principal + los anexados
                   // por fraccionamiento. Más de uno = carga fraccionada (se avisa con chip).
                   const archivos = archivosRotuladosDeVersion(
-                    p.archivoNombre, p.hoja, p.observaciones, p.contenidoArchivos, p.loteId,
+                    p.archivoNombre, p.hoja, p.observaciones, p.queTrae, p.loteId,
                     { principal: p.leidoCon, porLote: p.leidoConAnexos },
                   );
+                  const cargue = { encabezadoId: p.id, clienteNombre: grupo.clienteNombre, moduloLabel, periodo: p.periodo, version: p.version, total: p.total };
                   return (
                   <tr key={p.periodo} className="border-b border-ink-50 last:border-0 hover:bg-ink-50">
                     <td className="px-4 py-2.5 tabular-nums font-medium text-ink-800">{p.periodo}</td>
@@ -445,11 +452,21 @@ function CargadosPorCliente({
                         totales={p.totalesArchivos}
                         retiro={puedeEliminar
                           ? {
-                              cargue: { encabezadoId: p.id, clienteNombre: grupo.clienteNombre, moduloLabel, periodo: p.periodo, version: p.version, total: p.total },
+                              cargue,
                               bloqueo: p.conciliacionCerrada
                                 ? `La conciliación de ${p.periodo} está en firme (cerró ${p.conciliacionCerrada.cerradoPor}): pide al senior o gerente que la desbloquee para retirar un archivo.`
                                 : !p.esOficial || p.estaCongelado
                                   ? "Solo se retiran archivos de la versión vigente del período."
+                                  : null,
+                            }
+                          : null}
+                        declarar={puedeDeclararQueTrae
+                          ? {
+                              cargue,
+                              bloqueo: p.conciliacionCerrada
+                                ? `La conciliación de ${p.periodo} está en firme (cerró ${p.conciliacionCerrada.cerradoPor}): pide al senior o gerente que la desbloquee para declararlo.`
+                                : !p.esOficial || p.estaCongelado
+                                  ? "Solo se declara en la versión vigente del período."
                                   : null,
                             }
                           : null}

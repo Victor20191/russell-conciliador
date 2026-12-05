@@ -137,6 +137,16 @@ describe("cargarBorradorModulo · revisión visible de inventario", () => {
     }));
   });
 
+  it("Activos fijos guarda qué trae el archivo, como se respondió al leerlo", async () => {
+    Object.assign(original, { moduloCodigo: "AFI", revisionAsistencia: 0, asistenciaJson: null });
+    Object.assign(lote, { moduloCodigo: "AFI", origenExtraccion: "patron", specJson: { ...spec, columnas: { grupo: 1, costo: 2 }, contenidoActivos: "costo" } });
+    m.filas.mockResolvedValue([{ filaNum: 2, hoja: "Inventario", clasificador: "152405", valor: 100, datos: { grupo: "152405", costo: 100 }, tipoFila: "movimiento", omitida: null, motivoTipoFila: null }]);
+    expect(await cargarBorradorModulo(undefined, formulario(null))).toMatchObject({ ok: true, encabezadoId: 90 });
+    expect(m.crearEncabezado.mock.calls[0][0].data.contenidoArchivos).toEqual([
+      { loteId: ID, archivo: "prueba.xlsx", contenido: "costo", signoInvertido: false, filas: 1, total: 100 },
+    ]);
+  });
+
   it("el reintento posterior al commit conserva su respuesta idempotente", async () => {
     m.buscarEncabezado.mockResolvedValueOnce({ id: 90, clienteId: 5, version: 1 });
     expect(await cargarBorradorModulo(undefined, formulario(null))).toMatchObject({ ok: true, encabezadoId: 90, message: expect.stringContaining("ya había sido cargada") });

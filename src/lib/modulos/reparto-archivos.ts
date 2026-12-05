@@ -112,10 +112,10 @@ export function validacionSinArchivo(v: ValidacionCongelada & { total: number },
  * La lista «qué trae cada archivo» sin el retirado. Si ese archivo está dentro de la entrada `previo`
  * (lo cargado antes de guardar este dato), se le resta a esa entrada. `null` = la lista quedó vacía.
  */
-export function contenidosSinArchivo(
-  lista: readonly ContenidoArchivoCargue[] | null,
+export function contenidosSinArchivo<C extends string>(
+  lista: readonly ContenidoArchivoCargue<C>[] | null,
   retirado: { loteId: string | null; filas: number; total: number },
-): ContenidoArchivoCargue[] | null {
+): ContenidoArchivoCargue<C>[] | null {
   if (!lista) return null;
   const propio = lista.findIndex((c) => !c.previo && c.loteId != null && c.loteId === retirado.loteId);
   const salida = propio >= 0

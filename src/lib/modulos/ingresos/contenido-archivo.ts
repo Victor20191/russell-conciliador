@@ -477,35 +477,57 @@ export function avisosContenido(s: SignoContenido): AvisoContenido[] {
 
 // ===== Contenido por archivo del cargue (`modulo_dato_encabezado.contenido_archivos`) =====
 
-/** Un archivo del cargue con lo que traía. `previo`: lo cargado antes de guardar este dato. */
-export type ContenidoArchivoCargue = {
+/** Quién y cuándo declaró lo que trae un archivo que ya estaba cargado (`que-trae.ts`). */
+export type DeclaracionPosterior = { por: string | null; en: string };
+
+/**
+ * Un archivo del cargue con lo que traía. `previo`: lo cargado antes de guardar este dato. Los demás
+ * módulos que guardan lo que trae cada archivo usan la misma lista con sus contenidos (`que-trae.ts`).
+ */
+export type ContenidoArchivoCargue<C extends string = ContenidoArchivo> = {
   loteId: string | null;
   archivo: string;
-  contenido: ContenidoArchivo | null;
+  contenido: C | null;
   signoInvertido: boolean;
   filas: number;
   total: number;
   previo?: boolean;
+  /** Se declaró después de cargarlo: es solo un rótulo, no cambió la lectura. */
+  posterior?: DeclaracionPosterior;
 };
 
 const numero = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-/** Lista guardada, tolerante: `null` = cargue anterior a este dato (o ilegible). */
+function leerDeclaracionPosterior(v: unknown): DeclaracionPosterior | null {
+  if (v == null || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  return typeof o.en === "string" ? { por: typeof o.por === "string" ? o.por : null, en: o.en } : null;
+}
+
+/** Lista guardada de Ingresos, tolerante: `null` = cargue anterior a este dato (o ilegible). */
 export function leerContenidoArchivos(json: unknown): ContenidoArchivoCargue[] | null {
+  return leerContenidos(json, esContenidoArchivo);
+}
+
+/** La lista guardada con los contenidos que reconoce `esContenido`; uno que no reconoce queda sin declarar. */
+export function leerContenidos<C extends string>(json: unknown, esContenido: (v: unknown) => v is C): ContenidoArchivoCargue<C>[] | null {
   if (!Array.isArray(json)) return null;
-  const lista: ContenidoArchivoCargue[] = [];
+  const lista: ContenidoArchivoCargue<C>[] = [];
   for (const item of json) {
     if (item == null || typeof item !== "object") continue;
     const o = item as Record<string, unknown>;
     if (typeof o.archivo !== "string") continue;
+    const contenido = esContenido(o.contenido) ? o.contenido : null;
+    const posterior = contenido ? leerDeclaracionPosterior(o.posterior) : null;
     lista.push({
       loteId: typeof o.loteId === "string" ? o.loteId : null,
       archivo: o.archivo,
-      contenido: esContenidoArchivo(o.contenido) ? o.contenido : null,
+      contenido,
       signoInvertido: o.signoInvertido === true,
       filas: entero(o.filas),
       total: numero(o.total),
       ...(o.previo === true ? { previo: true } : {}),
+      ...(posterior ? { posterior } : {}),
     });
   }
   return lista.length > 0 ? lista : null;
@@ -515,11 +537,11 @@ export function leerContenidoArchivos(json: unknown): ContenidoArchivoCargue[] |
  * La lista tras sumar un archivo al cargue. Si el cargue es anterior a este dato (sin lista), la
  * lista arranca con lo que ya tenía como una entrada `previo` sin contenido conocido.
  */
-export function agregarContenidoArchivo(
-  actual: ContenidoArchivoCargue[] | null,
+export function agregarContenidoArchivo<C extends string>(
+  actual: ContenidoArchivoCargue<C>[] | null,
   previo: { loteId: string | null; archivo: string | null; filas: number; total: number },
-  nuevo: ContenidoArchivoCargue,
-): ContenidoArchivoCargue[] {
+  nuevo: ContenidoArchivoCargue<C>,
+): ContenidoArchivoCargue<C>[] {
   if (actual && actual.length > 0) return [...actual, nuevo];
   return [
     {

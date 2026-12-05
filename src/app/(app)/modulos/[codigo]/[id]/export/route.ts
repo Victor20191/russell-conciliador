@@ -17,7 +17,7 @@ import { mensajeErrorBD } from "@/lib/errores";
 import { fechaColombiaISO } from "@/lib/fecha-hora";
 import { registrarExportacion } from "@/lib/auditoria/exportaciones-servidor";
 import { documentoConciliacion } from "@/lib/auditoria/documento-auditoria";
-import { INFO_CONTENIDO_ARCHIVO, leerContenidoArchivos } from "@/lib/modulos/ingresos/contenido-archivo";
+import { guardaQueTrae, leerQueTrae, opcionesQueTrae } from "@/lib/modulos/que-trae";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -147,9 +147,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ codigo:
         cliente: encabezado.nombreCliente,
         periodo: encabezado.periodo,
         version: encabezado.version,
-        // Ingresos: cada archivo del cargue con lo que traía («Facturas», «Notas crédito»).
-        archivo: leerContenidoArchivos(encabezado.contenidoArchivos)
-          ?.map((a) => (a.contenido ? `${a.archivo} (${INFO_CONTENIDO_ARCHIVO[a.contenido].rotulo})` : a.archivo))
+        // Ingresos y Activos fijos: cada archivo del cargue con lo que trae («Facturas», «Solo costo»).
+        archivo: (guardaQueTrae(descriptor) ? leerQueTrae(descriptor, encabezado.contenidoArchivos) : null)
+          ?.map((a) => {
+            const opcion = opcionesQueTrae(descriptor).find((o) => o.id === a.contenido);
+            return opcion ? `${a.archivo} (${opcion.rotulo})` : a.archivo;
+          })
           .join(" + ") ?? encabezado.archivoNombre,
         generadoEn,
       },

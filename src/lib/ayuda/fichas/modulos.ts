@@ -5,6 +5,7 @@ import { ESTADOS_ALERTAS } from "../estados-alertas";
 import type { DescriptorModulo } from "@/lib/modulos/descriptores";
 import { notaFormulaValor } from "@/lib/modulos/extraccion/nota-formula-valor";
 import { etiquetaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
+import { opcionesQueTrae } from "@/lib/modulos/que-trae";
 import { REGLAS } from "../reglas";
 import type { AplicaModulo, EtapaAyuda, FichaAyuda } from "../tipos";
 
@@ -22,6 +23,9 @@ const conVerificaciones: AplicaModulo = (d) => (d.verificaciones?.length ?? 0) >
 
 /** Pregunta en cada carga qué trae el archivo. */
 const conContenido: AplicaModulo = (d) => d.confirmarContenidoEnCarga === true || d.confirmarContenidoActivosEnCarga === true;
+
+/** La lista de cargues dice qué trae cada archivo. */
+const conQueTrae: AplicaModulo = (d) => opcionesQueTrae(d).length > 0;
 
 /** Si el período ya tiene cargue, pregunta siempre si el archivo se agrega o crea una versión nueva. */
 const conPreguntaDestino: AplicaModulo = (d) => d.preguntaDestinoEnCarga === true;
@@ -270,6 +274,14 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             fuente: { archivo: ACCIONES_MODULOS, funcion: "retirarArchivoCargueModulo" },
           },
           {
+            nombre: "Declarar qué trae",
+            queHace: `Junto a un archivo que no registró qué trae al cargarlo, deja escoger ${conDetalleTercero(d) ? "su tipo de formato" : esAfi(d) ? "si trae costo y depreciación, solo costo o solo depreciación" : "si trae facturas y notas crédito, o solo facturas, notas crédito, devoluciones o notas débito"}. Sirve para reconocerlo en la lista: no cambia sus filas, sus signos ni el total, y las respuestas que chocan con cómo quedaron cargadas sus filas salen apagadas con el motivo. Lo declarado así se cambia con el lápiz; lo que se registró al cargar, no.`,
+            regla: REGLAS.editarModulo,
+            aplica: conQueTrae,
+            condiciones: ["Solo en la versión vigente y con el período sin conciliación en firme."],
+            fuente: { archivo: "src/app/actions/que-trae-archivo.ts", funcion: "declararQueTraeArchivo" },
+          },
+          {
             nombre: "Eliminar cargue",
             queHace: "Elimina «Solo esta versión» o «Todo este período» (incluye las marcas del cruce del período y sus soportes).",
             regla: REGLAS.eliminarModulo,
@@ -310,6 +322,8 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
         significado: "Cómo se leyó el archivo: patrón de archivo, perfil guardado, mapeo manual o sugerencia automática. Si al cargue se le agregaron archivos, cada uno dice el suyo; la página del cargue los resume cuando son distintos.",
       },
       { etiqueta: "Facturas · Notas crédito · Devoluciones · Notas débito", significado: "Qué trae cada archivo del cargue; en ámbar, lo que resta.", aplica: esIng },
+      { etiqueta: "Costo y depreciación · Solo costo · Solo depreciación", significado: "Qué trae cada archivo del cargue; en ámbar, el que solo trae depreciación.", aplica: esAfi },
+      { etiqueta: "Por documento · Por edades · Por documento y edades", significado: "Tipo de formato con que se leyó cada archivo del cargue: qué es cada fila.", aplica: conDetalleTercero },
     ],
     preguntas: [
       {
