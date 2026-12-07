@@ -36,6 +36,17 @@ describe("totalesPorTercero", () => {
     expect(r.get(3)?.nombre).toBe("CONSUMIDOR FINAL");
   });
 
+  it("el total de totales no repite el saldo del tercero que ya cerró su propio subtotal", () => {
+    // OASISCOM: una cuenta con un solo tercero cierra con «Total Tercero:» y luego con «Total Cuenta:»,
+    // el mismo importe. Solo el primero es el total del tercero.
+    const filas = [doc("900123456", "ACME"), doc("900123456", "ACME"), doc(null, "Total Tercero:"), doc(null, "Total Cuenta:")];
+    const r = totalesPorTercero(filas, [
+      subtotal(2, [0, 1]),
+      { indice: 3, clase: "subtotal", bloque: { indices: [1, 0], grupoEntero: true } },
+    ]);
+    expect([...r.keys()]).toEqual([2]);
+  });
+
   it("ignora el gran total, la cola de control y los subtotales sin bloque", () => {
     const filas = [doc("900123456", "ACME"), doc(null, "Total")];
     expect(totalesPorTercero(filas, [

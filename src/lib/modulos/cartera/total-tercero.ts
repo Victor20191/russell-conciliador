@@ -16,7 +16,8 @@ type FilaConTercero = {
 type DeteccionConBloque = {
   indice: number;
   clase: "subtotal" | "gran_total" | "cola_control" | null;
-  bloque: { indices: readonly number[] } | null;
+  /** `grupoEntero`: total de totales (`grupoDeArriba` en `subtotales.ts`). */
+  bloque: { indices: readonly number[]; grupoEntero?: true } | null;
 };
 
 /** Identidad que se copia del bloque a la fila del total cuando esta no la trae. */
@@ -35,6 +36,8 @@ function identidad(datos: Record<string, unknown>) {
  * Se descartan, para no inventar ni duplicar el control:
  *  - los bloques con documentos de varios terceros (un «Total cuenta 130505») o sin identidad;
  *  - los terceros cuyo saldo ya declara el archivo por otra vía (se contaría dos veces);
+ *  - el total de totales: su bloque ya lo cerraron otros subtotales (OASISCOM: el «Total Cuenta:»
+ *    de una cuenta con un solo tercero repetía el «Total Tercero:» y duplicaba su saldo);
  *  - la fila que trae otra identificación;
  *  - la de un tercero identificado solo por su nombre cuando la fila trae texto en el nombre
  *    («Total ACME»): quedaría bajo otra clave y el control acusaría una diferencia falsa.
@@ -53,7 +56,7 @@ export function totalesPorTercero(
 
   const salida = new Map<number, IdentidadTotalTercero>();
   for (const d of detecciones) {
-    if (d.clase !== "subtotal" || !d.bloque || d.bloque.indices.length === 0) continue;
+    if (d.clase !== "subtotal" || !d.bloque || d.bloque.indices.length === 0 || d.bloque.grupoEntero) continue;
     let clave: string | null = null;
     let canonica: string | null = null;
     let muestra: Record<string, unknown> | null = null;

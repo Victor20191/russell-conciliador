@@ -226,6 +226,9 @@ const mismoClasificador = (a: string | null, b: string | null): boolean => norm(
 
 /** Fila que participa en un bloque: movimiento, no omitida, con valor. */
 const esMovimientoConValor = (f: FilaCandidata): boolean => f.tipoFila === "movimiento" && f.omitida !== true && f.valor !== 0;
+/** Fila que dice «Total…» en el agrupador y vale cero: no es subtotal (nada que comparar), pero cierra su bloque. */
+const esTotalEnCero = (f: FilaCandidata): boolean =>
+  f.valor === 0 && f.rotuloClasificador != null && esRotuloTotal(f.rotuloClasificador);
 /** Fila que puede SER subtotal: movimiento con valor, aunque venga omitida (la negrita del
  *  transform ya la omitió; si además es subtotal, debe pasar a `total` para entrar al control). */
 const esCandidata = (f: FilaCandidata): boolean => f.tipoFila === "movimiento" && f.valor !== 0;
@@ -252,6 +255,10 @@ export function bloqueDeSubtotal(
     for (let i = indice + paso; i >= 0 && i < filas.length; i += paso) {
       if (esSubtotal(i)) break; // otro subtotal cierra el bloque
       const f = filas[i];
+      // Un «Total» en cero también lo cierra, aunque no sea subtotal (no tiene cifra que comparar):
+      // sin esto, el «Total Tercero:» de 47.400 de CALCO se llevaba los documentos de GOOGLE, que
+      // suman cero, y dejaba de ser el total de un solo tercero.
+      if (esTotalEnCero(f)) break;
       if (!esParte(f)) continue;
       if (indices.length === 0) clasificador = f.clasificador;
       else if (!mismoClasificador(clasificador, f.clasificador)) break;
@@ -282,9 +289,9 @@ const MAXIMO_FILAS_GRUPO = 20_000;
  * TOTAL DE TOTALES. OASISCOM (CxP de DERMAPAU, dic/2026) cierra cada tercero con «Total Tercero:»
  * y cada cuenta con «Total Cuenta:» justo debajo del último: el subtotal de arriba cerraba el bloque
  * y el de la cuenta se comparaba con un solo tercero, o con la cuenta siguiente. Su bloque es el
- * grupo entero de arriba —las filas de su mismo clasificador, saltando los subtotales intermedios—.
- * Solo con clasificador (sin él no hay grupo) y solo si cruza algún subtotal; quien lo llama lo
- * acepta únicamente si cuadra.
+ * grupo entero de arriba —las filas de su mismo clasificador, saltando los subtotales intermedios y
+ * los «Total» en cero—. Solo con clasificador (sin él no hay grupo) y solo si al otro lado de algún
+ * subtotal hay filas del mismo grupo; quien lo llama lo acepta únicamente si cuadra.
  */
 function grupoDeArriba(
   filas: readonly FilaCandidata[],
@@ -296,16 +303,19 @@ function grupoDeArriba(
   let clasificador: string | null = null;
   let suma = 0;
   let cruzaSubtotal = false;
+  let trasSubtotal = false;
   for (let i = indice - 1; i >= 0 && indice - i <= MAXIMO_FILAS_GRUPO; i--) {
-    // Sin subtotal en medio, el grupo es el mismo bloque de arriba, que ya no cuadró.
     if (esSubtotal(i)) {
-      cruzaSubtotal = true;
+      trasSubtotal = true;
       continue;
     }
     const f = filas[i];
     if (!esParte(f)) continue;
     if (indices.length === 0) clasificador = f.clasificador;
     else if (!mismoClasificador(clasificador, f.clasificador)) break;
+    // El subtotal que cierra el grupo anterior no cuenta: sin uno en medio, el grupo es el mismo
+    // bloque de arriba, que ya no cuadró.
+    if (trasSubtotal) cruzaSubtotal = true;
     indices.push(i);
     suma += f.valor;
   }

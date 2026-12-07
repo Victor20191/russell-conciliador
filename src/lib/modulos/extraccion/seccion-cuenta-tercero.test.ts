@@ -33,10 +33,14 @@ const FILAS: CeldaCruda[][] = [
   [null, "Total Tercero:", null, 0, null, null, -40, 40],
   // La cuenta suma cero, pero sus rangos no: la detección no tiene cifra que comparar.
   [null, "Total Cuenta:", null, 23012106, null, 0, -40, 40],
+  // Un tercero que suma cero cierra con «Total Tercero:» en cero, y el siguiente tiene un solo documento.
   ["Cuenta:", "25010106  ANTICIPO CLIENTES"],
+  ["Tercero:", "  770493581  GOOGLE LLC"],
+  [9, 2026, 770493581, "2026-08-26", "CP", 111, 0, -186],
+  [9, 2026, 770493581, "2026-08-26", "NC", 6, 0, 186],
+  [null, "Total Tercero:", null, 0, null, null, 0, 0],
   ["Tercero:", "  1216719118  ZULUAGA MORENO"],
-  [9, 2026, 1216719118, "2026-09-22", "FH", 18373, 0, -60],
-  [9, 2026, 1216719118, "2026-09-10", "TU", 216, -15, 0],
+  [9, 2026, 1216719118, "2026-09-22", "FH", 18373, -15, -60],
   [null, "Total Tercero:", null, -75, null, null, -15, -60],
   [null, "Total Cuenta:", null, 25010106, null, -75, -15, -60],
 ];
@@ -67,21 +71,21 @@ describe("agrupador en renglones de sección con la cabecera de cada tercero deb
   it("la cuenta sale del renglón «Cuenta:», no del tercero que va debajo", () => {
     expect(movimientos().map((f) => [f.filaNum, cuentaDelClasificador(f.clasificador)])).toEqual([
       [4, "21050106"], [5, "21050106"], [8, "21050106"], [9, "21050106"], [14, "23012106"], [15, "23012106"],
-      [20, "25010106"], [21, "25010106"],
+      [20, "25010106"], [21, "25010106"], [24, "25010106"],
     ]);
   });
 
   it("cada documento toma el nombre que la cabecera de su tercero escribe junto al NIT", () => {
     expect(movimientos().map((f) => f.datos.nombre)).toEqual([
       "BANCOLOMBIA S.A", "BANCOLOMBIA S.A", "EPS SURAMERICANA", "EPS SURAMERICANA", "SALUD TOTAL EPS", "SALUD TOTAL EPS",
-      "ZULUAGA MORENO", "ZULUAGA MORENO",
+      "GOOGLE LLC", "GOOGLE LLC", "ZULUAGA MORENO",
     ]);
   });
 
   it("el «Total Cuenta:» en cero con su cifra bajo «Documento» no se lee como un documento", () => {
     const fila17 = lectura().filas.find((f) => f.filaNum === 17);
     expect(fila17?.tipoFila).not.toBe("movimiento");
-    expect(movimientos()).toHaveLength(8);
+    expect(movimientos()).toHaveLength(9);
   });
 
   it("el «Total Cuenta:» se compara con su cuenta entera, saltando los «Total Tercero:» de en medio", () => {
@@ -89,8 +93,16 @@ describe("agrupador en renglones de sección con la cabecera de cada tercero deb
     const cuenta = control.grupos.find((g) => g.filaSubtotal === 11);
     expect(cuenta).toMatchObject({ subtotalArchivo: 200, sumaMovimientos: 200, estado: "cuadra" });
     expect(cuentaDelClasificador(cuenta?.clasificador)).toBe("21050106");
-    expect(control.grupos.find((g) => g.filaSubtotal === 23)).toMatchObject({ subtotalArchivo: 75, sumaMovimientos: 75, estado: "cuadra" });
+    expect(control.grupos.find((g) => g.filaSubtotal === 26)).toMatchObject({ subtotalArchivo: 75, sumaMovimientos: 75, estado: "cuadra" });
     expect(control.descuadres).toBe(0);
+  });
+
+  it("cada tercero declara su saldo una vez: el «Total Cuenta:» no lo repite y un «Total» en cero cierra el bloque", () => {
+    // ZULUAGA (fila 25) tiene un solo documento y va debajo de GOOGLE, que suma cero: su total es
+    // solo suyo. El «Total Cuenta:» de su cuenta (fila 26) es el mismo importe y no se cuenta otra vez.
+    expect(lectura().filas.filter((f) => f.saldoDeclarado != null).map((f) => [f.filaNum, f.datos.nit, f.saldoDeclarado])).toEqual([
+      [6, "890903938", 150], [10, "800088702", 50], [25, "1216719118", 75],
+    ]);
   });
 
   it("un renglón de sección que no empieza por el NIT de lo que sigue sigue siendo una cuenta", () => {

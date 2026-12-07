@@ -243,6 +243,16 @@ describe("bloqueDeSubtotal", () => {
     expect(b).toMatchObject({ clasificador: "A", desde: 1, hasta: 5, suma: 200, direccion: "arriba", grupoEntero: true });
   });
 
+  it("un «Total» en cero cierra el bloque de su tercero aunque no sea subtotal", () => {
+    reset();
+    // DERMAPAU: GOOGLE suma cero y cierra con «Total Tercero:» en 0; el total de CALCO, debajo, es solo suyo.
+    const total = (valor: number) => sub("A", valor, "Total Tercero:", { tipoFila: "total" });
+    const filas = [item("A", "G1", -186), item("A", "G2", 186), sub("A", 0, "Total Tercero:"), item("A", "C1", 47_000), item("A", "C2", 400), total(47_400)];
+    const b = bloqueDeSubtotal(filas, 5, (i) => filas[i].tipoFila === "total");
+    expect(b).toMatchObject({ desde: 4, hasta: 5, suma: 47_400, direccion: "arriba" });
+    expect(b?.grupoEntero).toBeUndefined();
+  });
+
   it("si el bloque de abajo también cabe en la tolerancia, gana el más cercano", () => {
     reset();
     // DERMAPAU: el «Total Cuenta:» de 566.400 cuadra con su cuenta y cabe en el 1 % de la siguiente (566.500).
