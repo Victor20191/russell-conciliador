@@ -6,7 +6,7 @@ import { normalizarSpecModulo, normalizarSpecModuloArchivo } from "../perfil-mod
 import { aplicarTotalDeCarga } from "../patrones/aplicar";
 import { conModoTercero } from "../cartera/modo-tercero";
 import { controlSubtotales } from "../subtotales";
-import { detectarFilaTercero, sugerirSpec } from "./sugerir";
+import { conMarcaSaldoFavor, detectarFilaTercero, sugerirSpec } from "./sugerir";
 import { transformarModulo } from "./transformar";
 
 /**
@@ -135,6 +135,14 @@ describe("edades en columnas: el saldo sale de los baldes", () => {
 
     it("el asistente la propone restando", () => {
       expect(specDe(siigo).familias?.edades.find((c) => c.etiqueta === "Saldo a favor")?.resta).toBe(true);
+    });
+
+    it("al partir de un patrón guardado sin la marca, el editor la enseña sin tocar el original", () => {
+      const guardado = specSinMarca();
+      const enEditor = conMarcaSaldoFavor(CAR, siigo, guardado);
+      expect(enEditor.familias?.edades.find((c) => c.etiqueta === "Saldo a favor")?.resta).toBe(true);
+      expect(guardado.familias?.edades.find((c) => c.etiqueta === "Saldo a favor")?.resta).toBeUndefined();
+      expect(conMarcaSaldoFavor(INV, siigo, guardado)).toBe(guardado);
     });
 
     it("con la marca ya guardada en el patrón no se resta dos veces", () => {

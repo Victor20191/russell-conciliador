@@ -577,9 +577,7 @@ export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecM
 
   // «Anticipos» impreso como desglose de otro balde (CEMCO SAFIX): se propone sin sumar cuando la
   // muestra lo demuestra contra su columna de total. El transform lo vuelve a comprobar al leer.
-  if (descriptor.crucePorTercero.detalleTercero && descriptor.valorDerivado) {
-    marcarSaldoFavorRedundante(hoja, base, descriptor.valor);
-  }
+  if (aplicaMarcaSaldoFavor(descriptor)) marcarSaldoFavorRedundante(hoja, base, descriptor.valor);
 
   if (descriptor.nomina) ajustarRolesNomina(descriptor, hoja, base);
 
@@ -614,6 +612,22 @@ export function marcarSaldoFavorRedundante(hoja: GridHoja, spec: SpecModulo, rol
   const restan = new Set(saldoFavorQueResta(muestra, conExcluidos));
   if (noSuman.size === 0 && restan.size === 0) return;
   spec.familias = { ...spec.familias, edades: conExcluidos.map((c) => (restan.has(c.etiqueta) ? { ...c, resta: true } : c)) };
+}
+
+/** Cartera y CxP: baldes de edades que se cotejan contra la columna de total. */
+const aplicaMarcaSaldoFavor = (descriptor: DescriptorModulo) =>
+  descriptor.crucePorTercero.detalleTercero === true && descriptor.valorDerivado != null;
+
+/**
+ * El mapeo de una versión guardada con las marcas del saldo a favor («· no suma», «· resta») que
+ * la muestra demuestra, para que el editor las enseñe igual que al proponer un mapeo desde cero
+ * (al partir de una versión o al abrirla). Devuelve una copia; el transform lo comprueba al leer.
+ */
+export function conMarcaSaldoFavor(descriptor: DescriptorModulo, hoja: GridHoja, spec: SpecModulo): SpecModulo {
+  if (!aplicaMarcaSaldoFavor(descriptor)) return spec;
+  const copia = { ...spec };
+  marcarSaldoFavorRedundante(hoja, copia, descriptor.valor);
+  return copia;
 }
 
 /**

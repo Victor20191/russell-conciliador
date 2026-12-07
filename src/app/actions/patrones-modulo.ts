@@ -23,7 +23,7 @@ import { ingerir, type GridHoja } from "@/lib/balance/extraccion/ingesta";
 import { ERP_MANUAL_CODE } from "@/lib/erp-procesos";
 import { descriptorModulo, type DescriptorModulo } from "@/lib/modulos/descriptores";
 import { SpecModuloSchema, type SpecModulo } from "@/lib/modulos/extraccion/esquema";
-import { sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
+import { conMarcaSaldoFavor, sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
 import { seleccionarHojaModulo } from "@/lib/modulos/extraccion/seleccion-hoja";
 import { vistaAnalisisHoja } from "@/lib/modulos/extraccion/vista-analisis";
 import { letraColumnaModulo, normalizarSpecModulo, validarSpecModulo } from "@/lib/modulos/perfil-modulo";
@@ -178,7 +178,8 @@ function analisisDeHojas(
     });
     if (ubicacion && ubicacion.coincidencia.porcentaje > 0) {
       hoja = hojas.find((h) => h.nombre === ubicacion.hoja) ?? hoja;
-      spec = aplicarPatronASpec(descriptor, ubicacion).spec;
+      // El mapeo de la base se traslada tal cual; las marcas del saldo a favor salen de esta muestra.
+      spec = conMarcaSaldoFavor(descriptor, hoja, aplicarPatronASpec(descriptor, ubicacion).spec);
       coincidenciaBase = ubicacion.coincidencia.porcentaje;
     }
   }
@@ -469,7 +470,7 @@ export async function analizarMuestraDeVersion(input: { id: number; hoja?: strin
     const spec = normalizarSpecModulo(descriptor, parsed.data);
     const hoja = hojas.find((h) => h.nombre === (input.hoja || spec.hoja));
     if (!hoja) throw new ErrorPatron(`La muestra no tiene la hoja «${spec.hoja}».`);
-    const specHoja = hoja.nombre === spec.hoja ? spec : sugerirSpec(descriptor, hoja);
+    const specHoja = hoja.nombre === spec.hoja ? conMarcaSaldoFavor(descriptor, hoja, spec) : sugerirSpec(descriptor, hoja);
     const seleccion = descriptor.crucePorTercero.detalleTercero === true || descriptor.nomina != null
       ? seleccionarHojaModulo(descriptor, hojas)
       : null;
