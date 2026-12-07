@@ -194,7 +194,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "¿El archivo trae el total del archivo?",
-            queHace: "Es el total del final del archivo (por ejemplo M160), no los subtotales por cliente. Con «Sí, confirmo su ubicación» se ubica su celda para comprobar que el archivo cuadra; con «No trae total» no se fija ninguna celda, pero si la lectura reconoce una fila que lo es (por ejemplo «TOTAL GENERAL») el borrador igual compara contra ella y lo avisa. Con cualquiera de las dos, los subtotales que el patrón marca con un rótulo (por ejemplo «Total cliente») quedan fuera de los documentos.",
+            queHace: "Es el total del final del archivo (por ejemplo M160), no los subtotales por cliente. Con «Sí, confirmo su ubicación» se ubica su celda para comprobar que el archivo cuadra; con «No trae total» no se fija ninguna celda, pero si la lectura reconoce una fila que lo es (por ejemplo «TOTAL GENERAL») el borrador igual compara contra ella y lo avisa. Con cualquiera de las dos, los subtotales que el patrón marca con un rótulo (por ejemplo «Total cliente») quedan fuera de los documentos. Si el patrón dice que el archivo no trae totales y una fila que dice «Total general» quedaría sumada como un renglón (no va en negrita y su rótulo cae en una columna mapeada), un aviso ámbar lo dice y «Ubicar el total en …» la deja como el total del archivo.",
             regla: REGLAS.cargarModulo,
             aplica: noInv,
           },
@@ -677,7 +677,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "¿El archivo trae subtotales o un total al pie?",
-            queHace: "Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»); total al pie: el del final del archivo, que además se señala en la carga. Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Ninguno se carga como renglón: el borrador los compara con la suma de los renglones y avisa si no cuadran.",
+            queHace: "Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»); total al pie: el del final del archivo, que además se señala en la carga. Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Ninguno se carga como renglón: el borrador los compara con la suma de los renglones y avisa si no cuadran. Con «No trae totales», si la muestra trae una fila que dice «Total general» sin negrita y en una columna mapeada, un aviso ámbar advierte que se sumaría como un renglón más.",
             regla: REGLAS.administrarPatrones,
           },
           {

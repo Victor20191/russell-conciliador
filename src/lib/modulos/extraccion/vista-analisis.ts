@@ -11,6 +11,7 @@ import { avisoHojasGemelas, hojasConMismoEncabezado } from "../hojas-gemelas";
 import { resumirPeriodos, type ResumenPeriodo } from "../nomina/periodo";
 import type { SpecModulo } from "./esquema";
 import { piesReconocidos as piesDeLaHoja, type PieReconocido } from "./pie-reporte";
+import { filasRotuloGranTotal, type FilaRotuloGranTotal } from "./rotulo-gran-total";
 import { avisoSeleccionHoja, type SeleccionHoja } from "./seleccion-hoja";
 import { sugerirSpec } from "./sugerir";
 import { transformarModulo } from "./transformar";
@@ -54,6 +55,8 @@ export type VistaAnalisisHoja = {
   muestraCola: { filaNum: number; celdas: CeldaMuestra[] }[];
   /** Pies de página que la plataforma reconoce sola: la carga los propone como respuesta. */
   piesReconocidos?: PieReconocido[];
+  /** Filas rotuladas «Total general»: con «No trae totales» se sumarían como renglones (`totalesQueSeSumarian`). */
+  rotulosGranTotal?: FilaRotuloGranTotal[];
   advertenciaHojas?: string;
   periodosDetectados?: ResumenPeriodo[];
 };
@@ -98,6 +101,7 @@ export function vistaAnalisisHoja(
   const advertenciaHojas = [avisoHoja, avisoGemelas].filter((aviso): aviso is string => aviso != null).join(" ");
   const filasExcel = filasExcelVentana(hoja.filasFisicas);
   const piesReconocidos = piesDeLaHoja(hoja.filas, spec.primeraFilaDatos - 1, (r) => hoja.filasFisicas?.[r] ?? r + 1);
+  const rotulosGranTotal = filasRotuloGranTotal(hoja, spec.primeraFilaDatos - 1);
 
   // Nómina: qué meses trae el archivo con este mapeo, para que el usuario vea qué entra al corte.
   const periodosDetectados = descriptor.nomina?.periodoPorFila
@@ -117,6 +121,7 @@ export function vistaAnalisisHoja(
     muestraFilas,
     muestraCola,
     ...(piesReconocidos.length ? { piesReconocidos } : {}),
+    ...(rotulosGranTotal.length ? { rotulosGranTotal } : {}),
     ...(advertenciaHojas ? { advertenciaHojas } : {}),
     ...(periodosDetectados.length ? { periodosDetectados } : {}),
   };

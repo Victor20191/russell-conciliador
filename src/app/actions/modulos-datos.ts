@@ -65,6 +65,7 @@ import { transformarModulo, resultadoAReconciliacion } from "@/lib/modulos/extra
 import { esNombrable, lecturaAgrupadorDeLote, nombreFinalAgrupador, normalizarNombreClasificador, prefijoDeLectura } from "@/lib/modulos/nombre-clasificador";
 import { aCeldaMuestra, textoCeldaMuestra, vistaAnalisisHoja, type CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import type { PieReconocido } from "@/lib/modulos/extraccion/pie-reporte";
+import type { FilaRotuloGranTotal } from "@/lib/modulos/extraccion/rotulo-gran-total";
 import { avisarPieSinReconocer } from "@/lib/modulos/aviso-pie-servidor";
 import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
 import { mapeoDeCarga, respuestasCargaDeFormulario, type RespuestasCarga } from "@/lib/modulos/mapeo-de-carga";
@@ -413,6 +414,8 @@ export type AnalisisModulo = {
   muestraCola?: { filaNum: number; celdas: CeldaMuestra[] }[];
   /** Pies de página que se reconocen solos en la hoja: la carga los da como respuesta propuesta. */
   piesReconocidos?: PieReconocido[];
+  /** Filas rotuladas «Total general»: con «No trae totales» se sumarían como renglones. */
+  rotulosGranTotal?: FilaRotuloGranTotal[];
   spec?: SpecModulo;
   // «patron»: el mapeo sale de la versión del patrón del aplicativo que coincidió con el archivo.
   // «perfil» / «ia»: archivo manual, con el perfil del cliente o la heurística.

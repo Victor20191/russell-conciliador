@@ -19,6 +19,8 @@ import { notifyError } from "@/lib/client-notifications";
 import { columnaLetra } from "@/lib/balance/extraccion/hojas-cliente";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import type { ModoSubtotales } from "@/lib/modulos/subtotales";
+import { Alerta } from "@/components/alerta";
+import { totalesQueSeSumarian } from "@/lib/modulos/extraccion/rotulo-gran-total";
 import {
   esTipoFormatoCartera,
   faltantesTipoFormato,
@@ -421,6 +423,8 @@ export function EditorMapeoModulo({
     setSpec((s) => (s ? { ...s, monedaArchivo: m === "COP" ? undefined : m, ...(m !== "COP" && !s.origenCartera ? { origenCartera: "exterior" as const } : {}) } : s));
   const rangosDetectados = spec.familias?.edades ?? [];
   const modoSubtotales: ModoSubtotales = spec.subtotales ?? "auto";
+  // «No trae totales» con una fila «Total general» en una columna mapeada: se sumaría como renglón.
+  const totalSumado = totalesQueSeSumarian(spec, analisis.rotulosGranTotal, { clasificador: clasificadorRol, valor: rolValor })[0];
   const setModoSubtotales = (m: ModoSubtotales) => {
     onCambioMarcaTotales?.();
     setSpec((s) =>
@@ -862,6 +866,11 @@ export function EditorMapeoModulo({
               </span>
             }
           />
+          {totalSumado && (
+            <Alerta nivel="accion" rotulo="Revisar" titulo={`La fila ${totalSumado.filaNum} dice «${totalSumado.texto}»`}>
+              Está en {totalSumado.celda}: con «No trae totales» se lee como un renglón más y el total del archivo se suma dos veces. Elige «Solo las que dicen «Total»».
+            </Alerta>
+          )}
         </div>
         </fieldset>
         {modoSubtotales === "manual" && (

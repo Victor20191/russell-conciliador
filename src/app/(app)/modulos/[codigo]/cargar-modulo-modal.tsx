@@ -17,6 +17,8 @@ import { Modal } from "@/components/modal";
 import { Icon, IconoEnTexto } from "@/components/icons";
 import { SelectorClienteBuscable } from "@/components/selector-cliente-buscable";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
+import { Alerta } from "@/components/alerta";
+import { totalesQueSeSumarian, type FilaRotuloGranTotal } from "@/lib/modulos/extraccion/rotulo-gran-total";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { fechaCorteSugeridaDe, mesActualColombia, motivoFechaFutura, motivoPeriodoFuturo, nombrePeriodo, rangoDelPeriodo } from "@/lib/fecha-cargue";
 import { letraColumnaModulo } from "@/lib/modulos/perfil-modulo";
@@ -1307,6 +1309,8 @@ function CargarModal({
   const idLeido = fase === "patron" ? analisis?.coincidencia?.versionId : analisis?.formatoManual?.id;
   const totalLeido = idLeido != null ? totalesOpciones.totales.get(idLeido) : undefined;
   const trasElTotal = totalLeido?.ok ? totalLeido.trasElTotal ?? null : null;
+  // La versión dice «No trae totales» y una fila «Total general» cae en una columna mapeada: sumaría.
+  const totalRotuladoSumado = fase === "patron" && spec ? totalesQueSeSumarian(spec, analisis?.rotulosGranTotal, { clasificador: clasificadorRol, valor: rolValor })[0] : undefined;
 
   const leer = () => {
     const aplicativo = analisis?.aplicativo;
@@ -1591,6 +1595,15 @@ function CargarModal({
   const ubicarPie = (columna: number, fila: number) => {
     if (!analisis?.hoja || !recepcionLoteId) { notifyError("No se puede ubicar la celda sin volver a analizar el archivo."); return; }
     ubicarCeldaPie({ columna, fila, hoja: analisis.hoja, recepcion: recepcionLoteId, columnaInicial: analisis.columnaInicial ?? 0 });
+  };
+  /** «Sí, confirmo su ubicación» con la celda de la fila rotulada «Total general», de una vez. */
+  const ubicarTotalRotulado = (f: FilaRotuloGranTotal) => {
+    if (!analisis?.hoja || !recepcionLoteId || clienteId == null) {
+      notifyError("No se puede ubicar la celda sin volver a analizar el archivo.");
+      return;
+    }
+    responderTotal("si");
+    ubicarCeldaTotal({ columna: f.columna, fila: f.filaNum, hoja: analisis.hoja, recepcion: recepcionLoteId, columnaInicial: analisis.columnaInicial ?? 0, conPatron: leePorPatron });
   };
   const ubicarMarcaTotales = () => {
     const columna = spec?.subtotalesColumna ?? 0;
@@ -2183,6 +2196,26 @@ function CargarModal({
                   No trae total
                 </label>
               </div>
+              {totalArchivo !== "si" && totalRotuladoSumado && (
+                <Alerta
+                  nivel="accion"
+                  rotulo="Revisar"
+                  titulo={`La fila ${totalRotuladoSumado.filaNum} dice «${totalRotuladoSumado.texto}»`}
+                  accion={
+                    <button
+                      type="button"
+                      onClick={() => ubicarTotalRotulado(totalRotuladoSumado)}
+                      disabled={ubicandoCelda}
+                      className="rounded-md border border-warn-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-warn-700 shadow-sm hover:bg-warn-50 disabled:opacity-60"
+                    >
+                      {ubicandoCelda ? "Ubicando…" : `Ubicar el total en ${totalRotuladoSumado.celda}`}
+                    </button>
+                  }
+                >
+                  La versión del patrón dice que el archivo no trae totales y esa fila no se aparta por negrita: se sumaría como un renglón más y el total del archivo quedaría doble. Ubícala como el total del archivo.
+                  {puedeAdministrarPatrones && " Para los próximos archivos, cambia en el patrón «¿El archivo trae subtotales o un total al pie?» a «Solo las que dicen «Total»»."}
+                </Alerta>
+              )}
               {totalArchivo === "si" && (
                 <>
                   <label className="flex min-w-0 flex-col gap-1 sm:max-w-xs">
