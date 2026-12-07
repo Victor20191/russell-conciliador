@@ -95,7 +95,15 @@ export default function PatronesModuloClient({
 }
 
 function GrupoAplicativo({ patron, ruta, puedeAdministrar, contenidos, clientes, moduloLabel }: { patron: PatronAplicativoVm; ruta: string; puedeAdministrar: boolean; contenidos: readonly OpcionContenido[]; clientes: ClienteMuestra[]; moduloLabel: string }) {
-  const [abierta, setAbierta] = useState<number | null>(null);
+  // Varias versiones pueden quedar abiertas a la vez para compararlas.
+  const [abiertas, setAbiertas] = useState<ReadonlySet<number>>(() => new Set());
+  const alternar = (id: number) =>
+    setAbiertas((actual) => {
+      const siguiente = new Set(actual);
+      if (siguiente.has(id)) siguiente.delete(id);
+      else siguiente.add(id);
+      return siguiente;
+    });
   const aprobadas = patron.versiones.filter((v) => v.estado === "aprobada").length;
   return (
     <Card className="overflow-hidden">
@@ -133,10 +141,10 @@ function GrupoAplicativo({ patron, ruta, puedeAdministrar, contenidos, clientes,
                   puedeAdministrar={puedeAdministrar}
                   contenidos={contenidos}
                   clientes={clientes}
-                  abierta={abierta === version.id}
-                  onAlternar={() => setAbierta((actual) => (actual === version.id ? null : version.id))}
+                  abierta={abiertas.has(version.id)}
+                  onAlternar={() => alternar(version.id)}
                 />
-                {abierta === version.id && (
+                {abiertas.has(version.id) && (
                   <tr className="border-t border-ink-100 bg-ink-50/60">
                     <td colSpan={6} className="px-4 py-3 text-[11.5px] text-ink-600">
                       <div className="mb-1 font-semibold text-ink-700">Rótulos con que se reconoce el archivo</div>
