@@ -533,6 +533,20 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     const v = conSigno(aNumero(celda(fila, colImporteTotal)));
     return v == null ? null : monedaArchivo && trmCierre ? aPesos(v, trmCierre) : v;
   };
+  /**
+   * La cifra de la celda que el usuario ubicó como el total del archivo (o escrita junto a su rótulo,
+   * «Valor stock : 6,042,080,922.47»). Es el total declarado aunque la fila, leída como las demás,
+   * dé otra cosa: DERMAPAU sumaba su fila «Total Moneda:» con la misma fórmula de las edades que
+   * dejaba por fuera la columna 91-180, y el control cuadraba consigo mismo.
+   */
+  const tipoDelValor = descriptor.columnas.find((c) => c.nombre === descriptor.valor)?.tipo;
+  const importeUbicado = (fila: CeldaCruda[]): number | null => {
+    const raw = celda(fila, spec.subtotalesColumna ?? 0);
+    // Un rótulo sin cifra («Total Moneda:», «Gran Total:») no declara nada: manda la fila.
+    const leido = typeof raw === "string" && CON_LETRAS.test(raw) ? (totalEnTexto(raw)?.importe ?? null) : aNumero(raw);
+    const v = tipoDelValor === "moneda" ? conSigno(leido) : leido;
+    return v == null ? null : monedaArchivo && trmCierre ? aPesos(v, trmCierre) : v;
+  };
   if (monedaArchivo && !trmCierre) {
     excepciones.push({
       filaNum: spec.primeraFilaDatos,
@@ -1330,7 +1344,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
         && coincideMarcaSubtotal(celda(fila, colMarcaSubtotal), spec.subtotalesTexto)
       ) || (marcaPatron != null && coincideMarcaSubtotal(celda(fila, marcaPatron.columna), marcaPatron.texto)),
       marcaManualExacta,
-      importeTotal: importeDeTotal(fila),
+      importeTotal: (marcaManualExacta ? importeUbicado(fila) : null) ?? importeDeTotal(fila),
     });
   }
 

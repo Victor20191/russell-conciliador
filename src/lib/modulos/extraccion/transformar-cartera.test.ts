@@ -557,6 +557,37 @@ describe("reportes jerárquicos de SIESA: secciones de cuenta e identificador co
     expect(movimientos(r).map((f) => f.valor)).toEqual([100, 200]);
     expect(controlSubtotales(r.filas).granTotal).toMatchObject({ filaNum: 4, subtotalArchivo: 300, sumaMovimientos: 300, estado: "cuadra" });
   });
+
+  it("la cifra de la celda ubicada es el total declarado aunque la fórmula del valor no la reproduzca", () => {
+    // DERMAPAU (dic/2026): el valor sale de una fórmula de edades que deja por fuera la columna
+    // 91-180. La fila «Total Moneda:», leída con la misma fórmula, daba la Σ de los movimientos y el
+    // control cuadraba consigo mismo; la celda que ubicó la usuaria trae el total real.
+    const filas: (string | number | null)[][] = [
+      ["NIT", "Nombre", "Saldo", "Vigente", "1-30", "91-180"],
+      ["800161633", "CONSTRUCTORA LAS GALIAS", 100, 100, 0, 0],
+      ["800240559", "H2O CONTROL INGENIERIA", 200, 0, 0, 200],
+      ["900333444", "CLIENTE DOS SAS", 50, 0, 50, 0],
+      [null, "Total Moneda:", 350, 100, 50, 200],
+    ];
+    const h = hoja("Hoja 1", filas);
+    // Sin edades declaradas: el valor sale solo de la fórmula, como en la versión de DERMAPAU.
+    const { familias: _familias, ...base } = specDe(h);
+    void _familias;
+    const spec: SpecModulo = {
+      ...base,
+      columnas: { ...base.columnas, total: 0 },
+      valorFormula: [{ columna: 4, signo: "+" }, { columna: 5, signo: "+" }],
+      subtotalesColumna: 3,
+      subtotalesFila: 5,
+    };
+    const r = transformarModulo(CAR, spec, h);
+    expect(r.filas.find((f) => f.filaNum === 5)).toMatchObject({ tipoFila: "total", motivo: "gran_total:marca_manual", valor: 350 });
+    expect(movimientos(r).map((f) => f.valor)).toEqual([100, 0, 50]);
+    expect(controlSubtotales(r.filas).granTotal).toMatchObject({ filaNum: 5, subtotalArchivo: 350, sumaMovimientos: 150, estado: "descuadre" });
+    // Ubicada en el rótulo sin cifra, manda la fila.
+    const enRotulo = transformarModulo(CAR, { ...spec, subtotalesColumna: 2 }, h);
+    expect(enRotulo.filas.find((f) => f.filaNum === 5)).toMatchObject({ tipoFila: "total", valor: 150 });
+  });
 });
 
 describe("SIESA sin «#Ter.» (detalle de Mineralin, sep/2026): la cuenta va DEBAJO de su tercero", () => {
@@ -978,6 +1009,7 @@ describe("importe de las filas de total en su propia columna", () => {
 
   it("sin la columna, la fila de total vale la suma de sus edades, como antes", () => {
     const totales = leer(310, 0).filas.filter((f) => f.tipoFila === "total");
-    expect(totales.map((f) => [f.filaNum, f.valor, f.totalImpreso ?? false])).toEqual([[5, 300, false], [8, 50, false], [9, 350, false]]);
+    // La 9 es la celda que ubicó el usuario: declara lo que imprime, también sin la columna.
+    expect(totales.map((f) => [f.filaNum, f.valor, f.totalImpreso ?? false])).toEqual([[5, 300, false], [8, 50, false], [9, 350, true]]);
   });
 });
