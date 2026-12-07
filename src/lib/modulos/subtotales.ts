@@ -282,6 +282,46 @@ export function bloqueDeSubtotal(
   return arriba ?? abajo;
 }
 
+/**
+ * «Total» SIN DUEÑO —sin cuenta, NIT ni documento— que la lectura dejó esperar a la detección
+ * (OASISCOM escribe «Total Tercero:» y «Total Cuenta:» bajo el tipo de documento). Solo queda como
+ * total si cuadra al peso: como gran total, con todo el detalle; si no, con su bloque —el de la
+ * detección o, si quedó sin él, el que tiene en el archivo—. Si alguno que cierra documentos no
+ * cuadra, no queda ninguno del archivo: el control de los de abajo se extendería sobre esos
+ * documentos y descuadraría (los «TOTALES:» de GP Dynamics). Devuelve las detecciones que quedan.
+ */
+export function filtrarTotalesSinDueno(
+  filas: readonly FilaCandidata[],
+  detecciones: readonly DeteccionSubtotal[],
+  sinDueno: ReadonlySet<number>,
+): DeteccionSubtotal[] {
+  if (sinDueno.size === 0) return [...detecciones];
+  const detectadas = new Set(detecciones.map((d) => d.indice));
+  const esDetectada = (i: number) => detectadas.has(i);
+  const sumaDetalle = redondear(filas.reduce((s, f, i) => s + (esMovimientoConValor(f) && !detectadas.has(i) && !sinDueno.has(i) ? f.valor : 0), 0));
+  const revisar = (d: DeteccionSubtotal): DeteccionSubtotal | null => {
+    if (!sinDueno.has(d.indice) || (d.clase !== "subtotal" && d.clase !== "gran_total")) return d;
+    const valor = filas[d.indice].valor;
+    if (d.clase === "gran_total" && Math.abs(valor - sumaDetalle) <= TOLERANCIA_CONTROL) return d;
+    if (d.clase === "subtotal" && d.bloque) return Math.abs(valor - d.bloque.suma) <= TOLERANCIA_CONTROL ? d : null;
+    const bloque = bloqueDeSubtotal(filas, d.indice, esDetectada);
+    if (!bloque || Math.abs(valor - bloque.suma) > TOLERANCIA_CONTROL) return null;
+    return { ...d, clase: "subtotal", bloque, grupo: bloque.clasificador ?? filas[d.indice].clasificador };
+  };
+  const revisadas = detecciones.map(revisar);
+  const rechazadas = new Set(detecciones.filter((_, k) => revisadas[k] == null).map((d) => d.indice));
+  // ¿Cierra documentos? Hacia arriba, lo primero que encuentra es un documento y no otro total.
+  const cierraDocumentos = (i: number): boolean => {
+    for (let k = i - 1; k >= 0; k--) {
+      if (detectadas.has(k) && !rechazadas.has(k)) return false;
+      if (esMovimientoConValor(filas[k]) && !sinDueno.has(k)) return true;
+    }
+    return false;
+  };
+  const ninguno = [...rechazadas].some(cierraDocumentos);
+  return revisadas.filter((d): d is DeteccionSubtotal => d != null && !(ninguno && sinDueno.has(d.indice)));
+}
+
 /** Hasta cuántas filas sube `grupoDeArriba`: un archivo con un solo grupo no se recorre entero por cada total. */
 const MAXIMO_FILAS_GRUPO = 20_000;
 

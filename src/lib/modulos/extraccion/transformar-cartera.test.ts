@@ -1013,3 +1013,85 @@ describe("importe de las filas de total en su propia columna", () => {
     expect(totales.map((f) => [f.filaNum, f.valor, f.totalImpreso ?? false])).toEqual([[5, 300, false], [8, 50, false], [9, 350, true]]);
   });
 });
+
+// OASISCOM · Cartera de DERMAPAU (dic/2026). Cada tercero cierra con «Total Tercero:» y cada cuenta
+// con «Total Cuenta:», escritos bajo el TIPO DE DOCUMENTO, sin cuenta, NIT ni documento: eran filas
+// sin dueño y el control «Documentos vs subtotal del cliente» quedaba sin nada que comparar.
+// Columnas: A cuenta · B NIT · C nombre · D tipo · E documento · F Vigente · G 1-30 · H «Cuenta:».
+describe("«Total Tercero:» bajo el tipo de documento, sin cuenta ni NIT", () => {
+  const FILAS: (string | number | null)[][] = [
+    ["Cuenta", "NIT", "Nombre", "Tipo", "Documento", "Vigente", "1-30"],
+    [null, null, null, null, null, null, null, "Cuenta: 130505 CLIENTES"],
+    [130505, 800111222, "ACME", "FV", 1, 100, 0],
+    [130505, 800111222, "ACME", "FV", 2, 0, 50],
+    [null, null, null, "Total Tercero:", null, 100, 50],
+    // Un tercero que suma cero: su total en cero cierra el bloque y no es de nadie.
+    [130505, 811000111, "GAMMA", "FV", 9, 30, 0],
+    [130505, 811000111, "GAMMA", "NC", 10, -30, 0],
+    [null, null, null, "Total Tercero:", null, 0, 0],
+    [130505, 900333444, "BETA", "FV", 7, 0, 80],
+    [null, null, null, "Total Tercero:", null, 0, 80],
+    [130505, 700555666, "DELTA", "FV", 11, 40, 0],
+    [130505, 700555666, "DELTA", "FV", 12, 0, 20],
+    [null, null, null, "Total Tercero:", null, 40, 20],
+    [null, null, null, "Total Cuenta:", null, 140, 150],
+    [null, null, null, null, null, null, null, "Cuenta: 130510 CLIENTES DEL EXTERIOR"],
+    [130510, 800111222, "ACME", "FV", 3, 10, 0],
+    [130510, 800111222, "ACME", "FV", 4, 0, 5],
+    [null, null, null, "Total Tercero:", null, 10, 5],
+    [null, null, null, "Total Cuenta:", null, 10, 5],
+  ];
+  const CUENTAS_HASTA = 14;
+  const SPEC: SpecModulo = normalizarSpecModulo(CAR, {
+    hoja: "Hoja1",
+    filaEncabezado: 1,
+    primeraFilaDatos: 2,
+    columnas: { cuenta: 1, nit: 2, nombre: 3, tipoDocumento: 4, documento: 5 },
+    clasificadorModo: "columna",
+    terceroModo: "columna",
+    nivel: "documento",
+    tipoFormato: "documento_edades",
+    edadesModo: "ancho",
+    familias: { edades: [{ etiqueta: "Vigente", columna: 6, clase: "corriente" }, { etiqueta: "1-30", columna: 7, clase: "vencido" }] },
+  } as SpecModulo);
+  const r = transformarModulo(CAR, SPEC, hoja("Hoja1", FILAS));
+  const fila = (n: number) => r.filas.find((f) => f.filaNum === n);
+
+  it("los documentos no cambian", () => {
+    expect(movimientos(r).map((f) => [f.filaNum, f.valor])).toEqual([[3, 100], [4, 50], [6, 30], [7, -30], [9, 80], [11, 40], [12, 20], [16, 10], [17, 5]]);
+  });
+
+  it("el «Total Tercero:» que cuadra declara el saldo de su tercero, también con un solo documento", () => {
+    expect(r.filas.filter((f) => f.saldoDeclarado != null).map((f) => [f.filaNum, f.datos.nit, f.saldoDeclarado])).toEqual([
+      [5, "800111222", 150], [10, "900333444", 80], [13, "700555666", 60], [18, "800111222", 15],
+    ]);
+  });
+
+  it("con una sola cuenta y sin total al pie, su «Total Cuenta:» es el total del archivo", () => {
+    const una = transformarModulo(CAR, SPEC, hoja("Hoja1", FILAS.slice(0, CUENTAS_HASTA)));
+    expect(una.filas.find((f) => f.filaNum === 14)).toMatchObject({ tipoFila: "total", valor: 290 });
+    expect(controlSubtotales(una.filas).granTotal).toMatchObject({ filaNum: 14, subtotalArchivo: 290, sumaMovimientos: 290, estado: "cuadra" });
+  });
+
+  it("el total en cero queda sin dueño", () => {
+    expect(fila(8)).toMatchObject({ tipoFila: "agrupadora", motivo: "sin_identificador", valor: 0 });
+  });
+
+  it("si uno que cierra documentos no cuadra, ninguno queda como total: el archivo se lee como antes", () => {
+    // Sin ese «Total» como límite, el control del siguiente se extendería sobre los documentos de
+    // DELTA y descuadraría (los «TOTALES:» de GP Dynamics en QUIFARMA).
+    const conError = FILAS.map((f, i) => (i === 12 ? [null, null, null, "Total Tercero:", null, 99, 0] : f));
+    const malo = transformarModulo(CAR, SPEC, hoja("Hoja1", conError));
+    expect(malo.filas.find((f) => f.filaNum === 13)).toMatchObject({ tipoFila: "agrupadora", motivo: "sin_identificador", valor: 0, valorApartado: 99 });
+    expect(malo.filas.filter((f) => f.tipoFila === "total")).toHaveLength(0);
+    expect(movimientos(malo).map((f) => f.valor)).toEqual(movimientos(r).map((f) => f.valor));
+  });
+
+  it("el «Total Cuenta:» se compara con la cuenta entera y no repite el saldo de nadie", () => {
+    expect(fila(14)).toMatchObject({ tipoFila: "total", valor: 290 });
+    expect(fila(14)?.saldoDeclarado).toBeUndefined();
+    const control = controlSubtotales(r.filas);
+    expect(control.grupos.find((g) => g.filaSubtotal === 14)).toMatchObject({ subtotalArchivo: 290, sumaMovimientos: 290, estado: "cuadra" });
+    expect(control.descuadres).toBe(0);
+  });
+});

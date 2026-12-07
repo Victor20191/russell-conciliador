@@ -20,7 +20,7 @@ import type { DescriptorModulo } from "../descriptores";
 import type { SpecModulo } from "./esquema";
 import { origenInventarioDeTraza, prepararSpecLecturaEstructurada, type TrazaRegistroLectura } from "./lectura-estructurada";
 import { norm, puntajeRol } from "./sugerir";
-import { coincideMarcaSubtotal, columnasDetalle, detectarSubtotales, esRotuloTotal, marcaFilasDelPatron, motivoDe } from "../subtotales";
+import { coincideMarcaSubtotal, columnasDetalle, detectarSubtotales, esRotuloTotal, filtrarTotalesSinDueno, marcaFilasDelPatron, motivoDe } from "../subtotales";
 import { archivoConDocumentos, esIdentificadorVacio, esNumeroDocumento, prefijosCuentaDeCedula, rolDeCeldaCompartida } from "../cartera/identificador-compartido";
 import { esPieDeReporte, esPieMarcado } from "./pie-reporte";
 import { totalEnTexto } from "./total-en-texto";
@@ -477,6 +477,11 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   // Filas que esperan a la detección de subtotales y, si no resultan subtotal, vuelven a
   // agrupadora con este motivo.
   const motivoAlDegradar = new Map<number, string>();
+  // «Total» sin identidad en una columna mapeada, fuera de SIESA (ver `rotuloTotalSuelto`): solo
+  // queda como total si cuadra con su bloque; si no, vuelve a ser la fila sin dueño de siempre.
+  // Índice de la fila → columna donde trae el rótulo.
+  const totalSoloSiCuadra = new Map<number, number>();
+  const columnasConRol = [...new Set(Object.values(spec.columnas).filter((c): c is number => typeof c === "number" && c >= 1))];
   // Fila rotulada de proveedor (SEVEN): el identificador solo existe en esas filas.
   const filaTercero = conDetalleTercero && rolIdentificador && !filaTerceroObsoleta ? spec.filaTercero ?? null : null;
   // Señales crudas por fila (paralelas a `filas`) para la detección de subtotales: no van a `datos`.
@@ -1082,9 +1087,16 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     // se busca en filas sin identidad (en las demás, «TOTAL ENERGIES» es un cliente) y solo en
     // SIESA: en SIIGO y World Office esas filas son subtotales por tercero y, como candidatas,
     // llenaban el panel «Validación del archivo» de descuadres falsos.
-    const rotuloTotalSuelto = formatoSiesa && exigeIdentidad && !tieneIdentidadPropia && rotuloClasificadorCrudo == null && claveEnLaFila == null
-      ? (fila.map((c) => aTexto(c)).find((t): t is string => t != null && esTotal(t)) ?? null)
+    // Fuera de SIESA se busca solo en las columnas MAPEADAS (OASISCOM escribe «Total Tercero:» y
+    // «Total Cuenta:» bajo el tipo de documento) y la fila solo queda como total si cuadra con su
+    // bloque (`totalSoloSiCuadra`): sin eso, el control por cliente no tenía con qué comparar.
+    const sinIdentidadNiRotulo = exigeIdentidad && !tieneIdentidadPropia && rotuloClasificadorCrudo == null && claveEnLaFila == null;
+    const columnaTotalSinDueno = sinIdentidadNiRotulo && !formatoSiesa && !marcaManualExacta
+      ? columnasConRol.find((c) => { const t = aTexto(celda(fila, c)); return t != null && esTotal(t); }) ?? null
       : null;
+    const rotuloTotalSuelto = sinIdentidadNiRotulo && formatoSiesa
+      ? (fila.map((c) => aTexto(c)).find((t): t is string => t != null && esTotal(t)) ?? null)
+      : columnaTotalSinDueno != null ? aTexto(celda(fila, columnaTotalSinDueno)) : null;
     const rotuloDeFila = rotuloClasificadorCrudo ?? claveEnLaFila ?? rotuloTotalSuelto;
     // La fila que el usuario ubicó como total lo es aunque no lo diga: ni cabecera de tercero ni
     // fila sin dueño, y no siembra el arrastre.
@@ -1328,6 +1340,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     if (diferir) negritaDiferida.add(filas.length);
     if (enNegritaFormula) motivoAlDegradar.set(filas.length, "negrita");
     if (rotuloTotalSuelto != null) motivoAlDegradar.set(filas.length, "sin_identificador");
+    if (columnaTotalSinDueno != null) totalSoloSiCuadra.set(filas.length, columnaTotalSinDueno);
     if (rotuloTotalInventario != null) motivoAlDegradar.set(filas.length, "sin_producto");
     // Saldo del proveedor impreso en la 1.ª fila de su bloque (SIIGO): control, nunca imputa.
     const saldoBloqueLeido = aNumero(datos.saldoTercero);
@@ -1386,16 +1399,26 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   //    detectadas pasan a `total`: no imputan, no se pueden «omitir» (ya están fuera) y el
   //    borrador las usa como CONTROL contra la Σ de los movimientos de su bloque. Una fila
   //    en negrita que además es subtotal queda `total` (no `omitida`) para entrar al control.
-  const detecciones = detectarSubtotales(
-    filas.map((f, i) => ({
+  // El rótulo de un «Total» sin dueño es su rótulo, no detalle: la detección lo ve en
+  // `rotuloClasificador` y la columna donde vino (el tipo de documento en OASISCOM) le llega vacía.
+  const rolesDeColumna = (columna: number) => Object.entries(spec.columnas).filter(([, c]) => c === columna).map(([rol]) => [rol, null]);
+  const candidatas = filas.map((f, i) => {
+    const columnaRotulo = totalSoloSiCuadra.get(i);
+    return {
       ...f,
+      ...(columnaRotulo != null ? { datos: { ...f.datos, ...Object.fromEntries(rolesDeColumna(columnaRotulo)) } } : {}),
       negrita: crudo[i]?.negrita,
       rotuloClasificador: crudo[i]?.rotuloClasificador ?? null,
       marcaManual: crudo[i]?.marcaManual === true,
       marcaManualExacta: crudo[i]?.marcaManualExacta === true,
-    })),
-    descriptor,
-    { modo: spec.subtotales ?? "auto", columnasDetalle: columnasDetalle(descriptor, spec) },
+    };
+  });
+  // Un «Total» sin identidad de fuera de SIESA queda como total solo si cuadra al peso: si no, no
+  // se sabe de quién es y vuelve a ser la fila sin dueño de siempre (`filtrarTotalesSinDueno`).
+  const detecciones = filtrarTotalesSinDueno(
+    candidatas,
+    detectarSubtotales(candidatas, descriptor, { modo: spec.subtotales ?? "auto", columnasDetalle: columnasDetalle(descriptor, spec) }),
+    new Set(totalSoloSiCuadra.keys()),
   );
   for (const d of detecciones) {
     const f = filas[d.indice];
@@ -1465,7 +1488,9 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     const motivo = motivoAlDegradar.get(i);
     const { saldoDeclarado: _saldoDeclarado, ...sinDeclarado } = f;
     void _saldoDeclarado;
-    filas[i] = { ...sinDeclarado, tipoFila: "agrupadora", ...(motivo ? { motivo } : {}) };
+    // El «Total» que no cuadró queda igual que una fila sin dueño: en cero, con su cifra apartada.
+    const apartada = totalSoloSiCuadra.has(i) ? { valor: 0, ...(f.valor !== 0 ? { valorApartado: f.valor } : {}) } : {};
+    filas[i] = { ...sinDeclarado, ...apartada, tipoFila: "agrupadora", ...(motivo ? { motivo } : {}) };
   }
 
   // INGRESOS · las filas de un archivo de SOLO notas crédito, devoluciones o notas débito van a
