@@ -234,6 +234,26 @@ describe("bloqueDeSubtotal", () => {
     expect(b).toMatchObject({ clasificador: "A", desde: 2, hasta: 5, suma: 300, direccion: "arriba" });
     expect(b?.indices).toEqual([1, 4]);
   });
+
+  it("un total de totales suma su grupo entero, saltando los subtotales de en medio", () => {
+    reset();
+    const total = (valor: number) => sub("A", valor, "Total Tercero:", { tipoFila: "total" });
+    const filas = [item("A", "R1", 100), item("A", "R2", 50), total(150), item("A", "R3", 30), item("A", "R4", 20), total(50), sub("A", 200, "Total Cuenta:"), item("B", "R5", 120), item("B", "R6", 30)];
+    const b = bloqueDeSubtotal(filas, 6, (i) => filas[i].tipoFila === "total");
+    expect(b).toMatchObject({ clasificador: "A", desde: 1, hasta: 5, suma: 200, direccion: "arriba", grupoEntero: true });
+  });
+
+  it("si el bloque de abajo también cabe en la tolerancia, gana el más cercano", () => {
+    reset();
+    // DERMAPAU: el «Total Cuenta:» de 566.400 cuadra con su cuenta y cabe en el 1 % de la siguiente (566.500).
+    const total = (valor: number) => sub("A", valor, "Total Tercero:", { tipoFila: "total" });
+    const filas = [item("A", "R1", 420_200), item("A", "R2", 76_100), total(496_300), item("A", "R3", 70_100), total(70_100), sub("A", 566_400, "Total Cuenta:"), item("B", "R4", 300_000), item("B", "R5", 266_500)];
+    const esTotal = (i: number) => filas[i].tipoFila === "total";
+    expect(bloqueDeSubtotal(filas, 5, esTotal)).toMatchObject({ clasificador: "A", suma: 566_400, grupoEntero: true });
+    // Sin el grupo exacto, el de abajo dentro de la tolerancia sigue mandando, como antes.
+    filas[0] = { ...filas[0], valor: 420_000 };
+    expect(bloqueDeSubtotal(filas, 5, esTotal)).toMatchObject({ clasificador: "B", suma: 566_500, direccion: "abajo" });
+  });
 });
 
 describe("controlSubtotales", () => {

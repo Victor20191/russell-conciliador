@@ -647,13 +647,18 @@ const MAXIMO_CORRIMIENTO_EDADES = 2;
  * Rangos de vencimiento con el ENCABEZADO corrido respecto de sus cifras, ya alineados con ellas, o
  * null si no hay evidencia. La cartera de DERMAPAU (dic/2026) rotula «Vigente» en AU y sus importes
  * van en AS, «1-30» en AY y van en AW, «61-90» en BJ y van en BI…: leídas por la columna del rótulo,
- * todas las edades daban cero. Solo se mueven si NINGUNA columna rotulada trae una cifra en los
- * datos y cada una tiene, a una o dos columnas y todas hacia el mismo lado, una columna con cifras
- * que no es de un rol ni de otro rango. Si alguna no la tiene, no se mueve ninguna.
+ * todas las edades daban cero. Si NINGUNA columna rotulada trae una cifra en los datos, se mueven
+ * todas cuando cada una tiene, a una o dos columnas y todas hacia el mismo lado, una columna con
+ * cifras que no es de un rol ni de otro rango; si alguna no la tiene, no se mueve ninguna.
+ *
+ * Si solo ALGUNAS vienen corridas (el CxP de DERMAPAU rotula «Vigente» en AE y sus cifras van en AC;
+ * las demás, en su columna), cada rango sin cifras se mueve a la columna con cifras más cercana, a
+ * una o dos columnas (primero a la izquierda), siempre que esa columna no tenga rótulo en el
+ * encabezado y no sea de un rol ni de otro rango: son cifras huérfanas junto a un rótulo vacío.
  */
 export function edadesAlineadasConSusCifras(
   hoja: GridHoja,
-  spec: Pick<SpecModulo, "primeraFilaDatos" | "columnas" | "familias">,
+  spec: Pick<SpecModulo, "filaEncabezado" | "primeraFilaDatos" | "columnas" | "familias">,
   maxFilas = 2000,
 ): RangoEdad[] | null {
   const rangos = spec.familias?.edades ?? [];
@@ -670,8 +675,27 @@ export function edadesAlineadasConSusCifras(
     }
     return hay;
   };
-  if (rangos.some((r) => conCifras(r.columna))) return null;
   const ocupadas = new Set([...Object.values(spec.columnas).filter((c) => c >= 1), ...rangos.map((r) => r.columna)]);
+  if (rangos.some((r) => conCifras(r.columna))) {
+    const encabezado = hoja.filas[spec.filaEncabezado - 1] ?? [];
+    const sinRotulo = (columna: number) => String(encabezado[columna - 1] ?? "").trim() === "";
+    const tomadas = new Set<number>();
+    const alineados = rangos.map((rango) => {
+      if (conCifras(rango.columna)) return rango;
+      for (const lado of [-1, 1]) {
+        for (let paso = 1; paso <= MAXIMO_CORRIMIENTO_EDADES; paso++) {
+          const columna = rango.columna + lado * paso;
+          if (columna < 1 || ocupadas.has(columna) || tomadas.has(columna)) break;
+          if (!conCifras(columna)) continue;
+          if (!sinRotulo(columna)) break;
+          tomadas.add(columna);
+          return { ...rango, columna };
+        }
+      }
+      return rango;
+    });
+    return tomadas.size > 0 ? alineados : null;
+  }
   for (const lado of [-1, 1]) {
     const destinos: number[] = [];
     for (const rango of rangos) {

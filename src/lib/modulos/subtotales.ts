@@ -50,6 +50,8 @@ export type BloqueSubtotal = {
   indices: number[];
   suma: number;
   direccion: "arriba" | "abajo";
+  /** El grupo entero de arriba, saltando subtotales intermedios (`grupoDeArriba`): un total de totales. */
+  grupoEntero?: true;
 };
 
 export type DeteccionSubtotal = {
@@ -264,8 +266,52 @@ export function bloqueDeSubtotal(
   const arriba = recorrer(-1);
   if (cuadra(arriba)) return arriba;
   const abajo = recorrer(1);
+  const grupo = grupoDeArriba(filas, indice, esSubtotal, esParte);
+  // Los dos pueden caber en la tolerancia (DERMAPAU: el «Total Cuenta:» de 566.400 contra su cuenta
+  // y contra la siguiente, de 566.500): gana el más cercano.
+  const distancia = (b: BloqueSubtotal) => Math.abs(candidato.valor - b.suma);
+  if (grupo && cuadra(grupo) && !(abajo && cuadra(abajo) && distancia(abajo) <= distancia(grupo))) return grupo;
   if (cuadra(abajo)) return abajo;
   return arriba ?? abajo;
+}
+
+/** Hasta cuántas filas sube `grupoDeArriba`: un archivo con un solo grupo no se recorre entero por cada total. */
+const MAXIMO_FILAS_GRUPO = 20_000;
+
+/**
+ * TOTAL DE TOTALES. OASISCOM (CxP de DERMAPAU, dic/2026) cierra cada tercero con «Total Tercero:»
+ * y cada cuenta con «Total Cuenta:» justo debajo del último: el subtotal de arriba cerraba el bloque
+ * y el de la cuenta se comparaba con un solo tercero, o con la cuenta siguiente. Su bloque es el
+ * grupo entero de arriba —las filas de su mismo clasificador, saltando los subtotales intermedios—.
+ * Solo con clasificador (sin él no hay grupo) y solo si cruza algún subtotal; quien lo llama lo
+ * acepta únicamente si cuadra.
+ */
+function grupoDeArriba(
+  filas: readonly FilaCandidata[],
+  indice: number,
+  esSubtotal: (i: number) => boolean,
+  esParte: (f: FilaCandidata) => boolean,
+): BloqueSubtotal | null {
+  const indices: number[] = [];
+  let clasificador: string | null = null;
+  let suma = 0;
+  let cruzaSubtotal = false;
+  for (let i = indice - 1; i >= 0 && indice - i <= MAXIMO_FILAS_GRUPO; i--) {
+    // Sin subtotal en medio, el grupo es el mismo bloque de arriba, que ya no cuadró.
+    if (esSubtotal(i)) {
+      cruzaSubtotal = true;
+      continue;
+    }
+    const f = filas[i];
+    if (!esParte(f)) continue;
+    if (indices.length === 0) clasificador = f.clasificador;
+    else if (!mismoClasificador(clasificador, f.clasificador)) break;
+    indices.push(i);
+    suma += f.valor;
+  }
+  if (!cruzaSubtotal || indices.length === 0 || clasificador == null || clasificador.trim() === "") return null;
+  indices.sort((a, b) => a - b);
+  return { clasificador, desde: filas[indices[0]].filaNum, hasta: filas[indices[indices.length - 1]].filaNum, indices, suma: redondear(suma), direccion: "arriba", grupoEntero: true };
 }
 
 /**
@@ -606,7 +652,8 @@ export function detectarSubtotales(
     const granPorRotulo = rotulo && !aritmetica && textos.some(esRotuloGranTotal);
     resultado.push(granPorRotulo
       ? { indice: i, filaNum: f.filaNum, esSubtotal: true, clase: "gran_total", senales, grupo: grupoGranTotal(f), bloque: null }
-      : { indice: i, filaNum: f.filaNum, esSubtotal: true, clase: "subtotal", senales, grupo, bloque: bloqueDetallado });
+      // Un total de totales es del grupo que suma, no del bloque de abajo que el barrido le asignó.
+      : { indice: i, filaNum: f.filaNum, esSubtotal: true, clase: "subtotal", senales, grupo: bloqueDetallado?.grupoEntero ? bloqueDetallado.clasificador : grupo, bloque: bloqueDetallado });
   }
 
   // GRAN TOTAL: entre los subtotales ya marcados y los movimientos restantes, la fila cuyo

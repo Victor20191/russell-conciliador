@@ -35,9 +35,34 @@ describe("rangos de vencimiento rotulados al lado de sus cifras", () => {
     expect(r.filas.filter((f) => f.tipoFila === "movimiento").map((f) => f.valor)).toEqual([100, 200, 50]);
   });
 
-  it("no se mueve nada si una columna rotulada trae cifras", () => {
+  it("si una columna rotulada trae cifras, se queda; los rangos sin cifras van a la columna sin rótulo de al lado", () => {
     const datos = filas((d) => { d[1][5] = 7; });
-    expect(edadesAlineadasConSusCifras(hoja(datos), sugerirSpecSinAlinear(datos))).toBeNull();
+    expect(edadesAlineadasConSusCifras(hoja(datos), sugerirSpecSinAlinear(datos))?.map((r) => [r.etiqueta, r.columna]))
+      .toEqual([["Vigente", 6], ["1-30", 7], ["+360", 9]]);
+  });
+
+  it("un solo rango corrido (CxP de DERMAPAU: «Vigente» en AE y sus cifras en AC) se alinea sin tocar los demás", () => {
+    // «Vigente» rotulado en E con sus cifras en C; «1-30» y «+360» en su columna.
+    const encabezado: CeldaCruda[] = ["NIT", "Documento", null, null, "Vigente", "1-30", "+360"];
+    const datos: CeldaCruda[][] = [
+      encabezado,
+      ["800161633", "F-1", -100, null, null, 0, 0],
+      ["800240559", "F-2", 0, null, null, -200, 0],
+    ];
+    const spec = sugerirSpec(CAR, hoja(datos));
+    expect(columnasEdades(spec)).toEqual([["Vigente", 3], ["1-30", 6], ["+360", 7]]);
+    const r = transformarModulo(CAR, spec, hoja(datos));
+    expect(r.filas.filter((f) => f.tipoFila === "movimiento").map((f) => f.familias?.edades)).toEqual([
+      { "Vigente": -100, "1-30": 0, "+360": 0 },
+      { "Vigente": 0, "1-30": -200, "+360": 0 },
+    ]);
+  });
+
+  it("un rango sin cifras no toma una columna con cifras que tiene su propio rótulo", () => {
+    const encabezado: CeldaCruda[] = ["NIT", "Documento", "Saldo", null, "Vigente", "1-30"];
+    const datos: CeldaCruda[][] = [encabezado, ["800161633", "F-1", 100, null, null, 100], ["800240559", "F-2", 50, null, null, 50]];
+    const spec = sugerirSpecSinAlinear(datos);
+    expect(edadesAlineadasConSusCifras(hoja(datos), { ...spec, columnas: { ...spec.columnas, total: 0 } })).toBeNull();
   });
 
   it("si un rango no tiene cifras a su lado, no se mueve ninguno", () => {

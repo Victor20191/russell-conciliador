@@ -14,6 +14,7 @@
 //    En el modo `manual`, una coordenada ubicada en el archivo actual manda como gran total;
 //    los perfiles legados sin coordenada conservan el patrón columna+texto.
 import { normalizarMonto } from "@/lib/balance/extraccion/transformar";
+import { nitCoincide } from "@/lib/nit";
 import type { CeldaCruda, GridHoja } from "@/lib/balance/extraccion/ingesta";
 import type { DescriptorModulo } from "../descriptores";
 import type { SpecModulo } from "./esquema";
@@ -162,6 +163,8 @@ const celda = (fila: CeldaCruda[], col1: number): CeldaCruda => (col1 >= 1 ? (fi
 /** Importe con código de divisa escrito como texto: «USD (54,323.40)», «EUR 1.200,00». */
 const MONTO_EN_DIVISA = /^[A-Z]{3}\s*\(?-?[\d.,]+\)?$/;
 const CON_LETRAS = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/;
+/** Hasta cuántas filas debajo de un renglón de sección se busca el primer NIT (`cabeceraTerceroEnSeccion`). */
+const FILAS_HASTA_EL_DOCUMENTO = 5;
 const aTexto = (c: CeldaCruda): string | null => (c == null ? null : String(c).replace(/\s+/g, " ").trim() || null);
 const aNumero = (c: CeldaCruda): number | null =>
   typeof c === "number" ? c : typeof c === "boolean" ? (c ? 1 : 0) : c == null ? null : normalizarMonto(String(c));
@@ -380,6 +383,9 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   // mismas columnas (cédula en la del código, nombre en la del concepto): el código se hereda de
   // la sección y su nombre también; sin esto el concepto de cada fila era el nombre del empleado.
   let seccionAlterno: string | null = null;
+  // Renglón de sección que es la cabecera de un TERCERO y no una cuenta (`cabeceraTerceroEnSeccion`):
+  // su NIT y su nombre, para dárselo a los documentos que siguen.
+  let terceroDeSeccion: { nit: string; nombre: string | null } | null = null;
   // Forward-fill de roles que el archivo imprime UNA vez: en la cabecera del tercero
   // (`terceroModo: "cabecera"`) o en la primera fila de su bloque. Solo se arrastran los
   // roles que el descriptor autoriza y el spec declara.
@@ -521,6 +527,25 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     const marcaVacia = seccionPorVacia ? datos[rolVacioSeccion!] == null || datos[rolVacioSeccion!] === "" : false;
     const negrita = negritaFila && clasCol >= 1 ? negritaFila[clasCol - 1] === true : false;
     return marcaVacia || negrita;
+  };
+  /**
+   * ¿El renglón de sección es la cabecera de un TERCERO? OASISCOM (CxP de DERMAPAU, dic/2026)
+   * imprime bajo cada cuenta («Cuenta: 21010306 TC BANCOLOMBIA») un renglón igual por tercero
+   * («Tercero: 890903938 BANCOLOMBIA S.A»), en la misma columna y con los documentos debajo, que
+   * traen el NIT en su propia columna. Leído como sección, el tercero reemplazaba a la cuenta. Se
+   * reconoce porque empieza por el NIT del documento que lo sigue: no cambia la sección y le da
+   * a sus documentos el nombre que escribe junto al NIT. Solo con el NIT en otra columna.
+   */
+  const cabeceraTerceroEnSeccion = (etiqueta: string, r: number): { nit: string; nombre: string | null } | null => {
+    if (!conDetalleTercero || colIdentidad < 1 || colIdentidad === clasCol) return null;
+    const partes = /^\s*(\d[\d.-]*)(?:\s+(.*\S))?\s*$/.exec(etiqueta);
+    if (!partes) return null;
+    for (let k = r + 1; k < Math.min(hoja.filas.length, r + 1 + FILAS_HASTA_EL_DOCUMENTO); k++) {
+      const nit = aTexto(celda(hoja.filas[k] ?? [], colIdentidad));
+      if (nit == null) continue;
+      return nitCoincide(partes[1], nit) ? { nit, nombre: partes[2]?.trim() || null } : null;
+    }
+    return null;
   };
 
   // Importes en DIVISA, de toda la hoja (`spec.monedaArchivo`) o de una celda con su código: se
@@ -916,9 +941,13 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     if (modo === "seccion" && !marcaManualExacta && esRenglonSeccion(datos, hoja.negrita?.[r])) {
       const etiqueta = aTexto(datos[descriptor.clasificador]);
       if (!(etiqueta && esTotal(etiqueta))) {
-        if (etiqueta) {
+        const tercero = etiqueta ? cabeceraTerceroEnSeccion(etiqueta, r) : null;
+        if (tercero) {
+          terceroDeSeccion = tercero;
+        } else if (etiqueta) {
           seccionActual = etiqueta;
           seccionAlterno = descriptor.clasificadorAlterno ? aTexto(datos[descriptor.clasificadorAlterno]) : null;
+          terceroDeSeccion = null;
         }
         filasExcluidas++;
         continue;
@@ -1071,6 +1100,11 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
         if (heredado != null) datos[rol] = heredado;
       }
     }
+    // El documento toma el nombre que la cabecera de su tercero escribe junto al NIT (OASISCOM).
+    if (
+      terceroDeSeccion?.nombre && rolNombre && rolClave && !esFilaDeTotal
+      && aTexto(datos[rolNombre]) == null && nitCoincide(aTexto(datos[rolClave]), terceroDeSeccion.nit)
+    ) datos[rolNombre] = terceroDeSeccion.nombre;
 
     // 4.6) Valor de la fila. Con familias declaradas, la Σ de los baldes MANDA sobre la
     //      columna de total (regla acordada con la firma: si difieren, la verdad es la
@@ -1421,7 +1455,11 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     if (!f || f.tipoFila !== "movimiento") continue;
     // Una fila con su propio documento es un documento aunque venga en negrita (PLASMAR marca
     // así tres facturas): la negrita estructura cabeceras y totales, no el detalle.
-    if (conDetalleTercero && (descriptor.rolesDetalle ?? []).some((rol) => aTexto(f.datos[rol] ?? null) != null)) continue;
+    // Salvo que diga «Total»: OASISCOM escribe el «Total Cuenta:» bajo la columna del documento y,
+    // con la cuenta en cero, la detección no lo toma (no hay cifra que comparar).
+    const rotuloPropio = crudo[i]?.rotuloClasificador ?? null;
+    const diceTotal = rotuloPropio != null && esTotal(rotuloPropio);
+    if (conDetalleTercero && !diceTotal && (descriptor.rolesDetalle ?? []).some((rol) => aTexto(f.datos[rol] ?? null) != null)) continue;
     filasLeidas--;
     filasExcluidas++;
     const motivo = motivoAlDegradar.get(i);
