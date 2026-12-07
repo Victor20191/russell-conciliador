@@ -21,6 +21,12 @@ const RespuestasSchema = z.object({
   total: z.object({ trae: z.boolean().nullable(), columna: z.number().optional(), fila: z.number().optional() }).nullish(),
   celdaTotal: z.string().nullish(),
   subtotalesFila: z.number().nullish(),
+  pie: z.union([
+    z.object({ trae: z.literal("auto") }),
+    z.object({ trae: z.literal(false) }),
+    z.object({ trae: z.literal(true), columna: z.number(), fila: z.number() }),
+  ]).nullish(),
+  celdaPie: z.string().nullish(),
   clasificador: z.object({ columna: z.number(), modo: z.string().nullish() }).nullish(),
   separarAgrupador: z.boolean().nullish(),
   agruparPor: z.string().nullish(),

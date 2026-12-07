@@ -49,7 +49,14 @@ export function totalConVersion(
 
   const respuestas: RespuestasCarga = hoja.nombre === opciones.hojaRespuestas
     ? opciones.respuestas
-    : { ...opciones.respuestas, total: null, celdaTotal: null, subtotalesFila: null };
+    : {
+        ...opciones.respuestas,
+        total: null,
+        celdaTotal: null,
+        subtotalesFila: null,
+        // Un pie ubicado a mano también es de esa hoja; el reconocido solo vale en cualquiera.
+        ...(opciones.respuestas.pie?.trae === true || opciones.respuestas.celdaPie ? { pie: null, celdaPie: null } : {}),
+      };
   return totalConMapeo(descriptor, version.id, base, hoja, respuestas, { ...opciones, conPatron: true, nombre: "esta versión" });
 }
 
@@ -124,7 +131,11 @@ function totalConMapeo(
   if (!filas.some((f) => f.tipoFila === "movimiento")) return sinTotal(`Con ${opciones.nombre} no se lee ningún ítem.`);
   const columnasNumericas = descriptor.columnas.filter((c) => c.tipo === "numero" || c.tipo === "moneda").map((c) => c.nombre);
   const promocion = promoverStaging(filas, columnasNumericas);
-  const { granTotal } = controlSubtotales(filas, (f) => esImputable({ ...f, omitida: f.omitida ?? null }, columnasNumericas));
+  const imputable = (f: { tipoFila: string; omitida?: boolean | null; valor: number; datos: Record<string, unknown> }) =>
+    esImputable({ ...f, omitida: f.omitida ?? null }, columnasNumericas);
+  const { granTotal } = controlSubtotales(filas, imputable);
+  // Filas que suman DESPUÉS del total del archivo: casi siempre un pie de página que no se reconoce.
+  const despues = granTotal ? filas.filter((f) => f.filaNum > granTotal.filaNum && imputable(f)) : [];
   return {
     id,
     ok: true,
@@ -138,6 +149,16 @@ function totalConMapeo(
           cuadra: granTotal.estado === "cuadra",
         }
       : null,
+    ...(granTotal && despues.length > 0
+      ? {
+          trasElTotal: {
+            filaTotal: granTotal.filaNum,
+            filas: despues.map((f) => f.filaNum).slice(0, 10),
+            cantidad: despues.length,
+            valor: Math.round(despues.reduce((s, f) => s + (f.valor ?? 0), 0) * 100) / 100,
+          },
+        }
+      : {}),
     provisional: mapeo.pendientes.length > 0,
   };
 }

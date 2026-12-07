@@ -17,6 +17,7 @@ import type { DescriptorModulo } from "./descriptores";
 import type { SpecModulo } from "./extraccion/esquema";
 import { impedimentoValorSinConfirmar } from "./extraccion/valor-sin-impuestos";
 import { aCeldaMuestra, textoCeldaMuestra } from "./extraccion/vista-analisis";
+import { esPieMarcado, textoPieValido } from "./extraccion/pie-reporte";
 import { esMonedaExtranjera } from "./cartera/moneda";
 import { INFO_CONTENIDO_ARCHIVO, nombreLoQueResta, nombreLoQueSuma, type ContenidoArchivo } from "./ingresos/contenido-archivo";
 import { INFO_CONTENIDO_ACTIVOS, type ContenidoActivos } from "./activos/contenido-archivo";
@@ -51,6 +52,13 @@ export type RespuestasCarga = {
   celdaTotal?: string | null;
   /** Fila del total de un patrón «manual» en un módulo sin la pregunta anterior. */
   subtotalesFila?: number | null;
+  /**
+   * «¿El archivo trae pie de página?»: «auto» = la plataforma lo reconoció sola; `true` con la celda
+   * de uno que el analista ubicó porque todavía no se reconoce; `false` = no trae.
+   */
+  pie?: EleccionPie | null;
+  /** La celda del pie escrita como en Excel («A25»), para la prueba del editor de patrones. */
+  celdaPie?: string | null;
   /** Inventarios: la columna del clasificador que se confirma en la carga. */
   clasificador?: EleccionClasificador | null;
   /** Nómina: «¿Separar por centro de costo?». */
@@ -66,6 +74,12 @@ export type RespuestasCarga = {
   /** Mes del cargue (AAAA-MM): en Nómina es el mes de corte de las filas. */
   periodo?: string | null;
 };
+
+/** La respuesta sobre el pie de página, con la celda en columnas de la GRILLA (como el total). */
+export type EleccionPie = { trae: "auto" } | { trae: false } | { trae: true; columna: number; fila: number };
+
+/** El pie que el analista ubicó en ESTE archivo: lo que se audita y se avisa a los administradores. */
+export type PieMarcadoCarga = { texto: string; celda: string; filas: number };
 
 export type OpcionesMapeoCarga = {
   /** El mapeo viene de un patrón del aplicativo (no del editor del modal). */
@@ -93,6 +107,8 @@ export type MapeoDeCarga =
       agruparPor: AgruparPorNomina | null;
       contenido: ContenidoArchivo | null;
       contenidoActivos: ContenidoActivos | null;
+      /** El pie de página que se ubicó a mano en este archivo (no se reconoce solo). */
+      pieMarcado: PieMarcadoCarga | null;
       /** Las respuestas que se aplicaron, en palabras del modal (para mostrarlas en la prueba). */
       aplicadas: string[];
       /** Solo con `faltantes: "seguir"`: lo que la carga pediría o no aceptaría con estas respuestas. */
@@ -115,6 +131,7 @@ export function respuestasCargaDeFormulario(fd: FormData): RespuestasCarga {
     return Number.isFinite(numero) ? numero : null;
   };
   const totalArchivo = t("totalArchivo");
+  const pieArchivo = t("pieArchivo");
   const separar = t("separarAgrupador");
   const conClasificador = t("clasificadorColumna") != null || t("clasificadorModo") != null;
   return {
@@ -125,6 +142,10 @@ export function respuestasCargaDeFormulario(fd: FormData): RespuestasCarga {
       : totalArchivo === "no" ? { trae: false } : null,
     celdaTotal: t("celdaTotal"),
     subtotalesFila: n("subtotalesFila"),
+    pie: pieArchivo === "si"
+      ? { trae: true, columna: n("pieColumna") ?? 0, fila: n("pieFila") ?? 0 }
+      : pieArchivo === "auto" ? { trae: "auto" } : pieArchivo === "no" ? { trae: false } : null,
+    celdaPie: t("celdaPie"),
     clasificador: conClasificador ? { columna: n("clasificadorColumna") ?? 0, modo: t("clasificadorModo") } : null,
     separarAgrupador: separar === "si" ? true : separar === "no" ? false : null,
     agruparPor: t("agruparPor"),
@@ -330,6 +351,48 @@ export function mapeoDeCarga(
     }
   }
 
+  // «¿El archivo trae pie de página?», con o sin patrón: el pie es del archivo, no del formato. Uno
+  // que la plataforma reconoce sola ya no suma; uno nuevo se ubica en una celda, se vuelve a leer del
+  // original y desde ahí su fila y las que repiten ese texto en la columna no suman en este cargue.
+  let pieMarcado: PieMarcadoCarga | null = null;
+  const pie = eleccionPie(respuestas, hoja);
+  if (pie?.trae === true) {
+    const { columna, fila } = pie;
+    if (columna < 1 || !Number.isInteger(fila) || fila < 1) {
+      const corte = fallo("Ubica la celda del pie de página: columna y fila.", true);
+      if (corte) return corte;
+    } else {
+      const indiceFila = hoja.filasFisicas ? hoja.filasFisicas.findIndex((numero) => numero === fila) : fila - 1;
+      const textoUbicado = indiceFila >= 0 ? textoCeldaMuestra(aCeldaMuestra(hoja.filas[indiceFila]?.[columna - 1] ?? null)) : "";
+      const celda = `${letra(columna)}${fila}`;
+      if (!textoUbicado) {
+        const corte = fallo(`La celda ${celda} del pie de página no existe o está vacía en este archivo.`, true);
+        if (corte) return corte;
+      } else if (!textoPieValido(textoUbicado)) {
+        const corte = fallo(`La celda ${celda} no sirve como pie de página: debe traer texto (no solo cifras) y no superar 120 caracteres.`, true);
+        if (corte) return corte;
+      } else if (indiceFila < spec.primeraFilaDatos - 1) {
+        const corte = fallo(`La celda ${celda} está antes de los datos: el pie de página va después de ellos.`, true);
+        if (corte) return corte;
+      } else if (spec.subtotalesFila === fila) {
+        const corte = fallo(`La fila ${fila} es la del total del archivo: el pie de página es otra.`, true);
+        if (corte) return corte;
+      } else {
+        spec = { ...spec, pieColumna: columna, pieTexto: textoUbicado };
+        let filas = 0;
+        for (let r = Math.max(0, spec.primeraFilaDatos - 1); r < hoja.filas.length; r++) {
+          if (esPieMarcado(hoja.filas[r] ?? [], columna, textoUbicado)) filas++;
+        }
+        pieMarcado = { texto: textoUbicado, celda, filas };
+        aplicadas.push(`¿Trae pie de página? Sí, «${textoUbicado}» en ${celda}${filas > 1 ? ` (se repite en ${filas} filas)` : ""}`);
+      }
+    }
+  } else if (pie?.trae === "auto") {
+    aplicadas.push("¿Trae pie de página? Sí, reconocido automáticamente");
+  } else if (pie?.trae === false) {
+    aplicadas.push("¿Trae pie de página? No");
+  }
+
   return {
     ok: true,
     spec,
@@ -339,6 +402,7 @@ export function mapeoDeCarga(
     agruparPor,
     contenido,
     contenidoActivos,
+    pieMarcado,
     aplicadas,
     pendientes: [...new Set(pendientes)],
   };
@@ -362,6 +426,17 @@ function eleccionTotal(respuestas: RespuestasCarga, hoja: GridHoja): EleccionTot
   const total = respuestas.total ?? { trae: null };
   const escrita = texto(respuestas.celdaTotal);
   if (total.trae !== true || escrita == null) return total;
+  const celda = celdaDeTexto(escrita);
+  return celda
+    ? { trae: true, columna: celda.columna - (hoja.columnaInicial ?? 0), fila: celda.fila }
+    : { trae: true, columna: 0, fila: 0 };
+}
+
+/** La respuesta sobre el pie en columnas de la GRILLA; la celda escrita como en Excel se traduce aquí. */
+function eleccionPie(respuestas: RespuestasCarga, hoja: GridHoja): EleccionPie | null {
+  const pie = respuestas.pie ?? null;
+  const escrita = texto(respuestas.celdaPie);
+  if (escrita == null || (pie != null && pie.trae !== true)) return pie;
   const celda = celdaDeTexto(escrita);
   return celda
     ? { trae: true, columna: celda.columna - (hoja.columnaInicial ?? 0), fila: celda.fila }

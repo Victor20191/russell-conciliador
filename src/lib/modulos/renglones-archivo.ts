@@ -12,7 +12,7 @@ const redondear = (v: number): number => Math.round(v * 100) / 100 + 0;
 
 /** ¿Renglón que solo ordena el reporte (cuenta de SIESA, porcentajes, pie)? Se oculta de entrada. */
 export function esRenglonEstructura(fila: FilaRenglon): boolean {
-  return fila.tipoFila === "agrupadora" && (fila.motivo === "seccion_cuenta" || fila.motivo === "sin_identificador");
+  return fila.tipoFila === "agrupadora" && (fila.motivo === "seccion_cuenta" || fila.motivo === "sin_identificador" || fila.motivo === "pie_pagina");
 }
 
 /** Rótulo, para la columna de acciones, de un renglón que no suma. */
@@ -20,6 +20,7 @@ export function etiquetaRenglonNoSuma(motivo: string | null | undefined): string
   if (motivo === "seccion_cuenta") return "cuenta del archivo · no suma";
   if (motivo?.startsWith("subtotal_tercero")) return "encabezado del tercero · no suma";
   if (motivo === "sin_identificador") return "sin identificación · no suma";
+  if (motivo === "pie_pagina") return "pie de página · no suma";
   return `${razonNoSuma(motivo) ?? "agrupadora"} · no suma`;
 }
 
@@ -58,6 +59,7 @@ export function razonNoSuma(motivo: string | null | undefined): string | null {
   if (motivo === "fuera_de_periodo") return "fuera del período del cargue";
   if (motivo === "seccion_cuenta") return "cuenta del archivo";
   if (motivo === "sin_identificador") return "sin identificación";
+  if (motivo === "pie_pagina") return "pie de página";
   // Valor por fórmula: sus columnas van en negrita y la fila no se reconoció como total del archivo.
   if (motivo === "negrita") return "fila en negrita";
   // Inventarios: título, pie del informe o total sin reconocer; no trae producto.

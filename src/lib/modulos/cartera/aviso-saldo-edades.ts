@@ -55,17 +55,20 @@ export type SaldoContraEdades = {
  * de las edades, esa columna no es el saldo de cada documento. Se comparan solo las filas con
  * alguna edad distinta de cero; una columna vacía en esas filas cuenta como 0 (el total viene solo
  * en las filas de total). Hacen falta al menos dos filas que no coincidan y más que las que sí.
+ * Las columnas de `columnasQueRestan` (saldo a favor que el archivo imprime en positivo y resta,
+ * SIIGO) entran con el signo cambiado.
  */
 export function saldoNoCoincideConEdades(
   filas: readonly (readonly CeldaMuestra[])[],
   columnaSaldo: number,
   columnasEdades: readonly number[],
+  columnasQueRestan: readonly number[] = [],
 ): SaldoContraEdades | null {
   if (columnaSaldo < 1 || columnasEdades.length === 0) return null;
   let coinciden = 0;
   const distintas: { saldo: number; edades: number }[] = [];
   for (const fila of filas) {
-    const edades = columnasEdades.map((c) => importeMuestra(fila[c - 1]) ?? 0);
+    const edades = columnasEdades.map((c) => (importeMuestra(fila[c - 1]) ?? 0) * (columnasQueRestan.includes(c) ? -1 : 1));
     if (edades.every((v) => v === 0)) continue;
     const saldo = importeMuestra(fila[columnaSaldo - 1]);
     if (saldo == null) continue;

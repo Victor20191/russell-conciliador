@@ -21,10 +21,10 @@ import { origenInventarioDeTraza, prepararSpecLecturaEstructurada, type TrazaReg
 import { norm, puntajeRol } from "./sugerir";
 import { coincideMarcaSubtotal, columnasDetalle, detectarSubtotales, esRotuloTotal, marcaFilasDelPatron, motivoDe } from "../subtotales";
 import { archivoConDocumentos, esIdentificadorVacio, esNumeroDocumento, prefijosCuentaDeCedula, rolDeCeldaCompartida } from "../cartera/identificador-compartido";
-import { esPieDeReporte } from "./pie-reporte";
+import { esPieDeReporte, esPieMarcado } from "./pie-reporte";
 import { totalEnTexto } from "./total-en-texto";
 import { aPesos, esMonedaExtranjera, montoConDivisa } from "../cartera/moneda";
-import { saldoFavorRedundante, type FilaMuestraEdades } from "../cartera/edades";
+import { saldoFavorQueResta, saldoFavorRedundante, type FilaMuestraEdades } from "../cartera/edades";
 import { nivelCarteraDeSpec } from "../cartera/tipo-formato";
 import { totalesPorTercero } from "../cartera/total-tercero";
 import { evaluarFilaNomina, nombreSinCedula, normalizarCedula, signoDeduccionDeArchivo, valorFilaNomina } from "../nomina/valor-nomina";
@@ -117,6 +117,8 @@ export type ResultadoTransformModulo = {
   omitidasMuestra: FilaOmitidaModulo[]; // hasta 8 referencias (filaNum + valor) para el mensaje
   /** Baldes de saldo a favor que el archivo imprime como desglose y NO suman (`saldoFavorRedundante`). */
   edadesNoSumadas?: string[];
+  /** Baldes de saldo a favor que el archivo imprime en positivo y RESTA: se leen en negativo (`saldoFavorQueResta`). */
+  edadesQueRestan?: string[];
   /** Ingresos: qué declaró el analista que trae el archivo y qué se hizo con su signo. */
   contenido?: SignoContenido;
   /** Fuentes físicas de registros reconstruidos; la asistencia valida su cobertura completa. */
@@ -660,8 +662,13 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
   // Saldo a favor impreso como DESGLOSE («Anticipos» de CEMCO SAFIX): el mismo crédito ya está
   // en otro balde y la columna de total no lo cuenta dos veces. Se decide una vez por archivo,
   // con la columna de total como evidencia (`saldoFavorRedundante`), y ese balde deja de sumar.
+  //
+  // Saldo a favor impreso en POSITIVO que el total RESTA (SIIGO, «detallada por documento»): sumado
+  // como un balde más, la nota a favor quedaba como deuda. Misma evidencia (`saldoFavorQueResta`);
+  // ese balde se lee con el signo cambiado.
   const colTotal = spec.columnas[descriptor.valor] ?? 0;
   const edadesNoSumadas: string[] = [];
+  const edadesQueRestan: string[] = [];
   if (conDetalleTercero && descriptor.valorDerivado && colTotal >= 1) {
     const leerImporte = (raw: CeldaCruda): number | null => {
       const conDivisa = importeConDivisa(raw);
@@ -671,18 +678,27 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
       const muestra: FilaMuestraEdades[] = [];
       for (let r = inicio; r < hoja.filas.length; r++) {
         const fila = hoja.filas[r] ?? [];
-        if (repiteElEncabezado(fila, r)) continue;
+        if (repiteElEncabezado(fila, r) || esPieDeReporte(fila) || esPieMarcado(fila, spec.pieColumna, spec.pieTexto)) continue;
         const baldes: Record<string, number | null> = {};
         for (const c of f.columnas) baldes[c.etiqueta] = leerImporte(celda(fila, c.columna));
         muestra.push({ total: leerImporte(celda(fila, colTotal)), baldes });
       }
-      edadesNoSumadas.push(...saldoFavorRedundante(muestra, f.columnas));
+      const noSuman = saldoFavorRedundante(muestra, f.columnas);
+      edadesNoSumadas.push(...noSuman);
+      const conExcluidos = f.columnas.map((c) => (noSuman.includes(c.etiqueta) ? { ...c, clase: "excluir" as const } : c));
+      // Un balde que ya viene marcado (lote reprocesado, patrón con la marca) no se vuelve a mirar.
+      edadesQueRestan.push(...saldoFavorQueResta(muestra, conExcluidos.filter((c) => !c.resta)));
     }
-    if (edadesNoSumadas.length > 0) {
+    if (edadesNoSumadas.length > 0 || edadesQueRestan.length > 0) {
       const noSuman = new Set(edadesNoSumadas);
+      const restan = new Set(edadesQueRestan);
       familiasSpec = familiasSpec.map((f) => ({
         nombre: f.nombre,
-        columnas: f.columnas.map((c) => (noSuman.has(c.etiqueta) ? { ...c, clase: "excluir" as const } : c)),
+        columnas: f.columnas.map((c) => ({
+          ...c,
+          ...(noSuman.has(c.etiqueta) ? { clase: "excluir" as const } : {}),
+          ...(restan.has(c.etiqueta) ? { resta: true } : {}),
+        })),
       }));
     }
   }
@@ -692,7 +708,8 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     const filaNum = filaFisicaDe(r);
     // Pie de página del ERP («Siesa Enterprise Net 1.25.0 · Pág. 1 / 1»): nunca es un ítem, aunque su
     // texto caiga en la columna del identificador y el número de página en la del saldo.
-    const esPieErp = esPieDeReporte(fila);
+    // Y el que el analista marcó en la carga porque todavía no se reconoce solo (`pieColumna`).
+    const esPieErp = esPieDeReporte(fila) || esPieMarcado(fila, spec.pieColumna, spec.pieTexto);
     // La coordenada del total que ubicó el usuario vale en cualquier modo de subtotales (con
     // patrón, Inventarios la pide aunque la versión detecte sola); el legado por texto, solo en «manual».
     const marcaManualExacta = (spec.subtotalesColumna ?? 0) >= 1 && spec.subtotalesFila === filaNum;
@@ -924,7 +941,9 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
           // esto, «USD (27,322.40)» perdía el paréntesis y quedaba en dólares con el signo al revés.
           const conDivisa = importeConDivisa(raw);
           if (conDivisa === null) avisoSinTrm(filaNum, c.etiqueta, String(raw));
-          const v = conDivisa !== undefined ? (conDivisa?.valor ?? null) : conSigno(aNumero(raw));
+          const leido = conDivisa !== undefined ? (conDivisa?.valor ?? null) : conSigno(aNumero(raw));
+          // Saldo a favor que el archivo resta: se guarda y se suma en negativo, como cuenta.
+          const v = leido != null && c.resta ? -leido : leido;
           if (conDivisa && !divisaFila) divisaFila = conDivisa.divisa;
           baldes[c.etiqueta] = v == null ? 0 : v;
           if (v != null) algunBalde = true;
@@ -1215,7 +1234,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
         valor: 0,
         datos,
         tipoFila: "agrupadora",
-        motivo: esSeccionCuenta ? "seccion_cuenta" : "sin_identificador",
+        motivo: esSeccionCuenta ? "seccion_cuenta" : esPieErp ? "pie_pagina" : "sin_identificador",
         ...apartado,
         ...(familias ? { familias, sumaFamilia } : {}),
       });
@@ -1507,6 +1526,7 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     filasOmitidasArriba,
     omitidasMuestra,
     ...(edadesNoSumadas.length > 0 ? { edadesNoSumadas } : {}),
+    ...(edadesQueRestan.length > 0 ? { edadesQueRestan } : {}),
     ...(signoContenido ? { contenido: signoContenido } : {}),
     ...(importesSinTrm.length > 0 ? { importesSinTrm } : {}),
     ...(sinNotasCreditoReconocidas ? { sinNotasCreditoReconocidas: true as const } : {}),

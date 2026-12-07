@@ -3,7 +3,7 @@
 // encabezado. Da un punto de partida para el wizard; el usuario lo corrige a mano.
 import type { GridHoja } from "@/lib/balance/extraccion/ingesta";
 import type { DescriptorModulo, RolColumna } from "../descriptores";
-import { esRotuloEdad, saldoFavorRedundante } from "../cartera/edades";
+import { esRotuloEdad, saldoFavorQueResta, saldoFavorRedundante } from "../cartera/edades";
 import { esIdentificadorVacio } from "../cartera/identificador-compartido";
 import { monedaPorNombreHoja } from "../cartera/moneda";
 import type { SpecModulo } from "./esquema";
@@ -592,7 +592,8 @@ const importeCelda = (x: unknown): number | null => (typeof x === "number" ? x :
 
 /**
  * Pasa a `excluir` los baldes de saldo a favor que la muestra delata como desglose de otro balde
- * (`saldoFavorRedundante`). El signo del archivo no importa: se cotejan baldes contra total.
+ * (`saldoFavorRedundante`) y marca `resta` los que el archivo imprime en positivo y resta del total
+ * (`saldoFavorQueResta`, SIIGO). Se cotejan baldes contra la columna de total.
  */
 export function marcarSaldoFavorRedundante(hoja: GridHoja, spec: SpecModulo, rolValor: string, maxFilas = 5000): void {
   const colTotal = spec.columnas[rolValor] ?? 0;
@@ -609,8 +610,10 @@ export function marcarSaldoFavorRedundante(hoja: GridHoja, spec: SpecModulo, rol
     });
   }
   const noSuman = new Set(saldoFavorRedundante(muestra, baldes));
-  if (noSuman.size === 0) return;
-  spec.familias = { ...spec.familias, edades: baldes.map((c) => (noSuman.has(c.etiqueta) ? { ...c, clase: "excluir" as const } : c)) };
+  const conExcluidos = baldes.map((c) => (noSuman.has(c.etiqueta) ? { ...c, clase: "excluir" as const } : c));
+  const restan = new Set(saldoFavorQueResta(muestra, conExcluidos));
+  if (noSuman.size === 0 && restan.size === 0) return;
+  spec.familias = { ...spec.familias, edades: conExcluidos.map((c) => (restan.has(c.etiqueta) ? { ...c, resta: true } : c)) };
 }
 
 /**

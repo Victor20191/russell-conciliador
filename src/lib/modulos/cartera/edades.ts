@@ -176,3 +176,39 @@ export function saldoFavorRedundante(
   }
   return redundantes;
 }
+
+/**
+ * Columnas de saldo a favor que el archivo imprime en POSITIVO y RESTA del total: SIIGO («Cuentas
+ * por cobrar/pagar detallada por documento») pone 1.212.337,36 en «Saldo a favor» y −1.212.337,36
+ * en «Total». Sumada como un balde más, la nota a favor quedaba como deuda y el cargue de
+ * CORPORACION SUPERARSE subía de 1.414.344,32 a 3.839.019,04.
+ *
+ * La evidencia es la columna de total, en cada fila donde la de saldo a favor trae importe: la Σ de
+ * los baldes con esa columna RESTADA cuadra con el total, y sumada no. Basta una fila que cuadre
+ * sumándola (SIIGO Nube, que ya la imprime en negativo) para no tocarla. Devuelve los rótulos que
+ * se leen con el signo cambiado; los que `saldoFavorRedundante` ya sacó de la suma no se miran.
+ */
+export function saldoFavorQueResta(
+  filas: readonly FilaMuestraEdades[],
+  columnas: readonly { etiqueta: string; clase?: ClaseEdad }[],
+): string[] {
+  const sumables = columnas.filter((c) => c.clase == null || claseSuma(c.clase));
+  const candidatas = sumables.filter((c) => c.clase === "saldo_favor");
+  const restan: string[] = [];
+  for (const candidata of candidatas) {
+    let apoyos = 0;
+    let contras = 0;
+    for (const fila of filas) {
+      const propio = fila.baldes[candidata.etiqueta] ?? 0;
+      // Un saldo a favor de centavos (0,08 en el CxP de CORPORACION SUPERARSE) cuadra sumado y restado
+      // dentro de la holgura: no dice nada.
+      if (Math.abs(propio) <= HOLGURA_TOTAL || fila.total == null || fila.total === 0) continue;
+      let suma = 0;
+      for (const c of sumables) suma += fila.baldes[c.etiqueta] ?? 0;
+      if (Math.abs(suma - fila.total) <= HOLGURA_TOTAL) contras++;
+      else if (Math.abs(suma - 2 * propio - fila.total) <= HOLGURA_TOTAL) apoyos++;
+    }
+    if (apoyos > 0 && contras === 0) restan.push(candidata.etiqueta);
+  }
+  return restan;
+}

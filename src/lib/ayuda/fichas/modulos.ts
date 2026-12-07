@@ -199,6 +199,13 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             aplica: noInv,
           },
           {
+            nombre: "¿El archivo trae pie de página?",
+            queHace:
+              "El pie que el aplicativo imprime al final de cada hoja (la versión del programa, «Procesado en: …», «Página 1 de 3», su sitio web) nunca suma. Los que la plataforma ya conoce se reconocen solos, aunque vengan en una celda combinada a lo ancho de la fila, y la respuesta viene puesta con su texto y su fila. Si el archivo trae uno que no se reconoce, se elige «Sí, ubicar la celda» (o «Trae además otro pie que no se reconoció»), se indican la columna y la fila y se pulsa «Ubicar celda»: esa fila y las que repiten el texto en la misma columna, con otro número de página u otra hora, no suman en ese cargue y en el borrador se ven como «pie de página · no suma». Los administradores reciben el aviso en la campana, con el texto, el aplicativo y el módulo, para que se reconozca solo en adelante. Si con la versión que se lee algo suma después del total del archivo, un aviso ámbar dice qué filas son, para revisar si son un pie.",
+            condiciones: ["Es obligatoria para crear el borrador.", "Vale solo para ese cargue: el patrón no cambia."],
+            regla: REGLAS.cargarModulo,
+          },
+          {
             nombre: "¿Qué trae este archivo?",
             queHace:
               "«Facturas y notas crédito», «Solo facturas», «Solo notas crédito», «Solo devoluciones» o «Solo notas débito», y con qué signo vienen. Las notas crédito y las devoluciones restan; las notas débito suman. Cada una queda en renglones propios del Consolidado («Notas crédito · …», «Devoluciones · …», «Notas débito · …»), para asignarlos a la cuenta donde el cliente las contabiliza. Si el período ya tiene cargue, con esos tres archivos se ofrece agregarlo a esa versión.",
@@ -675,7 +682,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Tipo de formato",
-            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo. El campo del saldo dice de qué fila es según el tipo: «Saldo de cada documento» o «Saldo de cada cliente» (en las demás pantallas, «Saldo»); va en su mismo renglón y no es el subtotal del cliente ni el total del archivo. Con edades, si en la muestra esa columna no coincide con la suma de las edades (trae días, o un importe solo en los subtotales), el editor avisa que se deje sin mapear; el saldo sale de las edades y el subtotal de cada cliente va en «Columna con el importe de los subtotales».",
+            queHace: "Se elige con una tarjeta con dibujo: «Por documento», «Por edades» o «Por documento y edades». Va marcada como recomendada la que se deduce del mapeo. El campo del saldo dice de qué fila es según el tipo: «Saldo de cada documento» o «Saldo de cada cliente» (en las demás pantallas, «Saldo»); va en su mismo renglón y no es el subtotal del cliente ni el total del archivo. Con edades, si en la muestra esa columna no coincide con la suma de las edades (trae días, o un importe solo en los subtotales), el editor avisa que se deje sin mapear; el saldo sale de las edades y el subtotal de cada cliente va en «Columna con el importe de los subtotales». En «Rangos de vencimiento detectados», «· no suma» marca un saldo a favor que repite lo de otro rango y «· resta» uno que el archivo imprime en positivo y resta del total (SIIGO): se lee en negativo. Los dos los decide la columna de total del archivo.",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
           },

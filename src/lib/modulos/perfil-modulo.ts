@@ -75,7 +75,7 @@ function normalizarFamilias(
     const vistas = new Set<number>();
     const limpias = columnas
       .filter((c) => Number.isInteger(c.columna) && c.columna >= 1 && typeof c.etiqueta === "string" && c.etiqueta.trim() !== "")
-      .map((c) => ({ columna: c.columna, etiqueta: c.etiqueta.trim().slice(0, 80), ...(c.clase ? { clase: c.clase } : {}) }))
+      .map((c) => ({ columna: c.columna, etiqueta: c.etiqueta.trim().slice(0, 80), ...(c.clase ? { clase: c.clase } : {}), ...(c.resta ? { resta: true } : {}) }))
       .filter((c) => (vistas.has(c.columna) ? false : (vistas.add(c.columna), true)))
       .sort((a, b) => a.columna - b.columna);
     if (limpias.length) salida[nombre] = limpias;
@@ -212,6 +212,15 @@ function normalizarSpecModuloInterno(
       normalizado.subtotalesFila = fila;
       const texto = spec.subtotalesTexto?.trim();
       if (texto) normalizado.subtotalesTexto = texto;
+    }
+  }
+  // El pie de página marcado en la carga es de ESTE archivo: el reutilizable no lo lleva.
+  if (conservarCoordenadaArchivo) {
+    const columnaPie = spec.pieColumna;
+    const textoPie = spec.pieTexto?.trim();
+    if (Number.isInteger(columnaPie) && (columnaPie as number) > 0 && textoPie) {
+      normalizado.pieColumna = columnaPie;
+      normalizado.pieTexto = textoPie;
     }
   }
   // La columna con el importe de las filas de total: del formato, en cualquier modo que detecte

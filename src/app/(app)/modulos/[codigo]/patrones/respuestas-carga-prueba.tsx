@@ -37,9 +37,7 @@ export function RespuestasCargaPrueba({
 }) {
   const visibles = preguntasVisibles(preguntas, spec);
   const cambiar = <K extends keyof RespuestasPrueba>(clave: K, v: RespuestasPrueba[K]) => onCambio({ ...valor, [clave]: v });
-  const hayPreguntas = visibles.total || visibles.trm || visibles.centro || visibles.agruparPor.length > 0
-    || visibles.contenido || visibles.contenidoActivos || visibles.mes;
-  if (!hayPreguntas) return null;
+  // Siempre hay al menos una: el pie de página se pregunta en todos los módulos.
   const contenido = esContenidoArchivo(valor.contenido) ? valor.contenido : null;
 
   return (
@@ -141,6 +139,17 @@ export function RespuestasCargaPrueba({
             <input type="month" value={valor.mes} onChange={(e) => cambiar("mes", e.target.value)} className={claseCampo} />
           </label>
         )}
+        <label className={claseEtiqueta}>
+          <span>Pie de página que no se reconoce solo (opcional)</span>
+          <input
+            type="text"
+            value={valor.celdaPie}
+            onChange={(e) => cambiar("celdaPie", e.target.value)}
+            placeholder="p. ej. A25"
+            aria-label="Celda del pie de página"
+            className={`${claseCampo} w-24 uppercase`}
+          />
+        </label>
       </div>
     </div>
   );

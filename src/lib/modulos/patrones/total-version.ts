@@ -12,6 +12,16 @@ export type TotalDelArchivo = {
   cuadra: boolean;
 };
 
+export type FilasTrasElTotal = {
+  /** Fila de Excel del total del archivo. */
+  filaTotal: number;
+  /** Filas de Excel que suman después de él (hasta 10). */
+  filas: number[];
+  cantidad: number;
+  /** Lo que suman entre todas. */
+  valor: number;
+};
+
 export type TotalVersion =
   | {
       /** La versión del patrón o el formato propio. */
@@ -23,6 +33,8 @@ export type TotalVersion =
       filas: number;
       /** null = el archivo no trae un total con que comparar. */
       archivo: TotalDelArchivo | null;
+      /** Filas que suman DESPUÉS del total del archivo (casi siempre un pie de página sin reconocer). */
+      trasElTotal?: FilasTrasElTotal;
       /** Falta alguna respuesta de la carga: el total puede cambiar al darla. */
       provisional: boolean;
     }

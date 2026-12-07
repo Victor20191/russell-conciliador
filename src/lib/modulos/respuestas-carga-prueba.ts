@@ -27,6 +27,8 @@ export type RespuestasPrueba = {
   contenidoActivos: string;
   /** Mes de corte AAAA-MM; vacío = sin mes (entran todas las filas). */
   mes: string;
+  /** La celda de un pie de página que no se reconoce solo («A25»); vacío = ninguno. */
+  celdaPie: string;
 };
 
 /** Lo que se supone mientras el administrador no cambie nada: el caso más común de la carga. */
@@ -41,6 +43,7 @@ export const RESPUESTAS_PRUEBA_INICIALES: RespuestasPrueba = {
   signoNotasCredito: "negativo",
   contenidoActivos: "ambos",
   mes: "",
+  celdaPie: "",
 };
 
 /**
@@ -63,6 +66,7 @@ export function leerRespuestasPrueba(valor: unknown): RespuestasPrueba | null {
     signoNotasCredito: esSignoNotasCredito(v.signoNotasCredito) ? v.signoNotasCredito : inicial.signoNotasCredito,
     contenidoActivos: esContenidoActivos(v.contenidoActivos) ? v.contenidoActivos : inicial.contenidoActivos,
     mes: typeof v.mes === "string" && /^\d{4}-\d{2}$/.test(v.mes) ? v.mes : "",
+    celdaPie: texto(v.celdaPie, 12),
   };
 }
 
@@ -124,5 +128,7 @@ export function camposRespuestasPrueba(
   }
   if (visibles.contenidoActivos) campos.contenidoActivos = r.contenidoActivos;
   if (visibles.mes && /^\d{4}-\d{2}$/.test(r.mes)) campos.periodoFin = `${r.mes}-01`;
+  // El pie de página se pregunta en todos los módulos; los que se reconocen solos no hace falta ubicarlos.
+  if (r.celdaPie.trim()) campos.celdaPie = r.celdaPie.trim();
   return campos;
 }

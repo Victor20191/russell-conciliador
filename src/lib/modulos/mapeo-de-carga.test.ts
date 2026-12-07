@@ -264,6 +264,67 @@ describe("mapeoDeCarga", () => {
     expect(sinCuenta).toMatchObject({ ok: false, message: expect.stringContaining("El cargue al que agregas este archivo agrupa por") });
   });
 
+  describe("«¿El archivo trae pie de página?»", () => {
+    // Un pie que la plataforma no reconoce sola: el lector le quita las letras y suma la fecha.
+    const CON_PIE = hoja("Sheet1", [
+      [null, "Tipo", null, "Documento", null, "Fecha", "Sin Vencer", "0 a 30"],
+      [null, null, null, null, 800111222, "CLIENTE UNO SAS", null, null],
+      [null, "FE", null, 101, null, "Sep.22/2026", 100, 0],
+      ["Generado por Contapyme el 26/11/2026", null, null, null, null, null, "26/11/2026", null],
+      [null, null, null, null, 900333444, "CLIENTE DOS SAS", null, null],
+      [null, "FN", null, 7, null, "Sep.29/2026", 50, 0],
+      ["Generado por Contapyme el 27/11/2026", null, null, null, null, null, "27/11/2026", null],
+    ]);
+    const respuestas = (pie: RespuestasCarga["pie"], celdaPie?: string): RespuestasCarga => ({ total: { trae: false }, pie, celdaPie });
+
+    it("la celda ubicada deja fuera su fila y las que repiten el texto en la columna", () => {
+      const mapeo = mapeoDeCarga(CAR, PATRON_CARTERA, CON_PIE, respuestas({ trae: true, columna: 1, fila: 4 }), { conPatron: true });
+      if (!mapeo.ok) throw new Error(mapeo.message);
+      expect(mapeo.spec).toMatchObject({ pieColumna: 1, pieTexto: "Generado por Contapyme el 26/11/2026" });
+      expect(mapeo.pieMarcado).toEqual({ texto: "Generado por Contapyme el 26/11/2026", celda: "A4", filas: 2 });
+      expect(mapeo.aplicadas).toContain("¿Trae pie de página? Sí, «Generado por Contapyme el 26/11/2026» en A4 (se repite en 2 filas)");
+      const filas = transformarModulo(CAR, mapeo.spec, CON_PIE).filas;
+      expect(filas.filter((f) => f.motivo === "pie_pagina").map((f) => f.filaNum)).toEqual([4, 7]);
+      expect(filas.filter((f) => f.tipoFila === "movimiento").reduce((s, f) => s + f.valor, 0)).toBe(150);
+    });
+
+    it("la celda escrita como en Excel («A7») es la misma respuesta", () => {
+      const mapeo = mapeoDeCarga(CAR, PATRON_CARTERA, CON_PIE, respuestas(null, "A7"), { conPatron: true });
+      expect(mapeo.ok && mapeo.pieMarcado?.celda).toBe("A7");
+    });
+
+    it("una celda vacía, solo con cifras o de los datos no sirve como pie", () => {
+      const vacia = mapeoDeCarga(CAR, PATRON_CARTERA, CON_PIE, respuestas({ trae: true, columna: 2, fila: 4 }), { conPatron: true });
+      expect(vacia).toEqual({ ok: false, message: "La celda B4 del pie de página no existe o está vacía en este archivo.", noProcesable: true });
+      const cifras = mapeoDeCarga(CAR, PATRON_CARTERA, CON_PIE, respuestas({ trae: true, columna: 7, fila: 4 }), { conPatron: true });
+      expect(cifras).toMatchObject({ ok: false, message: expect.stringContaining("no sirve como pie de página") });
+      const encabezado = mapeoDeCarga(CAR, PATRON_CARTERA, CON_PIE, respuestas({ trae: true, columna: 2, fila: 1 }), { conPatron: true });
+      expect(encabezado).toMatchObject({ ok: false, message: expect.stringContaining("antes de los datos") });
+    });
+
+    it("«No» y el reconocido solo no cambian el mapeo; solo se dicen", () => {
+      const no = mapeoDeCarga(CAR, PATRON_CARTERA, CON_PIE, respuestas({ trae: false }), { conPatron: true });
+      expect(no.ok && no.aplicadas).toContain("¿Trae pie de página? No");
+      expect(no.ok && no.spec.pieColumna).toBeUndefined();
+      const auto = mapeoDeCarga(CAR, PATRON_CARTERA, CON_PIE, respuestas({ trae: "auto" }), { conPatron: true });
+      expect(auto.ok && auto.aplicadas).toContain("¿Trae pie de página? Sí, reconocido automáticamente");
+      expect(auto.ok && auto.pieMarcado).toBeNull();
+    });
+
+    it("el modal y el panel del editor lo mandan con campos que el servidor lee", () => {
+      const fd = new FormData();
+      fd.set("pieArchivo", "si");
+      fd.set("pieColumna", "1");
+      fd.set("pieFila", "4");
+      expect(respuestasCargaDeFormulario(fd).pie).toEqual({ trae: true, columna: 1, fila: 4 });
+      const auto = new FormData();
+      auto.set("pieArchivo", "auto");
+      expect(respuestasCargaDeFormulario(auto).pie).toEqual({ trae: "auto" });
+      const campos = camposRespuestasPrueba(preguntasCargaDeModulo(CAR), PATRON_CARTERA, { ...RESPUESTAS_PRUEBA_INICIALES, celdaPie: "a7" });
+      expect(campos.celdaPie).toBe("a7");
+    });
+  });
+
   it("celdaDeTexto entiende la celda como en Excel", () => {
     expect(celdaDeTexto("M160")).toEqual({ columna: 13, fila: 160 });
     expect(celdaDeTexto(" aa 3 ")).toEqual({ columna: 27, fila: 3 });

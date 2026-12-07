@@ -64,6 +64,8 @@ import { letraColumnaModulo, modoClasificadorDe, normalizarSpecModulo, normaliza
 import { transformarModulo, resultadoAReconciliacion } from "@/lib/modulos/extraccion/transformar";
 import { esNombrable, lecturaAgrupadorDeLote, nombreFinalAgrupador, normalizarNombreClasificador, prefijoDeLectura } from "@/lib/modulos/nombre-clasificador";
 import { aCeldaMuestra, textoCeldaMuestra, vistaAnalisisHoja, type CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
+import type { PieReconocido } from "@/lib/modulos/extraccion/pie-reporte";
+import { avisarPieSinReconocer } from "@/lib/modulos/aviso-pie-servidor";
 import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
 import { mapeoDeCarga, respuestasCargaDeFormulario, type RespuestasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { datosCorreccionDeLote, lecturaParaCorregir } from "@/lib/modulos/correccion-lectura";
@@ -409,6 +411,8 @@ export type AnalisisModulo = {
    * la fila de total no puede ofrecer la celda que hay que señalar.
    */
   muestraCola?: { filaNum: number; celdas: CeldaMuestra[] }[];
+  /** Pies de página que se reconocen solos en la hoja: la carga los da como respuesta propuesta. */
+  piesReconocidos?: PieReconocido[];
   spec?: SpecModulo;
   // «patron»: el mapeo sale de la versión del patrón del aplicativo que coincidió con el archivo.
   // «perfil» / «ia»: archivo manual, con el perfil del cliente o la heurística.
@@ -1970,15 +1974,21 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
         + "Indica la TRM de cierre para convertirlos a pesos y vuelve a cargarlo.",
       );
     }
-    // Un saldo a favor que el archivo imprime como desglose de otro balde no suma: el lote lo
-    // guarda así para que el borrador y cualquier reproceso lean lo mismo que esta lectura.
+    // Un saldo a favor que el archivo imprime como desglose de otro balde no suma, y uno que imprime
+    // en positivo y resta del total se lee en negativo: el lote lo guarda así para que el borrador y
+    // cualquier reproceso lean lo mismo que esta lectura.
     const edadesNoSumadas = resultado.edadesNoSumadas ?? [];
-    if (edadesNoSumadas.length > 0 && spec.familias?.edades) {
+    const edadesQueRestan = resultado.edadesQueRestan ?? [];
+    if ((edadesNoSumadas.length > 0 || edadesQueRestan.length > 0) && spec.familias?.edades) {
       spec = {
         ...spec,
         familias: {
           ...spec.familias,
-          edades: spec.familias.edades.map((c) => (edadesNoSumadas.includes(c.etiqueta) ? { ...c, clase: "excluir" as const } : c)),
+          edades: spec.familias.edades.map((c) => ({
+            ...c,
+            ...(edadesNoSumadas.includes(c.etiqueta) ? { clase: "excluir" as const } : {}),
+            ...(edadesQueRestan.includes(c.etiqueta) ? { resta: true } : {}),
+          })),
         },
       };
     }
@@ -2181,9 +2191,31 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       user: user?.name ?? "Sistema",
       action: `LEYÓ archivo de ${descriptor.label}`,
       entity: cliente.name,
-      detail: `${resultado.filas.length} filas · ${nombreArchivo}${detallePatron}${detalleAuditoriaContenido(signoContenido)}${mapeo.contenidoActivos ? ` · contenido: ${INFO_CONTENIDO_ACTIVOS[mapeo.contenidoActivos].rotulo}` : ""}${detalleAuditoriaContenidoDistinto(descriptor, patron?.contenidoDeclarado ?? null, mapeo.contenido ?? mapeo.contenidoActivos)}${detalleValor}${edadesNoSumadas.length > 0 ? ` · sin sumar (repiten otro rango): ${edadesNoSumadas.join(", ")}` : ""} · original conservado · SHA-256 ${huellaOriginal.slice(0, 12)}…`,
+      detail: `${resultado.filas.length} filas · ${nombreArchivo}${detallePatron}${detalleAuditoriaContenido(signoContenido)}${mapeo.contenidoActivos ? ` · contenido: ${INFO_CONTENIDO_ACTIVOS[mapeo.contenidoActivos].rotulo}` : ""}${detalleAuditoriaContenidoDistinto(descriptor, patron?.contenidoDeclarado ?? null, mapeo.contenido ?? mapeo.contenidoActivos)}${detalleValor}${edadesNoSumadas.length > 0 ? ` · sin sumar (repiten otro rango): ${edadesNoSumadas.join(", ")}` : ""}${edadesQueRestan.length > 0 ? ` · restan (saldo a favor en positivo): ${edadesQueRestan.join(", ")}` : ""} · original conservado · SHA-256 ${huellaOriginal.slice(0, 12)}…`,
       clientId: clienteId,
     });
+    // Un pie de página que la plataforma no reconoce sola y el analista marcó: queda en la auditoría
+    // y se avisa a quienes administran los patrones, para agregarlo al reconocimiento automático.
+    if (mapeo.pieMarcado) {
+      const pie = mapeo.pieMarcado;
+      await logAudit({
+        user: user?.name ?? "Sistema",
+        action: "MARCÓ PIE DE PÁGINA SIN RECONOCER",
+        entity: `${descriptor.label} · ${aplicativo.name}`,
+        detail: `«${pie.texto}» en ${pie.celda} · ${pie.filas} ${pie.filas === 1 ? "fila no suma" : "filas no suman"} · ${nombreArchivo} de ${cliente.name} · borrador ${loteId}`,
+        clientId: clienteId,
+      });
+      await avisarPieSinReconocer({
+        clienteId,
+        cliente: cliente.name,
+        modulo: descriptor.label,
+        aplicativo: aplicativo.name,
+        texto: pie.texto,
+        celda: pie.celda,
+        actorId: user?.id ?? null,
+        actor: user?.name ?? "Sistema",
+      });
+    }
     revalidarListadosModulo(moduloCodigo);
     return { ok: true, loteId, message: `Archivo leído.${textoAjuste} Revisa el borrador.`, ...(textoAjuste ? { patronGuardado: textoAjuste.trim() } : {}) };
   } catch (e) {

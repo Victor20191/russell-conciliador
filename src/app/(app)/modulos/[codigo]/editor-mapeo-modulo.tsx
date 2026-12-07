@@ -470,7 +470,7 @@ export function EditorMapeoModulo({
   // coincide con la suma de sus edades (INDAER: la M trae días en las facturas), se avisa.
   const columnaSaldo = spec.columnas[rolValor] ?? 0;
   const saldoContraEdades = conNivelCartera && !tieneValorFormula(spec)
-    ? saldoNoCoincideConEdades(analisis.muestraFilas ?? [], columnaSaldo, rangosDetectados.filter((r) => r.clase !== "excluir").map((r) => r.columna))
+    ? saldoNoCoincideConEdades(analisis.muestraFilas ?? [], columnaSaldo, rangosDetectados.filter((r) => r.clase !== "excluir").map((r) => r.columna), rangosDetectados.filter((r) => r.resta).map((r) => r.columna))
     : null;
   const pesos = (n: number) => new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 }).format(n);
   // Cartera y CxP: ¿el NIT viene en cada fila o en una fila del cliente con sus documentos debajo?
@@ -711,7 +711,7 @@ export function EditorMapeoModulo({
                 <ul className="mt-1 flex flex-wrap gap-1">
                   {rangosDetectados.map((r) => (
                     <li key={r.columna} className={`rounded border px-1.5 py-0.5 text-[10.5px] ${r.clase === "excluir" ? "border-warn-500 bg-warn-100 text-warn-700" : "border-ink-200 bg-white text-ink-600"}`}>
-                      {r.etiqueta}{r.clase === "excluir" ? " · no suma" : ""}
+                      {r.etiqueta}{r.clase === "excluir" ? " · no suma" : r.resta ? " · resta" : ""}
                     </li>
                   ))}
                 </ul>

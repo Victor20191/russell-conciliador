@@ -10,6 +10,7 @@ import { filasExcelVentana } from "../filas-excel";
 import { avisoHojasGemelas, hojasConMismoEncabezado } from "../hojas-gemelas";
 import { resumirPeriodos, type ResumenPeriodo } from "../nomina/periodo";
 import type { SpecModulo } from "./esquema";
+import { piesReconocidos as piesDeLaHoja, type PieReconocido } from "./pie-reporte";
 import { avisoSeleccionHoja, type SeleccionHoja } from "./seleccion-hoja";
 import { sugerirSpec } from "./sugerir";
 import { transformarModulo } from "./transformar";
@@ -51,6 +52,8 @@ export type VistaAnalisisHoja = {
   muestraFilas: CeldaMuestra[][];
   /** Últimas filas con contenido, con su número de fila real. */
   muestraCola: { filaNum: number; celdas: CeldaMuestra[] }[];
+  /** Pies de página que la plataforma reconoce sola: la carga los propone como respuesta. */
+  piesReconocidos?: PieReconocido[];
   advertenciaHojas?: string;
   periodosDetectados?: ResumenPeriodo[];
 };
@@ -94,6 +97,7 @@ export function vistaAnalisisHoja(
   const avisoHoja = seleccion ? avisoSeleccionHoja(seleccion.puntajes, hoja.nombre) : null;
   const advertenciaHojas = [avisoHoja, avisoGemelas].filter((aviso): aviso is string => aviso != null).join(" ");
   const filasExcel = filasExcelVentana(hoja.filasFisicas);
+  const piesReconocidos = piesDeLaHoja(hoja.filas, spec.primeraFilaDatos - 1, (r) => hoja.filasFisicas?.[r] ?? r + 1);
 
   // Nómina: qué meses trae el archivo con este mapeo, para que el usuario vea qué entra al corte.
   const periodosDetectados = descriptor.nomina?.periodoPorFila
@@ -112,6 +116,7 @@ export function vistaAnalisisHoja(
     encabezado,
     muestraFilas,
     muestraCola,
+    ...(piesReconocidos.length ? { piesReconocidos } : {}),
     ...(advertenciaHojas ? { advertenciaHojas } : {}),
     ...(periodosDetectados.length ? { periodosDetectados } : {}),
   };

@@ -65,6 +65,12 @@ export const SpecModuloSchema = z.object({
   // Es del FORMATO: viaja con el patrón y con el perfil.
   subtotalesImporteColumna: z.number().int().min(1).optional(),
   subtotalesMarcaTexto: z.string().max(80).optional(),
+  // PIE DE PÁGINA que el analista marcó en ESTE archivo («¿El archivo trae pie de página?») porque
+  // la plataforma todavía no lo reconoce sola: columna de la celda y su texto, releído del original.
+  // Esa fila y las que repiten el texto en la misma columna (con otro número de página u otra hora)
+  // no suman. Es del cargue: nunca llega al patrón ni al perfil reutilizable.
+  pieColumna: z.number().int().min(1).optional(),
+  pieTexto: z.string().max(120).optional(),
 
   // ===== Columnas cuyo número y rótulos los pone el ARCHIVO (ver `FamiliaDinamica`) =====
   // Llaveado por el nombre de la familia («edades»). Un módulo que no declara familias en
@@ -79,6 +85,10 @@ export const SpecModuloSchema = z.object({
       // Qué hace ese balde con el saldo del tercero. `excluir` = el archivo lo imprime pero
       // ya está contado en los demás (p. ej. «Deuda dudosa» de SAP).
       clase: z.enum(["corriente", "vencido", "saldo_favor", "excluir"]).optional(),
+      // El archivo imprime este saldo a favor en POSITIVO y lo RESTA del total (SIIGO, «detallada
+      // por documento»): se lee con el signo cambiado. Lo decide la columna de total del archivo
+      // (`saldoFavorQueResta`), no el usuario.
+      resta: z.boolean().optional(),
     })),
   ).optional(),
   // Cómo viene la antigüedad: en columnas («ancho»), como etiqueta de una columna

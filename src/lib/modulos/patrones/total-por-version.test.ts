@@ -105,6 +105,19 @@ describe("totalConVersion", () => {
     expect(totalConVersion(ING, [corto], NETO, opciones(DEBITO))).toMatchObject({ ok: true, total: 7_234_498, archivo: { total: 8_000_000, diferencia: 765_502, cuadra: false } });
   });
 
+  it("avisa lo que suma después del total del archivo, y deja de avisarlo con el pie ubicado", () => {
+    const conPie = hoja("Sheet1", [
+      ...NOTAS_DEBITO.filas,
+      [null, "Generado por Contapyme 26/11/2026", null, null, null, null, null, null, null, null, "26/11/2026"],
+    ] as (string | number | null)[][]);
+    const conCelda: RespuestasCarga = { ...DEBITO, total: { trae: true, columna: 11, fila: 6 } };
+    const sinMarcar = totalConVersion(ING, [conPie], NETO, opciones(conCelda));
+    expect(sinMarcar).toMatchObject({ ok: true, trasElTotal: { filaTotal: 6, filas: [7], cantidad: 1 } });
+    const marcado = totalConVersion(ING, [conPie], NETO, opciones({ ...conCelda, pie: { trae: true, columna: 2, fila: 7 } }));
+    expect(marcado).toMatchObject({ ok: true, total: 7_234_498, archivo: { cuadra: true } });
+    expect(marcado.ok && marcado.trasElTotal).toBeUndefined();
+  });
+
   it("una hoja en divisa sin la TRM no muestra dólares como pesos", () => {
     const cartera = hoja("CxC USD", [["NIT", "Nombre", "Documento", "Saldo"], ["900123456", "ACME", "F-1", 100], ["900123457", "BETA", "F-2", 50]]);
     const columnasCar = Object.fromEntries(CAR.columnas.map((c) => [c.nombre, 0]));

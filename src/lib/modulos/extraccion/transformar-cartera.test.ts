@@ -112,6 +112,38 @@ describe("edades en columnas: el saldo sale de los baldes", () => {
     });
   });
 
+  describe("«Saldo a favor» en positivo que el total resta (SIIGO, CORPORACION SUPERARSE)", () => {
+    const siigo = hoja("cartera", [
+      ["Nit", "Nombre", "Documento", "Saldo a favor", "Por vencer", "1 a 30", "Total"],
+      ["800197463", "CLIENTE UNO", "FV-1", 0, 2_126_681.68, 500_000, 2_626_681.68],
+      ["890904478", "CLIENTE DOS", "CC-7", 1_212_337.36, 0, 0, -1_212_337.36],
+      [Array(7).fill("Procesado en: noviembre 26 2026 08:50")].flat(),
+    ]);
+
+    /** Spec como el de un patrón guardado antes de reconocer la marca: el balde suma. */
+    const specSinMarca = (): SpecModulo => {
+      const spec = specDe(siigo);
+      return { ...spec, familias: { edades: (spec.familias?.edades ?? []).map((c) => ({ ...c, resta: undefined })) } };
+    };
+
+    it("se lee en negativo y el pie combinado no suma", () => {
+      const r = transformarModulo(CAR, specSinMarca(), siigo);
+      expect(r.edadesQueRestan).toEqual(["Saldo a favor"]);
+      expect(movimientos(r).map((f) => f.valor)).toEqual([2_626_681.68, -1_212_337.36]);
+      expect(movimientos(r)[1].familias?.edades["Saldo a favor"]).toBe(-1_212_337.36);
+    });
+
+    it("el asistente la propone restando", () => {
+      expect(specDe(siigo).familias?.edades.find((c) => c.etiqueta === "Saldo a favor")?.resta).toBe(true);
+    });
+
+    it("con la marca ya guardada en el patrón no se resta dos veces", () => {
+      const r = transformarModulo(CAR, specDe(siigo), siigo);
+      expect(r.edadesQueRestan).toBeUndefined(); // ya venía marcada
+      expect(movimientos(r).map((f) => f.valor)).toEqual([2_626_681.68, -1_212_337.36]);
+    });
+  });
+
   it("un documento cuyo importe solo vive en el balde NO se pierde", () => {
     // SIESA Zarzal imprime «Total» en cero en las filas de documento: 7.908 de sus 10.131
     // documentos entran por aquí. Antes, «fila vacía» los descartaba.
@@ -686,7 +718,25 @@ describe("filas que NO son cartera", () => {
     ]);
     const r = transformarModulo(CAR, specDe(h), h);
     expect(movimientos(r).map((f) => [f.datos.nit, f.valor])).toEqual([["800197463", 1_000_000], ["900123456", 500]]);
-    expect(r.filas.filter((f) => f.motivo === "sin_identificador").map((f) => [f.filaNum, f.valor])).toEqual([[3, 0], [5, 0]]);
+    expect(r.filas.filter((f) => f.motivo === "pie_pagina").map((f) => [f.filaNum, f.valor])).toEqual([[3, 0], [5, 0]]);
+  });
+
+  it("el pie que el analista marcó en la carga no suma, ni sus repeticiones con otra hora", () => {
+    // Un pie que la plataforma todavía no reconoce sola: el lector de importes le quitaba las
+    // letras y leía la fecha como una cifra.
+    const h = hoja("H", [
+      ["NIT", "NOMBRE", "SALDO"],
+      ["800197463", "UNO", 1_000_000],
+      ["Generado por Contapyme el 26/11/2026 08:50", null, "26/11/2026 08:50"],
+      ["900123456", "DOS", 500],
+      ["Generado por Contapyme el 26/11/2026 08:51", null, "26/11/2026 08:51"],
+    ]);
+    const sinMarcar = transformarModulo(CAR, specDe(h), h);
+    expect(movimientos(sinMarcar).length).toBeGreaterThan(2);
+    const spec: SpecModulo = { ...specDe(h), pieColumna: 1, pieTexto: "Generado por Contapyme el 26/11/2026 08:50" };
+    const r = transformarModulo(CAR, spec, h);
+    expect(movimientos(r).map((f) => [f.datos.nit, f.valor])).toEqual([["800197463", 1_000_000], ["900123456", 500]]);
+    expect(r.filas.filter((f) => f.motivo === "pie_pagina").map((f) => f.filaNum)).toEqual([3, 5]);
   });
 
   it("el pie NO se salva por heredar el tercero de la fila anterior", () => {

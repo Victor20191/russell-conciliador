@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claseSuma, esRotuloEdad, ordenarRotulos, saldoFavorRedundante, type RotuloEdad } from "./edades";
+import { claseSuma, esRotuloEdad, ordenarRotulos, saldoFavorQueResta, saldoFavorRedundante, type RotuloEdad } from "./edades";
 import encabezados from "./__fixtures__/encabezados-cxc.json";
 
 /**
@@ -201,5 +201,55 @@ describe("saldoFavorRedundante", () => {
   it("un balde ya excluido o de otra clase no se evalúa", () => {
     const filas = [{ total: -40, baldes: { Anticipos: -40, "no vencido": -40 } }];
     expect(saldoFavorRedundante(filas, [{ etiqueta: "Anticipos", clase: "excluir" }, columnas[1]])).toEqual([]);
+  });
+});
+
+describe("saldoFavorQueResta", () => {
+  // SIIGO, «Cuentas por cobrar detallada por documento» (CORPORACION SUPERARSE): el saldo a favor
+  // va en positivo y el «Total» lo resta.
+  const columnas = [
+    { etiqueta: "Saldo a favor", clase: "saldo_favor" as const },
+    { etiqueta: "Por vencer", clase: "corriente" as const },
+    { etiqueta: "1 a 30", clase: "vencido" as const },
+  ];
+
+  it("delata el balde que el total resta", () => {
+    const filas = [
+      { total: 500_000, baldes: { "Saldo a favor": 0, "Por vencer": 500_000, "1 a 30": 0 } },
+      { total: -1_212_337.36, baldes: { "Saldo a favor": 1_212_337.36, "Por vencer": 0, "1 a 30": 0 } },
+      { total: 1_414_344.32, baldes: { "Saldo a favor": 1_212_337.36, "Por vencer": 2_126_681.68, "1 a 30": 500_000 } },
+    ];
+    expect(saldoFavorQueResta(filas, columnas)).toEqual(["Saldo a favor"]);
+  });
+
+  it("SIIGO Nube lo imprime en negativo y suma: no se toca", () => {
+    const filas = [
+      { total: 700_000, baldes: { "Saldo a favor": -300_000, "Por vencer": 1_000_000, "1 a 30": 0 } },
+      { total: -200_000, baldes: { "Saldo a favor": -200_000, "Por vencer": 0, "1 a 30": 0 } },
+    ];
+    expect(saldoFavorQueResta(filas, columnas)).toEqual([]);
+  });
+
+  it("una sola fila que cuadra sumándolo basta para no tocarlo", () => {
+    const filas = [
+      { total: -100, baldes: { "Saldo a favor": 100, "Por vencer": 0, "1 a 30": 0 } },
+      { total: 100, baldes: { "Saldo a favor": 100, "Por vencer": 0, "1 a 30": 0 } },
+    ];
+    expect(saldoFavorQueResta(filas, columnas)).toEqual([]);
+  });
+
+  it("un saldo a favor de centavos no cuenta como evidencia (cuadra de las dos formas)", () => {
+    const filas = [
+      { total: -100_000, baldes: { "Saldo a favor": 100_000, "Por vencer": 0, "1 a 30": 0 } },
+      { total: -0.08, baldes: { "Saldo a favor": 0.08, "Por vencer": 0, "1 a 30": 0 } },
+    ];
+    expect(saldoFavorQueResta(filas, columnas)).toEqual(["Saldo a favor"]);
+  });
+
+  it("sin total o con el balde excluido no hay evidencia", () => {
+    const filas = [{ total: null, baldes: { "Saldo a favor": 100, "Por vencer": 0, "1 a 30": 0 } }];
+    expect(saldoFavorQueResta(filas, columnas)).toEqual([]);
+    const conTotal = [{ total: -100, baldes: { "Saldo a favor": 100, "Por vencer": 0, "1 a 30": 0 } }];
+    expect(saldoFavorQueResta(conTotal, [{ ...columnas[0], clase: "excluir" }, columnas[1], columnas[2]])).toEqual([]);
   });
 });

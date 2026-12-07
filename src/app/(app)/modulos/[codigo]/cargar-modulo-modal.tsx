@@ -74,6 +74,8 @@ import {
 } from "@/app/actions/aplicativos-cliente";
 import { ofertaAgregarAlVigente, SIN_OFERTA_ANEXO, type DestinoCarga } from "@/lib/modulos/destino-carga";
 import { PreguntaDestinoCarga } from "./pregunta-destino-carga";
+import { faltaRespuestaPie, PreguntaPieCarga, respuestaPieInicial, type RespuestaPie } from "./pregunta-pie-carga";
+import { textoPieValido } from "@/lib/modulos/extraccion/pie-reporte";
 import { DescripcionVersion, hayDescripcion } from "./descripcion-version";
 import { NotaTotalesVersion, TotalDeVersion, useTotalesPorVersion, type TotalesPorVersion } from "./totales-version";
 import { NotasCargaModulo } from "./notas-carga-modulo";
@@ -911,6 +913,11 @@ function CargarModal({
   const [clasificadorConfirmado, setClasificadorConfirmado] = useState(false);
   // «¿El archivo trae el valor total?» (solo este cargue): sin respuesta hasta que el analista elija.
   const [totalArchivo, setTotalArchivo] = useState<"si" | "no" | null>(null);
+  // «¿El archivo trae pie de página?» (solo este cargue, los seis módulos): viene puesta si la
+  // plataforma lo reconoce sola; si no, el analista responde o ubica la celda del pie.
+  const [respuestaPie, setRespuestaPie] = useState<RespuestaPie | null>(null);
+  const [ubicandoPie, startUbicarPie] = useTransition();
+  const solicitudPieRef = useRef(0);
   // «¿Separar por centro de costo?» (solo este cargue, Nómina): sin respuesta hasta que el analista elija.
   // Se pregunta con patrón y cuando el mapeo se arma en la carga. La respuesta vale para la columna
   // del centro con que se dio: si en el mapeo se cambia esa columna, se vuelve a preguntar.
@@ -980,6 +987,7 @@ function CargarModal({
     setClasificadorPatron(null);
     setClasificadorConfirmado(false);
     setTotalArchivo(null);
+    setRespuestaPie(null);
     setSepararCentro(null);
     setAgruparElegido(null);
     setContenido(null);
@@ -1161,6 +1169,7 @@ function CargarModal({
           setClasificadorPatron(null);
           setClasificadorConfirmado(false);
           setTotalArchivo(null);
+          setRespuestaPie(respuestaPieInicial(r.piesReconocidos));
           // Con las columnas del patrón ajustadas, se sigue ajustando la lectura.
           setConfigurando(r.modo === "patron");
           setFase("mapeo");
@@ -1207,6 +1216,8 @@ function CargarModal({
         setClasificadorPatron({ columna: r.spec.columnas[clasificadorRol] ?? 0, modo: modoClasificadorSpec(r.spec) });
         setClasificadorConfirmado(false);
         setTotalArchivo(null);
+        // El pie es del archivo (y de la hoja): se vuelve a proponer en cada análisis.
+        setRespuestaPie(respuestaPieInicial(r.piesReconocidos));
         if (!opciones.conservarRespuestas) {
           setSepararCentro(null);
           setAgruparElegido(null);
@@ -1260,6 +1271,14 @@ function CargarModal({
         campos.clasificadorModo = modo;
       }
     }
+    // El pie de página, con patrón y sin él: es del archivo, no del formato.
+    if (respuestaPie?.modo === "auto") campos.pieArchivo = "auto";
+    else if (respuestaPie?.modo === "no") campos.pieArchivo = "no";
+    else if (respuestaPie?.modo === "si" && respuestaPie.ubicada) {
+      campos.pieArchivo = "si";
+      campos.pieColumna = String(respuestaPie.columna);
+      campos.pieFila = String(respuestaPie.ubicada.fila);
+    }
     if (confirmarAgrupador && colCentro >= 1 && respuestaCentro) campos.separarAgrupador = respuestaCentro;
     if (opcionesAgruparPor != null && anexoDestinoId == null && agruparPor) campos.agruparPor = agruparPor;
     if (mes) {
@@ -1280,12 +1299,18 @@ function CargarModal({
   const formatosConTotal = puedeTotales && fase === "mapeo" && analisis?.modo === "manual" && !configurando && !sinFormatoManual
     ? analisis.formatosCoincidentes?.formatos
     : undefined;
+  // Con una sola versión también se lee: así se avisa si algo suma después del total del archivo.
+  const versionUnicaConTotal = puedeTotales && fase === "patron" && leePorPatron && !versionesConTotal && analisis?.coincidencia && spec
+    ? [{ id: analisis.coincidencia.versionId, hoja: spec.hoja }]
+    : undefined;
+  const porVersion = versionesConTotal != null || versionUnicaConTotal != null;
   const opcionesConTotal = versionesConTotal?.map((v) => ({ id: v.versionId, hoja: v.hoja }))
+    ?? versionUnicaConTotal
     ?? formatosConTotal?.map((f) => ({ id: f.id, hoja: f.hoja }));
   const totalesOpciones = useTotalesPorVersion(
     opcionesConTotal && spec && clienteId != null && recepcionLoteId && analisis?.aplicativo
       ? {
-          tipo: versionesConTotal ? "version" : "formato",
+          tipo: porVersion ? "version" : "formato",
           moduloCodigo,
           clienteId,
           erpId: analisis.aplicativo.id,
@@ -1295,7 +1320,7 @@ function CargarModal({
           opciones: opcionesConTotal,
           respuestas: {
             ...camposRespuestasCarga(),
-            ...(versionesConTotal ? {} : {
+            ...(porVersion ? {} : {
               specJson: JSON.stringify(spec),
               ...(analisis.formatoManual ? { formatoManualId: String(analisis.formatoManual.id) } : {}),
               ...(spec.fechaCorte ? { fechaCorte: spec.fechaCorte } : {}),
@@ -1306,6 +1331,10 @@ function CargarModal({
       : null,
     totalesAutomaticos(analisis?.totalFilas, opcionesConTotal?.length ?? 0),
   );
+  // Lo que suma después del total del archivo con la versión (o el formato propio) que se lee.
+  const idLeido = fase === "patron" ? analisis?.coincidencia?.versionId : analisis?.formatoManual?.id;
+  const totalLeido = idLeido != null ? totalesOpciones.totales.get(idLeido) : undefined;
+  const trasElTotal = totalLeido?.ok ? totalLeido.trasElTotal ?? null : null;
 
   const leer = () => {
     const aplicativo = analisis?.aplicativo;
@@ -1385,6 +1414,8 @@ function CargarModal({
       notifyError("Escribe la fila y ubica la celda que marca el total.");
       return;
     }
+    const faltaPie = faltaRespuestaPie(respuestaPie);
+    if (faltaPie) { notifyError(faltaPie); return; }
     startLeer(async () => {
       const fd = new FormData();
       fd.set("moduloCodigo", moduloCodigo);
@@ -1554,6 +1585,41 @@ function CargarModal({
       }
     });
   };
+  /** Lee en el original la celda del pie que no se reconoce solo y, si trae texto, la deja como respuesta. */
+  const ubicarCeldaPie = (p: { columna: number; fila: number; hoja: string; recepcion: string; columnaInicial: number }) => {
+    if (clienteId == null) return;
+    const solicitud = ++solicitudPieRef.current;
+    startUbicarPie(async () => {
+      try {
+        const resultado = await ubicarCeldaArchivoModulo({
+          moduloCodigo,
+          clienteId,
+          recepcionLoteId: p.recepcion,
+          hoja: p.hoja,
+          columna: p.columna,
+          columnaInicial: p.columnaInicial,
+          fila: p.fila,
+        });
+        if (solicitud !== solicitudPieRef.current) return;
+        if (!resultado.ok || resultado.valor == null || !resultado.direccion) {
+          notifyError(resultado.message ?? "No se pudo ubicar la celda.");
+          return;
+        }
+        const texto = celdaTxt(resultado.valor).trim();
+        if (!textoPieValido(texto)) {
+          notifyError(`La celda ${resultado.direccion} no sirve como pie de página: debe traer texto, no solo cifras.`);
+          return;
+        }
+        setRespuestaPie({ modo: "si", columna: p.columna, fila: String(p.fila), ubicada: { fila: p.fila, texto, direccion: resultado.direccion } });
+      } catch {
+        if (solicitud === solicitudPieRef.current) notifyError("No se pudo ubicar la celda. Verifica la conexión e intenta nuevamente.");
+      }
+    });
+  };
+  const ubicarPie = (columna: number, fila: number) => {
+    if (!analisis?.hoja || !recepcionLoteId) { notifyError("No se puede ubicar la celda sin volver a analizar el archivo."); return; }
+    ubicarCeldaPie({ columna, fila, hoja: analisis.hoja, recepcion: recepcionLoteId, columnaInicial: analisis.columnaInicial ?? 0 });
+  };
   const ubicarMarcaTotales = () => {
     const columna = spec?.subtotalesColumna ?? 0;
     const fila = Number(filaMarcaTotales);
@@ -1602,6 +1668,14 @@ function CargarModal({
     // La celda del total se vuelve a ubicar en el original: así queda confirmada como al leer.
     if (celda && r.hoja && r.recepcionLoteId) {
       ubicarCeldaTotal({ ...celda, hoja: r.hoja, recepcion: r.recepcionLoteId, columnaInicial: r.columnaInicial ?? 0, conPatron });
+    }
+    // El pie: «No» se conserva; uno ubicado a mano se vuelve a ubicar en el original; el reconocido
+    // solo ya viene propuesto por el análisis.
+    const pie = respuestas.pie;
+    if (pie?.trae === false && !(r.piesReconocidos?.length)) setRespuestaPie({ modo: "no" });
+    else if (pie?.trae === true && pie.columna >= 1 && pie.fila >= 1 && r.hoja && r.recepcionLoteId) {
+      setRespuestaPie({ modo: "si", columna: pie.columna, fila: String(pie.fila), ubicada: null });
+      ubicarCeldaPie({ columna: pie.columna, fila: pie.fila, hoja: r.hoja, recepcion: r.recepcionLoteId, columnaInicial: r.columnaInicial ?? 0 });
     }
   };
 
@@ -1685,6 +1759,19 @@ function CargarModal({
       )}
     </div>
   );
+
+  // «¿El archivo trae pie de página?»: con patrón y con el mapeo armado en la carga.
+  const preguntaPie = analisis && spec ? (
+    <PreguntaPieCarga
+      reconocidos={analisis.piesReconocidos ?? []}
+      respuesta={respuestaPie}
+      onResponder={setRespuestaPie}
+      opcionesColumna={opcionesColumnaAnalisis(analisis)}
+      ubicando={ubicandoPie}
+      onUbicar={ubicarPie}
+      trasElTotal={trasElTotal}
+    />
+  ) : null;
 
   const botonSecundario = "rounded-md border border-ink-200 px-3 py-1.5 text-[12.5px] font-semibold text-ink-600 hover:bg-ink-50";
   const botonPrimario = "rounded-md bg-navy-700 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
@@ -2155,6 +2242,7 @@ function CargarModal({
               {marcaTotalesCargaDe("marca")}
             </div>
           )}
+          {preguntaPie}
         </div>
       )}
 
@@ -2231,6 +2319,7 @@ function CargarModal({
             />
           )}
           {preguntaAgruparPor}
+          {preguntaPie}
           {configurando && correccion && puedeAdministrarPatrones && analisis.modo === "patron" && analisis.coincidencia && (
             <DestinoAjustePatron
               aplicativo={aplicativoAnalizado?.nombre ?? "el aplicativo"}
