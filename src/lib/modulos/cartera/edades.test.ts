@@ -114,6 +114,16 @@ describe("límites del rango", () => {
     expect(esRotuloEdad("De 361 o mas")).toEqual({ clase: "vencido", desde: 361 });
   });
 
+  it("abierto con el signo antes del número (DERMAPAU: «+360»)", () => {
+    expect(esRotuloEdad("+360")).toEqual({ clase: "vencido", desde: 360 });
+    expect(esRotuloEdad("+ 360 días")).toEqual({ clase: "vencido", desde: 360 });
+    expect(esRotuloEdad("> 360")).toEqual({ clase: "vencido", desde: 360 });
+    expect(esRotuloEdad(">=361")).toEqual({ clase: "vencido", desde: 361 });
+    // Un signo suelto o un número con signo dentro de otro texto no es un rango.
+    expect(esRotuloEdad("+")).toBeNull();
+    expect(esRotuloEdad("Total +360")).toBeNull();
+  });
+
   it("abierto con «días» EN MEDIO del rótulo", () => {
     // Si este no se reconoce, su importe sale del saldo y además la columna queda libre
     // para que otro rol se la lleve.

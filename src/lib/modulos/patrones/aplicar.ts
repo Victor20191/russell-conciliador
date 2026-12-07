@@ -6,7 +6,7 @@
 import type { GridHoja } from "@/lib/balance/extraccion/ingesta";
 import type { DescriptorModulo } from "../descriptores";
 import type { SpecModulo } from "../extraccion/esquema";
-import { detectarFamilias } from "../extraccion/sugerir";
+import { detectarFamilias, edadesAlineadasConSusCifras } from "../extraccion/sugerir";
 import { tieneValorFormula, type TerminoFormula } from "../extraccion/valor-formula";
 import { letraColumnaModulo, modoClasificadorDe, normalizarSpecModuloArchivo, validarSpecModulo } from "../perfil-modulo";
 import type { UbicacionPatron } from "./mejor-version";
@@ -264,6 +264,10 @@ export function aplicarPatronASpec(descriptor: DescriptorModulo, ubicacion: Ubic
     const reubicado = reubicarIdentificadorCompartido(descriptor, spec, hoja);
     final = reubicado.spec;
     if (reubicado.advertencia) advertencias.push(reubicado.advertencia);
+    // Los rangos se ubican por su rótulo; si el archivo los rotula corridos de sus cifras
+    // (DERMAPAU), se leen donde están las cifras.
+    const alineadas = edadesAlineadasConSusCifras(hoja, final);
+    if (alineadas) final = { ...final, familias: { ...final.familias, edades: alineadas } };
   }
 
   return { spec: normalizarSpecModuloArchivo(descriptor, final), advertencias };

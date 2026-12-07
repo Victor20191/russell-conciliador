@@ -687,6 +687,12 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             aplica: conDetalleTercero,
           },
           {
+            nombre: "Rangos de vencimiento detectados",
+            queHace: "Los rangos de las edades («Vigente», «1-30», «+360»…) se reconocen por su rótulo y cada uno dice de qué columna se lee; el saldo de cada fila es su suma. Si el archivo rotula los rangos una o dos columnas al lado de sus cifras y la columna del rótulo viene vacía, se leen en la de las cifras, y lo mismo al cargar con el patrón. Al abrir una versión aparecen también los rangos que la muestra rotula y la versión no tenía, y quedan en ella al guardarla.",
+            regla: REGLAS.administrarPatrones,
+            aplica: conDetalleTercero,
+          },
+          {
             nombre: "¿Cómo viene «NIT / cédula del tercero» en el archivo?",
             queHace: "Se elige con una tarjeta con dibujo: «En cada fila» o «En una fila del cliente, con sus documentos debajo»; esta última va marcada como recomendada cuando la muestra lo parece, y debajo se ven el NIT y el documento de las primeras filas del archivo. Con la segunda, los documentos heredan el NIT y el nombre de la fila del cliente, que no suma; si el nombre comparte columna con otro campo, como la fecha, en los documentos se toma el de esa fila.",
             regla: REGLAS.administrarPatrones,

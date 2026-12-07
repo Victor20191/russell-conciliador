@@ -42,9 +42,11 @@ const PREFIJO_REDUNDANTE = /^(?:saldo\s+)?(?:vencid[oa]s?|vcto\.?|vence)\s+/;
 /** Un rango cerrado: «1 - 30 DIAS», «De 1 a 90», «0-20», «30 A 60 DIAS», «121 - 150». */
 const RANGO_CERRADO = /^(?:de\s+)?(\d{1,4})\s*(?:-|a|al|hasta)\s*(\d{1,4})(?:\s*d[ií]as?)?$/;
 
-/** Un rango abierto por arriba: «Más de 90», «181+», «De 361 o mas», «mayor a 360». */
+/** Un rango abierto por arriba: «Más de 90», «181+», «+360», «> 360», «De 361 o mas», «mayor a 360». */
 const RANGO_ABIERTO = [
   /^(?:m[aá]s\s+de|mayor(?:\s+a)?|superior\s+a|desde)\s*(\d{1,4})(?:\s*d[ií]as?)?$/,
+  // El signo ANTES del número (cartera de DERMAPAU: «+360»).
+  /^(?:\+|>\s*=?)\s*(\d{1,4})(?:\s*d[ií]as?)?$/,
   // El «días» va en medio en esta forma («241 DIAS O MAS»), no al final: sin admitirlo, el
   // balde no se reconoce, su importe sale del saldo y además la columna queda libre para
   // que otro rol se la lleve.

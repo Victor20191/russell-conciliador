@@ -575,6 +575,10 @@ export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecM
     }
   }
 
+  // Rótulos de las edades corridos respecto de sus cifras (DERMAPAU): se leen donde están las cifras.
+  const alineadas = edadesAlineadasConSusCifras(hoja, base);
+  if (alineadas) base.familias = { ...base.familias, edades: alineadas };
+
   // «Anticipos» impreso como desglose de otro balde (CEMCO SAFIX): se propone sin sumar cuando la
   // muestra lo demuestra contra su columna de total. El transform lo vuelve a comprobar al leer.
   if (aplicaMarcaSaldoFavor(descriptor)) marcarSaldoFavorRedundante(hoja, base, descriptor.valor);
@@ -628,6 +632,86 @@ export function conMarcaSaldoFavor(descriptor: DescriptorModulo, hoja: GridHoja,
   const copia = { ...spec };
   marcarSaldoFavorRedundante(hoja, copia, descriptor.valor);
   return copia;
+}
+
+type RangoEdad = NonNullable<SpecModulo["familias"]>[string][number];
+
+/** ¿La celda trae una cifra? Un número, o un texto que solo es un importe («1.234,50», «(300)»). */
+const esCifra = (v: unknown): boolean =>
+  typeof v === "number" || (typeof v === "string" && /^\(?\s*-?\s*\$?\s*\d[\d.,\s]*\)?$/.test(v.trim()));
+
+/** Hasta cuántas columnas puede quedar el rótulo de una edad separado de sus cifras. */
+const MAXIMO_CORRIMIENTO_EDADES = 2;
+
+/**
+ * Rangos de vencimiento con el ENCABEZADO corrido respecto de sus cifras, ya alineados con ellas, o
+ * null si no hay evidencia. La cartera de DERMAPAU (dic/2026) rotula «Vigente» en AU y sus importes
+ * van en AS, «1-30» en AY y van en AW, «61-90» en BJ y van en BI…: leídas por la columna del rótulo,
+ * todas las edades daban cero. Solo se mueven si NINGUNA columna rotulada trae una cifra en los
+ * datos y cada una tiene, a una o dos columnas y todas hacia el mismo lado, una columna con cifras
+ * que no es de un rol ni de otro rango. Si alguna no la tiene, no se mueve ninguna.
+ */
+export function edadesAlineadasConSusCifras(
+  hoja: GridHoja,
+  spec: Pick<SpecModulo, "primeraFilaDatos" | "columnas" | "familias">,
+  maxFilas = 2000,
+): RangoEdad[] | null {
+  const rangos = spec.familias?.edades ?? [];
+  if (rangos.length < 2) return null;
+  const desde = Math.max(0, spec.primeraFilaDatos - 1);
+  const hasta = Math.min(hoja.filas.length, desde + maxFilas);
+  const memoria = new Map<number, boolean>();
+  const conCifras = (columna: number): boolean => {
+    let hay = memoria.get(columna);
+    if (hay === undefined) {
+      hay = false;
+      for (let r = desde; r < hasta && !hay; r++) hay = esCifra(hoja.filas[r]?.[columna - 1]);
+      memoria.set(columna, hay);
+    }
+    return hay;
+  };
+  if (rangos.some((r) => conCifras(r.columna))) return null;
+  const ocupadas = new Set([...Object.values(spec.columnas).filter((c) => c >= 1), ...rangos.map((r) => r.columna)]);
+  for (const lado of [-1, 1]) {
+    const destinos: number[] = [];
+    for (const rango of rangos) {
+      let destino = 0;
+      for (let paso = 1; paso <= MAXIMO_CORRIMIENTO_EDADES; paso++) {
+        const columna = rango.columna + lado * paso;
+        if (columna < 1 || ocupadas.has(columna)) break;
+        if (conCifras(columna)) {
+          destino = columna;
+          break;
+        }
+      }
+      if (destino < 1 || destinos.includes(destino)) break;
+      destinos.push(destino);
+    }
+    if (destinos.length === rangos.length) return rangos.map((r, i) => ({ ...r, columna: destinos[i] }));
+  }
+  return null;
+}
+
+const rotuloComparable = (texto: string): string => texto.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * El mapeo de una versión guardada, al abrirla o partir de ella en el editor, con los rangos de
+ * vencimiento como se leen en esta muestra: suma los que la muestra rotula y la versión no tenía
+ * (un rótulo que la plataforma aprendió a reconocer después, como «+360») y los alinea con sus
+ * cifras si el encabezado viene corrido (`edadesAlineadasConSusCifras`). Devuelve una copia.
+ */
+export function conEdadesDeLaMuestra(descriptor: DescriptorModulo, hoja: GridHoja, spec: SpecModulo): SpecModulo {
+  const actuales = spec.familias?.edades ?? [];
+  if (actuales.length === 0) return spec;
+  const encabezado = hoja.filas[spec.filaEncabezado - 1] ?? [];
+  const usadas = new Set([...Object.values(spec.columnas).filter((c) => c >= 1), ...actuales.map((r) => r.columna)]);
+  const conocidas = new Set(actuales.map((r) => rotuloComparable(r.etiqueta)));
+  const nuevas = (detectarFamilias(descriptor, encabezado)?.edades ?? [])
+    .filter((r) => !usadas.has(r.columna) && !conocidas.has(rotuloComparable(r.etiqueta)));
+  const edades = nuevas.length > 0 ? [...actuales, ...nuevas].sort((a, b) => a.columna - b.columna) : actuales;
+  const alineadas = edadesAlineadasConSusCifras(hoja, { ...spec, familias: { ...spec.familias, edades } });
+  if (!alineadas && nuevas.length === 0) return spec;
+  return { ...spec, familias: { ...spec.familias, edades: alineadas ?? edades } };
 }
 
 /**

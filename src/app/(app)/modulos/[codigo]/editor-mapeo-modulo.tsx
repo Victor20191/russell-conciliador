@@ -422,6 +422,8 @@ export function EditorMapeoModulo({
   const setMonedaArchivo = (m: string) =>
     setSpec((s) => (s ? { ...s, monedaArchivo: m === "COP" ? undefined : m, ...(m !== "COP" && !s.origenCartera ? { origenCartera: "exterior" as const } : {}) } : s));
   const rangosDetectados = spec.familias?.edades ?? [];
+  // Un rango leído en una columna sin rótulo: el archivo lo rotula al lado de sus cifras (DERMAPAU).
+  const rangosCorridos = rangosDetectados.some((r) => !celdaTxt(analisis.encabezado?.[r.columna - 1] ?? null).trim());
   const modoSubtotales: ModoSubtotales = spec.subtotales ?? "auto";
   // «No trae totales» con una fila «Total general» en una columna mapeada: se sumaría como renglón.
   const totalSumado = totalesQueSeSumarian(spec, analisis.rotulosGranTotal, { clasificador: clasificadorRol, valor: rolValor })[0];
@@ -715,11 +717,16 @@ export function EditorMapeoModulo({
                 <ul className="mt-1 flex flex-wrap gap-1">
                   {rangosDetectados.map((r) => (
                     <li key={r.columna} className={`rounded border px-1.5 py-0.5 text-[10.5px] ${r.clase === "excluir" ? "border-warn-500 bg-warn-100 text-warn-700" : "border-ink-200 bg-white text-ink-600"}`}>
-                      {r.etiqueta}{r.clase === "excluir" ? " · no suma" : r.resta ? " · resta" : ""}
+                      {r.etiqueta} · {letraDe(r.columna)}{r.clase === "excluir" ? " · no suma" : r.resta ? " · resta" : ""}
                     </li>
                   ))}
                 </ul>
                 <p className="mt-1 text-[11px] leading-snug text-ink-500">El saldo de cada fila es la SUMA de estos rangos; si el archivo trae además una columna de total y no coincide, manda la suma y la diferencia se avisa.</p>
+                {rangosCorridos && (
+                  <p className="mt-1 text-[11px] leading-snug text-ink-500">
+                    El archivo rotula los rangos una o dos columnas al lado de sus cifras: se leen en la columna de las cifras, la que indica cada rango.
+                  </p>
+                )}
               </>
             )}
           </div>
