@@ -76,7 +76,8 @@ import { ofertaAgregarAlVigente, SIN_OFERTA_ANEXO, type DestinoCarga } from "@/l
 import { PreguntaDestinoCarga } from "./pregunta-destino-carga";
 import { faltaRespuestaPie, PreguntaPieCarga, respuestaPieInicial, type RespuestaPie } from "./pregunta-pie-carga";
 import { textoPieValido } from "@/lib/modulos/extraccion/pie-reporte";
-import { DescripcionVersion, hayDescripcion } from "./descripcion-version";
+import { DescripcionVersion } from "./descripcion-version";
+import { RecuadroPatron } from "./recuadro-patron";
 import { NotaTotalesVersion, TotalDeVersion, useTotalesPorVersion, type TotalesPorVersion } from "./totales-version";
 import { NotasCargaModulo } from "./notas-carga-modulo";
 import { AvisoCatalogoCarga } from "./alerta-catalogo-nomina";
@@ -663,35 +664,6 @@ export function AgregarArchivoButton(props: PropsCarga & { anexo: AnexoModulo; c
       </button>
       {abierto && <CargarModal {...props} onClose={() => setAbierto(false)} />}
     </>
-  );
-}
-
-/** El patrón con que se lee el archivo: su versión, la coincidencia y, en palabras, qué lee. */
-function RecuadroPatron({
-  aplicativo,
-  coincidencia,
-  texto,
-}: {
-  aplicativo: string | undefined;
-  coincidencia: NonNullable<AnalisisModulo["coincidencia"]>;
-  texto: string;
-}) {
-  return (
-    <div className="rounded-md border border-ok-500 bg-ok-100 px-3 py-2.5 text-ok-700">
-      <p className="text-[12.5px] font-semibold">
-        Patrón {aplicativo} · versión {coincidencia.version} · {coincidencia.porcentaje} % de coincidencia
-      </p>
-      <p className="mt-0.5 text-[11.5px] leading-snug">
-        {texto}
-        {coincidencia.estado !== "aprobada" ? " Es una versión pendiente de aprobación: por ahora solo sirve para este cliente." : ""}
-      </p>
-      {hayDescripcion(coincidencia.contenido, coincidencia.resumen) && (
-        <div className="mt-2 rounded-md border border-ok-500 bg-white px-2.5 py-2">
-          <p className="mb-1 text-[11px] font-semibold text-ink-600">Qué lee esta versión</p>
-          <DescripcionVersion contenido={coincidencia.contenido} resumen={coincidencia.resumen} />
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -2069,7 +2041,11 @@ function CargarModal({
             aplicativo={aplicativoAnalizado?.nombre}
             coincidencia={analisis.coincidencia}
             texto="El archivo se leerá con este patrón, sin configurar columnas."
+            totales={!analisis.versionesCoincidentes && leePorPatron ? totalesOpciones : undefined}
           />
+          {!analisis.versionesCoincidentes && leePorPatron && (
+            <NotaTotalesVersion estado={totalesOpciones} filasArchivo={analisis.totalFilas} unica />
+          )}
           {analisis.versionesCoincidentes && (
             <ElegirVersionPatron
               opciones={analisis.versionesCoincidentes}

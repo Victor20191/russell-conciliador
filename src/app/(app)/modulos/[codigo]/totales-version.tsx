@@ -1,7 +1,7 @@
 "use client";
 
-// Cuando el archivo coincide con varias versiones del patrón —o con varios formatos propios del
-// cliente—, la carga muestra junto a cada una el total que daría con ella y lo respondido hasta ahora.
+// La carga muestra el total que daría el archivo con la versión del patrón que se lee —junto a cada
+// una, si coincide con varias, o con varios formatos propios del cliente— y lo respondido hasta ahora.
 // Lo calcula el servidor con la misma lectura de «Crear borrador» y cambia con las respuestas (qué
 // trae el archivo, los signos, la TRM…) y, con formato propio, con el mapeo que está en la pantalla.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -143,15 +143,21 @@ export function TotalDeVersion({ total, calculando }: { total: TotalVersion | un
   );
 }
 
-/** Debajo de la lista: el botón de los archivos grandes y si los totales aún pueden cambiar. */
+/**
+ * Debajo de la lista (o del recuadro de la única versión): el botón de los archivos grandes y si
+ * los totales aún pueden cambiar.
+ */
 export function NotaTotalesVersion({
   estado,
   filasArchivo,
   opcion = "versión",
+  unica = false,
 }: {
   estado: TotalesPorVersion;
   filasArchivo: number | undefined;
   opcion?: "versión" | "formato propio";
+  /** Una sola versión: el texto habla de su total. */
+  unica?: boolean;
 }) {
   const provisional = [...estado.totales.values()].some((t) => t.ok && t.provisional);
   return (
@@ -165,16 +171,18 @@ export function NotaTotalesVersion({
             disabled={estado.calculando}
             className="rounded-md border border-blue-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-200 disabled:opacity-60"
           >
-            {estado.calculando ? "Calculando…" : "Calcular totales"}
+            {estado.calculando ? "Calculando…" : unica ? "Calcular total" : "Calcular totales"}
           </button>
-          Muestra el total que daría cada {opcion}.{filasArchivo != null ? ` El archivo tiene ${fmtNum(filasArchivo)} filas: puede tardar.` : ""}
+          Muestra el total que daría {unica ? `esta ${opcion}` : `cada ${opcion}`}.{filasArchivo != null ? ` El archivo tiene ${fmtNum(filasArchivo)} filas: puede tardar.` : ""}
         </p>
       )}
       {provisional && (
         <p className="text-[11px] leading-snug text-blue-700">
-          {opcion === "versión"
-            ? "Los totales salen de lo que llevas respondido: pueden cambiar al completar las preguntas de abajo."
-            : "Los totales salen del mapeo y de lo que llevas respondido: pueden cambiar al completar los datos de abajo."}
+          {unica
+            ? "El total sale de lo que llevas respondido: puede cambiar al completar las preguntas de abajo."
+            : opcion === "versión"
+              ? "Los totales salen de lo que llevas respondido: pueden cambiar al completar las preguntas de abajo."
+              : "Los totales salen del mapeo y de lo que llevas respondido: pueden cambiar al completar los datos de abajo."}
         </p>
       )}
     </>
