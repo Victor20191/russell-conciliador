@@ -33,7 +33,7 @@ import { sugerirTrmCierre, type AnalisisModulo } from "@/app/actions/modulos-dat
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { tieneValorFormula } from "@/lib/modulos/extraccion/valor-formula";
 import { saldoNoCoincideConEdades } from "@/lib/modulos/cartera/aviso-saldo-edades";
-import { AYUDA_SALDO_MAPEO, etiquetaSaldoMapeo } from "@/lib/modulos/cartera/etiqueta-saldo";
+import { AYUDA_SALDO_MAPEO, etiquetaSaldoMapeo, notaSaldoConEdades } from "@/lib/modulos/cartera/etiqueta-saldo";
 import { retirarConfirmacionValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { ConfirmacionIvaValor, EnlaceFormula, FormulaValor, NotaFormulaValor } from "./campo-valor-modulo";
 import {
@@ -215,6 +215,21 @@ export function CamposCargueCartera({
  * y sin columna de tipo (NOMINAI: 500–799). Es del formato: viaja con el patrón y con el perfil.
  * El texto se edita libre y solo se guarda en el spec cuando se entiende.
  */
+type RangoEdad = NonNullable<SpecModulo["familias"]>[string][number];
+
+/** Los rangos de vencimiento con la columna de la que se leen («Vigente · AS»). */
+function ChipsRangos({ rangos, letraDe, className = "" }: { rangos: readonly RangoEdad[]; letraDe: (columna: number) => string; className?: string }) {
+  return (
+    <ul className={`flex flex-wrap gap-1 ${className}`}>
+      {rangos.map((r) => (
+        <li key={r.columna} className={`rounded border px-1.5 py-0.5 text-[10.5px] ${r.clase === "excluir" ? "border-warn-500 bg-warn-100 text-warn-700" : "border-ink-200 bg-white text-ink-600"}`}>
+          {r.etiqueta} · {letraDe(r.columna)}{r.clase === "excluir" ? " · no suma" : r.resta ? " · resta" : ""}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function CodigosDeduccionNomina({
   analisis,
   spec,
@@ -579,6 +594,18 @@ export function EditorMapeoModulo({
                   {rolesEnColumnaDoble.has(rc.nombre) && (
                     <span className="rounded bg-warn-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-warn-700">columna repetida</span>
                   )}
+                  {/* Con rangos de vencimiento, el saldo es su suma: se dice junto al campo y se muestran para revisarlos. */}
+                  {rc.nombre === rolValor && conNivelCartera && rangosDetectados.length > 0 && (
+                    <Alerta
+                      nivel="informativa"
+                      rotulo="Con edades"
+                      titulo={notaSaldoConEdades(spec.tipoFormato).titulo}
+                      className="basis-full py-2 lg:ml-3 lg:basis-0 lg:flex-1"
+                    >
+                      {notaSaldoConEdades(spec.tipoFormato).texto}
+                      <ChipsRangos rangos={rangosDetectados} letraDe={letraDe} className="mt-1.5" />
+                    </Alerta>
+                  )}
                 </div>
                 {conFormula ? (
                   <FormulaValor
@@ -714,13 +741,7 @@ export function EditorMapeoModulo({
               <p className="mt-1 text-[11px] leading-snug text-ink-500">Ninguno. El saldo saldrá de la columna de total.</p>
             ) : (
               <>
-                <ul className="mt-1 flex flex-wrap gap-1">
-                  {rangosDetectados.map((r) => (
-                    <li key={r.columna} className={`rounded border px-1.5 py-0.5 text-[10.5px] ${r.clase === "excluir" ? "border-warn-500 bg-warn-100 text-warn-700" : "border-ink-200 bg-white text-ink-600"}`}>
-                      {r.etiqueta} · {letraDe(r.columna)}{r.clase === "excluir" ? " · no suma" : r.resta ? " · resta" : ""}
-                    </li>
-                  ))}
-                </ul>
+                <ChipsRangos rangos={rangosDetectados} letraDe={letraDe} className="mt-1" />
                 <p className="mt-1 text-[11px] leading-snug text-ink-500">El saldo de cada fila es la SUMA de estos rangos; si el archivo trae además una columna de total y no coincide, manda la suma y la diferencia se avisa.</p>
                 {rangosCorridos && (
                   <p className="mt-1 text-[11px] leading-snug text-ink-500">

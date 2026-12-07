@@ -688,7 +688,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Rangos de vencimiento detectados",
-            queHace: "Los rangos de las edades («Vigente», «1-30», «+360»…) se reconocen por su rótulo y cada uno dice de qué columna se lee; el saldo de cada fila es su suma. Si el archivo rotula los rangos una o dos columnas al lado de sus cifras y la columna del rótulo viene vacía, se leen en la de las cifras, y lo mismo al cargar con el patrón. Al abrir una versión aparecen también los rangos que la muestra rotula y la versión no tenía, y quedan en ella al guardarla.",
+            queHace: "Los rangos de las edades («Vigente», «1-30», «+360»…) se reconocen por su rótulo y cada uno dice de qué columna se lee; el saldo de cada fila es su suma. Si el archivo rotula los rangos una o dos columnas al lado de sus cifras y la columna del rótulo viene vacía, se leen en la de las cifras, y lo mismo al cargar con el patrón. Al abrir una versión aparecen también los rangos que la muestra rotula y la versión no tenía, y quedan en ella al guardarla. Con rangos, junto al campo del saldo un aviso azul («Con edades») dice que el saldo de cada documento es la suma de los rangos, que se deja en «— sin mapear —» si el archivo no trae una columna con ese saldo (sin armar una fórmula con las edades), y repite los rangos con su columna para revisarlos.",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
           },
