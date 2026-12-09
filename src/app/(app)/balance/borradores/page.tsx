@@ -41,6 +41,7 @@ export default async function BorradoresPage() {
     prisma.balanceImportacionLote.findMany({
       where: filtroLotesVisibles(contextoAcceso),
       select: {
+        id: true,
         loteId: true,
         clienteId: true,
         cargadoPorId: true,
@@ -118,6 +119,7 @@ export default async function BorradoresPage() {
     const creadoEn = resumen.creadoEn ?? h?.creadoEn ?? null;
     return {
       loteId,
+      numero: h?.id ?? null,
       archivoNombre: h?.archivoNombre ?? "(sin encabezado)",
       // Balance partido: los archivos que se unieron en este borrador (vacío = uno solo).
       archivos: leerPartesArchivo(h?.partesArchivo).map((parte) => parte.archivoNombre),
@@ -167,6 +169,7 @@ export default async function BorradoresPage() {
     // Proyectar solo los campos que necesita el cliente; los ISO crudos son internos.
     return {
       loteId: r.loteId,
+      numero: r.numero,
       archivoNombre: r.archivoNombre,
       archivos: r.archivos,
       conEncabezado: r.conEncabezado,

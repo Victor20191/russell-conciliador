@@ -53,6 +53,21 @@ describe("coincideBusquedaModulo", () => {
     expect(coincideBusquedaModulo(sinDatos, "marzo")).toBe(false);
     expect(coincideBusquedaModulo(sinDatos, "congregacion")).toBe(true);
   });
+
+  it("busca por el N.º del borrador, con o sin «#» o «N.º»", () => {
+    const borrador = fila({ numero: 303 });
+    for (const termino of ["303", "#303", "N.º 303", "nº303", "No. 303", "n° 303"]) {
+      expect(coincideBusquedaModulo(borrador, termino)).toBe(true);
+    }
+    expect(coincideBusquedaModulo(fila({ numero: 302 }), "303")).toBe(false);
+    expect(coincideBusquedaModulo(fila({ numero: 3030 }), "N.º 303")).toBe(false);
+  });
+
+  it("un número que no es el N.º sigue buscando en NIT, archivo y período", () => {
+    expect(coincideBusquedaModulo(fila({ numero: 12 }), "900368731")).toBe(true);
+    expect(coincideBusquedaModulo(fila({ numero: 12 }), "2026")).toBe(true);
+    expect(coincideBusquedaModulo(fila(), "303")).toBe(false);
+  });
 });
 
 describe("ordenarFilasModulo", () => {
@@ -71,6 +86,13 @@ describe("ordenarFilasModulo", () => {
     expect(ordenarFilasModulo(rows, "total", "desc").map((r) => r.total)).toEqual([30, 20, 10]);
     expect(ordenarFilasModulo(rows, "filas", "asc").map((r) => r.filas)).toEqual([1, 2, 3]);
     expect(ordenarFilasModulo(rows, "version", "desc").map((r) => r.version)).toEqual([3, 2, 1]);
+  });
+
+  it("ordena por N.º del borrador", () => {
+    const conNumero = [fila({ archivoNombre: "X", numero: 303 }), fila({ archivoNombre: "Y", numero: 97 }), fila({ archivoNombre: "Z", numero: 302 })];
+    expect(ordenarFilasModulo(conNumero, "numero", "desc").map((r) => r.numero)).toEqual([303, 302, 97]);
+    expect(ordenarFilasModulo(conNumero, "numero", "asc").map((r) => r.numero)).toEqual([97, 302, 303]);
+    expect(direccionInicialColumnaModulo("numero")).toBe("desc");
   });
 
   it("ordena por fecha y deja al final las filas sin fecha al ordenar descendente", () => {

@@ -111,6 +111,7 @@ export default async function BorradorDetailPage({ params }: { params: Promise<{
     prisma.balanceImportacionLote.findMany({
       where: filtroLotesVisibles(contextoAcceso),
       select: {
+        id: true,
         loteId: true,
         clienteId: true,
         nitDetectado: true,
@@ -166,6 +167,7 @@ export default async function BorradorDetailPage({ params }: { params: Promise<{
           if (!v || v.claveGrupo !== versionActual.claveGrupo) return [];
           return [{
             loteId: l.loteId,
+            numero: l.id,
             version: v.version,
             archivoNombre: l.archivoNombre,
             fecha: fmtDateTime(l.creadoEn),
@@ -182,6 +184,7 @@ export default async function BorradorDetailPage({ params }: { params: Promise<{
           misma fila y su contador depende de los cambios en memoria del borrador. */}
       <BorradorDetailClient
         loteId={loteId}
+        numeroBorrador={lote?.id ?? null}
         archivoNombre={lote?.archivoNombre ?? "(sin encabezado)"}
         nitDetectado={lote?.nitDetectado ?? null}
         periodoInicial={lote?.periodoInicial ? fechaCalendarioISO(lote.periodoInicial) : null}

@@ -78,6 +78,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
             periodoFinal: lote.periodoFinal,
           },
           select: {
+            id: true,
             loteId: true,
             clienteId: true,
             moduloCodigo: true,
@@ -106,6 +107,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
       : "";
   const hermanosVersionados = versionarYOrdenarBorradoresModulo(
     lotesHermanos.map((hermano) => ({
+      numero: hermano.id,
       loteId: hermano.loteId,
       clienteId: hermano.clienteId,
       moduloCodigo: hermano.moduloCodigo,
@@ -283,7 +285,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
     <div>
       <div className="mb-3"><BackLink href={`/modulos/${codigo.toLowerCase()}/borradores`} label="Volver a Borradores" /></div>
       <PageHeader
-        title={`Borrador · ${descriptor.label}`}
+        title={`Borrador N.º ${lote.id} · ${descriptor.label}`}
         subtitle={`${versionActual ? `v${versionActual} · ` : ""}${lote.archivoNombre}${lote.archivoTam ? ` · ${lote.archivoTam}` : ""}.${leidoCon ? ` Leído con ${leidoCon}.` : ""} Revisa el mapeo y confirma la carga.`}
       />
       <MapaProceso className="mb-4" pasos={mapaBorradorModulo({ catalogo: estadoCatalogo })} />
@@ -336,6 +338,7 @@ export default async function BorradorModuloPage({ params }: { params: Promise<{
         rolesAsistenciaInventario={originalInventario?.disponible && originalInventario.revisionAsistencia > 0 ? descriptor.columnas.map((c) => ({ nombre: c.nombre, etiqueta: c.etiqueta, tipo: c.tipo, requerido: c.requerido })) : undefined}
         hermanos={hermanosVersionados.map((hermano) => ({
           loteId: hermano.loteId,
+          numero: hermano.numero,
           version: hermano.version,
           archivoNombre: hermano.archivoNombre,
           fecha: hermano.creadoEn ? fmtDateTime(hermano.creadoEn) : "—",

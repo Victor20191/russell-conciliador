@@ -143,6 +143,7 @@ export default async function BorradoresModuloPage({ params }: { params: Promise
     return {
       loteId: b.loteId,
       loteRowId: b.loteRowId,
+      numero: b.loteRowId,
       archivoNombre: b.archivoNombre,
       clienteNombre: b.cliente?.name ?? (b.clienteId != null ? `Cliente ${b.clienteId}` : "(sin cliente)"),
       clienteNit: b.cliente?.nit ?? null,

@@ -32,6 +32,7 @@ function filaListado(
 ): BorradorRow {
   return {
     loteId,
+    numero: null,
     archivoNombre: `${loteId}.xlsx`,
     conEncabezado: true,
     nitDetectado: null,
@@ -84,6 +85,16 @@ describe("coincideBusquedaBorrador", () => {
     expect(coincideBusquedaBorrador(sinCliente, "3ROS")).toBe(true);
     expect(coincideBusquedaBorrador(sinCliente, "MAYO")).toBe(true);
     expect(coincideBusquedaBorrador(sinCliente, "formarte")).toBe(false);
+  });
+
+  it("busca por el N.º del borrador, con o sin «#» o «N.º»", () => {
+    const conNumero = { ...fila, numero: 45 };
+    expect(coincideBusquedaBorrador(conNumero, "45")).toBe(true);
+    expect(coincideBusquedaBorrador(conNumero, "#45")).toBe(true);
+    expect(coincideBusquedaBorrador(conNumero, "N.º 45")).toBe(true);
+    expect(coincideBusquedaBorrador({ ...fila, numero: 46 }, "N.º 45")).toBe(false);
+    // Recuperado del staging: sin número, solo lo encuentran archivo, NIT o razón social.
+    expect(coincideBusquedaBorrador({ ...fila, numero: null }, "45")).toBe(false);
   });
 });
 
@@ -206,6 +217,7 @@ describe("ordenarBorradoresPorColumna", () => {
     parcial: Partial<BorradorRow> & Pick<BorradorRow, "loteId">,
   ): BorradorRow {
     return {
+      numero: null,
       archivoNombre: `${parcial.loteId}.xlsx`,
       conEncabezado: true,
       nitDetectado: null,
@@ -313,7 +325,19 @@ describe("ordenarBorradoresPorColumna", () => {
     ).toEqual(["cuenta", "terceros", "pendiente"]);
   });
 
+  it("ordena por N.º del borrador y deja sin número a los recuperados del staging", () => {
+    const rows = [
+      fila({ loteId: "medio", numero: 45 }),
+      fila({ loteId: "recuperado", numero: null }),
+      fila({ loteId: "nuevo", numero: 120 }),
+    ];
+    expect(
+      ordenarBorradoresPorColumna(rows, "numero", "desc").map((r) => r.loteId),
+    ).toEqual(["nuevo", "medio", "recuperado"]);
+  });
+
   it("elige dirección inicial según tipo de columna", () => {
+    expect(direccionInicialColumna("numero")).toBe("desc");
     expect(direccionInicialColumna("archivo")).toBe("asc");
     expect(direccionInicialColumna("cliente")).toBe("asc");
     expect(direccionInicialColumna("cuentas")).toBe("desc");

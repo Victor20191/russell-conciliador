@@ -34,6 +34,8 @@ export type BorradorModuloRow = FilaListadoModulo & {
   loteId: string;
   /** Id numérico del lote: ancla de los comentarios del borrador. */
   loteRowId: number;
+  /** N.º del borrador que ve el usuario (el mismo id del lote). */
+  numero: number;
   archivoNombre: string;
   versionesGrupo: number;
   /** null = sin cliente o sin período: el borrador no se agrupa con ninguno. */
@@ -81,7 +83,7 @@ export default function BorradoresModuloClient({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <BuscadorListado busqueda={busqueda} setBusqueda={setBusqueda} />
+        <BuscadorListado busqueda={busqueda} setBusqueda={setBusqueda} etiqueta="Buscar por N.º, archivo, NIT, razón social o período" />
       </div>
 
       {conversando && (
@@ -149,6 +151,9 @@ function TablaBorradores({
         <table className="tabla-encabezado-fijo w-full text-[12.5px]">
           <thead className="bg-ink-50 text-ink-500">
             <tr className="text-left">
+              <th className="px-3 py-2 text-right">
+                <div className="flex justify-end">{header("N.º", "numero", "right")}</div>
+              </th>
               <th className="px-3 py-2">{header("Archivo", "archivo")}</th>
               <th className="px-3 py-2">{header("Cliente / NIT", "cliente")}</th>
               <th className="px-3 py-2">{header("Período", "periodo")}</th>
@@ -167,6 +172,7 @@ function TablaBorradores({
           <tbody>
             {pg.pageItems.map((r) => (
               <tr key={r.loteId} className="border-t border-ink-100 align-middle hover:bg-paper">
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-600">{r.numero}</td>
                 <td className="min-w-[10rem] max-w-[280px] px-3 py-2">
                   <span className="flex flex-wrap items-center gap-1.5">
                     <Link
@@ -299,8 +305,8 @@ function TablaBorradores({
             ))}
             {visibles.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
-                  No se encontraron borradores con ese archivo, NIT, razón social o período.
+                <td colSpan={10} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
+                  No se encontraron borradores con ese N.º, archivo, NIT, razón social o período.
                 </td>
               </tr>
             )}

@@ -356,10 +356,18 @@ export function fichaModuloBorradores(d: DescriptorModulo): FichaAyuda {
     id: "modulo.borradores",
     titulo: `Borradores · ${d.label}`,
     proposito: "Lo que se leyó de cada archivo antes de confirmar la carga. Nada de esto es oficial hasta «Confirmar carga».",
+    antesDeEmpezar: [
+      "La columna «N.º» es el número de cada borrador, el mismo que dice su título. Es único entre los borradores de los módulos, aunque sean de módulos distintos; los de balance llevan su propia numeración.",
+    ],
     etapas: [
       {
         titulo: "Revisar o descartar",
         acciones: [
+          {
+            nombre: "Buscar",
+            queHace: "Filtra por archivo, NIT (con o sin dígito de verificación), razón social o período. Con un número («303», «#303» o «N.º 303») muestra también el borrador de ese N.º.",
+            regla: REGLAS.cargarModulo,
+          },
           { nombre: "Revisar borrador", queHace: "Abre el borrador para revisarlo y confirmar la carga.", regla: REGLAS.cargarModulo },
           {
             nombre: "Descartar borrador",
@@ -412,6 +420,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
     titulo: `Borrador · ${d.label}`,
     proposito: "Revisa lo que se leyó del archivo, corrige filas y confirma la carga.",
     antesDeEmpezar: [
+      "El título dice el N.º del borrador, el mismo de la columna «N.º» en Borradores. «vN», junto al nombre del archivo, es su versión entre los borradores del mismo cliente y período.",
       "Arriba, el mapa del proceso muestra los pasos de la conciliación y resalta que vas en el cargue.",
       ...(d.nomina
         ? [
@@ -501,7 +510,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.cargarModulo,
           },
           { nombre: "Exportar a Excel", queHace: "Descarga lo guardado del borrador.", regla: REGLAS.cargarModulo },
-          { nombre: "Versiones (N)", queHace: "Otros borradores del mismo cliente y período.", regla: REGLAS.cargarModulo },
+          { nombre: "Versiones (N)", queHace: "Otros borradores del mismo cliente y período, con su N.º y la fecha en que se leyeron.", regla: REGLAS.cargarModulo },
           {
             nombre: "Corregir lectura",
             queHace: "Relee el original con la asistencia y compara: «Aplicar nueva lectura» o «Conservar lectura actual». Si el archivo trae varias hojas, «Hoja del archivo» deja cambiar cuál se lee.",
@@ -511,7 +520,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Corregir lectura",
-            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó con formato propio o con las columnas del patrón ajustadas, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia; si el patrón marca sus subtotales con un texto (por ejemplo «Total cliente»), se ubica sola la primera fila del archivo que lo trae. Quien no es administrador ajusta solo para ese cargue: el patrón no cambia. Un administrador elige qué hacer con el ajuste: solo para esta lectura; crear una versión nueva del patrón, que nace pendiente con una copia del archivo como muestra (nombres y NIT/cédulas de personas ficticios), sirve solo a ese cliente hasta aprobarla en «Patrones» y puede dejar inactiva la anterior; o modificar la versión, solo si está pendiente (una aprobada no se modifica porque la usan los demás clientes).",
+            queHace: "Abre la carga como quedó el borrador, con el mismo archivo original (no hay que subirlo otra vez), el cliente, el período, el aplicativo, las respuestas de la carga y, si se leyó con formato propio o con las columnas del patrón ajustadas, el mapeo de columnas. Se cambia lo que estaba mal, se prueba el mapeo y «Leer de nuevo y reemplazar el borrador» crea el borrador corregido, con un N.º nuevo, y retira el anterior. Si se leyó con un patrón cuyas columnas no sirven para el archivo, «Ajustar las columnas» las cambia; si el patrón marca sus subtotales con un texto (por ejemplo «Total cliente»), se ubica sola la primera fila del archivo que lo trae. Quien no es administrador ajusta solo para ese cargue: el patrón no cambia. Un administrador elige qué hacer con el ajuste: solo para esta lectura; crear una versión nueva del patrón, que nace pendiente con una copia del archivo como muestra (nombres y NIT/cédulas de personas ficticios), sirve solo a ese cliente hasta aprobarla en «Patrones» y puede dejar inactiva la anterior; o modificar la versión, solo si está pendiente (una aprobada no se modifica porque la usan los demás clientes).",
             regla: REGLAS.cargarModulo,
             condiciones: [
               "Sin cambios sin guardar.",

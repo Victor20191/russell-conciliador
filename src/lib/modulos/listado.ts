@@ -8,10 +8,12 @@
  */
 import { claveNit } from "@/lib/nit";
 import { MESES_LARGOS } from "@/lib/format";
+import { esNumeroBuscado } from "@/lib/numero-borrador";
 
 export type DireccionOrden = "asc" | "desc";
 
 export type ColumnaOrdenModulo =
+  | "numero"
   | "archivo"
   | "cliente"
   | "periodo"
@@ -22,6 +24,8 @@ export type ColumnaOrdenModulo =
 
 /** Campos que ordenan/filtran una fila del listado; los comparten borradores y cargados. */
 export type FilaListadoModulo = {
+  /** N.º del borrador (id de su lote); los cargados no lo tienen. */
+  numero?: number | null;
   archivoNombre: string | null;
   clienteNombre: string;
   clienteNit: string | null;
@@ -51,11 +55,14 @@ function compararTexto(a: string, b: string): number {
   return a.localeCompare(b, "es", { sensitivity: "base", numeric: true });
 }
 
-/** Coincide si el término aparece en archivo, razón social, NIT (con o sin DV) o período. */
+/**
+ * Coincide si el término aparece en archivo, razón social, NIT (con o sin DV) o período,
+ * o si es el N.º del borrador.
+ */
 export function coincideBusquedaModulo(
   fila: Pick<
     FilaListadoModulo,
-    "archivoNombre" | "clienteNombre" | "clienteNit" | "periodo"
+    "numero" | "archivoNombre" | "clienteNombre" | "clienteNit" | "periodo"
   >,
   busqueda: string,
 ): boolean {
@@ -66,7 +73,8 @@ export function coincideBusquedaModulo(
   const nitFila = claveNit(fila.clienteNit ?? "");
 
   return (
-    normalizarBusqueda(fila.archivoNombre).includes(termino)
+    esNumeroBuscado(fila.numero, busqueda)
+    || normalizarBusqueda(fila.archivoNombre).includes(termino)
     || normalizarBusqueda(fila.clienteNombre).includes(termino)
     || normalizarBusqueda(fila.clienteNit).includes(termino)
     || normalizarBusqueda(fila.periodo).includes(termino)
@@ -84,6 +92,9 @@ export function ordenarFilasModulo<T extends FilaListadoModulo>(
   return [...filas].sort((a, b) => {
     let cmp = 0;
     switch (columna) {
+      case "numero":
+        cmp = (a.numero ?? 0) - (b.numero ?? 0);
+        break;
       case "archivo":
         cmp = compararTexto(a.archivoNombre ?? "", b.archivoNombre ?? "");
         break;

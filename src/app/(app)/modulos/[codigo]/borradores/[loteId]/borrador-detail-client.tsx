@@ -69,7 +69,8 @@ export type AgruparPorBorradorVm = {
   opciones: { id: AgruparPorNomina; etiqueta: string; disponible: boolean; motivo: string | null }[];
 };
 
-type VersionHermanaBorradorModulo = { loteId: string; version: number; archivoNombre: string; fecha: string };
+/** `numero`: N.º del borrador (id de su lote), el que muestra el encabezado. */
+type VersionHermanaBorradorModulo = { loteId: string; numero: number; version: number; archivoNombre: string; fecha: string };
 /** Clave del bloque único de la lista plana (con «Ver solo novedades» o un filtro activo). */
 const CLAVE_PLANO = "__plano__";
 /** Tope de filas para «Expandir todo»: más que esto, la tabla (sin virtualizar) se vuelve lenta. */
@@ -124,7 +125,7 @@ function MenuVersionesBorradorModulo({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[11.5px] text-ink-700" title={hermano.archivoNombre}>{hermano.archivoNombre}</span>
-                      <span className="block text-[10.5px] text-ink-400">{hermano.fecha}{actual ? " · estás aquí" : ""}</span>
+                      <span className="block text-[10.5px] text-ink-400">N.º {hermano.numero} · {hermano.fecha}{actual ? " · estás aquí" : ""}</span>
                     </span>
                   </div>
                 );

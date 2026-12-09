@@ -14,6 +14,7 @@ import {
 } from "@/components/pagination-controls";
 import { Card, Chip, EmptyState } from "@/components/ui";
 import { claveNit } from "@/lib/nit";
+import { esNumeroBuscado } from "@/lib/numero-borrador";
 import type { VinculoClienteBorrador } from "@/lib/balance/autorizacion-borrador";
 import { compararApertura, etiquetaApertura, parsearApertura } from "@/lib/balance/apertura-balance";
 import type { VeredictoCuadreBorrador } from "@/lib/balance/cuadre-borrador";
@@ -23,6 +24,8 @@ import { notifySuccess, notifyError } from "@/lib/client-notifications";
 
 export type BorradorRow = {
   loteId: string;
+  /** N.º del borrador (id de su lote); null = recuperado del staging, sin encabezado. */
+  numero: number | null;
   archivoNombre: string;
   /** Archivos unidos en el borrador cuando el ERP entregó el balance partido
    *  (vacío o ausente = un solo archivo). */
@@ -69,6 +72,7 @@ function fechaOrdenBorrador(valor: string | null): number {
 }
 
 export type ColumnaOrdenBorrador =
+  | "numero"
   | "archivo"
   | "cliente"
   | "periodo"
@@ -151,6 +155,9 @@ export function ordenarBorradoresPorColumna(
   return [...rows].sort((a, b) => {
     let cmp = 0;
     switch (columna) {
+      case "numero":
+        cmp = (a.numero ?? 0) - (b.numero ?? 0);
+        break;
       case "archivo":
         cmp = compararTexto(a.archivoNombre, b.archivoNombre);
         break;
@@ -197,14 +204,17 @@ export function ordenarBorradoresPorColumna(
 export function direccionInicialColumna(
   columna: ColumnaOrdenBorrador,
 ): DireccionOrden {
-  return columna === "cuentas" || columna === "fecha" || columna === "version"
+  return columna === "numero" || columna === "cuentas" || columna === "fecha" || columna === "version"
     ? "desc"
     : "asc";
 }
 
-/** Coincide si el término aparece en archivo, razón social o NIT (con o sin DV). */
+/**
+ * Coincide si el término aparece en archivo, razón social o NIT (con o sin DV), o si es el
+ * N.º del borrador. `numero` es opcional para quien filtra filas sin él.
+ */
 export function coincideBusquedaBorrador(
-  borrador: Pick<BorradorRow, "archivoNombre" | "cliente" | "nitDetectado">,
+  borrador: Pick<BorradorRow, "archivoNombre" | "cliente" | "nitDetectado"> & { numero?: number | null },
   busqueda: string,
 ): boolean {
   const termino = normalizarBusqueda(busqueda);
@@ -222,7 +232,8 @@ export function coincideBusquedaBorrador(
     .filter(Boolean);
 
   return (
-    normalizarBusqueda(borrador.archivoNombre).includes(termino)
+    esNumeroBuscado(borrador.numero, busqueda)
+    || normalizarBusqueda(borrador.archivoNombre).includes(termino)
     || normalizarBusqueda(nombreCliente).includes(termino)
     || normalizarBusqueda(nitCliente).includes(termino)
     || normalizarBusqueda(borrador.nitDetectado).includes(termino)
@@ -536,8 +547,8 @@ export default function BorradoresIndexClient({ rows }: { rows: BorradorRow[] })
             setBusqueda(event.target.value);
             pg.resetToFirstPage();
           }}
-          placeholder="Buscar por archivo, NIT o razón social…"
-          aria-label="Buscar borradores por archivo, NIT o razón social"
+          placeholder="Buscar por N.º, archivo, NIT o razón social…"
+          aria-label="Buscar borradores por N.º, archivo, NIT o razón social"
           className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink-700 outline-none placeholder:text-ink-400"
         />
         {busqueda.length > 0 && (
@@ -561,6 +572,9 @@ export default function BorradoresIndexClient({ rows }: { rows: BorradorRow[] })
           <table className="w-full text-[12.5px]">
             <thead className="bg-ink-50 text-ink-500">
               <tr className="text-left">
+                <th className="px-3 py-2 text-right">
+                  <div className="flex justify-end">{headerOrdenable("N.º", "numero", "right")}</div>
+                </th>
                 <th className="px-3 py-2">{headerOrdenable("Archivo", "archivo")}</th>
                 <th className="px-3 py-2">{headerOrdenable("Cliente / NIT", "cliente")}</th>
                 <th className="px-3 py-2">{headerOrdenable("Período", "periodo")}</th>
@@ -579,6 +593,7 @@ export default function BorradoresIndexClient({ rows }: { rows: BorradorRow[] })
             <tbody>
               {pg.pageItems.map((r) => (
                 <tr key={r.loteId} className="border-t border-ink-100 align-middle hover:bg-paper">
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-600">{r.numero ?? "—"}</td>
                   <td className="px-3 py-2">
                     <ArchivosBorradorCelda
                       loteId={r.loteId}
@@ -641,8 +656,8 @@ export default function BorradoresIndexClient({ rows }: { rows: BorradorRow[] })
               ))}
               {borradoresFiltrados.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
-                    No se encontraron borradores con ese archivo, NIT o razón social.
+                  <td colSpan={10} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
+                    No se encontraron borradores con ese N.º, archivo, NIT o razón social.
                   </td>
                 </tr>
               )}
@@ -695,7 +710,10 @@ export default function BorradoresIndexClient({ rows }: { rows: BorradorRow[] })
         {confirmar && (
           <div className="space-y-4">
             <div className="rounded-lg border border-ink-150 bg-ink-50 px-4 py-3">
-              <p className="text-[13px] font-semibold text-ink-800">{confirmar.archivoNombre}</p>
+              <p className="text-[13px] font-semibold text-ink-800">
+                {confirmar.numero != null && <span className="tabular-nums">N.º {confirmar.numero} · </span>}
+                {confirmar.archivoNombre}
+              </p>
               <p className="mt-0.5 text-[12px] text-ink-500">
                 {confirmar.cliente.tipo !== "sin_cliente" && confirmar.cliente.nombre
                   ? confirmar.cliente.nombre

@@ -11,14 +11,17 @@ export const FICHA_BORRADORES_BALANCE: FichaAyuda = {
   titulo: "Borrador Balance",
   proposito:
     "Lo que se leyó de cada archivo antes de cargarlo como balance. Nada de esto es oficial todavía: se revisa, se corrige y se carga desde el borrador.",
+  antesDeEmpezar: [
+    "La columna «N.º» es el número de cada borrador, el mismo que dice su título. Es único entre los borradores de balance; los de los módulos de conciliación llevan su propia numeración. Un borrador recuperado del staging no tiene número («—»).",
+  ],
   etapas: [
     {
       titulo: "Revisar",
       acciones: [
         { nombre: "Revisar borrador", queHace: "Abre el borrador para revisarlo, corregirlo y cargarlo.", regla: REGLAS.verBorradoresBalance },
         {
-          nombre: "Buscar por archivo, NIT o razón social",
-          queHace: "Filtra la lista. Las columnas se ordenan pulsando su título.",
+          nombre: "Buscar por N.º, archivo, NIT o razón social",
+          queHace: "Filtra la lista. Con un número («45», «#45» o «N.º 45») muestra también el borrador de ese N.º. Las columnas se ordenan pulsando su título.",
           regla: REGLAS.verBorradoresBalance,
         },
       ],
@@ -68,6 +71,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
   proposito:
     "La estructura que se leyó del archivo, todavía sin homologar. Aquí corriges la lectura, revisas que cuadre y la cargas como balance oficial.",
   antesDeEmpezar: [
+    "El título dice el N.º del borrador, el mismo de la columna «N.º» en Borrador Balance. «vN» es su versión entre los borradores del mismo cliente y período.",
     "Arriba, el mapa del proceso muestra los pasos del balance, resalta que vas en el cargue y dice qué falta para poder cargar el borrador.",
     "Los cambios del árbol no se aplican hasta pulsar «Guardar cambios».",
     "El borrador trae el período que se indicó al cargar el archivo; aquí se puede corregir. Se elige por meses completos: del día 1 al último día del mes, sin días intermedios.",
@@ -147,7 +151,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
         },
         { nombre: "Diagnóstico del descuadre", queHace: "Señala las cuentas que explican un descuadre.", regla: REGLAS.verBorradoresBalance },
         { nombre: "Exportar a Excel", queHace: "Descarga lo guardado del borrador (no los cambios sin guardar).", regla: REGLAS.verBorradoresBalance },
-        { nombre: "Versiones (N)", queHace: "Otros borradores del mismo cliente y período, con su Excel.", regla: REGLAS.verBorradoresBalance },
+        { nombre: "Versiones (N)", queHace: "Otros borradores del mismo cliente y período, con su N.º, la fecha en que se leyeron y su Excel.", regla: REGLAS.verBorradoresBalance },
       ],
     },
     {

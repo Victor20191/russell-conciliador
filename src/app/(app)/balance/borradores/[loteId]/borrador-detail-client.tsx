@@ -485,6 +485,8 @@ async function cargarBorradorRecuperable(
 
 export type VersionHermanaBorrador = {
   loteId: string;
+  /** N.º del borrador (id de su lote), el que muestra el título. */
+  numero: number;
   version: number;
   archivoNombre: string;
   /** Fecha/hora del cargue ya formateada en el servidor. */
@@ -554,7 +556,7 @@ function MenuVersionesBorrador({
                         {h.archivoNombre}
                       </span>
                       <span className="block text-[10.5px] text-ink-400">
-                        {h.fecha}
+                        N.º {h.numero} · {h.fecha}
                         {" · "}
                         <span className={parsearApertura(h.apertura) ? "text-ink-500" : undefined}>
                           {etiquetaApertura(h.apertura)}
@@ -655,9 +657,11 @@ function NotasCargaCliente({
 }
 
 export default function BorradorDetailClient({
-  loteId, archivoNombre, nitDetectado, periodoInicial, periodoFinal, aperturaGuardada = null, filasCompactas, porTerceroDetectado, revisionesReubicacion = [], clientes, clienteSugeridoId, clientePersistido = false, correccionesAplicadas, umbrales, version = null, hermanos = [], partes = [], archivoTam = null, soloLectura = false,
+  loteId, numeroBorrador = null, archivoNombre, nitDetectado, periodoInicial, periodoFinal, aperturaGuardada = null, filasCompactas, porTerceroDetectado, revisionesReubicacion = [], clientes, clienteSugeridoId, clientePersistido = false, correccionesAplicadas, umbrales, version = null, hermanos = [], partes = [], archivoTam = null, soloLectura = false,
 }: {
   loteId: string;
+  /** N.º del borrador (id de su lote); null = lote recuperado del staging, sin encabezado. */
+  numeroBorrador?: number | null;
   archivoNombre: string;
   /** Archivos que forman el borrador cuando el balance llegó partido ([] = uno solo). */
   partes?: Pick<ParteArchivoBalance, "numero" | "archivoNombre" | "archivoTam" | "filas" | "filaDesde" | "filaHasta">[];
@@ -1375,7 +1379,7 @@ export default function BorradorDetailClient({
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={`Borrador${version ? ` v${version}` : ""} · ${archivoNombre}`}
+        title={`Borrador${numeroBorrador != null ? ` N.º ${numeroBorrador}` : ""}${version ? ` · v${version}` : ""} · ${archivoNombre}`}
         subtitle="Estructura CRUDA extraída del Excel (sin homologación). Las agrupadoras cuyo total ≠ suma de sus cuentas aparecen subrayadas: ahí está el descuadre."
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
