@@ -22,6 +22,7 @@ import {
   type ColumnaOrdenModulo,
   type DireccionOrden,
   type FilaListadoModulo,
+  type FiltroPeriodoModulo,
 } from "@/lib/modulos/listado";
 
 export type OnConversar = (c: { tipo: string; entityId: number; titulo: string }) => void;
@@ -94,6 +95,52 @@ export function FiltroEstadoListado<E extends string>({
         ))}
       </select>
     </label>
+  );
+}
+
+const claseSelectorListado = (activo: boolean) =>
+  `h-8 rounded-md border bg-white px-2 text-[12px] font-normal normal-case tracking-normal text-ink-700 shadow-sm outline-none transition focus:border-blue-400 ${activo ? "border-blue-300 bg-blue-100" : "border-ink-200"}`;
+
+/**
+ * Filtros «Año» y «Corte» de un listado (módulos e impuestos). El corte se identifica por su
+ * período `2026-09`; cada pantalla pone su rótulo. Se pintan en azul cuando filtran.
+ */
+export function FiltroAnioCorteListado({
+  filtro,
+  opciones,
+  onCambiar,
+}: {
+  filtro: FiltroPeriodoModulo;
+  opciones: { anios: string[]; cortes: { valor: string; etiqueta: string }[] };
+  onCambiar: (cambio: Partial<FiltroPeriodoModulo>) => void;
+}) {
+  return (
+    <>
+      <label className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+        Año
+        <select
+          value={filtro.anio ?? ""}
+          onChange={(event) => onCambiar({ anio: event.target.value || null })}
+          aria-label="Filtrar por año"
+          className={claseSelectorListado(filtro.anio !== null)}
+        >
+          <option value="">Todos</option>
+          {opciones.anios.map((anio) => <option key={anio} value={anio}>{anio}</option>)}
+        </select>
+      </label>
+      <label className="flex shrink-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+        Corte
+        <select
+          value={filtro.periodo ?? ""}
+          onChange={(event) => onCambiar({ periodo: event.target.value || null })}
+          aria-label="Filtrar por corte"
+          className={claseSelectorListado(filtro.periodo !== null)}
+        >
+          <option value="">Todos</option>
+          {opciones.cortes.map((corte) => <option key={corte.valor} value={corte.valor}>{corte.etiqueta}</option>)}
+        </select>
+      </label>
+    </>
   );
 }
 

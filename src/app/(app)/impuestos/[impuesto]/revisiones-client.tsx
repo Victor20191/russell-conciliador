@@ -12,7 +12,8 @@ import { notifyActionState } from "@/lib/client-notifications";
 import { crearRevisionImpuesto, eliminarRevisionImpuesto } from "@/app/actions/impuestos-revisiones";
 import { Icon } from "@/components/icons";
 import type { ActionState } from "@/lib/definitions";
-import { BuscadorListado, FiltroEstadoListado } from "@/app/(app)/modulos/[codigo]/listado-compartido";
+import { BuscadorListado, FiltroAnioCorteListado, FiltroEstadoListado } from "@/app/(app)/modulos/[codigo]/listado-compartido";
+import { cambiarFiltroPeriodoModulo, SIN_FILTRO_PERIODO_MODULO, type FiltroPeriodoModulo } from "@/lib/modulos/listado";
 import { NOMBRES_MES } from "@/lib/impuestos/calendario";
 import { descripcionCorte, fechaCorteTexto, impuestoPorClave, nombreCorte, RETENCION, type ClaveImpuesto, type ImpuestoDian } from "@/lib/impuestos/impuestos-dian";
 import { etiquetaPeriodo, mesesCorteValidos, mesesPorPeriodo, periodosEsperados } from "@/lib/impuestos/periodicidad";
@@ -22,6 +23,8 @@ import {
   estadoRevision,
   etiquetaEstadoRevision,
   filtrarRevisiones,
+  filtrarRevisionesPorPeriodo,
+  opcionesPeriodoRevisiones,
   type EstadoRevision,
 } from "@/lib/impuestos/retencion/listado";
 import type { ClienteRevision, RevisionResumen } from "@/lib/impuestos/retencion/revision-servidor";
@@ -63,8 +66,13 @@ export default function RevisionesClient({
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState<EstadoRevision | null>(null);
-  const conteo = useMemo(() => contarRevisionesPorEstado(revisiones), [revisiones]);
-  const visibles = useMemo(() => filtrarRevisiones(revisiones, busqueda, estado), [revisiones, busqueda, estado]);
+  // Año y corte se aplican antes que el estado: los contadores del estado los respetan (como en los módulos).
+  const [filtroPeriodo, setFiltroPeriodo] = useState<FiltroPeriodoModulo>(SIN_FILTRO_PERIODO_MODULO);
+  const opcionesPeriodo = useMemo(() => opcionesPeriodoRevisiones(revisiones, filtroPeriodo.anio), [revisiones, filtroPeriodo.anio]);
+  const delPeriodo = useMemo(() => filtrarRevisionesPorPeriodo(revisiones, filtroPeriodo), [revisiones, filtroPeriodo]);
+  const hayFiltroPeriodo = filtroPeriodo.anio !== null || filtroPeriodo.periodo !== null;
+  const conteo = useMemo(() => contarRevisionesPorEstado(delPeriodo), [delPeriodo]);
+  const visibles = useMemo(() => filtrarRevisiones(delPeriodo, busqueda, estado), [delPeriodo, busqueda, estado]);
   const clientesVisibles = new Set(visibles.map((r) => r.clienteId)).size;
   const hayRevisiones = revisiones.length > 0;
   const puedeEliminarAlguna = eliminables.length > 0;
@@ -83,7 +91,12 @@ export default function RevisionesClient({
           <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">Revisiones</span>
           <span className="rounded-full bg-ink-100 px-1.5 text-[10px] font-semibold text-ink-500">{visibles.length}</span>
           <span className="text-[11px] text-ink-400">{clientesVisibles === 1 ? "1 cliente" : `${clientesVisibles} clientes`}</span>
-          <div className="ml-auto">
+          <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <FiltroAnioCorteListado
+              filtro={filtroPeriodo}
+              opciones={opcionesPeriodo}
+              onCambiar={(cambio) => setFiltroPeriodo((actual) => cambiarFiltroPeriodoModulo(actual, cambio))}
+            />
             <FiltroEstadoListado estado={estado} setEstado={setEstado} conteo={conteo} opciones={ESTADOS_REVISION} />
           </div>
         </div>
@@ -95,7 +108,9 @@ export default function RevisionesClient({
           <p className="px-4 py-10 text-center text-[12.5px] text-ink-400">
             {estado
               ? `No se encontraron revisiones en estado «${etiquetaEstadoRevision(estado)}»${busqueda.trim() ? " con esa búsqueda" : ""}.`
-              : "No se encontraron revisiones con ese cliente, NIT o año."}
+              : hayFiltroPeriodo
+                ? `No hay revisiones de ese año o corte${busqueda.trim() ? " con esa búsqueda" : ""}.`
+                : "No se encontraron revisiones con ese cliente, NIT o año."}
           </p>
         ) : (
           <table className="w-full min-w-[720px] text-[12.5px]">

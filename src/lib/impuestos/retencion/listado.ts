@@ -1,8 +1,9 @@
-// Lista de revisiones de Retención en la fuente: buscador y filtro por estado (puro).
+// Lista de revisiones de Impuestos · DIAN: buscador y filtros por estado, año y corte (puro).
 // Busca como los listados de los módulos: cliente, NIT con o sin dígito de verificación y año.
 
-import { coincideBusquedaModulo } from "@/lib/modulos/listado";
+import { anioDePeriodoModulo, coincideBusquedaModulo, type FiltroPeriodoModulo } from "@/lib/modulos/listado";
 import { nitCoincide } from "@/lib/nit";
+import { nombreCorte } from "@/lib/impuestos/impuestos-dian";
 
 export type EstadoRevision = "en_proceso" | "en_firme";
 
@@ -33,4 +34,40 @@ export function filtrarRevisiones<T extends { nombreCliente: string; nitCliente:
       (coincideBusquedaModulo({ archivoNombre: null, clienteNombre: r.nombreCliente, clienteNit: r.nitCliente, periodo: String(r.anio) }, busqueda) ||
         nitCoincide(busqueda, r.nitCliente)),
   );
+}
+
+type ConCorte = { anio: number; mesCorte: number };
+
+/** El corte de una revisión como período «2026-09», el mismo valor con que filtran los listados de los módulos. */
+export const periodoDeRevision = (r: ConCorte): string => `${r.anio}-${String(r.mesCorte).padStart(2, "0")}`;
+
+/** Deja las revisiones del año y del corte pedidos (`null` = sin filtrar por ese dato). */
+export function filtrarRevisionesPorPeriodo<T extends ConCorte>(revisiones: readonly T[], filtro: FiltroPeriodoModulo): T[] {
+  if (!filtro.anio && !filtro.periodo) return [...revisiones];
+  return revisiones.filter((r) => {
+    const periodo = periodoDeRevision(r);
+    return (!filtro.anio || anioDePeriodoModulo(periodo) === filtro.anio) && (!filtro.periodo || periodo === filtro.periodo);
+  });
+}
+
+/**
+ * Años y cortes que hay en la lista, del más reciente al más antiguo; los cortes, solo los del año
+ * elegido. El corte se rotula como en la tabla: «Precierre · 30 de septiembre de 2026».
+ */
+export function opcionesPeriodoRevisiones(
+  revisiones: readonly ConCorte[],
+  anio: string | null,
+): { anios: string[]; cortes: { valor: string; etiqueta: string }[] } {
+  const cortes = new Map<string, ConCorte>();
+  for (const r of revisiones) cortes.set(periodoDeRevision(r), r);
+  const periodos = [...cortes.keys()].sort((a, b) => b.localeCompare(a));
+  return {
+    anios: [...new Set(periodos.map(anioDePeriodoModulo))],
+    cortes: periodos
+      .filter((p) => !anio || anioDePeriodoModulo(p) === anio)
+      .map((p) => {
+        const r = cortes.get(p)!;
+        return { valor: p, etiqueta: nombreCorte(r.anio, r.mesCorte) };
+      }),
+  };
 }

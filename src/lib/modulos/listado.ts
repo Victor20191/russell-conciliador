@@ -222,6 +222,12 @@ export const SIN_FILTRO_PERIODO_MODULO: FiltroPeriodoModulo = { anio: null, peri
 
 export const anioDePeriodoModulo = (periodo: string): string => periodo.slice(0, 4);
 
+/** Aplica un cambio de los selectores: al pasar a otro año, el corte de un año distinto deja de aplicar. */
+export function cambiarFiltroPeriodoModulo(actual: FiltroPeriodoModulo, cambio: Partial<FiltroPeriodoModulo>): FiltroPeriodoModulo {
+  const nuevo = { ...actual, ...cambio };
+  return nuevo.periodo && nuevo.anio && anioDePeriodoModulo(nuevo.periodo) !== nuevo.anio ? { ...nuevo, periodo: null } : nuevo;
+}
+
 /** `2026-09` → «30 Septiembre 2026» (fin de mes); otro formato se deja como viene. */
 export function etiquetaCortePeriodoModulo(periodo: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(periodo);

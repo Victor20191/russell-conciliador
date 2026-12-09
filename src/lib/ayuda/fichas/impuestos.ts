@@ -185,6 +185,11 @@ export const FICHA_RETENCION_LISTADO: FichaAyuda = {
       acciones: [
         { nombre: "Buscar por cliente, NIT o año", queHace: "Deja en la lista las revisiones que coinciden. El NIT se encuentra con o sin dígito de verificación.", regla: REGLAS.verImpuestos },
         { nombre: "Estado: Todos · En proceso · En firme", queHace: "Filtra las revisiones por su estado y muestra cuántas hay de cada uno.", regla: REGLAS.verImpuestos },
+        {
+          nombre: "Año · Corte",
+          queHace: "Deja solo las revisiones de un año o de una fecha de corte (precierre o cierre). Se combinan entre sí, con el estado y con el buscador, y los conteos del estado cuentan solo las de ese año o corte.",
+          regla: REGLAS.verImpuestos,
+        },
       ],
     },
     {
@@ -644,6 +649,11 @@ export const FICHA_IVA_LISTADO: FichaAyuda = {
       acciones: [
         { nombre: "Buscar por cliente, NIT o año", queHace: "Deja en la lista las revisiones que coinciden. El NIT se encuentra con o sin dígito de verificación.", regla: REGLAS.verImpuestos },
         { nombre: "Estado: Todos · En proceso · En firme", queHace: "Filtra las revisiones por su estado y muestra cuántas hay de cada uno.", regla: REGLAS.verImpuestos },
+        {
+          nombre: "Año · Corte",
+          queHace: "Deja solo las revisiones de un año o de una fecha de corte (precierre o cierre). Se combinan entre sí, con el estado y con el buscador, y los conteos del estado cuentan solo las de ese año o corte.",
+          regla: REGLAS.verImpuestos,
+        },
       ],
     },
     {
@@ -1089,6 +1099,11 @@ export const FICHA_RST_LISTADO: FichaAyuda = {
       acciones: [
         { nombre: "Buscar por cliente, NIT o año", queHace: "Deja en la lista las revisiones que coinciden. El NIT se encuentra con o sin dígito de verificación.", regla: REGLAS.verImpuestos },
         { nombre: "Estado: Todos · En proceso · En firme", queHace: "Filtra las revisiones por su estado y muestra cuántas hay de cada uno.", regla: REGLAS.verImpuestos },
+        {
+          nombre: "Año · Corte",
+          queHace: "Deja solo las revisiones de un año o de una fecha de corte (precierre o cierre). Se combinan entre sí, con el estado y con el buscador, y los conteos del estado cuentan solo las de ese año o corte.",
+          regla: REGLAS.verImpuestos,
+        },
       ],
     },
     {
