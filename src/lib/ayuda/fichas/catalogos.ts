@@ -364,7 +364,7 @@ export const FICHA_CONCEPTOS_NOMINA: FichaAyuda = {
           regla: REGLAS.editarModulo,
           condiciones: [
             "Solo se pueden marcar los conceptos de clientes que puedes editar, y se borran en la pestaña donde estás.",
-            "La selección se vacía al cambiar de pestaña, de cliente, de búsqueda o de filtro.",
+            "Lo marcado se conserva al buscar o filtrar: se puede buscar un concepto más y sumarlo. La barra y la confirmación dicen cuántos marcados no se ven. La selección se vacía al cambiar de pestaña o de cliente.",
             "Todo o nada: si un cliente no se puede tocar, no se elimina ninguno.",
             BLOQUEO_NOMINA_EN_FIRME,
           ],

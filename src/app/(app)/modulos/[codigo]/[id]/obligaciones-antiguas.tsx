@@ -12,6 +12,7 @@ import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import ComentarioAncla from "@/components/comentario-ancla";
 import { EstadoProcesando } from "@/components/estado-procesando";
+import { SeleccionOculta } from "@/components/seleccion-oculta";
 import { PageSizeSelect, PaginationControls, usePagination } from "@/components/pagination-controls";
 import { confirmarDeMarca } from "@/components/controles-marca";
 import { fmtContable } from "@/lib/format";
@@ -75,9 +76,12 @@ export function ObligacionesAntiguasCard({
     (filtro === "todos" || (filtro === "con") === estaAtendido(t))
     && (!texto || comparable(etiquetaTerceroAntiguo(t)).includes(texto)));
   const pg = usePagination(filtrados);
-  // Una versión nueva o un filtro pueden sacar terceros de la lista: solo cuentan los que siguen.
+  // Lo marcado cuenta aunque la búsqueda o el filtro lo escondan; una versión nueva sí puede sacar
+  // terceros de la lista: solo cuentan los que siguen.
   const seleccionados = terceros.filter((t) => seleccion.has(t.clave));
   const enPagina = pg.pageItems.filter((t) => seleccion.has(t.clave)).length;
+  const filtradosMarcados = filtrados.filter((t) => seleccion.has(t.clave)).length;
+  const seleccionOculta = seleccionados.length - filtradosMarcados;
   const sinComentario = terceros.length - datos.atendidos;
 
   if (terceros.length === 0 && marcasSinTercero.length === 0 && !conSaldoSinMedir) return null;
@@ -198,7 +202,8 @@ export function ObligacionesAntiguasCard({
                 {seleccionados.length > 0 ? `Comentar ${contar(seleccionados.length, "seleccionado", "seleccionados")}` : "Comentar seleccionados"}
               </button>
               {seleccionados.length === 0 && <span>Selecciona uno o varios terceros para ponerles el mismo comentario.</span>}
-              {seleccionados.length < filtrados.length && (
+              <SeleccionOculta ocultas={seleccionOculta} />
+              {filtradosMarcados < filtrados.length && (
                 <button type="button" onClick={() => seleccionar(filtrados.map((t) => t.clave), true)} className="font-semibold text-blue-700 hover:underline">
                   Seleccionar {filtrados.length === terceros.length ? "todos" : "los filtrados"} ({filtrados.length.toLocaleString("es-CO")})
                 </button>

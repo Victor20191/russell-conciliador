@@ -7,6 +7,7 @@
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
+import { SeleccionOculta } from "@/components/seleccion-oculta";
 import { fmtContable } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { relacionarTercerosConMarca } from "@/app/actions/modulos-datos";
@@ -23,15 +24,20 @@ const redondear = (v: number) => Math.round(v * 100) / 100 + 0;
 /** Una marca del período que se puede elegir para relacionar terceros. */
 export type MarcaParaRelacionar = { numero: number; etiqueta: string; nota: string; monto: number };
 
-/** Barra fija de la selección: cuántos, cuánto suman y qué hacer con ellos. */
+/**
+ * Barra fija de la selección: cuántos, cuánto suman y qué hacer con ellos. Lo marcado se conserva
+ * al buscar o filtrar; `ocultos` dice cuántos de ellos no se ven.
+ */
 export function BarraSeleccionTerceros({
   cantidad,
+  ocultos = 0,
   suma,
   ocupado,
   onRelacionar,
   onLimpiar,
 }: {
   cantidad: number;
+  ocultos?: number;
   suma: number;
   ocupado: boolean;
   onRelacionar: () => void;
@@ -42,6 +48,7 @@ export function BarraSeleccionTerceros({
       <span className="font-semibold text-navy-800">
         {cantidad === 1 ? "1 tercero seleccionado" : `${cantidad.toLocaleString("es-CO")} terceros seleccionados`}
       </span>
+      <SeleccionOculta ocultas={ocultos} />
       <span className="text-ink-600">
         Σ diferencia <b className="tabular-nums text-ink-800">{fmtContable(suma)}</b>
       </span>

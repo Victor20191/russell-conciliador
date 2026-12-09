@@ -340,6 +340,12 @@ export function CruceTerceroTab({
     [resumen, seleccion],
   );
   const sumaSeleccion = Math.round(seleccionados.reduce((s, f) => s + f.diferencia, 0) * 100) / 100 + 0;
+  // Lo marcado se conserva al buscar o filtrar: cuántos de los seleccionados no se ven.
+  const seleccionOculta = useMemo(() => {
+    if (seleccionados.length === 0) return 0;
+    const visibles = new Set(filtradas.map((f) => f.clave));
+    return seleccionados.filter((f) => !visibles.has(f.clave)).length;
+  }, [seleccionados, filtradas]);
   const alternarSeleccion = (clave: string) =>
     setSeleccion((previa) => {
       const siguiente = new Set(previa);
@@ -889,6 +895,7 @@ export function CruceTerceroTab({
         {seleccionados.length > 0 && (
           <BarraSeleccionTerceros
             cantidad={seleccionados.length}
+            ocultos={seleccionOculta}
             suma={sumaSeleccion}
             ocupado={ocupado}
             onRelacionar={() => setRelacionando(true)}

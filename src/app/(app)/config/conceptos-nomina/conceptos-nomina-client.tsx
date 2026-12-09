@@ -12,6 +12,8 @@ import { eliminarConceptoNomina, eliminarConceptosNomina } from "@/app/actions/i
 import { DescargarPlantillaConceptosButton, ImportCatalogoErpButton, ImportConceptosNominaButton, type ClienteOpcionConceptos } from "./import-conceptos-nomina-modal";
 import { EditarConceptoModal } from "./editar-concepto-modal";
 import { SelectBuscable } from "@/components/select-buscable";
+import { SeleccionOculta } from "@/components/seleccion-oculta";
+import { conClaves } from "@/lib/ui/seleccion-filas";
 import type { AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import { CAPA_CATALOGO, CAPA_MANUAL, type CapaMemoria } from "@/lib/modulos/nomina/memoria-capas";
 import {
@@ -213,8 +215,9 @@ export default function ConceptosNominaClient({
   const [borrando, setBorrando] = useState<ConceptoRow | null>(null);
   const [editando, setEditando] = useState<ConceptoRow | null>(null);
   const [enProceso, iniciarBorrado] = useTransition();
-  // Selección para eliminar en bloque (llaves de fila). Se vacía al cambiar el cliente, la
-  // búsqueda o un filtro: así nunca se borra algo que ya no está a la vista.
+  // Selección para eliminar en bloque (llaves de fila). Se conserva al buscar o filtrar (se busca
+  // uno más para sumarlo; la barra y la confirmación dicen cuántos no se ven) y se vacía al cambiar
+  // de cliente o de pestaña, que es cambiar de lista.
   const [seleccion, setSeleccion] = useState<ReadonlySet<string>>(new Set());
   const [confirmandoBloque, setConfirmandoBloque] = useState(false);
   const [filtros, setFiltros] = useState<FiltrosConceptos>(FILTROS_VACIOS);
@@ -255,10 +258,9 @@ export default function ConceptosNominaClient({
   const pg = usePagination(filtradas);
   const buscando = busqueda.trim().length > 0;
   const filtrando = hayFiltros(filtros);
-  // Cambiar un filtro vacía la selección (como la búsqueda) y vuelve a la primera página.
+  // Cambiar un filtro vuelve a la primera página; lo marcado se conserva (como con la búsqueda).
   const cambiarFiltro = (campo: keyof FiltrosConceptos, valor: string) => {
     setFiltros((previos) => ({ ...previos, [campo]: valor }));
-    setSeleccion(new Set());
     pg.resetToFirstPage();
   };
   const ordenarPor = (columna: ColumnaOrden) => {
@@ -274,10 +276,14 @@ export default function ConceptosNominaClient({
     pg.resetToFirstPage();
   };
 
-  // Selección: solo filas de clientes que se pueden editar.
+  // Selección: solo filas de clientes que se pueden editar. Lo marcado cuenta aunque la búsqueda o
+  // un filtro lo escondan; la intersección es con la lista del cliente (tras borrar, desaparecen).
   const seleccionables = filtradas.filter((r) => puedeEditarCliente(r.clienteId));
   const seleccionablesPagina = pg.pageItems.filter((r) => puedeEditarCliente(r.clienteId));
-  const seleccionadas = seleccionables.filter((r) => seleccion.has(llaveFila(r)));
+  const seleccionadas = delCliente.filter((r) => seleccion.has(llaveFila(r)) && puedeEditarCliente(r.clienteId));
+  const llavesFiltradas = new Set(filtradas.map(llaveFila));
+  const seleccionadasOcultas = seleccionadas.filter((r) => !llavesFiltradas.has(llaveFila(r))).length;
+  const faltanFiltradas = seleccionables.some((r) => !seleccion.has(llaveFila(r)));
   const clientesSeleccionados = new Set(seleccionadas.map((r) => r.clienteId)).size;
   const paginaCompleta = seleccionablesPagina.length > 0 && seleccionablesPagina.every((r) => seleccion.has(llaveFila(r)));
   const paginaParcial = !paginaCompleta && seleccionablesPagina.some((r) => seleccion.has(llaveFila(r)));
@@ -475,7 +481,6 @@ export default function ConceptosNominaClient({
               value={busqueda}
               onChange={(evento) => {
                 setBusqueda(evento.target.value);
-                setSeleccion(new Set());
                 pg.resetToFirstPage();
               }}
               placeholder="Buscar por cliente, código, concepto, grupo, centro o cuenta…"
@@ -487,7 +492,6 @@ export default function ConceptosNominaClient({
                 type="button"
                 onClick={() => {
                   setBusqueda("");
-                  setSeleccion(new Set());
                   pg.resetToFirstPage();
                 }}
                 aria-label="Limpiar búsqueda"
@@ -616,7 +620,6 @@ export default function ConceptosNominaClient({
                 type="button"
                 onClick={() => {
                   setFiltros(FILTROS_VACIOS);
-                  setSeleccion(new Set());
                   pg.resetToFirstPage();
                 }}
                 className="ml-auto inline-flex items-center gap-1 font-semibold text-blue-700 underline-offset-2 hover:underline"
@@ -633,10 +636,11 @@ export default function ConceptosNominaClient({
               {seleccionadas.length} concepto(s) seleccionado(s)
               {clientesSeleccionados > 1 ? ` de ${clientesSeleccionados} clientes` : ""}
             </span>
-            {paginaCompleta && seleccionadas.length < seleccionables.length && (
+            <SeleccionOculta ocultas={seleccionadasOcultas} />
+            {paginaCompleta && faltanFiltradas && (
               <button
                 type="button"
-                onClick={() => setSeleccion(new Set(seleccionables.map(llaveFila)))}
+                onClick={() => setSeleccion((previa) => conClaves(previa, seleccionables.map(llaveFila), true))}
                 className="font-semibold text-blue-700 underline-offset-2 hover:underline"
               >
                 Seleccionar los {seleccionables.length} {buscando || filtrando ? "que coinciden con la búsqueda y los filtros" : "de la lista"}
@@ -887,6 +891,14 @@ export default function ConceptosNominaClient({
               con esos conceptos dejarán de cruzar contra el balance hasta que vuelvas a asignarles cuenta. Los datos ya
               cargados no se tocan. No se puede deshacer.
             </p>
+            {seleccionadasOcultas > 0 && (
+              <p className="font-medium text-navy-700">
+                {seleccionadasOcultas === 1
+                  ? "1 de ellos no se ve en la tabla por la búsqueda o los filtros."
+                  : `${seleccionadasOcultas} de ellos no se ven en la tabla por la búsqueda o los filtros.`}{" "}
+                Están en la lista de abajo.
+              </p>
+            )}
             <div className="max-h-40 overflow-y-auto rounded-md border border-ink-150 bg-ink-50 px-3 py-2 text-[12px] tabular-nums text-ink-700">
               {seleccionadas.slice(0, 30).map((r) => (
                 <div key={llaveFila(r)}>

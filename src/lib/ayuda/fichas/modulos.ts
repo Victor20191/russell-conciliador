@@ -544,7 +544,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
         acciones: [
           {
             nombre: "Omitir · Incluir · Marcar total · Agrupador: Asignar",
-            queHace: "Edición por fila o de varias filas seleccionadas; queda pendiente hasta «Guardar cambios». «Incluir» en una fila que no suma la lleva al total con el importe que trae el archivo. Las filas que repiten el encabezado del archivo (en cada cliente o en cada página) no se leen como datos: no hace falta omitirlas.",
+            queHace: "Edición por fila o de varias filas seleccionadas; queda pendiente hasta «Guardar cambios». Lo marcado se conserva al cambiar los filtros, el grupo o el orden (la barra dice cuántas no se ven) y se suelta al guardar. «Incluir» en una fila que no suma la lleva al total con el importe que trae el archivo. Las filas que repiten el encabezado del archivo (en cada cliente o en cada página) no se leen como datos: no hace falta omitirlas.",
             regla: REGLAS.cargarModulo,
           },
           {
@@ -870,7 +870,8 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
               },
               {
                 nombre: "Asignar cuentas (N)…",
-                queHace: "Asigna cuentas a varios renglones seleccionados a la vez.",
+                queHace:
+                  "Asigna cuentas a varios renglones seleccionados a la vez. Lo marcado se conserva al filtrar o al cambiar «Mostrar»: se puede filtrar para encontrar un renglón más y sumarlo, y la barra dice cuántos marcados no se ven. «Todas», «Sin cuenta» y la casilla del encabezado suman o quitan solo los que se ven; «Limpiar» desmarca todo.",
                 regla: REGLAS.editarModulo,
                 ...(d.nomina
                   ? {
@@ -1130,7 +1131,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
               {
                 nombre: "Relacionar con una marca",
                 queHace:
-                  "Con las casillas se seleccionan varios terceros con diferencia (la del encabezado toma los de la lista) y la barra de abajo muestra la suma. «Relacionar con una marca» los asocia a una marca existente del período —por ejemplo la de la cédula contable que explica esa misma diferencia—, compara la suma con lo que explica la marca y guarda un comentario sobre ellos. Cada tercero queda explicado por la diferencia que tenía al relacionarlo y lleva el número de la marca; si la diferencia cambia, queda por explicar. Al pie, debajo de la marca, se puede quitar un tercero o deshacer la relación.",
+                  "Con las casillas se seleccionan varios terceros con diferencia (la del encabezado suma o quita los de la lista) y la barra de abajo muestra la suma. Lo marcado se conserva al buscar o filtrar, y la barra dice cuántos de ellos no se ven. «Relacionar con una marca» los asocia a una marca existente del período —por ejemplo la de la cédula contable que explica esa misma diferencia—, compara la suma con lo que explica la marca y guarda un comentario sobre ellos. Cada tercero queda explicado por la diferencia que tenía al relacionarlo y lleva el número de la marca; si la diferencia cambia, queda por explicar. Al pie, debajo de la marca, se puede quitar un tercero o deshacer la relación.",
                 regla: REGLAS.editarModulo,
                 condiciones: [
                   "Solo terceros con diferencia, sin marcas propias y sin otra relación.",
@@ -1197,7 +1198,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
               {
                 nombre: "Comentar · Comentar seleccionados",
                 queHace:
-                  "Deja un comentario en un tercero («Comentar») o el mismo en varios: se marcan sus casillas, las de la página o todos los filtrados, y se usa «Comentar seleccionados». Los terceros que ya tenían comentario quedan con el nuevo. El comentario se conserva al cargar otra versión y, si cambian las obligaciones o el saldo del tercero, lo indica.",
+                  "Deja un comentario en un tercero («Comentar») o el mismo en varios: se marcan sus casillas, las de la página o todos los filtrados, y se usa «Comentar seleccionados». Lo marcado se conserva al buscar o filtrar (la barra dice cuántos no se ven). Los terceros que ya tenían comentario quedan con el nuevo. El comentario se conserva al cargar otra versión y, si cambian las obligaciones o el saldo del tercero, lo indica.",
                 regla: REGLAS.comentarAlertaModulo,
                 aplica: porTercero,
                 condiciones: ["De 10 a 2.000 caracteres.", "No con la conciliación en firme."],

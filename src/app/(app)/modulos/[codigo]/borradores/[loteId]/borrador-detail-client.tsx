@@ -33,6 +33,7 @@ import type { TotalReconocido } from "@/lib/modulos/total-reconocido";
 import { ValidacionArchivo } from "../../validacion-archivo";
 import type { EnfoqueFilas } from "@/lib/modulos/enfoque-filas";
 import { EfectoCarga } from "@/components/efecto-carga";
+import { SeleccionOculta } from "@/components/seleccion-oculta";
 import type { GrupoNombrable, OpcionNombreClasificador } from "@/lib/modulos/nombre-clasificador";
 import { NombreAgrupador } from "./nombre-agrupador";
 import { avisosContenido, INFO_CONTENIDO_ARCHIVO, nombreLoQueResta, nombreLoQueSuma, type ContenidoConPrefijo, type SignoContenido } from "@/lib/modulos/ingresos/contenido-archivo";
@@ -483,6 +484,8 @@ export default function BorradorModuloClient({
         // vuelven a pedir. Si no, una fila omitida y guardada se veía otra vez incluida y omitirla de
         // nuevo la descontaba dos veces del total.
         setFilasVistas({});
+        // Sin `filasVistas` no hay original para las marcadas que no se vuelvan a pedir.
+        setSeleccion(new Set());
         setFilasPorGrupo({});
         setTotalPorGrupo({});
         for (const g of abiertos) void cargarGrupo(g);
@@ -560,13 +563,13 @@ export default function BorradorModuloClient({
 
   // Filtrar es cosa del servidor: al cambiar un filtro se suelta lo cargado y los grupos se
   // vuelven a abrir a demanda, ya filtrados. Cualquier filtro nuevo deja atrás la fila buscada;
-  // reordenar no (`conservarEnfoque`).
+  // reordenar no (`conservarEnfoque`). La selección NO se suelta: se filtra para encontrar una fila
+  // más y sumarla, y las acciones en bloque toman el original de `filasVistas`, que la conserva.
   const reiniciarDetalle = (conservarEnfoque = false) => {
     generacion.current += 1;
     setFilasPorGrupo({});
     setTotalPorGrupo({});
     setAbiertos(new Set());
-    setSeleccion(new Set());
     if (!conservarEnfoque) setEnfoque(null);
     tablaRef.current?.scrollTo({ top: 0 });
   };
@@ -767,9 +770,12 @@ export default function BorradorModuloClient({
 
   // Acciones en bloque sobre las filas seleccionadas. Se arma una vez y se pinta arriba de la
   // tabla o, en pantalla completa, dentro de la vista (si no, quedaría detrás de ella).
+  // Marcadas que el último filtro dejó fuera de lo traído: siguen en la selección.
+  const seleccionOculta = seleccion.size === 0 ? 0 : Math.max(0, seleccion.size - new Set(filas.filter((f) => seleccion.has(f.filaNum)).map((f) => f.filaNum)).size);
   const barraSeleccion = seleccion.size > 0 ? (
     <div className={`flex flex-wrap items-center gap-2 bg-navy-700 px-3 py-2 text-[12px] text-white ${pantallaCompleta ? "shrink-0 border-b border-navy-600" : "rounded-md border border-navy-600 shadow-lg"}`}>
       <span className="font-semibold">{seleccion.size} seleccionada{seleccion.size === 1 ? "" : "s"}</span>
+      <SeleccionOculta ocultas={seleccionOculta} className="text-navy-100" />
       <span className="text-navy-500">·</span>
       <span className="text-navy-100">Agrupador:</span>
       <input

@@ -208,6 +208,8 @@ function DetalleModuloFila({ detalle, etiqueta, descripcionDe, excluidos, onAlte
   );
 }
 import { chevronDivulgacion } from "@/lib/ui/chevron-divulgacion";
+import { alternarVisibles, conClaves, estadoSeleccionVisible, seleccionVigente } from "@/lib/ui/seleccion-filas";
+import { SeleccionOculta } from "@/components/seleccion-oculta";
 import {
   conSeleccionMasiva,
   FilaSeleccionarTodas,
@@ -1368,10 +1370,14 @@ function ConsolidadoTab({
   // agrupa, el cruce sigue con el valor exacto de cada cuenta.
   const [conceptosAbiertos, setConceptosAbiertos] = useState<Set<string>>(() => new Set());
   const gruposConsolidado = useMemo(() => agruparConsolidadoPorConcepto(consolidadoVisible), [consolidadoVisible]);
+  // Las filas que se ven (con «Mostrar» y los filtros) y las del cargue entero.
   const clasificadores = useMemo(() => consolidadoVisible.map((c) => c.clasificador), [consolidadoVisible]);
-  // Intersección con la tabla actual: tras un refresh puede haber cambiado el consolidado.
-  const seleccionados = useMemo(() => clasificadores.filter((k) => seleccion.has(k)), [clasificadores, seleccion]);
+  const todosClasificadores = useMemo(() => consolidado.map((c) => c.clasificador), [consolidado]);
+  // Lo marcado vale aunque el filtro lo esconda (se filtra para buscar una más y sumarla); la
+  // intersección es con el cargue entero: tras un refresh pudo desaparecer un renglón.
+  const seleccionados = useMemo(() => seleccionVigente(seleccion, todosClasificadores), [seleccion, todosClasificadores]);
   const nSel = seleccionados.length;
+  const seleccionVisible = useMemo(() => estadoSeleccionVisible(seleccion, clasificadores, nSel), [seleccion, clasificadores, nSel]);
   // El descriptor puede declarar el plural: deducirlo de «Cuenta contable o grupo de activo»
   // daría «cuentas contable o grupo de activo».
   const etiquetaPlural = useMemo(
@@ -1386,10 +1392,12 @@ function ConsolidadoTab({
       else s.add(clasificador);
       return s;
     });
-  const seleccionarTodos = (activar: boolean) => setSeleccion(activar ? new Set(clasificadores) : new Set());
-  // «Sin cuenta»: los visibles que no tienen ninguna (no los de control ni los de fuera del módulo,
-  // que no se asignan a mano).
-  const seleccionarSinCuenta = () => setSeleccion(new Set(clasificadores.filter((k) => categoriaPorClave.get(k) === "sin_cuenta")));
+  // Marcar en grupo SUMA las visibles a lo ya marcado; solo «Limpiar» suelta lo que no se ve.
+  const marcarVisibles = () => setSeleccion((p) => conClaves(p, clasificadores, true));
+  const limpiarSeleccion = () => setSeleccion(new Set());
+  // «Sin cuenta»: suma los visibles que no tienen ninguna (no los de control ni los de fuera del
+  // módulo, que no se asignan a mano).
+  const seleccionarSinCuenta = () => setSeleccion((p) => conClaves(p, clasificadores.filter((k) => categoriaPorClave.get(k) === "sin_cuenta"), true));
 
   // Las cuentas que tienen hoy los seleccionados (lo que se puede quitar en bloque).
   const cuentasSeleccion = useMemo(() => cuentasDeSeleccion(valores, seleccionados), [valores, seleccionados]);
@@ -1685,12 +1693,20 @@ function ConsolidadoTab({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-ink-100 bg-ink-50/60 px-3 py-2">
         {puedeEditar ? (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-500">
-            <span className={nSel > 0 ? "font-semibold text-navy-700" : ""}>Selección: {nSel} de {clasificadores.length}</span>
+            <span className={nSel > 0 ? "font-semibold text-navy-700" : ""}>Selección: {nSel} de {consolidado.length}</span>
+            <SeleccionOculta ocultas={seleccionVisible.ocultas} />
             <span className="text-ink-300">·</span>
-            <button type="button" onClick={() => seleccionarTodos(true)} className="font-medium text-blue-700 hover:underline">Todas</button>
+            <button
+              type="button"
+              onClick={marcarVisibles}
+              title={clasificadores.length < consolidado.length ? "Suma a la selección las filas que se ven con los filtros" : undefined}
+              className="font-medium text-blue-700 hover:underline"
+            >
+              Todas
+            </button>
             <button type="button" onClick={seleccionarSinCuenta} className="font-medium text-blue-700 hover:underline">Sin cuenta</button>
             {nSel > 0 && (
-              <button type="button" onClick={() => seleccionarTodos(false)} className="font-medium text-ink-500 hover:underline">Limpiar</button>
+              <button type="button" onClick={limpiarSeleccion} title="Desmarca todo, también lo que el filtro esconde" className="font-medium text-ink-500 hover:underline">Limpiar</button>
             )}
             {hayFiltros && (
               <>
@@ -1773,10 +1789,10 @@ function ConsolidadoTab({
                   <input
                     type="checkbox"
                     className="h-4 w-4"
-                    aria-label={`Seleccionar todas las filas (${clasificadores.length})`}
-                    checked={clasificadores.length > 0 && nSel === clasificadores.length}
-                    ref={(el) => { if (el) el.indeterminate = nSel > 0 && nSel < clasificadores.length; }}
-                    onChange={(e) => seleccionarTodos(e.target.checked)}
+                    aria-label={`Seleccionar las filas que se ven (${clasificadores.length})`}
+                    checked={seleccionVisible.todas}
+                    ref={(el) => { if (el) el.indeterminate = seleccionVisible.algunas; }}
+                    onChange={() => setSeleccion((p) => alternarVisibles(p, clasificadores))}
                   />
                 </th>
               )}
