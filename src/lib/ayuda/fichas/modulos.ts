@@ -718,7 +718,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "¿Cómo viene «NIT / cédula del tercero» en el archivo?",
-            queHace: "Se elige con una tarjeta con dibujo: «En cada fila» o «En una fila del cliente, con sus documentos debajo»; esta última va marcada como recomendada cuando la muestra lo parece, y debajo se ven el NIT y el documento de las primeras filas del archivo. Con la segunda, los documentos heredan el NIT y el nombre de la fila del cliente, que no suma; si el nombre comparte columna con otro campo, como la fecha, en los documentos se toma el de esa fila.",
+            queHace: "Se elige con una tarjeta con dibujo: «En cada fila» o «En una fila del cliente, con sus documentos debajo»; debajo se ven el NIT y el documento de las primeras filas del archivo. La segunda va marcada como recomendada cuando la muestra lo parece: documentos sin NIT debajo de la fila de su cliente, o la mayoría de los clientes (al menos dos) con una fila propia sin documento encima de documentos que repiten su NIT. Con la segunda, la fila del cliente no suma y, si trae su saldo, se compara con el de sus documentos; las filas del cliente sin documento que vienen después, aunque estén vacías, tampoco suman. Los documentos sin NIT heredan el NIT y el nombre de la fila del cliente; si el nombre comparte columna con otro campo, como la fecha, en los documentos se toma el de esa fila.",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
           },

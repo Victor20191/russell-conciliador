@@ -277,7 +277,7 @@ export function PreguntaModoTercero({
     {
       valor: "columna",
       titulo: "En cada fila",
-      cuando: "Cada documento trae el NIT en su mismo renglón.",
+      cuando: "Cada documento trae el NIT en su mismo renglón y el cliente no tiene una fila propia encima de sus documentos.",
       dibujo: (
         <TablaDibujo encabezados={enc} filas={documentos.map(([t, doc, v]) => ({
           celdas: [{ texto: t.nit, clase: "clave" }, t.nombre, doc, { texto: v, clase: "numero" }],
@@ -287,7 +287,7 @@ export function PreguntaModoTercero({
     {
       valor: "cabecera",
       titulo: "En una fila del cliente, con sus documentos debajo",
-      cuando: "El NIT y el nombre van en una fila propia y los documentos vienen debajo, sin NIT. Esa fila no suma.",
+      cuando: "El NIT y el nombre van en una fila propia, a veces con el saldo del cliente, y los documentos vienen debajo, con o sin NIT. Esa fila no suma.",
       dibujo: (
         <TablaDibujo encabezados={enc} filas={[t1, t2].flatMap((t) => [
           { tipo: "titulo" as const, celdas: [{ texto: t.nit, clase: "clave" as const }, t.nombre, "", ""] },

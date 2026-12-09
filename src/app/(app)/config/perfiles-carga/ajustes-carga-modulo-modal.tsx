@@ -426,7 +426,7 @@ function PerfilCargaModuloDetalle({
   const etiquetaNit = rolNit?.etiqueta ?? "NIT / cédula del tercero";
   const modoTercero = modoTerceroDe(estructura);
   const textoModoTercero = (m: ModoTercero) => (m === "cabecera"
-    ? "En una fila del cliente, con sus documentos debajo: los documentos heredan el NIT y el nombre de esa fila, que no suma"
+    ? "En una fila del cliente, con sus documentos debajo: los documentos sin NIT heredan el NIT y el nombre de esa fila, que no suma"
     : "En cada fila");
   // En renglones de sección sobre la columna del NIT, la fila del cliente se toma como sección y los
   // documentos nunca heredan el NIT.

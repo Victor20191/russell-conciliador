@@ -45,4 +45,45 @@ describe("«¿Cómo viene el NIT?» en el editor del mapeo", () => {
     expect(muestraPareceCabecera(plana, BASE.columnas)).toBe(false);
     expect(muestraPareceCabecera(jerarquica, { nit: 2, documento: 0 })).toBe(false);
   });
+
+  // SAP Business One de DARROW: la fila del cliente con su saldo, una vacía y los documentos, que
+  // repiten el NIT (primeras filas del archivo real; columnas NIT, documento y saldo).
+  const SAP_B1 = { nit: 1, documento: 2, total: 3 };
+  const darrow = [
+    ["C1000383430", null, 2_344_640],
+    ["C1000383430", null, null],
+    ["C1000383430", 196459, 2_344_640],
+    ["C10004337", null, 9_048_983],
+    ["C10004337", null, null],
+    ["C10004337", 202470, 8_723_961],
+    ["C10004337", 203058, 325_022],
+    ["C1000512066", null, 1_554_196],
+    ["C1000512066", null, null],
+    ["C1000512066", 201582, 1_274_739],
+    ["C1000512066", 203144, 279_457],
+    ["C1000537236", null, 2_541_740],
+  ];
+
+  it("recomienda la fila del cliente aunque los documentos repitan el NIT", () => {
+    expect(muestraPareceCabecera(darrow, SAP_B1)).toBe(true);
+  });
+
+  it("un solo cliente con fila propia no basta", () => {
+    expect(muestraPareceCabecera(darrow.slice(0, 4), SAP_B1)).toBe(false);
+  });
+
+  it("una fila suelta sin documento en un archivo plano no la recomienda", () => {
+    const plana = [
+      ["900567060", null, 500],
+      ["900567060", "F1", 500],
+      ["800020772", null, 70],
+      ["800020772", "F2", 70],
+      ["811011909", "F3", 10],
+      ["811011909", "F4", 20],
+      ["890980782", "F5", 30],
+      ["901324175", "F6", 40],
+      ["901325046", "F7", 50],
+    ];
+    expect(muestraPareceCabecera(plana, SAP_B1)).toBe(false);
+  });
 });
