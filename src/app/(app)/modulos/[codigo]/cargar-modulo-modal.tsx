@@ -1268,7 +1268,9 @@ function CargarModal({
 
   // Varias versiones —o varios formatos propios— coinciden: el total que daría cada una con lo
   // respondido hasta ahora. Con formato propio la fecha de corte y la TRM van en el mapeo.
-  const puedeTotales = !analizando && !leyendo;
+  // Mientras se analiza puede cambiar la versión o el formato: no hay total. Mientras se crea el
+  // borrador, el que ya se calculó sigue a la vista y no se pide otro.
+  const puedeTotales = !analizando;
   const versionesConTotal = puedeTotales && fase === "patron" && leePorPatron ? analisis?.versionesCoincidentes?.versiones : undefined;
   const formatosConTotal = puedeTotales && fase === "mapeo" && analisis?.modo === "manual" && !configurando && !sinFormatoManual
     ? analisis.formatosCoincidentes?.formatos
@@ -1304,6 +1306,7 @@ function CargarModal({
         }
       : null,
     totalesAutomaticos(analisis?.totalFilas, opcionesConTotal?.length ?? 0),
+    leyendo,
   );
   // Lo que suma después del total del archivo con la versión (o el formato propio) que se lee.
   const idLeido = fase === "patron" ? analisis?.coincidencia?.versionId : analisis?.formatoManual?.id;

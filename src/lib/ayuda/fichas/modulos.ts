@@ -164,7 +164,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             condiciones: [
               "Solo se ofrecen las versiones con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias.",
               "Al cambiar de versión, la pregunta del total se responde de nuevo; las demás respuestas se conservan.",
-              "El total de cada versión sale de la misma lectura de «Crear borrador» con lo respondido hasta ese momento, y cambia con las respuestas. En un archivo grande se calcula con «Calcular totales».",
+              "El total de cada versión sale de la misma lectura de «Crear borrador» con lo respondido hasta ese momento, cambia con las respuestas y sigue a la vista mientras se crea el borrador. En un archivo grande se calcula con «Calcular totales».",
             ],
             aplica: noInv,
           },
@@ -175,7 +175,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.cargarModulo,
             condiciones: [
               "Solo se ofrecen los formatos con que se puede leer el archivo: 80 % o más de coincidencia y todas las columnas obligatorias.",
-              "El total de cada formato sale de la misma lectura de «Crear borrador» con lo respondido hasta ese momento; el del formato escogido usa el mapeo que está en la pantalla. En un archivo grande se calcula con «Calcular totales».",
+              "El total de cada formato sale de la misma lectura de «Crear borrador» con lo respondido hasta ese momento; el del formato escogido usa el mapeo que está en la pantalla. Sigue a la vista mientras se crea el borrador. En un archivo grande se calcula con «Calcular totales».",
             ],
             aplica: noInv,
           },

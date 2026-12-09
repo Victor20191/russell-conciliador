@@ -52,7 +52,11 @@ function formulario(s: SolicitudTotales, opciones: SolicitudTotales["opciones"])
   return fd;
 }
 
-export function useTotalesPorVersion(solicitud: SolicitudTotales | null, automatico: boolean): TotalesPorVersion {
+/**
+ * `pausado`: mientras se crea el borrador no se pide ningún total, pero el que ya se calculó sigue a
+ * la vista (las respuestas no cambian durante la lectura, así que sigue valiendo).
+ */
+export function useTotalesPorVersion(solicitud: SolicitudTotales | null, automatico: boolean, pausado = false): TotalesPorVersion {
   // La solicitud completa es su propia firma: un resultado vale mientras no cambie nada de ella.
   const firma = solicitud ? JSON.stringify(solicitud) : null;
   const [resultado, setResultado] = useState<{ firma: string; totales: TotalVersion[]; error: string | null } | null>(null);
@@ -97,20 +101,21 @@ export function useTotalesPorVersion(solicitud: SolicitudTotales | null, automat
 
   const yaCalculado = firma != null && resultado?.firma === firma;
   useEffect(() => {
-    if (firma == null || !automatico || yaCalculado) return;
+    if (firma == null || !automatico || pausado || yaCalculado) return;
     const espera = setTimeout(() => void pedir(firma, false), ESPERA_MS);
     return () => clearTimeout(espera);
-  }, [firma, automatico, yaCalculado, pedir]);
+  }, [firma, automatico, pausado, yaCalculado, pedir]);
 
   const vigente = yaCalculado ? resultado : null;
   return {
     totales: new Map((vigente?.totales ?? []).map((t) => [t.id, t])),
     // En un archivo chico se calcula solo: desde que cambia algo hasta que responde, se está calculando.
-    calculando: firma != null && (enCurso === firma || (automatico && vigente == null)),
+    calculando: firma != null && (enCurso === firma || (automatico && !pausado && vigente == null)),
     error: vigente?.error ?? null,
-    aPedido: !automatico,
+    // En pausa no se ofrece el botón: el archivo ya se está leyendo.
+    aPedido: !automatico && !pausado,
     calcular: () => {
-      if (firma != null) void pedir(firma, true);
+      if (firma != null && !pausado) void pedir(firma, true);
     },
   };
 }
