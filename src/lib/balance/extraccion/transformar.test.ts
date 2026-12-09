@@ -10,6 +10,7 @@ import {
   transformarTabular,
   validarDirecta,
   ajustarPrimeraFilaDatos,
+  resolverCuentaDeReferencia,
   type ParamsExtraccion,
 } from "./transformar";
 import type { MappingSpec } from "./esquema";
@@ -1508,5 +1509,105 @@ describe("normalizarCodigo — código y nombre con números en la misma celda",
   it("no convierte en cuenta un rótulo de total ni un nombre", () => {
     expect(/^\d+$/.test(normalizarCodigo("Total 251010 LEY 50 DE 1990"))).toBe(false);
     expect(/^\d+$/.test(normalizarCodigo("BANCOLOMBIA CTA CTE 313 670 478 15"))).toBe(false);
+  });
+});
+
+describe("transformarTabular — cuenta en dos columnas: «Cuenta» con el NIT del tercero y «Cta» (GAF)", () => {
+  // Cuenta | Descripción | Inicial | Débito | Crédito | Saldo | Cta | Ampliado | Nit Real
+  const ENCABEZADO = ["Cuenta", "Descripción", "Inicial", "Débito", "Crédito", "Saldo", "Cta", "Ampliado", "Nit Real"];
+  const cuenta = (codigo: number, nombre: string, m: number[]) => [codigo, nombre, ...m, codigo, "U", 0];
+  const tercero = (nit: number, nombre: string, cta: number, m: number[]) => [nit, nombre, ...m, cta, "N", ""];
+  const separador = () => ["", "", "", "", "", "", "", "N", ""];
+  const hojaGaf = (extra130505: (string | number)[][] = []): GridHoja => ({
+    nombre: "09 X TER",
+    filas: [
+      ENCABEZADO,
+      cuenta(1, "ACTIVO", [11250, 5125, 2000, 14375]),
+      cuenta(11, "DISPONIBLE", [1250, 125, 0, 1375]),
+      cuenta(1105, "CAJA", [1250, 125, 0, 1375]),
+      cuenta(110505, "CAJA GENERAL", [50, 5, 0, 55]),
+      cuenta(110515, "BASE CAJA MENOR", [1200, 120, 0, 1320]),
+      ...Array.from({ length: 12 }, (_, i) => tercero(1020457000 + i, `EMPLEADO ${i}`, 110515, [100, 10, 0, 110])),
+      separador(),
+      cuenta(13, "DEUDORES", [10000, 5000, 2000, 13000]),
+      cuenta(1305, "CLIENTES", [10000, 5000, 2000, 13000]),
+      cuenta(130505, "NACIONALES", [10000, 5000, 2000, 13000]),
+      ...Array.from({ length: 10 }, (_, i) => tercero(890900000 + i, `CLIENTE ${i} S.A.S.`, 130505, [1000, 500, 200, 1300])),
+      ...extra130505,
+      separador(),
+      cuenta(2, "PASIVO", [-1500, 300, 900, -2100]),
+      cuenta(22, "PROVEEDORES", [-1500, 300, 900, -2100]),
+      cuenta(2205, "NACIONALES", [-1500, 300, 900, -2100]),
+      ...Array.from({ length: 3 }, (_, i) => tercero(860000100 + i, `PROVEEDOR ${i}`, 2205, [-500, 100, 300, -700])),
+      separador(),
+    ],
+  });
+  const columnas = { codigo: 7, codigoFragmentos: [], nombre: 2, saldoInicial: 3, debitos: 4, creditos: 5, saldoFinal: 6, saldoFinalDebito: 0, saldoFinalCredito: 0, tercero: 0, nombreTercero: 0 };
+  const leer = (over: Partial<MappingSpec> = {}, hoja = hojaGaf()) =>
+    transformarTabular(spec({ hoja: "09 X TER", columnas, signoCredito: "magnitud", ...over }), [hoja], PARAMS);
+  const cuentas = (r: ReturnType<typeof leer>) => r.importReady.map((c) => [c.code, c.name, c.prevBalance, c.debitos, c.creditos, c.balance]);
+  const terceros = (r: ReturnType<typeof leer>) => (r.filasTercero ?? []).map((t) => [t.codigo, t.nombreCuenta, t.nitTercero, t.nombreTercero, t.saldoFinal]);
+
+  it("toma el saldo de la fila de la cuenta y guarda cada NIT como tercero de su cuenta", () => {
+    const r = leer();
+    expect(cuentas(r)).toEqual([
+      ["110505", "CAJA GENERAL", 50, 5, 0, 55],
+      ["110515", "BASE CAJA MENOR", 1200, 120, 0, 1320],
+      ["130505", "NACIONALES", 10000, 5000, 2000, 13000],
+    ]);
+    // Ningún NIT entra como cuenta y la cuenta de 4 dígitos con terceros queda para el borrador.
+    expect(r.filasCrudas.map((f) => f.codigo)).toEqual(["1", "11", "1105", "110505", "110515", "13", "1305", "130505", "2", "22", "2205"]);
+    expect(r.filasCrudas.find((f) => f.codigo === "2205")?.saldoFinal).toBe(-2100);
+    const t = terceros(r);
+    expect(t).toHaveLength(25);
+    expect(t[0]).toEqual(["110515", "BASE CAJA MENOR", "102045700", "EMPLEADO 0", 110]);
+    expect(t[12]).toEqual(["130505", "NACIONALES", "890900000", "CLIENTE 0 S.A.S.", 1300]);
+    expect(t[24]).toEqual(["2205", "NACIONALES", "860000102", "PROVEEDOR 2", -700]);
+    // La fila de la cuenta nunca se guarda como tercero de sí misma.
+    expect((r.filasTercero ?? []).some((x) => x.identidadTercero?.documentoOriginal === x.codigo)).toBe(false);
+    expect(r.excepciones.map((e) => e.regla)).toContain("Tercero en la columna de la cuenta");
+    expect(r.excepciones.map((e) => e.regla)).not.toContain("Los terceros no suman el saldo de su cuenta");
+  });
+
+  it("lee igual sea cual sea la columna que la estructura tomó como código o tercero", () => {
+    const base = leer();
+    const variantes: Partial<MappingSpec>[] = [
+      { columnas: { ...columnas, codigo: 1 } }, // «Cuenta»: el NIT quedaba como una cuenta
+      { columnas: { ...columnas, tercero: 9 } }, // «Nit Real»: 0 en las cuentas, vacía en los terceros
+      { columnas: { ...columnas, tercero: 1 } }, // ya bien mapeado
+      { columnas: { ...columnas, codigo: 1, nombreTercero: 8 } }, // «Ampliado» no es el nombre
+      { reglaDetalle: { tipo: "columna", columna: 8, valor: "U" } }, // marca de cuenta por «Ampliado»
+    ];
+    for (const over of variantes) {
+      const r = leer(over);
+      expect(cuentas(r)).toEqual(cuentas(base));
+      expect(terceros(r)).toEqual(terceros(base));
+    }
+  });
+
+  it("sin corrección no avisa: la estructura ya leía la cuenta de «Cta» y el tercero de «Cuenta»", () => {
+    const r = leer({ columnas: { ...columnas, tercero: 1 } });
+    expect(r.excepciones.map((e) => e.regla)).not.toContain("Tercero en la columna de la cuenta");
+  });
+
+  it("avisa las cuentas cuyos terceros no suman la cuenta y conserva el saldo de la cuenta", () => {
+    const r = leer({}, hojaGaf([tercero(99999999999, "NIT CIERRE", 130505, [-500, 0, 0, -500])]));
+    expect(cuentas(r).find((c) => c[0] === "130505")).toEqual(["130505", "NACIONALES", 10000, 5000, 2000, 13000]);
+    expect(r.excepciones.find((e) => e.regla === "Los terceros no suman el saldo de su cuenta")?.valor).toBe("1 cuenta(s): 130505");
+  });
+
+  it("no confunde con este formato una segunda columna de cuenta sin terceros ni un detalle sin documento", () => {
+    const porCuenta: GridHoja = {
+      nombre: "09 X TER",
+      filas: [ENCABEZADO, ...Array.from({ length: 30 }, (_, i) => cuenta(110500 + i, `CUENTA ${i}`, [1, 0, 0, 1]))],
+    };
+    expect(resolverCuentaDeReferencia(spec({ hoja: "09 X TER", columnas }), porCuenta)).toBeNull();
+    // Código repetido en el detalle con la otra columna vacía (SIIGO «por cuenta»): no es este formato.
+    const repetido: GridHoja = {
+      nombre: "09 X TER",
+      filas: [ENCABEZADO, cuenta(110515, "BASE CAJA MENOR", [30, 0, 0, 30]),
+        ...Array.from({ length: 30 }, (_, i) => ["", `EMPLEADO ${i}`, 1, 0, 0, 1, 110515, "N", ""])],
+    };
+    expect(resolverCuentaDeReferencia(spec({ hoja: "09 X TER", columnas }), repetido)).toBeNull();
   });
 });

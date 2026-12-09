@@ -23,6 +23,8 @@ export const REGLA_CUENTA_REPETIDA_OTRA_NOTACION = "Cuenta repetida en otra nota
 export const REGLA_TERCERO_SIN_DOCUMENTO = "Tercero sin documento dentro del detalle de la cuenta";
 export const REGLA_CUENTA_CONSTRUIDA_DESDE_TERCEROS = "Saldo de la cuenta construido desde sus terceros";
 export const REGLA_TERCEROS_NO_SUMAN_TOTAL_PIE = "Los terceros no suman el total al pie de la cuenta";
+export const REGLA_TERCERO_EN_COLUMNA_DE_CUENTA = "Tercero en la columna de la cuenta";
+export const REGLA_TERCEROS_NO_SUMAN_CUENTA = "Los terceros no suman el saldo de su cuenta";
 
 export type Cabecera = {
   nit: Origen;
@@ -419,6 +421,105 @@ export function resolverColumnaDocumentoAlterno(spec: MappingSpec, hoja: GridHoj
   return mejorAciertos / muestra.length >= 0.9 ? mejor : 0;
 }
 
+// Mínimo de filas de tercero para reconocer el formato «Cuenta / Cta» (abajo).
+const MIN_TERCEROS_CUENTA_REFERENCIA = 20;
+
+export type CuentaDeReferencia = {
+  columnas: MappingSpec["columnas"];
+  /** Columna que trae SIEMPRE la cuenta («Cta»): queda como código. */
+  columnaCuenta: number;
+  /** Columna con el código en la fila de la cuenta y el NIT en la del tercero («Cuenta»). */
+  columnaDocumento: number;
+  /** La estructura declarada leía otras columnas: se corrigió en la lectura. */
+  corregida: boolean;
+};
+
+/**
+ * Balance por tercero con la cuenta en DOS columnas (GAF «09 X TER», 2026): «Cuenta» trae
+ * el código en la fila de cada cuenta y el NIT en la de cada tercero, y «Cta» repite
+ * SIEMPRE la cuenta, también en el tercero (más «Ampliado» U/N, que no todos traen). Leído
+ * por «Cuenta», cada tercero quedaba como una cuenta más (su NIT de código); leído por
+ * «Cta» sin columna de tercero, como una repetición de la cuenta sin NIT: el balance salía
+ * «por cuenta» y no se guardaba ningún tercero.
+ *
+ * Se reconoce por la estructura, sin rótulos: en la fila de la cuenta las dos columnas
+ * coinciden y en la del tercero difieren, con la columna de referencia en la última cuenta
+ * abierta. Sirve sea cual sea la que la estructura tomó como código. Devuelve las columnas
+ * para leerlo (código = referencia, documento del tercero = la otra) o `null` si el archivo
+ * no tiene esa forma. Sana en LECTURA, igual que `resolverColumnaNombreTercero`.
+ */
+export function resolverCuentaDeReferencia(spec: MappingSpec, hoja: GridHoja): CuentaDeReferencia | null {
+  const cols = spec.columnas;
+  if (cols.codigo <= 0 || (cols.codigoFragmentos ?? []).some((c) => c >= 1)) return null;
+  const importes = new Set([cols.saldoInicial, cols.debitos, cols.creditos, cols.saldoFinal, cols.saldoFinalDebito, cols.saldoFinalCredito].filter((c) => c > 0));
+  const filas = hoja.filas.slice(Math.max(spec.primeraFilaDatos - 1, 0));
+  const ancho = filas.reduce((m, f) => Math.max(m, f.length), 0);
+
+  type Lectura = { referencia: number; documento: number; cuentas: number; terceros: number; filasTercero: CeldaCruda[][]; filasCuenta: CeldaCruda[][] };
+  let mejor: Lectura | null = null;
+  for (let otra = 1; otra <= ancho; otra++) {
+    if (otra === cols.codigo || otra === cols.nombre || importes.has(otra)) continue;
+    for (const [referencia, documento] of [[cols.codigo, otra], [otra, cols.codigo]] as const) {
+      let cuentas = 0, terceros = 0, otras = 0;
+      let ultimaCuenta = "";
+      const filasTercero: CeldaCruda[][] = [];
+      const filasCuenta: CeldaCruda[][] = [];
+      for (const fila of filas) {
+        const cuenta = normalizarCodigo(cell(fila, referencia));
+        const doc = texto(cell(fila, documento));
+        if (!cuenta && !doc) continue; // separador entre bloques
+        if (/^\d+$/.test(cuenta) && repiteCodigo(cell(fila, documento), cuenta)) {
+          cuentas++;
+          ultimaCuenta = cuenta;
+          filasCuenta.push(fila);
+        } else if (doc && cuenta && cuenta === ultimaCuenta) {
+          terceros++;
+          filasTercero.push(fila);
+        } else if (++otras > Math.max(2, filas.length * 0.01)) break; // ya no puede ser
+      }
+      // Unas pocas filas fuera del patrón (pie del reporte, encabezado repetido) no lo anulan.
+      if (cuentas < 3 || terceros < MIN_TERCEROS_CUENTA_REFERENCIA || otras > Math.max(2, (cuentas + terceros) * 0.01)) continue;
+      if (!mejor || terceros > mejor.terceros) mejor = { referencia, documento, cuentas, terceros, filasTercero, filasCuenta };
+    }
+  }
+  if (!mejor) return null;
+
+  // Una columna de documento ya declarada se respeta si de verdad identifica a los terceros.
+  const llena = (fila: CeldaCruda[], col: number) => !!col && !/^0*$/.test(texto(cell(fila, col)));
+  const proporcion = (filasX: CeldaCruda[][], col: number) => filasX.filter((f) => llena(f, col)).length / filasX.length;
+  const documentoDeclarado = cols.tercero > 0 && cols.tercero !== mejor.referencia && cols.tercero !== mejor.documento
+    && proporcion(mejor.filasTercero, cols.tercero) >= 0.5 ? cols.tercero : mejor.documento;
+  // El nombre del tercero viene en la columna del nombre de la cuenta (lo toma la captura).
+  // Una columna de nombre declarada que se llena en las cuentas y no en los terceros
+  // («Descripción Niif») no es del tercero: como identidad volvería tercero a cada cuenta.
+  const nombreTercero = cols.nombreTercero && cols.nombreTercero !== cols.nombre
+    && proporcion(mejor.filasTercero, cols.nombreTercero) >= 0.5 && proporcion(mejor.filasCuenta, cols.nombreTercero) < 0.5
+    ? cols.nombreTercero : 0;
+  const columnas = { ...cols, codigo: mejor.referencia, tercero: documentoDeclarado, nombreTercero };
+  return {
+    columnas,
+    columnaCuenta: mejor.referencia,
+    columnaDocumento: mejor.documento,
+    corregida: columnas.codigo !== cols.codigo || columnas.tercero !== cols.tercero || (columnas.nombreTercero ?? 0) !== (cols.nombreTercero ?? 0),
+  };
+}
+
+/** Copia de la hoja con la celda del tercero vacía en las filas donde repite el código de la
+ * fila (las filas de CUENTA del formato «Cuenta / Cta»). Las demás filas no se copian. */
+function sinCuentaComoTercero(hoja: GridHoja, cols: MappingSpec["columnas"]): GridHoja {
+  if (cols.tercero <= 0 || cols.tercero === cols.codigo) return hoja;
+  return {
+    ...hoja,
+    filas: hoja.filas.map((fila) => {
+      const codigo = normalizarCodigo(cell(fila, cols.codigo));
+      if (!/^\d+$/.test(codigo) || !repiteCodigo(cell(fila, cols.tercero), codigo)) return fila;
+      const copia = [...fila];
+      copia[cols.tercero - 1] = null;
+      return copia;
+    }),
+  };
+}
+
 export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params: ParamsExtraccion): ResultadoTransform {
   const excepciones: Excepcion[] = [...spec.excepciones];
   const cabecera = resolverCabecera({ ...spec }, params);
@@ -437,8 +538,8 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
     };
   }
 
-  const hoja = hojas.find((h) => h.nombre === spec.hoja) ?? hojas[0];
-  if (!hoja) {
+  const hojaArchivo = hojas.find((h) => h.nombre === spec.hoja) ?? hojas[0];
+  if (!hojaArchivo) {
     return {
       importReady: [],
       filasCrudas: [],
@@ -451,10 +552,10 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
 
   // Guardia de `primeraFilaDatos`: si el spec dejó filas de DATOS reales entre el
   // encabezado y la primera fila declarada, se amplía el rango (y se avisa).
-  const primeraAjustada = ajustarPrimeraFilaDatos(hoja, spec);
+  const primeraAjustada = ajustarPrimeraFilaDatos(hojaArchivo, spec);
   if (primeraAjustada !== spec.primeraFilaDatos) {
     excepciones.push({
-      hoja: hoja.nombre,
+      hoja: hojaArchivo.nombre,
       fila: primeraAjustada,
       campo: "primeraFilaDatos",
       valor: `F${spec.primeraFilaDatos} → F${primeraAjustada}`,
@@ -463,6 +564,28 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
     });
     spec = { ...spec, primeraFilaDatos: primeraAjustada };
   }
+
+  // Cuenta en dos columnas, una con el NIT del tercero en su detalle («Cuenta»/«Cta»).
+  const cuentaReferencia = resolverCuentaDeReferencia(spec, hojaArchivo);
+  if (cuentaReferencia) {
+    if (cuentaReferencia.corregida) {
+      const rotulo = (col: number) => texto(cell(hojaArchivo.filas[spec.filaEncabezado - 1] ?? [], col)) || `columna ${col}`;
+      excepciones.push({
+        hoja: hojaArchivo.nombre,
+        fila: null,
+        campo: "tercero",
+        valor: `código: ${rotulo(cuentaReferencia.columnaCuenta)} · tercero: ${rotulo(cuentaReferencia.columnaDocumento)}`,
+        regla: REGLA_TERCERO_EN_COLUMNA_DE_CUENTA,
+        accion: `«${rotulo(cuentaReferencia.columnaDocumento)}» trae el código en la fila de cada cuenta y el NIT en la de cada tercero, y «${rotulo(cuentaReferencia.columnaCuenta)}» repite siempre la cuenta: se leyó la cuenta de «${rotulo(cuentaReferencia.columnaCuenta)}» y el tercero de «${rotulo(cuentaReferencia.columnaDocumento)}», sin sumar los terceros a su cuenta.`,
+      });
+    }
+    spec = { ...spec, columnas: cuentaReferencia.columnas };
+  }
+
+  // La celda del tercero de la fila de cada CUENTA repite su código: se vacía para que la
+  // cuenta sea el consolidado y no un tercero de sí misma. Solo en este formato: en otros
+  // archivos un tercero con el código de la cuenta en su columna sí es un tercero.
+  const hoja = cuentaReferencia ? sinCuentaComoTercero(hojaArchivo, cuentaReferencia.columnas) : hojaArchivo;
 
   const cols = resolverColumnaNombreTercero(spec, hoja);
   const tieneColumnaTercero = cols.tercero > 0 || (cols.nombreTercero ?? 0) > 0;
@@ -1083,7 +1206,11 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
       filasExcluidas++;
       if (filaEsDetalleTercero(fila, spec, cols)) {
         filasDetalleTerceroExcluidas++;
-        capturarTercero(code, name, texto(cell(fila, cols.tercero)), { si: si ?? 0, db: db ?? 0, cr: cr ?? 0, saldo: saldo ?? 0 });
+        // Formato «Cuenta / Cta» marcado por columna («Ampliado» = U): la columna del nombre
+        // trae el del TERCERO en su fila; la cuenta se nombra por su fila marcada.
+        const nombreCuenta = cuentaReferencia ? texto(cell(hoja.filas[[...consolidadasMarcadas][0]] ?? [], cols.nombre)) : "";
+        const nombreRespaldo = nombreCuenta && !cols.nombreTercero && name && !mismoNombre(name, nombreCuenta) ? name : undefined;
+        capturarTercero(code, nombreCuenta || name, texto(cell(fila, cols.tercero)), { si: si ?? 0, db: db ?? 0, cr: cr ?? 0, saldo: saldo ?? 0 }, undefined, nombreRespaldo);
       } else filasResumenTerceroExcluidas++;
       continue;
     }
@@ -1282,6 +1409,33 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
       regla: REGLA_TERCEROS_NO_SUMAN_TOTAL_PIE,
       accion: "Se cargó la suma de los terceros; el renglón «Total» de esas cuentas trae otro valor. Revisar el archivo.",
     });
+  }
+  // Formato «Cuenta / Cta»: la fila de la cuenta manda; si sus terceros suman otra cosa (un
+  // «NIT CIERRE» o la propia empresa en GAF), se avisa con las cuentas para revisarlas.
+  if (cuentaReferencia && filasTercero.length > 0) {
+    const sumas = new Map<string, { si: number; db: number; cr: number; saldo: number }>();
+    for (const t of filasTercero) {
+      const s = sumas.get(t.codigo) ?? { si: 0, db: 0, cr: 0, saldo: 0 };
+      s.si += t.saldoInicial; s.db += t.debitos; s.cr += t.creditos; s.saldo += t.saldoFinal;
+      sumas.set(t.codigo, s);
+    }
+    const cuentaDe = new Map<string, FilaCruda>();
+    for (const f of filasCrudas) if (f.codigo && !cuentaDe.has(f.codigo)) cuentaDe.set(f.codigo, f);
+    const noSuman: string[] = [];
+    for (const [codigo, s] of sumas) {
+      const c = cuentaDe.get(codigo);
+      if (c && (Math.abs(c.saldoInicial - s.si) > 1 || Math.abs(c.debitos - s.db) > 1 || Math.abs(c.creditos - s.cr) > 1 || Math.abs(c.saldoFinal - s.saldo) > 1)) noSuman.push(codigo);
+    }
+    if (noSuman.length > 0) {
+      excepciones.push({
+        hoja: hoja.nombre,
+        fila: null,
+        campo: "tercero",
+        valor: `${noSuman.length} cuenta(s): ${noSuman.slice(0, 15).join(", ")}${noSuman.length > 15 ? "…" : ""}`,
+        regla: REGLA_TERCEROS_NO_SUMAN_CUENTA,
+        accion: "Se cargó el saldo de la fila de la cuenta; sus terceros suman otro valor. Revisar el detalle por tercero de esas cuentas en el archivo.",
+      });
+    }
   }
   if (filasDetalleBajoTotalTercero > 0) {
     excepciones.push({
@@ -1582,6 +1736,11 @@ export function detectarDetalleBajoTotalTercero(
 function esEncabezadoRepetido(fila: CeldaCruda[], encabezado: CeldaCruda[]): boolean {
   const rotulos = encabezado.map((v, i) => ({ valor: texto(v).toLocaleLowerCase("es"), i })).filter(v => v.valor);
   return rotulos.length >= 2 && rotulos.every(v => texto(fila[v.i]).toLocaleLowerCase("es") === v.valor);
+}
+
+/** La celda trae exactamente ese código (sin espacios ni puntos de formato). */
+function repiteCodigo(celda: CeldaCruda, codigo: string): boolean {
+  return codigo !== "" && texto(celda).replace(/[\s.]/g, "") === codigo;
 }
 
 function tieneIdentidadTercero(fila: CeldaCruda[], cols: MappingSpec["columnas"]): boolean {
