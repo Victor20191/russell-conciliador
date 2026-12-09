@@ -115,6 +115,24 @@ describe("cada impuesto rechaza los formularios del otro", () => {
     expect(de05.find((c) => c.clave === "otro_impuesto")).toMatchObject({ ok: false, mensaje: "El recibo es del concepto 05 (IVA): cárgalo en IVA." });
     expect(CONTROLES_QUE_RECHAZAN).toContain("otro_impuesto");
   });
+
+  it("un 490 de un concepto que no es de ningún impuesto revisado (el 82) se rechaza al importar en los tres", () => {
+    const de82 = normalizarLectura(cruda490({ concepto: "82" }));
+    expect(controlesLectura(de82, RETENCION).find((c) => c.clave === "concepto_ajeno")).toMatchObject({
+      ok: false,
+      bloquea: true,
+      mensaje: "El recibo es del concepto 82, que no es de Retención en la fuente (se espera 61, 62 o 63).",
+    });
+    expect(controlesLectura(de82, IVA_BIMESTRAL).find((c) => c.clave === "concepto_ajeno")?.mensaje).toBe("El recibo es del concepto 82, que no es de IVA (se espera 05, 57 o 58).");
+    expect(fallan(de82, { ...RETENCION, impuesto: "RST" as const, periodicidad: "Bimestral" })).toContain("concepto_ajeno");
+    expect(CONTROLES_QUE_RECHAZAN).toContain("concepto_ajeno");
+  });
+
+  it("un concepto propio de otra periodicidad o un concepto sin leer no se rechazan: se corrigen al revisar", () => {
+    expect(fallan(normalizarLectura(cruda490({ concepto: "57" })), IVA_BIMESTRAL)).toEqual(["concepto"]);
+    expect(fallan(normalizarLectura(cruda490({ concepto: "" })), IVA_BIMESTRAL)).toEqual(["concepto"]);
+    expect(CONTROLES_QUE_RECHAZAN).not.toContain("concepto");
+  });
 });
 
 describe("recibo 490 de IVA", () => {

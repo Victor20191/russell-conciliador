@@ -289,7 +289,7 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "PDF de hasta 10 MB o imagen de hasta 5 MB. Una foto HEIC del iPhone se rechaza: hay que guardarla como JPG o PNG.",
-            "Se rechaza un formulario de otro cliente u otro año, uno ya cargado, uno al que no se le lee el número o el período, o uno de otro impuesto: de IVA (un 300, o un 490 de los conceptos 05, 57 o 58) o del anticipo del Régimen Simple (un 2593, o un 490 del concepto 27).",
+            "Se rechaza un formulario de otro cliente u otro año, uno ya cargado, uno al que no se le lee el número o el período, o uno de otro impuesto: de IVA (un 300, o un 490 de los conceptos 05, 57 o 58) o del anticipo del Régimen Simple (un 2593, o un 490 del concepto 27). También se rechaza un 490 de cualquier otro concepto (por ejemplo, el 82): solo se cargan los de los conceptos 61, 62 y 63.",
             "La revisión no está en firme.",
           ],
           fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "importarFormularioDian" },
@@ -720,7 +720,7 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
               regla: REGLAS.cargarImpuestos,
               condiciones: [
                 "PDF de hasta 10 MB o imagen de hasta 5 MB. Una foto HEIC del iPhone se rechaza: hay que guardarla como JPG o PNG.",
-                "Se rechaza un formulario de otro cliente u otro año, uno ya cargado, uno al que no se le lee el número o el período, o uno de otro impuesto: de Retención en la fuente (un 350, o un 490 de los conceptos 61, 62 o 63) o del anticipo del Régimen Simple (un 2593, o un 490 del concepto 27).",
+                "Se rechaza un formulario de otro cliente u otro año, uno ya cargado, uno al que no se le lee el número o el período, o uno de otro impuesto: de Retención en la fuente (un 350, o un 490 de los conceptos 61, 62 o 63) o del anticipo del Régimen Simple (un 2593, o un 490 del concepto 27). También se rechaza un 490 de cualquier otro concepto (por ejemplo, el 82): solo se cargan los de los conceptos 05, 57 y 58.",
                 "La revisión no está en firme.",
               ],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "importarFormularioDian" },
@@ -1137,7 +1137,7 @@ export const FICHA_RST_REVISION: FichaAyuda = {
               regla: REGLAS.cargarImpuestos,
               condiciones: [
                 "PDF de hasta 10 MB o imagen de hasta 5 MB. Una foto HEIC del iPhone se rechaza: hay que guardarla como JPG o PNG.",
-                "Se rechaza un formulario de otro cliente u otro año, uno ya cargado, uno al que no se le lee el número o el bimestre, o uno de otro impuesto: un 350 o un 300, o un 490 de otros conceptos (61, 62, 63, 05, 57 o 58).",
+                "Se rechaza un formulario de otro cliente u otro año, uno ya cargado, uno al que no se le lee el número o el bimestre, o uno de otro impuesto: un 350 o un 300, o un 490 de cualquier concepto que no sea el 27 (61, 62, 63, 05, 57, 58, 82 u otro).",
                 "La revisión no está en firme.",
               ],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "importarFormularioDian" },

@@ -85,8 +85,10 @@ describe("controles de la lectura", () => {
     });
     expect(pago).toMatchObject({ formulario: "490", concepto: "61", numeroPagado: "3510673398173", fechaSello: "2026-03-20" });
     expect(controlesLectura(pago, CTX).filter((c) => !c.ok)).toEqual([]);
-    const sinConcepto = { ...pago, concepto: "64" };
+    const sinConcepto = { ...pago, concepto: null };
     expect(controlesLectura(sinConcepto, CTX).find((c) => c.clave === "concepto")?.ok).toBe(false);
+    const ajeno = { ...pago, concepto: "64" };
+    expect(controlesLectura(ajeno, CTX).find((c) => c.clave === "concepto_ajeno")).toMatchObject({ ok: false, bloquea: true });
   });
 
   it("deja constancia de los renglones corregidos a mano", () => {

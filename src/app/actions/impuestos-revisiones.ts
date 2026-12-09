@@ -207,7 +207,8 @@ const filasRenglones = (valores: Record<number, number>) => Object.entries(valor
  * Importa UN archivo (la pantalla los manda de a uno): el PDF de la DIAN o una imagen (JPG, PNG,
  * WEBP o GIF) del formulario. Guarda el original, lo lee con IA,
  * lo controla y lo deja «por confirmar». Rechaza (sin guardar) un formulario de otro cliente u
- * otro año, uno ya cargado o uno al que no se le pudo leer el número o el período.
+ * otro año, uno ya cargado, uno al que no se le pudo leer el número o el período, o uno de otro
+ * impuesto o un 490 de un concepto que no es de la revisión (`CONTROLES_QUE_RECHAZAN`).
  */
 export async function importarFormularioDian(formData: FormData): Promise<ResultadoImportacion> {
   const revisionId = Number(formData.get("revisionId"));

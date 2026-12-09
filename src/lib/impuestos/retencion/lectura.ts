@@ -360,6 +360,10 @@ export function controlesLectura(l: LecturaFormulario, ctx: ContextoLectura): Co
     const deOtro = impuestoDelConcepto(l.concepto);
     if (deOtro && deOtro.clave !== impuesto.clave) {
       agregar("otro_impuesto", false, `El recibo es del concepto ${concepto} (${deOtro.nombre}): cárgalo en ${deOtro.nombre}.`);
+    } else if (concepto && !deOtro) {
+      // Un concepto que no paga ninguno de los impuestos que se revisan (p. ej. el 82): no es de esta revisión.
+      const todos = impuesto.conceptosPago.map((c) => c.concepto);
+      agregar("concepto_ajeno", false, `El recibo es del concepto ${concepto}, que no es de ${impuesto.nombre} (se espera ${listaConY(todos)}).`);
     } else {
       agregar(
         "concepto",
@@ -382,9 +386,14 @@ export function controlesLectura(l: LecturaFormulario, ctx: ContextoLectura): Co
 
 /**
  * Controles que hacen rechazar un PDF al importarlo, sin guardarlo: no se sabe qué formulario es, de
- * quién, de qué año o período, o es de otro impuesto.
+ * quién, de qué año o período, o es de otro impuesto (o un 490 de un concepto que no se revisa).
  */
-export const CONTROLES_QUE_RECHAZAN = ["formulario", "otro_impuesto", "numero", "nit", "anio", "periodo"] as const;
+export const CONTROLES_QUE_RECHAZAN = ["formulario", "otro_impuesto", "concepto_ajeno", "numero", "nit", "anio", "periodo"] as const;
+
+/** «61», «61 o 62», «61, 62 o 63». */
+function listaConY(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} o ${items[items.length - 1]}`;
+}
 
 /** ¿Hay que volver a leer con el modelo más capaz? Cuando falla un control que bloquea. */
 export function lecturaConErrores(controles: readonly ControlLectura[]): boolean {
