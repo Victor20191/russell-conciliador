@@ -1,6 +1,6 @@
 import { calcularTotal } from "../formularios/definicion";
 import { impuestoPorClave, renglonSanciones, RETENCION, type ClaveImpuesto } from "../impuestos-dian";
-import type { MarcaCruceRetencion } from "./cruce";
+import { alPeso, explicarFila, marcasPorFila, type MarcaGuardada, type MarcasFila } from "./marcas";
 import { claveMarcaPeriodo } from "./oportunidad";
 import { recibosSin350, valoresAPagar, type PeriodoRevision, type ReciboDeOtro350 } from "./periodos-revision";
 
@@ -62,8 +62,7 @@ export type FilaPagos = {
   /** RST: los valores a pagar del 2593 que suman lo declarado (76 ICA, 77 anticipo, 78 consumo, 79 IVA). */
   componentes?: ComponentePago[];
   requiereMarca: boolean;
-  marca: (MarcaCruceRetencion & { vigente: boolean }) | null;
-};
+} & MarcasFila;
 
 export type ComponentePago = { renglon: number; valor: number };
 
@@ -90,7 +89,7 @@ export const alertaRecibosSin350 = (numeros: readonly string[], codigo = "350") 
 const centavos = (n: number) => Math.round(n * 100);
 const sumar = (valores: readonly number[]) => valores.reduce((s, v) => s + centavos(v), 0) / 100;
 
-export function pagosRevision(e: { impuesto?: ClaveImpuesto; anio: number; periodos: readonly PeriodoRevision[]; marcas: readonly (MarcaCruceRetencion & { clave: string })[] }): ResultadoPagos {
+export function pagosRevision(e: { impuesto?: ClaveImpuesto; anio: number; periodos: readonly PeriodoRevision[]; marcas: readonly MarcaGuardada[] }): ResultadoPagos {
   const impuesto = impuestoPorClave(e.impuesto) ?? RETENCION;
   const def = impuesto.declaracion;
   const { impuesto: rImpuesto, total: rTotal } = impuesto.renglones;
@@ -98,10 +97,11 @@ export function pagosRevision(e: { impuesto?: ClaveImpuesto; anio: number; perio
   // Sin renglón de sanciones (el 2593), la sanción pagada no se compara: se muestra aparte.
   const conSanciones = rSanciones != null;
   const componentesPago = impuesto.componentesPago?.map((c) => c.renglon) ?? null;
-  const marcas = new Map(e.marcas.map((m) => [m.clave, m]));
+  // Las del mes y las de otro mes que también lo explican; al peso, como se compara el pago.
+  const marcas = marcasPorFila(e.marcas.filter((m) => m.clave.startsWith("pago:")));
   const filas = e.periodos.map((p): FilaPagos => {
     const clave = claveMarcaPeriodo("pago", e.anio, p.periodo);
-    const marcaGuardada = marcas.get(clave);
+    const delMes = marcas.get(clave) ?? [];
     const vigente = p.cadena.vigente;
     if (!vigente) {
       // Sin 350 no hay nada declarado: si hay 490 confirmados, lo que pagaron es toda la diferencia y exige marca.
@@ -115,7 +115,7 @@ export function pagosRevision(e: { impuesto?: ClaveImpuesto; anio: number; perio
         retenciones: 0, sanciones: 0, totalDeclarado: 0, impuestoPagado, sancionPagada, intereses: sumar(p.pagos.map((x) => x.intereses)), totalPagado,
         diferencia: totalPagado, desglose: [], recibosSin350: sin350, requiereMarca,
         ...(componentesPago ? { componentes: componentesPago.map((renglon) => ({ renglon, valor: 0 })) } : {}),
-        marca: marcaGuardada ? { ...marcaGuardada, vigente: requiereMarca && centavos(marcaGuardada.diferencia) === centavos(totalPagado) } : null,
+        ...explicarFila(totalPagado, delMes, alPeso),
       };
     }
     // Los totales se recalculan con la definición del formulario, como en las vistas. En RST, los valores
@@ -145,7 +145,7 @@ export function pagosRevision(e: { impuesto?: ClaveImpuesto; anio: number; perio
       impuestoPagado, sancionPagada, intereses, totalPagado: conSanciones ? sumar([impuestoPagado, sancionPagada]) : impuestoPagado, diferencia,
       desglose, recibosDeOtro350, requiereMarca,
       ...(componentesPago ? { componentes: componentesPago.map((renglon) => ({ renglon, valor: valores.get(renglon) ?? 0 })) } : {}),
-      marca: marcaGuardada ? { ...marcaGuardada, vigente: centavos(marcaGuardada.diferencia) === centavos(diferencia) } : null,
+      ...explicarFila(diferencia, delMes, alPeso),
     };
   });
   const total = (k: keyof ResultadoPagos["total"]) => sumar(filas.map((f) => f[k]));
@@ -158,6 +158,6 @@ export function pagosRevision(e: { impuesto?: ClaveImpuesto; anio: number; perio
     ...(componentesPago
       ? { totalComponentes: componentesPago.map((renglon) => ({ renglon, valor: sumar(filas.map((f) => f.componentes?.find((c) => c.renglon === renglon)?.valor ?? 0)) })) }
       : {}),
-    pendientesMarca: filas.filter((f) => f.requiereMarca && !f.marca?.vigente).length,
+    pendientesMarca: filas.filter((f) => f.requiereMarca && !f.explicada).length,
   };
 }

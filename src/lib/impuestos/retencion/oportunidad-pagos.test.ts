@@ -195,8 +195,8 @@ describe("oportunidad, pagos efectuados y cierre (casos del levantamiento, corte
       expect(pendientes[0]).toMatchObject({ tipo: "pagos" });
       expect(pendientes[0].texto).toMatch(/^Período 3: el mes no tiene 350 y tiene un recibo 490 por \$ 129.528.000 sin marca\.$/);
       expect(pendientesDeMarzo(causal, [marcar("pago:2026-03", 129_528_000)])).toEqual([]);
-      // Si cambian los recibos, la marca queda desactualizada.
-      expect(pendientesDeMarzo(causal, [marcar("pago:2026-03", 1)])[0].texto).toMatch(/con la marca desactualizada\.$/);
+      // Si cambian los recibos, la marca ya no explica todo: se dice cuánto falta.
+      expect(pendientesDeMarzo(causal, [marcar("pago:2026-03", 1)])[0].texto).toMatch(/con \$ 129\.527\.999 sin explicar con sus marcas\.$/);
     });
 
     it("un mes sin 350 y sin recibos no pide marca", () => {
@@ -208,10 +208,22 @@ describe("oportunidad, pagos efectuados y cierre (casos del levantamiento, corte
     });
   });
 
+  it("varias marcas explican un mes de pagos al peso, y una de otro mes también lo explica", () => {
+    const base = marcar("pago:2026-02", -2_556_000);
+    const dos = pagosRevision({ anio: 2026, periodos, marcas: [{ ...base, monto: -2_000_000 }, { ...base, numero: 2, monto: -556_000 }] }).filas[1];
+    expect(dos).toMatchObject({ explicado: -2_556_000, porExplicar: 0, explicada: true });
+    // Al peso: faltando un peso, no queda explicado.
+    expect(pagosRevision({ anio: 2026, periodos, marcas: [{ ...base, monto: -2_555_999 }] }).filas[1]).toMatchObject({ porExplicar: -1, explicada: false });
+    const deEnero = { ...marcar("pago:2026-01", 6_786_000), numero: 3, compartidaEn: [{ clave: "pago:2026-02", monto: -2_556_000, diferencia: -2_556_000 }] };
+    const r = pagosRevision({ anio: 2026, periodos, marcas: [deEnero] });
+    expect(r.filas[0]).toMatchObject({ explicada: true });
+    expect(r.filas[1]).toMatchObject({ explicada: true, marcas: [{ numero: 3, compartidaDe: "pago:2026-01" }] });
+  });
+
   it("una marca de pago vale mientras la diferencia sea la misma", () => {
     const marca = marcar("pago:2026-02", -2_556_000);
-    expect(pagosRevision({ anio: 2026, periodos, marcas: [marca] }).filas[1].marca?.vigente).toBe(true);
-    expect(pagosRevision({ anio: 2026, periodos, marcas: [{ ...marca, diferencia: 1 }] }).filas[1].marca?.vigente).toBe(false);
+    expect(pagosRevision({ anio: 2026, periodos, marcas: [marca] }).filas[1].explicada).toBe(true);
+    expect(pagosRevision({ anio: 2026, periodos, marcas: [{ ...marca, diferencia: 1 }] }).filas[1].explicada).toBe(false);
   });
 
   it("cierre: pide el 350 original de enero, el cruce y las marcas de pagos; la marca de oportunidad no reemplaza el original", () => {
@@ -264,7 +276,7 @@ describe("oportunidad, pagos efectuados y cierre (casos del levantamiento, corte
     expect(conMarca.avisos).toContain("Cruce contable: saldos restados de NITs con saldo inicial a enero (1 tercero en 1 cuenta): se resta el saldo inicial del saldo final, por $ 100.000 (marca 1).");
 
     const desactualizada = evaluar(conMarcaSaldoInicial(cruce, [marcar(CLAVE_MARCA_SALDO_INICIAL, 90_000)]));
-    expect(desactualizada.pendientes.find((p) => p.tipo === "saldo_inicial")?.texto).toMatch(/con la marca desactualizada\.$/);
+    expect(desactualizada.pendientes.find((p) => p.tipo === "saldo_inicial")?.texto).toMatch(/con \$ 10\.000 sin explicar con sus marcas\.$/);
 
     const evAntigua = evaluar({ ...cruce, resultado: { ...resultado, saldoInicial: undefined } });
     expect(evAntigua.avisos.some((a) => a.includes("saldo inicial"))).toBe(false);
@@ -284,7 +296,7 @@ describe("oportunidad, pagos efectuados y cierre (casos del levantamiento, corte
       resultado: cruceRetencion({ periodos, mapeo: MAPEO_F350_FABRICA, sinRestaDian: new Set(), tercerosDian: [], nombresRussell: new Map(), filasContables, inicioEnero: true, restarSaldoInicial: restar, umbral: 1e12, marcas: [] }),
     });
     const detalle = detalleSaldoInicialRestado(conMarcaSaldoInicial(cruceCon(true), [marcar(CLAVE_MARCA_SALDO_INICIAL, 70_000)]));
-    expect(detalle).toMatchObject({ terceros: 2, cuentas: 2, total: 70_000, marca: { numero: 1, vigente: true } });
+    expect(detalle).toMatchObject({ terceros: 2, cuentas: 2, total: 70_000, marcas: { explicada: true, porExplicar: 0, marcas: [{ numero: 1, monto: 70_000 }] } });
     // Ordenado por tercero; el que no trae saldo inicial no aparece.
     expect(detalle!.filas.map((f) => [f.nombre, f.cuentaCliente, f.cuentaRussell, f.saldoInicial, f.saldoFinal, f.restado])).toEqual([
       ["Alfa S.A.S.", "23651501", "236515", 20_000, 20_000, 20_000],

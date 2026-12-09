@@ -6,11 +6,11 @@ import { Icon } from "@/components/icons";
 import { AvisoMarcas, avisoDesdeFilas, IconoDiferencia } from "@/components/diferencias";
 import { BotonPantallaCompleta, CLASE_TARJETA, claseScrollTabla, propsRegionPantallaCompleta, usePantallaCompletaTabla } from "@/components/tabla-pantalla-completa";
 import { chevronDivulgacion } from "@/lib/ui/chevron-divulgacion";
-import { fmt, fmtContable, fmtDateTime } from "@/lib/format";
+import { fmt, fmtContable } from "@/lib/format";
 import { SelectorBalanceCruce } from "@/components/selector-balance-cruce";
 import { escogerBalanceImpuesto } from "@/app/actions/impuestos-revisiones";
 import { NOMBRE_SIN_TERCERO } from "@/lib/balance/movimientos-tercero-constantes";
-import { CeldaMarca, MarcaModal, SoportesDeMarca } from "./marca-modal";
+import { CeldaMarcas, compartiblesPara, MarcaModal, ObservacionesDeMarcas, type FilaConMarcas } from "./marca-modal";
 import { ConmutadorCeros } from "./vistas-revision";
 import type { ImpuestoDian } from "@/lib/impuestos/impuestos-dian";
 import { etiquetaPeriodo } from "@/lib/impuestos/periodicidad";
@@ -37,7 +37,6 @@ import {
 // saldo final de las cuentas del cliente homologadas a cada cuenta Russell, con los terceros que lo
 // sustentan al desplegar (en IVA, los ingresos van por el saldo de la cuenta, sin terceros).
 
-const BOTON_SECUNDARIO = "rounded-md border border-ink-200 px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
 const NUM = "px-3 py-1.5 text-right tabular-nums whitespace-nowrap";
 const COLUMNAS = 8;
 // La tabla del cruce va por bloques, con el aspecto de las tablas de los módulos: lo declarado (renglones y
@@ -87,7 +86,8 @@ export function CruceRevision({ cruce, revisionId, puedeEditar, enConstruccion =
   enConstruccion?: boolean;
 }) {
   const [abiertas, setAbiertas] = useState<ReadonlySet<string>>(new Set());
-  const [marcando, setMarcando] = useState<string | null>(null);
+  // La fila que se marca y, al editar, el número de la marca (null: una marca nueva).
+  const [marcando, setMarcando] = useState<{ clave: string; numero: number | null } | null>(null);
   const [ocultarCeros, setOcultarCeros] = useState(false);
   const { pantallaCompleta, alternar: alternarPantalla } = usePantallaCompletaTabla();
   // Varios balances cerrados del corte: la lista para escoger contra cuál se concilia.
@@ -142,8 +142,11 @@ export function CruceRevision({ cruce, revisionId, puedeEditar, enConstruccion =
   const saldoInicial = resultado.saldoInicial ?? null;
   const filas = resultado.grupos.flatMap((g) => g.filas);
   const grupos = ocultarCeros ? gruposCruceConValores(resultado.grupos) : resultado.grupos;
-  const filaMarcando = filas.find((f) => f.clave === marcando) ?? null;
-  const conMarca = filas.filter((f) => f.marca).sort((a, b) => a.marca!.numero - b.marca!.numero);
+  const filaMarcando = filas.find((f) => f.clave === marcando?.clave) ?? null;
+  const marcaEditada = filaMarcando?.marcas.find((m) => m.numero === marcando?.numero && !m.compartidaDe) ?? null;
+  // Las filas como las leen las marcas: su cifra es la diferencia.
+  const filasConMarcas: FilaConMarcas[] = filas.map((f) => ({ clave: f.clave, titulo: etiquetaFilaCruce(f), cifra: f.diferencia, marcas: f }));
+  const conMarcasDe = (f: FilaCruce) => filasConMarcas.find((x) => x.clave === f.clave)!;
   const alternar = (clave: string) => setAbiertas((prev) => alternarEnConjunto(prev, clave));
 
   return (
@@ -207,7 +210,7 @@ export function CruceRevision({ cruce, revisionId, puedeEditar, enConstruccion =
                 </tr>
                 {g.filas.map((f) => (
                   <Fragment key={f.clave}>
-                    <FilaTabla fila={f} abierta={abiertas.has(f.clave)} onAlternar={() => alternar(f.clave)} puedeEditar={puedeEditar} onMarcar={() => setMarcando(f.clave)} />
+                    <FilaTabla fila={f} abierta={abiertas.has(f.clave)} onAlternar={() => alternar(f.clave)} puedeEditar={puedeEditar} onMarcar={() => setMarcando({ clave: f.clave, numero: null })} />
                     {abiertas.has(f.clave) && (
                       <tr className="border-b border-ink-100 bg-ink-50/40">
                         <td colSpan={COLUMNAS} className="border-l-2 border-ink-300 px-4 py-3">
@@ -232,16 +235,24 @@ export function CruceRevision({ cruce, revisionId, puedeEditar, enConstruccion =
 
       {(resultado.fueraDeRetencion?.length ?? 0) > 0 && <FueraDeRetencion filas={resultado.fueraDeRetencion ?? []} impuesto={impuesto} />}
 
-      <Observaciones filas={conMarca} puedeEditar={puedeEditar} onEditar={setMarcando} />
+      <ObservacionesDeMarcas
+        revisionId={revisionId}
+        titulo="marcas del cruce"
+        filas={filasConMarcas}
+        puedeEditar={puedeEditar}
+        onEditar={(clave, numero) => setMarcando({ clave, numero })}
+        vacio="Sin marcas todavía. Pon una marca a una diferencia de la tabla y su detalle aparecerá aquí."
+      />
 
       {filaMarcando && (
         <MarcaModal
-          key={filaMarcando.clave}
+          key={`${filaMarcando.clave}|${marcaEditada?.numero ?? "nueva"}`}
           revisionId={revisionId}
           clave={filaMarcando.clave}
           titulo={etiquetaFilaCruce(filaMarcando)}
-          marca={filaMarcando.marca}
-          diferencia={filaMarcando.diferencia}
+          marca={marcaEditada}
+          monto={{ cifra: filaMarcando.diferencia, fila: filaMarcando }}
+          compartibles={marcaEditada ? [] : compartiblesPara(filasConMarcas, conMarcasDe(filaMarcando))}
           placeholder="Ej.: redondeo de la DIAN a miles en cada renglón de los meses del corte."
           resumen={
             <>
@@ -332,15 +343,7 @@ function FilaTabla({ fila, abierta, onAlternar, puedeEditar, onMarcar }: { fila:
       <td className={`${NUM} ${BORDE_RESULTADO} ${FONDO_RESULTADO} font-semibold ${fila.nivel === "alerta" ? "text-warn-700" : fila.nivel === "informativa" ? "text-info-700" : "text-ok-700"}`}>{fmtContable(fila.diferencia)}</td>
       <td className={`${FONDO_RESULTADO} px-3 py-1.5`}><EstadoFila fila={fila} /></td>
       <td className={`${BORDE_RESULTADO} px-3 py-1.5 text-center`}>
-        <CeldaMarca
-          marca={fila.marca}
-          requiereMarca={fila.requiereMarca}
-          admiteMarca={fila.diferencia !== 0}
-          puedeEditar={puedeEditar}
-          ancla={`marca-retencion-${fila.marca?.numero ?? ""}`}
-          tituloDesactualizada={fila.marca ? `Marca ${fila.marca.numero} · la diferencia era ${fmtContable(fila.marca.diferencia)} cuando se escribió y hoy es ${fmtContable(fila.diferencia)}` : undefined}
-          onMarcar={onMarcar}
-        />
+        <CeldaMarcas fila={fila} cifra={fila.diferencia} requiereMarca={fila.requiereMarca} admiteMarca={fila.diferencia !== 0} puedeEditar={puedeEditar} onAgregar={onMarcar} />
       </td>
     </tr>
   );
@@ -401,7 +404,8 @@ function TituloDetalle({ titulo, detalle, cuentaRussell }: { titulo: string; det
 function DetalleFila({ fila, codigo, inicioEnero, ocultos, deMovimientos = false }: { fila: FilaCruce; codigo: string; inicioEnero: boolean; ocultos: ResultadoCrucePantalla["tercerosOcultos"]; deMovimientos?: boolean }) {
   const cuentasRussell = cuentasDeFilaCruce(fila);
   const [cuentasAbiertas, setCuentasAbiertas] = useState<ReadonlySet<string>>(new Set());
-  const hayAvisos = fila.saldoInicial || fila.posiblesDian.length > 0 || (fila.marca && !fila.marca.vigente);
+  const faltaExplicar = fila.marcas.length > 0 && !fila.explicada;
+  const hayAvisos = fila.saldoInicial || fila.posiblesDian.length > 0 || faltaExplicar;
   return (
     <div className="flex flex-col gap-4 text-[12px]">
       <section>
@@ -561,8 +565,10 @@ function DetalleFila({ fila, codigo, inicioEnero, ocultos, deMovimientos = false
           {fila.posiblesDian.length > 0 && (
             <p>Sin NIT pero con nombre de la DIAN: {fila.posiblesDian.join(", ")}. No se resta sola; si es un pago, revisa el tercero en el balance.</p>
           )}
-          {fila.marca && !fila.marca.vigente && (
-            <p>La marca {fila.marca.numero} se escribió con una diferencia de {fmtContable(fila.marca.diferencia)} y hoy es {fmtContable(fila.diferencia)}: revísala.</p>
+          {faltaExplicar && (
+            <p>
+              {fila.marcas.length === 1 ? `La marca ${fila.marcas[0].numero} explica` : `Las marcas ${fila.marcas.map((m) => m.numero).join(", ")} explican`} {fmtContable(fila.explicado)} de {fmtContable(fila.diferencia)}: faltan {fmtContable(fila.porExplicar)} por explicar. Revisa sus montos o agrega otra marca.
+            </p>
           )}
         </div>
       )}
@@ -760,38 +766,3 @@ function FueraDeRetencion({ filas, impuesto }: { filas: CuentaFueraDeRetencion[]
   );
 }
 
-function Observaciones({ filas, puedeEditar, onEditar }: { filas: FilaCruce[]; puedeEditar: boolean; onEditar: (clave: string) => void }) {
-  return (
-    <Card className="p-0">
-      <div className="border-b border-ink-100 px-3 py-2">
-        <h3 className="text-[12.5px] font-semibold text-navy-800">Observaciones · marcas del cruce</h3>
-      </div>
-      {filas.length === 0 ? (
-        <p className="px-3 py-5 text-center text-[12px] text-ink-400">Sin marcas todavía. Pon una marca a una diferencia de la tabla y su detalle aparecerá aquí.</p>
-      ) : (
-        <ul className="divide-y divide-ink-100">
-          {filas.map((f) => {
-            const m = f.marca!;
-            return (
-              <li key={f.clave} id={`marca-retencion-${m.numero}`} className="flex flex-col gap-0.5 px-3 py-2 text-[12px]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full border px-1 text-[11.5px] font-bold tabular-nums ${m.vigente ? "border-navy-700 text-navy-700" : "border-warn-500 bg-warn-100 text-warn-700"}`}>{m.numero}</span>
-                  <span className="font-semibold text-ink-800">{etiquetaFilaCruce(f)}</span>
-                  <span className="tabular-nums text-ink-500">diferencia {fmtContable(m.diferencia)}</span>
-                  {!m.vigente && <Chip label={`Desactualizada · hoy ${fmtContable(f.diferencia)}`} tone="warn" />}
-                  {puedeEditar && <button type="button" onClick={() => onEditar(f.clave)} className={`ml-auto ${BOTON_SECUNDARIO}`}>Editar</button>}
-                </div>
-                <p className="whitespace-pre-line text-ink-700">{m.nota}</p>
-                <SoportesDeMarca marca={m} />
-                <p className="text-[11px] text-ink-400">
-                  {m.referenciaAnexo ? `Ref. ${m.referenciaAnexo} · ` : ""}
-                  {m.marcadoPor ?? "—"} · {fmtDateTime(m.marcadoEn)}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Card>
-  );
-}

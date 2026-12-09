@@ -3,7 +3,7 @@ import { claveCuentasMapeo, cuentasDeMapeo, esTerceroDian, pareceNombreDian, ren
 import { impuestoPorClave, RETENCION, type ClaveImpuesto, type ImpuestoDian } from "../impuestos-dian";
 import { NOMBRE_SIN_TERCERO } from "@/lib/balance/movimientos-tercero-constantes";
 import type { EleccionBalanceVista } from "@/lib/modulos/compuerta-cruce";
-import type { AdjuntoMarca } from "@/lib/modulos/marcas-cruce";
+import { alPeso, bajoUmbral, explicarFila, marcasPorFila, SIN_MARCAS, type MarcaGuardada, type MarcasFila } from "./marcas";
 import type { PeriodoRevision } from "./periodos-revision";
 import { controlPorPagar, type ControlPorPagar, type FilaCuentaPorPagar } from "./por-pagar";
 
@@ -75,17 +75,7 @@ export type CuentaClienteCruce = { cuenta: string; nombre: string; saldo: number
 
 export type ConceptoCruce = { concepto: string; etiqueta: string; renglones: number[]; signo: "+" | "-"; declarado: number };
 
-export type MarcaCruceRetencion = {
-  numero: number;
-  nota: string;
-  referenciaAnexo: string | null;
-  /** Diferencia de la fila cuando se marcó. */
-  diferencia: number;
-  marcadoPor: string | null;
-  marcadoEn: string;
-  /** Soportes adjuntos (imagen, PDF, Excel o CSV). Las copias congeladas anteriores no los traen. */
-  soportes?: AdjuntoMarca[];
-};
+export type { MarcaCruceRetencion } from "./marcas";
 
 export type FilaCruce = {
   /** Llave estable de la fila (la de la marca): la cuenta Russell, varias unidas con «+», o `sin_cuenta:<concepto>`. */
@@ -110,8 +100,7 @@ export type FilaCruce = {
   cuentasCliente: CuentaClienteCruce[];
   saldoInicial: { terceros: number; monto: number; restado?: boolean } | null;
   posiblesDian: string[];
-  marca: (MarcaCruceRetencion & { vigente: boolean }) | null;
-};
+} & MarcasFila;
 
 export type SubtotalCruce = { declarado: number; contable: number; diferencia: number };
 
@@ -129,10 +118,10 @@ export type ResultadoCruce = {
   fueraDelMapeo: { cuentaRussell: string; cuentas: string[]; saldo: number }[];
   /** Cuentas del cliente en 2365/2367 homologadas fuera de esos grupos: el cruce no las lee. Las copias antiguas no lo traen. */
   fueraDeRetencion?: CuentaFueraDeRetencion[];
-  /** Filas que exigen marca y no la tienen (o la tienen desactualizada). */
+  /** Filas que exigen marca y no la tienen (o a sus marcas les falta por explicar). */
   pendientesMarca: number;
-  /** Marca de lo restado como saldo inicial (se pone en Novedades; guarda el total). Las copias antiguas no la traen. */
-  marcaSaldoInicial?: (MarcaCruceRetencion & { vigente: boolean }) | null;
+  /** Marcas de lo restado como saldo inicial (se ponen en Novedades; explican el total). Las copias antiguas no las traen. */
+  marcasSaldoInicial?: MarcasFila | null;
   /** Los controles por pagar del impuesto (RST: consumo, IVA e ICA); no suman ni exigen marca. Los otros impuestos y las copias antiguas no los traen. */
   controlesPorPagar?: ControlPorPagar[];
   /** Antes de la lista (21/Nov/2026) había un solo control, el del impuesto al consumo. Ver `controlesPorPagarDe`. */
@@ -165,7 +154,8 @@ export type DetalleSaldoInicialRestado = {
   terceros: number;
   cuentas: number;
   total: number;
-  marca: (MarcaCruceRetencion & { vigente: boolean }) | null;
+  /** Las marcas que explican el total restado. */
+  marcas: MarcasFila;
 };
 
 /** Una cuenta del cliente en 2365/2367 que quedó fuera de retención, con el saldo en positivo como el resto del cruce. */
@@ -200,7 +190,7 @@ export type EntradaCruce = {
   /** Restar el saldo inicial de los NITs que lo traen (el servidor lo pide siempre); sin `inicioEnero` no resta nada. */
   restarSaldoInicial: boolean;
   umbral: number;
-  marcas: readonly (MarcaCruceRetencion & { clave: string })[];
+  marcas: readonly MarcaGuardada[];
   /** Las cuentas de los controles por pagar (`cruce.controlesPorPagar`), por cuenta: saldo final con débito positivo. */
   filasPorPagar?: readonly FilaCuentaPorPagar[];
   /** AAAA-MM-DD: el último día del balance del corte. Sin ella no se calcula el control por pagar. */
@@ -275,7 +265,7 @@ export function cruceRetencion(e: EntradaCruce): ResultadoCruce {
     return debito * 2 > cuentas.length ? 1 : -1;
   };
   const signoFila = new Map<string, 1 | -1>();
-  const marcas = new Map(e.marcas.map((m) => [m.clave, m]));
+  const marcas = marcasPorFila(e.marcas);
   const filas = new Map<string, FilaCruce>();
   // Cada cuenta Russell del mapeo, a la fila que la reúne.
   const filaDeCuenta = new Map<string, string>();
@@ -294,7 +284,7 @@ export function cruceRetencion(e: EntradaCruce): ResultadoCruce {
         signoSubtotal: signoEnSubtotal && m.signo === "-" ? -1 : 1,
         conceptos: [], declarado: 0, contable: 0, diferencia: 0, nivel: "cero", requiereMarca: false,
         restaDian: cuentas.some((c) => !e.sinRestaDian.has(c)), dianRestado: 0,
-        cuentasCliente: [], saldoInicial: null, posiblesDian: [], marca: null,
+        cuentasCliente: [], saldoInicial: null, posiblesDian: [], ...SIN_MARCAS,
       };
       filas.set(clave, fila);
       signoFila.set(clave, signoDeCuentas(cuentas));
@@ -365,8 +355,7 @@ export function cruceRetencion(e: EntradaCruce): ResultadoCruce {
     fila.diferencia = sumar([fila.declarado, -fila.contable]);
     fila.nivel = nivelDiferencia(fila.diferencia, { descuadre: e.umbral });
     fila.requiereMarca = fila.nivel === "alerta";
-    const marca = marcas.get(fila.clave);
-    if (marca) fila.marca = { ...marca, vigente: centavos(marca.diferencia) === centavos(fila.diferencia) };
+    Object.assign(fila, explicarFila(fila.diferencia, marcas.get(fila.clave) ?? [], bajoUmbral(e.umbral)));
   }
 
   // Las secciones en el orden del descriptor (en IVA, los ingresos al final).
@@ -396,7 +385,7 @@ export function cruceRetencion(e: EntradaCruce): ResultadoCruce {
       .map(([cuentaRussell, f]) => ({ cuentaRussell, cuentas: [...f.cuentas].sort(), saldo: f.saldo }))
       .sort((a, b) => a.cuentaRussell.localeCompare(b.cuentaRussell)),
     fueraDeRetencion: cuentasFueraDeRetencion(e.filasFueraDeRetencion ?? [], e.nombresFueraDeRetencion, impuesto.cruce.prefijosCliente),
-    pendientesMarca: todas.filter((f) => f.requiereMarca && !f.marca?.vigente).length,
+    pendientesMarca: todas.filter((f) => f.requiereMarca && !f.explicada).length,
   };
 }
 
@@ -421,21 +410,22 @@ function resumenSaldoInicial(filas: readonly FilaCruce[], restado: boolean): Res
 }
 
 /**
- * Pone en el cruce la marca de lo restado como saldo inicial (viaja con él, también a la copia
- * congelada). Vale mientras se siga restando el mismo total.
+ * Pone en el cruce las marcas de lo restado como saldo inicial (viajan con él, también a la copia
+ * congelada). Explican el total al peso, mientras se siga restando.
  */
-export function conMarcaSaldoInicial(cruce: CruceRetencionVista, marcas: readonly (MarcaCruceRetencion & { clave: string })[]): CruceRetencionVista {
+export function conMarcaSaldoInicial(cruce: CruceRetencionVista, marcas: readonly MarcaGuardada[]): CruceRetencionVista {
   if (cruce.estado !== "listo") return cruce;
-  const m = marcas.find((x) => x.clave === CLAVE_MARCA_SALDO_INICIAL);
   const inicial = cruce.resultado.saldoInicial;
-  const marca = m ? { ...m, vigente: Boolean(inicial?.restado) && centavos(m.diferencia) === centavos(inicial?.monto ?? 0) } : null;
-  return { ...cruce, resultado: { ...cruce.resultado, marcaSaldoInicial: marca } };
+  const propias = marcasPorFila(marcas.filter((m) => m.clave === CLAVE_MARCA_SALDO_INICIAL)).get(CLAVE_MARCA_SALDO_INICIAL) ?? [];
+  const restado = Boolean(inicial?.restado);
+  const explicacion = explicarFila(restado ? (inicial?.monto ?? 0) : 0, propias, (porExplicar) => restado && alPeso(porExplicar));
+  return { ...cruce, resultado: { ...cruce.resultado, marcasSaldoInicial: explicacion } };
 }
 
 /** Tercero por tercero y cuenta por cuenta, lo que se restó como saldo inicial. Null si el cruce no lo resta. */
 export function detalleSaldoInicialRestado(cruce: CruceRetencionVista): DetalleSaldoInicialRestado | null {
   if (cruce.estado !== "listo" || !cruce.resultado.saldoInicial?.restado) return null;
-  const { saldoInicial, marcaSaldoInicial } = cruce.resultado;
+  const { saldoInicial, marcasSaldoInicial } = cruce.resultado;
   const filas = cruce.resultado.grupos
     .flatMap((g) => g.filas)
     .flatMap((f) =>
@@ -454,7 +444,7 @@ export function detalleSaldoInicialRestado(cruce: CruceRetencionVista): DetalleS
     terceros: saldoInicial.terceros,
     cuentas: saldoInicial.cuentas,
     total: saldoInicial.monto,
-    marca: marcaSaldoInicial ?? null,
+    marcas: marcasSaldoInicial ?? SIN_MARCAS,
   };
 }
 
@@ -479,8 +469,8 @@ export function prefijosRetencion(): string[] {
  * ¿La fila tiene algo que mostrar? (para «Ocultar los renglones en cero»). Una fila en cero con
  * marca o con aviso se queda: hay algo que leer en ella.
  */
-export function filaCruceConValores(f: Pick<FilaCruce, "declarado" | "contable" | "dianRestado" | "marca" | "saldoInicial" | "posiblesDian">): boolean {
-  return f.declarado !== 0 || f.contable !== 0 || f.dianRestado !== 0 || f.marca !== null || f.saldoInicial !== null || f.posiblesDian.length > 0;
+export function filaCruceConValores(f: Pick<FilaCruce, "declarado" | "contable" | "dianRestado" | "marcas" | "saldoInicial" | "posiblesDian">): boolean {
+  return f.declarado !== 0 || f.contable !== 0 || f.dianRestado !== 0 || f.marcas.length > 0 || f.saldoInicial !== null || f.posiblesDian.length > 0;
 }
 
 /** Los grupos sin sus filas en cero; el que se queda sin filas sale entero (su subtotal es cero). */

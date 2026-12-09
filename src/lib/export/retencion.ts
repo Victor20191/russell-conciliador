@@ -11,6 +11,7 @@ import { alertaReciboDeOtro350, alertaRecibosSin350, alertaSinRecibo, conceptosS
 import { IMPUESTOS, midePresentacion, renglonSanciones, RETENCION, type ImpuestoDian } from "@/lib/impuestos/impuestos-dian";
 import { rotuloRenglon } from "@/lib/impuestos/formularios/definicion";
 import { etiquetaPeriodoRevision } from "@/lib/impuestos/retencion/periodos-revision";
+import type { MarcasFila } from "@/lib/impuestos/retencion/marcas";
 import { ETIQUETA_RECIBO_POR_PAGAR, etiquetaRenglonPorPagar } from "@/lib/impuestos/retencion/por-pagar";
 import { EXCEL, escribirLibroMarca, estiloEncabezado, rellenoMarca } from "./marca-excel";
 import { ETIQUETAS_ICA, fallasMunicipioIca, nombreMunicipioIca, RENGLONES_ICA, type MunicipioIca } from "@/lib/impuestos/rst/ica-municipios";
@@ -205,9 +206,24 @@ function hojaIcaMunicipios(wb: ExcelJS.Workbook, meta: MetaRevisionExcel, formul
 const PESOS_CENTAVOS = "#,##0.00";
 const ETIQUETA_NIVEL: Record<FilaCruce["nivel"], string> = { cero: "Cuadra", informativa: "Informativa", alerta: "Exige marca" };
 
+const pesosTexto = (n: number) => `$ ${n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** «Marca 2» o «Marcas 2 y 5», y si les falta por explicar. */
 function estadoMarca(f: FilaCruce): string {
-  if (!f.marca) return f.requiereMarca ? "Sin marca" : "";
-  return f.marca.vigente ? `Marca ${f.marca.numero}` : `Marca ${f.marca.numero} (desactualizada)`;
+  if (f.marcas.length === 0) return f.requiereMarca ? "Sin marca" : "";
+  const numeros = f.marcas.map((m) => m.numero);
+  const texto = numeros.length === 1 ? `Marca ${numeros[0]}` : `Marcas ${numeros.slice(0, -1).join(", ")} y ${numeros[numeros.length - 1]}`;
+  return f.explicada ? texto : `${texto} (falta explicar ${pesosTexto(f.porExplicar)})`;
+}
+
+/** Las marcas de una fila en una celda, cada una con lo que explica cuando hay varias o es de otra fila, y lo que falta. */
+function textoMarcas(f: MarcasFila, requiereMarca: boolean, sinMarca = "Sin marca"): string {
+  if (f.marcas.length === 0) return requiereMarca ? sinMarca : "";
+  const partes = f.marcas.map((m) => {
+    const detalle = f.marcas.length > 1 || m.compartidaDe ? ` (${m.compartidaDe ? "de otra fila, " : ""}${pesosTexto(m.monto)})` : "";
+    return `Marca ${m.numero}${detalle}: ${m.nota}`;
+  });
+  return `${partes.join(" · ")}${f.explicada ? "" : ` · falta explicar ${pesosTexto(f.porExplicar)}`}`;
 }
 
 /** Hoja «Cruce contable»: el resumen por cuenta Russell, todos los terceros, lo que queda fuera y las marcas. */
@@ -306,14 +322,18 @@ function hojaCruce(wb: ExcelJS.Workbook, meta: MetaRevisionExcel, cruce: CruceRe
     for (const f of fueraDeRetencion) ws.addRow([f.cuenta, f.nombre ?? "", f.cuentaRussell ?? "Sin homologar", f.nombreRussell ?? "", "", "", f.saldo]);
   }
 
-  const marcas = resultado.grupos.flatMap((g) => g.filas).filter((f) => f.marca);
+  // Una fila por marca y fila que explica (una marca compartida sale en cada fila, con su monto).
+  const marcas = resultado.grupos
+    .flatMap((g) => g.filas)
+    .flatMap((f) => f.marcas.map((m) => ({ f, m })))
+    .sort((a, b) => a.m.numero - b.m.numero || Number(Boolean(a.m.compartidaDe)) - Number(Boolean(b.m.compartidaDe)));
   if (marcas.length > 0) {
     ws.addRow([]);
     filaSeccion(ws, "Observaciones · marcas del cruce", 8);
-    estiloEncabezado(ws.addRow(["Marca", "Concepto", "Explicación", "Referencia", "Diferencia al marcar", "Diferencia de hoy", "Marcada por", "Fecha"]));
-    for (const f of marcas.sort((a, b) => a.marca!.numero - b.marca!.numero)) {
-      const m = f.marca!;
-      ws.addRow([m.vigente ? m.numero : `${m.numero} (desactualizada)`, etiquetaFilaCruce(f), m.nota, m.referenciaAnexo ?? "", m.diferencia, f.diferencia, m.marcadoPor ?? "", m.marcadoEn.slice(0, 10)]);
+    estiloEncabezado(ws.addRow(["Marca", "Concepto", "Explicación", "Referencia", "Monto que explica", "Diferencia de hoy", "Marcada por", "Fecha"]));
+    for (const { f, m } of marcas) {
+      const numero = m.compartidaDe || !f.explicada ? `${m.numero}${m.compartidaDe ? " (compartida)" : ""}${f.explicada ? "" : " · falta explicar"}` : m.numero;
+      ws.addRow([numero, etiquetaFilaCruce(f), m.nota, m.referenciaAnexo ?? "", m.monto, f.diferencia, m.marcadoPor ?? "", m.marcadoEn.slice(0, 10)]);
     }
   }
 
@@ -410,7 +430,7 @@ function hojaPagos(wb: ExcelJS.Workbook, meta: MetaRevisionExcel, pagos: Resulta
         ...conceptosSinRecibo(f).map(alertaSinRecibo), ...(f.recibosDeOtro350 ?? []).map((x) => alertaReciboDeOtro350(x, codigo)),
         ...((f.recibosSin350 ?? []).length > 0 ? [alertaRecibosSin350(f.recibosSin350 ?? [], codigo)] : []),
       ].join(" · "), f.intereses,
-      f.marca ? `Marca ${f.marca.numero}${f.marca.vigente ? "" : " (desactualizada)"}: ${f.marca.nota}` : f.requiereMarca ? "Sin marca" : "",
+      textoMarcas(f, f.requiereMarca),
     ]);
   }
   const t = pagos.total;
@@ -449,7 +469,7 @@ function hojaPagosComponentes(wb: ExcelJS.Workbook, meta: MetaRevisionExcel, pag
         ...((f.recibosSin350 ?? []).length > 0 ? [alertaRecibosSin350(f.recibosSin350 ?? [], codigo)] : []),
       ].join(" · "),
       f.sancionPagada, f.intereses,
-      f.marca ? `Marca ${f.marca.numero}${f.marca.vigente ? "" : " (desactualizada)"}: ${f.marca.nota}` : f.requiereMarca ? "Sin marca" : "",
+      textoMarcas(f, f.requiereMarca),
     ]);
   }
   const t = pagos.total;
@@ -465,7 +485,7 @@ function hojaSaldoInicialRestado(wb: ExcelJS.Workbook, meta: MetaRevisionExcel, 
   const ws = wb.addWorksheet("Saldos restados");
   encabezadoLibro(ws, meta, "saldos restados: NITs con saldo inicial a enero");
   ws.addRow([`El cruce contable les resta de su saldo final el saldo inicial que traían a enero (${alcanceSaldoInicial(d)}); se hace siempre que el balance del corte empieza el 1 de enero. Saldos con los signos del cruce: el pasivo en positivo.`]).font = { color: { argb: EXCEL.textoSecundario } };
-  ws.addRow([d.marca ? `Marca ${d.marca.numero}${d.marca.vigente ? "" : " (desactualizada)"}: ${d.marca.nota}` : "Sin marca: es obligatoria para cerrar en firme."]).font = { color: { argb: EXCEL.textoSecundario } };
+  ws.addRow([textoMarcas(d.marcas, true, "Sin marca: es obligatoria para cerrar en firme.")]).font = { color: { argb: EXCEL.textoSecundario } };
   estiloEncabezado(ws.addRow(["NIT", "Tercero", "Cuenta del cliente", "Nombre de la cuenta", "Cuenta Russell", "Saldo inicial", "Saldo final", "Restado"]));
   for (const f of d.filas) ws.addRow([f.nit ?? "", f.nombre ?? "", f.cuentaCliente, f.nombreCuenta, f.cuentaRussell ?? "", f.saldoInicial, f.saldoFinal, f.restado]);
   ws.addRow(["Total restado", null, null, null, null, null, null, d.total]).font = { bold: true };

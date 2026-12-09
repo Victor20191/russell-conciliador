@@ -4,7 +4,9 @@ import { ESTADO_CIERRE_FIRME } from "@/lib/conciliacion/cuentas-bloqueo";
 import { cargarCalendarioDian } from "../configuracion-servidor";
 import { evaluarCierreRetencion, type EvaluacionCierreRetencion } from "./cierre";
 import { leerCopiaRetencion } from "./copia-cierre";
-import { conMarcaSaldoInicial, detalleSaldoInicialRestado, type CruceRetencionPantalla, type CruceRetencionVista, type DetalleSaldoInicialRestado, type MarcaCruceRetencion } from "./cruce";
+import { conMarcaSaldoInicial, detalleSaldoInicialRestado, type CruceRetencionPantalla, type CruceRetencionVista, type DetalleSaldoInicialRestado } from "./cruce";
+import type { MarcaGuardada } from "./marcas";
+import { cargarMarcasImpuesto } from "./marcas-servidor";
 import { cargarCruceRetencion } from "./cruce-servidor";
 import { impuestoPorClave, RETENCION } from "../impuestos-dian";
 import { oportunidadRevision, type FilaOportunidad } from "./oportunidad";
@@ -51,25 +53,9 @@ export type ResultadosRevision = {
 /** Lo que viaja a la pantalla: el cruce con los terceros recortados (`cruceParaPantalla`). */
 export type ResultadosPantalla = Omit<ResultadosRevision, "cruce"> & { cruce: CruceRetencionPantalla };
 
-/** Marcas de los meses (pagos y oportunidad) y la del saldo inicial restado: dimensión `control` de RET. */
-async function marcasDeControl(revision: Pick<RevisionVista, "clienteId" | "periodo" | "impuesto">): Promise<(MarcaCruceRetencion & { clave: string })[]> {
-  const filas = await prisma.marcaCruceModulo.findMany({
-    where: { clienteId: revision.clienteId, moduloCodigo: impuestoDe(revision).clave, periodo: revision.periodo, dimension: "control" },
-    orderBy: { numero: "asc" },
-    include: { adjuntos: { select: { id: true, nombreArchivo: true, tipoContenido: true, tamanoBytes: true }, orderBy: { id: "asc" } } },
-  });
-  return filas
-    .filter((m) => m.clave)
-    .map((m) => ({
-      clave: m.clave as string,
-      numero: m.numero,
-      nota: m.nota,
-      referenciaAnexo: m.referenciaAnexo,
-      diferencia: Number(m.diferencia),
-      marcadoPor: m.marcadoPor,
-      marcadoEn: m.marcadoEn.toISOString(),
-      soportes: m.adjuntos,
-    }));
+/** Marcas de los meses (pagos y oportunidad) y las del saldo inicial restado: dimensión `control` del impuesto. */
+function marcasDeControl(revision: Pick<RevisionVista, "clienteId" | "periodo" | "impuesto">): Promise<MarcaGuardada[]> {
+  return cargarMarcasImpuesto({ clienteId: revision.clienteId, moduloCodigo: impuestoDe(revision).clave, periodo: revision.periodo, dimension: "control" });
 }
 
 const impuestoDe = (r: Pick<RevisionVista, "impuesto">) => impuestoPorClave(r.impuesto) ?? RETENCION;

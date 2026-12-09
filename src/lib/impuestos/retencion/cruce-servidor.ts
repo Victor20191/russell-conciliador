@@ -16,6 +16,7 @@ import { cargarMapeoDian } from "../configuracion-servidor";
 import { impuestoPorClave, RETENCION } from "../impuestos-dian";
 import { cuentasDeMapeo } from "../mapeo-dian";
 import { cruceRetencion, type BalanceCruceRetencion, type CruceRetencionVista, type FilaCuentaContable, type FilaFueraDeRetencion } from "./cruce";
+import { cargarMarcasImpuesto } from "./marcas-servidor";
 import type { RevisionVista } from "./revision-servidor";
 
 /**
@@ -111,11 +112,7 @@ export async function cargarCruceRetencion(
           select: { cuenta8: true, nombreCuenta: true, cuenta6Russell: true, saldoInicial: true, saldoFinal: true },
         })
       : Promise.resolve([]),
-    prisma.marcaCruceModulo.findMany({
-      where: { clienteId: revision.clienteId, moduloCodigo: impuesto.clave, periodo: revision.periodo, dimension: "cuenta4" },
-      orderBy: { numero: "asc" },
-      include: { adjuntos: { select: { id: true, nombreArchivo: true, tipoContenido: true, tamanoBytes: true }, orderBy: { id: "asc" } } },
-    }),
+    cargarMarcasImpuesto({ clienteId: revision.clienteId, moduloCodigo: impuesto.clave, periodo: revision.periodo, dimension: "cuenta4" }),
     impuesto.cruce.signoPorNaturaleza || cuentasPorPagar.length
       ? prisma.standardAccount.findMany({ where: { code: { in: todasLasCuentas } }, select: { code: true, nature: true, name: true } })
       : Promise.resolve([]),
@@ -187,18 +184,7 @@ export async function cargarCruceRetencion(
     // Con balance desde el 1 de enero se resta siempre el saldo inicial de los NITs que lo traen (7/Nov/2026).
     restarSaldoInicial: true,
     umbral,
-    marcas: marcas
-      .filter((m) => m.cuenta4)
-      .map((m) => ({
-        clave: m.cuenta4 as string,
-        numero: m.numero,
-        nota: m.nota,
-        referenciaAnexo: m.referenciaAnexo,
-        diferencia: Number(m.diferencia),
-        marcadoPor: m.marcadoPor,
-        marcadoEn: m.marcadoEn.toISOString(),
-        soportes: m.adjuntos,
-      })),
+    marcas,
   });
   return {
     estado: "listo", mensaje: null, balance, umbral, inicioEnero, resultado, huellaBalance: contexto.huella, eleccionBalance,

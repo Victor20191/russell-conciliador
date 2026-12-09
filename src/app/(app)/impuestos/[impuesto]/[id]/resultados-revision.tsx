@@ -22,7 +22,7 @@ import { avisoReciboDeOtro350, avisoRecibosSin350 } from "@/lib/impuestos/retenc
 import type { EvaluacionCierreRetencion, TipoPendiente } from "@/lib/impuestos/retencion/cierre";
 import { alcanceSaldoInicial, CLAVE_MARCA_SALDO_INICIAL, type DetalleSaldoInicialRestado } from "@/lib/impuestos/retencion/cruce";
 import type { CierreRetencionVista } from "@/lib/impuestos/retencion/resultados-servidor";
-import { CeldaMarca, MarcaModal, SoportesDeMarca } from "./marca-modal";
+import { anclaMarcaImpuesto, CeldaMarca, CeldaMarcas, compartiblesPara, MarcaModal, ObservacionesDeMarcas, SoportesDeMarca, type FilaConMarcas } from "./marca-modal";
 import type { TabRevisionRetencion } from "./tabs";
 
 // Oportunidad, pagos efectuados, novedades (qué falta para cerrar) y la barra de cierre en firme.
@@ -78,9 +78,8 @@ function CeldaPago({ pago, codigo }: { pago: PagoOportunidad; codigo: string }) 
   );
 }
 
-function ObservacionesMarcas({ filas, etiqueta, puedeEditar, onEditar, slug }: {
-  slug: string;
-  filas: { clave: string; titulo: string; marca: NonNullable<FilaOportunidad["marca"]>; hoy?: number }[];
+function ObservacionesMarcas({ filas, etiqueta, puedeEditar, onEditar }: {
+  filas: { clave: string; titulo: string; marca: NonNullable<FilaOportunidad["marca"]> }[];
   etiqueta: string;
   puedeEditar: boolean;
   onEditar: (clave: string) => void;
@@ -92,13 +91,12 @@ function ObservacionesMarcas({ filas, etiqueta, puedeEditar, onEditar, slug }: {
         <h3 className="text-[12.5px] font-semibold text-navy-800">Observaciones · {etiqueta}</h3>
       </div>
       <ul className="divide-y divide-ink-100">
-        {filas.map(({ clave, titulo, marca: m, hoy }) => (
-          <li key={clave} id={`marca-${slug}-${m.numero}`} className="flex flex-col gap-0.5 px-3 py-2 text-[12px]">
+        {filas.map(({ clave, titulo, marca: m }) => (
+          <li key={clave} id={anclaMarcaImpuesto(m.numero)} className="flex flex-col gap-0.5 px-3 py-2 text-[12px]">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full border px-1 text-[11.5px] font-bold tabular-nums ${m.vigente ? "border-navy-700 text-navy-700" : "border-warn-500 bg-warn-100 text-warn-700"}`}>{m.numero}</span>
               <span className="font-semibold text-ink-800">{titulo}</span>
-              {hoy !== undefined && <span className="tabular-nums text-ink-500">diferencia {fmt(m.diferencia)}</span>}
-              {!m.vigente && <Chip label={hoy !== undefined ? `Desactualizada · hoy ${fmt(hoy)}` : "Ya no hace falta"} tone="warn" />}
+              {!m.vigente && <Chip label="Ya no hace falta" tone="warn" />}
               {puedeEditar && <button type="button" onClick={() => onEditar(clave)} className={`ml-auto ${BOTON_SECUNDARIO}`}>Editar</button>}
             </div>
             <p className="whitespace-pre-line text-ink-700">{m.nota}</p>
@@ -203,7 +201,7 @@ export function VistaOportunidad({
                 ))}
                 {conPresentacion && (
                   <td className={`${INICIO_SECCION} px-3 py-2 text-center`}>
-                    <CeldaMarca marca={f.marca} requiereMarca={false} admiteMarca={f.admiteMarca} puedeEditar={puedeEditar} ancla={`marca-${impuesto.slug}-${f.marca?.numero ?? ""}`} onMarcar={() => setMarcando(f.clave)} />
+                    <CeldaMarca marca={f.marca} requiereMarca={false} admiteMarca={f.admiteMarca} puedeEditar={puedeEditar} onMarcar={() => setMarcando(f.clave)} />
                   </td>
                 )}
               </tr>
@@ -212,7 +210,6 @@ export function VistaOportunidad({
         </table>
       </Card>
       <ObservacionesMarcas
-        slug={impuesto.slug}
         etiqueta="marcas de oportunidad"
         puedeEditar={puedeEditar}
         onEditar={setMarcando}
@@ -225,8 +222,6 @@ export function VistaOportunidad({
           clave={fila.clave}
           titulo={`${etiquetaPeriodo(fila.periodo)} · oportunidad`}
           marca={fila.marca}
-          conCifra={false}
-          diferencia={0}
           placeholder={`Ej.: el cliente no entregó el ${codigo} original; se presentó a tiempo según la DIAN (consulta del …).`}
           resumen={<>La corrección de {etiquetaPeriodo(fila.periodo).toLowerCase()} llegó sin el {codigo} original: no se puede medir la presentación. Para cerrar en firme hay que cargar el original; esta marca es opcional y solo deja la explicación.</>}
           onClose={() => setMarcando(null)}
@@ -267,8 +262,12 @@ export function VistaPagos({
   const codigo = impuesto.declaracion.codigo;
   const { renglones, etiquetasPago } = impuesto;
   const [abiertas, setAbiertas] = useState<ReadonlySet<number>>(new Set());
-  const [marcando, setMarcando] = useState<string | null>(null);
-  const fila = resultado.filas.find((f) => f.clave === marcando) ?? null;
+  // El mes que se marca y, al editar, el número de la marca (null: una marca nueva).
+  const [marcando, setMarcando] = useState<{ clave: string; numero: number | null } | null>(null);
+  const fila = resultado.filas.find((f) => f.clave === marcando?.clave) ?? null;
+  const marcaEditada = fila?.marcas.find((m) => m.numero === marcando?.numero && !m.compartidaDe) ?? null;
+  const filasConMarcas: FilaConMarcas[] = resultado.filas.map((f) => ({ clave: f.clave, titulo: `${etiquetaPeriodo(f.periodo)} · pagos`, cifra: f.diferencia, marcas: f }));
+  const marcarNueva = (clave: string) => setMarcando({ clave, numero: null });
   const alternar = (p: number) => setAbiertas((prev) => {
     const sig = new Set(prev);
     if (sig.has(p)) sig.delete(p);
@@ -281,7 +280,7 @@ export function VistaPagos({
       {/* El mismo aviso de todos los cruces (módulos e impuestos): lo que exige marca para cerrar. */}
       <AvisoMarcas resumen={avisoDesdeFilas(resultado.filas)} siempre />
       {renglonSanciones(impuesto) == null ? (
-        <TablaPagosComponentes resultado={resultado} impuesto={impuesto} etiquetaPeriodo={etiquetaPeriodo} puedeEditar={puedeEditar} onMarcar={setMarcando} />
+        <TablaPagosComponentes resultado={resultado} impuesto={impuesto} etiquetaPeriodo={etiquetaPeriodo} puedeEditar={puedeEditar} onMarcar={marcarNueva} />
       ) : (
       <Card className="overflow-x-auto p-0">
         <table className="w-full min-w-[1100px] text-[12.5px]">
@@ -311,7 +310,7 @@ export function VistaPagos({
           </thead>
           <tbody>
             {resultado.filas.map((f) => (
-              <FilaPago key={f.periodo} f={f} impuesto={impuesto} etiqueta={etiquetaPeriodo(f.periodo)} abierta={abiertas.has(f.periodo)} onAlternar={() => alternar(f.periodo)} puedeEditar={puedeEditar} onMarcar={() => setMarcando(f.clave)} />
+              <FilaPago key={f.periodo} f={f} impuesto={impuesto} etiqueta={etiquetaPeriodo(f.periodo)} abierta={abiertas.has(f.periodo)} onAlternar={() => alternar(f.periodo)} puedeEditar={puedeEditar} onMarcar={() => marcarNueva(f.clave)} />
             ))}
             <tr className="border-t-2 border-ink-200 bg-ink-50 font-semibold text-ink-800">
               <td className="px-2 py-1.5">Total</td>
@@ -330,21 +329,22 @@ export function VistaPagos({
         </table>
       </Card>
       )}
-      <ObservacionesMarcas
-        slug={impuesto.slug}
-        etiqueta="marcas de pagos"
+      <ObservacionesDeMarcas
+        revisionId={revisionId}
+        titulo="marcas de pagos"
+        filas={filasConMarcas}
         puedeEditar={puedeEditar}
-        onEditar={setMarcando}
-        filas={resultado.filas.filter((f) => f.marca).map((f) => ({ clave: f.clave, titulo: `${etiquetaPeriodo(f.periodo)} · pagos`, marca: f.marca!, hoy: f.diferencia }))}
+        onEditar={(clave, numero) => setMarcando({ clave, numero })}
       />
       {fila && (
         <MarcaModal
-          key={fila.clave}
+          key={`${fila.clave}|${marcaEditada?.numero ?? "nueva"}`}
           revisionId={revisionId}
           clave={fila.clave}
           titulo={`${etiquetaPeriodo(fila.periodo)} · pagos`}
-          marca={fila.marca}
-          diferencia={fila.diferencia}
+          marca={marcaEditada}
+          monto={{ cifra: fila.diferencia, fila }}
+          compartibles={marcaEditada ? [] : compartiblesPara(filasConMarcas, filasConMarcas.find((x) => x.clave === fila.clave)!)}
           placeholder={impuesto.clave === RETENCION.clave ? "Ej.: el recibo del reteIVA (concepto 62) se pagó en el mes siguiente; ver anexo." : "Ej.: la sanción se pagó en un recibo del período siguiente; ver anexo."}
           resumen={
             <>
@@ -436,15 +436,7 @@ function FilaPago({ f, impuesto, etiqueta, abierta, onAlternar, puedeEditar, onM
         </td>
         <td className={`${NUM} ${BORDE_RESULTADO} ${conPagos ? "" : "text-ink-400"}`}>{conPagos ? fmt(f.intereses) : "—"}</td>
         <td className={`${INICIO_SECCION} px-2 py-1.5 text-center`}>
-          <CeldaMarca
-            marca={f.marca}
-            requiereMarca={f.requiereMarca}
-            admiteMarca={f.requiereMarca}
-            puedeEditar={puedeEditar}
-            ancla={`marca-${impuesto.slug}-${f.marca?.numero ?? ""}`}
-            tituloDesactualizada={f.marca ? `Marca ${f.marca.numero} · la diferencia era ${fmt(f.marca.diferencia)} y hoy es ${fmt(f.diferencia)}` : undefined}
-            onMarcar={onMarcar}
-          />
+          <CeldaMarcas fila={f} cifra={f.diferencia} requiereMarca={f.requiereMarca} admiteMarca={f.requiereMarca} puedeEditar={puedeEditar} onAgregar={onMarcar} />
         </td>
       </tr>
       {abierta && (
@@ -562,15 +554,7 @@ function TablaPagosComponentes({ resultado, impuesto, etiquetaPeriodo, puedeEdit
                 <td className={`${NUM} ${BORDE_RESULTADO} ${conPagos ? "" : "text-ink-400"}`}>{conPagos ? fmt(f.sancionPagada) : "—"}</td>
                 <td className={`${NUM} ${conPagos ? "" : "text-ink-400"}`}>{conPagos ? fmt(f.intereses) : "—"}</td>
                 <td className={`${INICIO_SECCION} px-2 py-1.5 text-center`}>
-                  <CeldaMarca
-                    marca={f.marca}
-                    requiereMarca={f.requiereMarca}
-                    admiteMarca={f.requiereMarca}
-                    puedeEditar={puedeEditar}
-                    ancla={`marca-${impuesto.slug}-${f.marca?.numero ?? ""}`}
-                    tituloDesactualizada={f.marca ? `Marca ${f.marca.numero} · la diferencia era ${fmt(f.marca.diferencia)} y hoy es ${fmt(f.diferencia)}` : undefined}
-                    onMarcar={() => onMarcar(f.clave)}
-                  />
+                  <CeldaMarcas fila={f} cifra={f.diferencia} requiereMarca={f.requiereMarca} admiteMarca={f.requiereMarca} puedeEditar={puedeEditar} onAgregar={() => onMarcar(f.clave)} />
                 </td>
               </tr>
             );
@@ -671,11 +655,17 @@ export function VistaNovedades({
 
 /**
  * Lo que el cruce contable restó como saldo inicial, tercero por tercero y cuenta por cuenta, para
- * analizarlo y documentarlo. La marca es una sola, obligatoria para cerrar, y guarda el total.
+ * analizarlo y documentarlo. Las marcas son obligatorias para cerrar y, entre todas, explican el total al peso.
  */
 function SaldoInicialRestado({ detalle, impuesto, revisionId, puedeEditar }: { detalle: DetalleSaldoInicialRestado; impuesto: ImpuestoDian; revisionId: number; puedeEditar: boolean }) {
-  const [marcando, setMarcando] = useState(false);
-  const { marca } = detalle;
+  // null: cerrado; { numero: null }: una marca nueva; { numero }: la que se edita.
+  const [marcando, setMarcando] = useState<{ numero: number | null } | null>(null);
+  const { marcas } = detalle;
+  const marcaEditada = marcas.marcas.find((m) => m.numero === marcando?.numero) ?? null;
+  const fila: FilaConMarcas = { clave: CLAVE_MARCA_SALDO_INICIAL, titulo: "Saldos restados", cifra: detalle.total, marcas };
+  const chip = marcas.explicada
+    ? { label: "Explicada", tone: "blue" as const }
+    : marcas.marcas.length > 0 ? { label: `Faltan ${fmt(marcas.porExplicar)} por explicar`, tone: "warn" as const } : { label: "Exige marca", tone: "warn" as const };
   return (
     <div id={ANCLA_SALDO_INICIAL} className="flex flex-col gap-3">
       <Card className="overflow-x-auto p-0 text-[12.5px]">
@@ -683,20 +673,12 @@ function SaldoInicialRestado({ detalle, impuesto, revisionId, puedeEditar }: { d
           <div className="min-w-0 flex-1">
             <h3 className="text-[12.5px] font-semibold text-navy-800">{TITULO_SALDOS_RESTADOS}</h3>
             <p className="mt-0.5 text-[12px] text-ink-500">
-              A estos NITs ({alcanceSaldoInicial(detalle)}) el cruce contable les resta de su saldo final el saldo inicial que traían a enero, por {fmt(detalle.total)}: se hace siempre que el balance del corte empieza el 1 de enero. Revisa cada tercero y documenta con una marca por qué se resta: es obligatoria para cerrar en firme y guarda el total; si el total cambia, queda desactualizada.
+              A estos NITs ({alcanceSaldoInicial(detalle)}) el cruce contable les resta de su saldo final el saldo inicial que traían a enero, por {fmt(detalle.total)}: se hace siempre que el balance del corte empieza el 1 de enero. Revisa cada tercero y documenta con marcas por qué se resta: son obligatorias para cerrar en firme y, entre todas, tienen que explicar el total al peso (cada una dice el monto que explica).
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Chip label={marca?.vigente ? "Marcada" : marca ? "Marca desactualizada" : "Exige marca"} tone={marca?.vigente ? "blue" : "warn"} />
-            <CeldaMarca
-              marca={marca}
-              requiereMarca
-              admiteMarca
-              puedeEditar={puedeEditar}
-              ancla={`marca-${impuesto.slug}-${marca?.numero ?? ""}`}
-              tituloDesactualizada={marca ? `Marca ${marca.numero} · el total era ${fmt(marca.diferencia)} y hoy es ${fmt(detalle.total)}` : undefined}
-              onMarcar={() => setMarcando(true)}
-            />
+            <Chip label={chip.label} tone={chip.tone} />
+            <CeldaMarcas fila={marcas} cifra={detalle.total} requiereMarca admiteMarca puedeEditar={puedeEditar} onAgregar={() => setMarcando({ numero: null })} />
           </div>
         </div>
         {detalle.filas.length === 0 ? (
@@ -738,25 +720,24 @@ function SaldoInicialRestado({ detalle, impuesto, revisionId, puedeEditar }: { d
           </table>
         )}
       </Card>
-      {marca && (
-        <ObservacionesMarcas
-          slug={impuesto.slug}
-          etiqueta="saldos restados"
-          puedeEditar={puedeEditar}
-          onEditar={() => setMarcando(true)}
-          filas={[{ clave: CLAVE_MARCA_SALDO_INICIAL, titulo: "Saldos restados", marca, hoy: detalle.total }]}
-        />
-      )}
+      <ObservacionesDeMarcas
+        revisionId={revisionId}
+        titulo="saldos restados"
+        filas={[fila]}
+        puedeEditar={puedeEditar}
+        onEditar={(_, numero) => setMarcando({ numero })}
+      />
       {marcando && (
         <MarcaModal
+          key={marcaEditada?.numero ?? "nueva"}
           revisionId={revisionId}
           clave={CLAVE_MARCA_SALDO_INICIAL}
           titulo="Saldos restados"
-          marca={marca}
-          diferencia={detalle.total}
+          marca={marcaEditada}
+          monto={{ cifra: detalle.total, fila: marcas }}
           placeholder={impuesto.clave === RETENCION.clave ? "Ej.: el saldo inicial son retenciones de diciembre del año anterior que se pagaron en enero; ver anexo." : "Ej.: el saldo inicial es el IVA del último período del año anterior, que se declaró y pagó en enero; ver anexo."}
           resumen={<>Saldo inicial a enero restado del saldo final ({alcanceSaldoInicial(detalle)}): <span className="font-semibold tabular-nums text-ink-800">{fmt(detalle.total)}</span>.</>}
-          onClose={() => setMarcando(false)}
+          onClose={() => setMarcando(null)}
         />
       )}
     </div>

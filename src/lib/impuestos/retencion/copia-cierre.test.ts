@@ -20,6 +20,27 @@ describe("copia congelada de una revisión en firme", () => {
     expect(leida?.pagos.filas[0].diferencia).toBe(6_786_000);
   });
 
+  it("una copia anterior a las marcas con monto se lee en la forma de hoy, con el mismo resultado", () => {
+    const marca = { numero: 4, nota: "Pagado en el mes siguiente", referenciaAnexo: null, diferencia: 6_786_000, marcadoPor: null, marcadoEn: "2026-10-31T00:00:00.000Z" };
+    // Como se guardaban: una sola `marca` con `vigente`.
+    const antigua = (vigente: boolean) => {
+      const pagos = {
+        ...copia.pagos,
+        filas: copia.pagos.filas.map((f, i) => {
+          const vieja: Record<string, unknown> = { ...f, marca: i === 0 ? { ...marca, vigente } : null };
+          for (const k of ["marcas", "explicado", "porExplicar", "explicada"]) delete vieja[k];
+          return vieja;
+        }),
+      } as unknown as typeof copia.pagos;
+      return JSON.parse(JSON.stringify(construirCopiaRetencion({ tomadaEn: new Date(copia.tomadaEn), periodos, cruce: copia.cruce, oportunidad: [], pagos })));
+    };
+    const leida = leerCopiaRetencion(antigua(true));
+    expect(leida?.pagos.filas[0]).toMatchObject({ marcas: [{ numero: 4, monto: 6_786_000 }], explicado: 6_786_000, porExplicar: 0, explicada: true });
+    expect(leida?.pagos.filas[0]).not.toHaveProperty("marca");
+    expect(leida?.pagos.filas[1]).toMatchObject({ marcas: [], explicada: false });
+    expect(leerCopiaRetencion(antigua(false))?.pagos.filas[0].explicada).toBe(false);
+  });
+
   it("una copia alterada, de otro tipo o vacía no se usa", () => {
     const alterada = JSON.parse(JSON.stringify(copia));
     alterada.pagos.filas[0].diferencia = 0;

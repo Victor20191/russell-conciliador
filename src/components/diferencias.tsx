@@ -65,24 +65,24 @@ export function avisoDesdeResumenMarcas(r: ResumenMarcas): ResumenAvisoMarcas {
 
 /**
  * Renglones con la marca que exigen (o la tienen), en los términos del aviso: sirve para los cruces
- * de impuestos, cuyas filas traen `requiereMarca` y su marca con `vigente`.
+ * de impuestos, cuyas filas traen `requiereMarca`, sus marcas y si quedaron explicadas.
  */
-export function avisoDesdeFilas<F extends { requiereMarca: boolean; diferencia: number; marca: { vigente: boolean } | null }>(
+export function avisoDesdeFilas<F extends { requiereMarca: boolean; diferencia: number; marcas: readonly unknown[]; explicada: boolean; porExplicar: number }>(
   filas: readonly F[],
   opcional: (f: F) => boolean = () => false,
 ): ResumenAvisoMarcas {
   const exigen = filas.filter((f) => f.requiereMarca);
-  const sinMarcar = exigen.filter((f) => !f.marca);
-  const porExplicar = exigen.filter((f) => f.marca && !f.marca.vigente);
-  const suma = (lista: readonly F[]) => Math.round(lista.reduce((s, f) => s + f.diferencia, 0) * 100) / 100 + 0;
+  const sinMarcar = exigen.filter((f) => f.marcas.length === 0);
+  const porExplicar = exigen.filter((f) => f.marcas.length > 0 && !f.explicada);
+  const suma = (valores: readonly number[]) => Math.round(valores.reduce((s, v) => s + v, 0) * 100) / 100 + 0;
   return {
     exigen: exigen.length,
-    // Como en los módulos, «con marca» cuenta también las desactualizadas: se nombran aparte.
-    marcadas: exigen.filter((f) => f.marca).length,
+    // Como en los módulos, «con marca» cuenta también las que no alcanzan: se nombran aparte.
+    marcadas: exigen.filter((f) => f.marcas.length > 0).length,
     sinMarcar: sinMarcar.length,
-    montoSinMarcar: suma(sinMarcar),
+    montoSinMarcar: suma(sinMarcar.map((f) => f.diferencia)),
     porExplicar: porExplicar.length,
-    montoPorExplicar: null,
+    montoPorExplicar: porExplicar.length > 0 ? suma(porExplicar.map((f) => f.porExplicar)) : null,
     opcionales: filas.filter((f) => !f.requiereMarca && opcional(f)).length,
   };
 }

@@ -308,14 +308,14 @@ describe("cruce contable (casos construidos sobre los datos de Melonn)", () => {
   });
 
   it("una fila en cero con marca o con aviso no se oculta", () => {
-    const cero = { declarado: 0, contable: 0, dianRestado: 0, marca: null, saldoInicial: null, posiblesDian: [] };
+    const cero = { declarado: 0, contable: 0, dianRestado: 0, marcas: [], saldoInicial: null, posiblesDian: [] };
     expect(filaCruceConValores(cero)).toBe(false);
     expect(filaCruceConValores({ ...cero, declarado: 1 })).toBe(true);
     expect(filaCruceConValores({ ...cero, contable: -1 })).toBe(true);
     expect(filaCruceConValores({ ...cero, dianRestado: -5 })).toBe(true);
     expect(filaCruceConValores({ ...cero, saldoInicial: { terceros: 1, monto: 10 } })).toBe(true);
     expect(filaCruceConValores({ ...cero, posiblesDian: ["DIAN"] })).toBe(true);
-    expect(filaCruceConValores({ ...cero, marca: { numero: 1, nota: "Revisada", referenciaAnexo: null, diferencia: 5, marcadoPor: null, marcadoEn: "2026-11-01", vigente: false } })).toBe(true);
+    expect(filaCruceConValores({ ...cero, marcas: [{ numero: 1, nota: "Revisada", referenciaAnexo: null, diferencia: 5, monto: 5, marcadoPor: null, marcadoEn: "2026-11-01" }] })).toBe(true);
   });
 
   it("el resumen de una cuenta contraída cuenta sus terceros y sus avisos, sin el saldo inicial de la DIAN", () => {
@@ -439,8 +439,8 @@ describe("cruce contable (casos construidos sobre los datos de Melonn)", () => {
       const filas = [generico, sinInicial];
       const antes = fila(cruce(filas, false), "236525").diferencia;
       const marca = { clave: "236525", numero: 1, nota: "Diferencia por saldo inicial", referenciaAnexo: null, diferencia: antes, marcadoPor: "Senior", marcadoEn: "2026-11-01T00:00:00.000Z" };
-      expect(fila(cruce(filas, false, true, [marca]), "236525").marca?.vigente).toBe(true);
-      expect(fila(cruce(filas, true, true, [marca]), "236525").marca?.vigente).toBe(false);
+      expect(fila(cruce(filas, false, true, [marca]), "236525").explicada).toBe(true);
+      expect(fila(cruce(filas, true, true, [marca]), "236525").explicada).toBe(false);
     });
 
     it("el total que confirma el modal es el que da el cruce al cambiar la resta", () => {
@@ -494,9 +494,30 @@ describe("cruce contable (casos construidos sobre los datos de Melonn)", () => {
 
   it("las marcas se cruzan por clave y se desactualizan si cambia la diferencia", () => {
     const marca = { clave: "236705", numero: 1, nota: "Retención de diciembre 2025 pagada en enero", referenciaAnexo: null, diferencia: 17_000, marcadoPor: "Senior", marcadoEn: "2026-10-31T00:00:00.000Z" };
-    expect(fila(entrada(6_000, [marca]), "236705").marca?.vigente).toBe(true);
+    expect(fila(entrada(6_000, [marca]), "236705").explicada).toBe(true);
     expect(entrada(6_000, [marca]).pendientesMarca).toBe(1); // queda 236575
-    expect(fila(entrada(6_000, [{ ...marca, diferencia: 10_000 }]), "236705").marca?.vigente).toBe(false);
+    expect(fila(entrada(6_000, [{ ...marca, diferencia: 10_000 }]), "236705").explicada).toBe(false);
+  });
+
+  it("varias marcas con monto explican una fila: lo que falta bajo el umbral ya no exige otra", () => {
+    const base = { clave: "236705", nota: "Retención de diciembre 2025 pagada en enero", referenciaAnexo: null, diferencia: 17_000, marcadoPor: "Senior", marcadoEn: "2026-10-31T00:00:00.000Z" };
+    const dos = fila(entrada(6_000, [{ ...base, numero: 2, monto: 5_000 }, { ...base, numero: 1, monto: 10_000 }]), "236705");
+    expect(dos).toMatchObject({ explicado: 15_000, porExplicar: 2_000, explicada: true });
+    expect(dos.marcas.map((m) => [m.numero, m.monto])).toEqual([[1, 10_000], [2, 5_000]]);
+    // Con una sola faltan 7.000, que sigue exigiendo marca (umbral 6.000).
+    expect(fila(entrada(6_000, [{ ...base, numero: 1, monto: 10_000 }]), "236705")).toMatchObject({ porExplicar: 7_000, explicada: false });
+  });
+
+  it("una marca de otra fila explica también esta, con su monto allí", () => {
+    const marca = {
+      clave: "236575", numero: 1, nota: "Autorretenciones y reteIVA pagados en enero", referenciaAnexo: null, diferencia: -45_000_000, monto: -45_000_000,
+      marcadoPor: "Senior", marcadoEn: "2026-10-31T00:00:00.000Z", compartidaEn: [{ clave: "236705", monto: 17_000, diferencia: 17_000 }],
+    };
+    const r = entrada(6_000, [marca]);
+    expect(r.pendientesMarca).toBe(0);
+    expect(fila(r, "236575").marcas[0]).toMatchObject({ numero: 1, monto: -45_000_000, compartidaEn: [{ clave: "236705", monto: 17_000 }] });
+    expect(fila(r, "236705").marcas[0]).toMatchObject({ numero: 1, monto: 17_000, compartidaDe: "236575" });
+    expect(fila(r, "236705").explicada).toBe(true);
   });
 
   it("nombre y renglones de cada fila: la cuenta cuando agrupa conceptos, «−» en los que restan", () => {

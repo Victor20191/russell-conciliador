@@ -646,12 +646,17 @@ export async function eliminarRevisionImpuesto(_prev: ActionState, formData: For
 }
 
 /**
- * Marca de auditoría (tabla de marcas de los módulos, código RET, período de la revisión) de una
- * fila del cruce contable (dimensión `cuenta4`, la clave es la cuenta Russell o `sin_cuenta:…`), de
+ * Marca de auditoría (tabla de marcas de los módulos, código del impuesto, período de la revisión) de
+ * una fila del cruce contable (dimensión `cuenta4`, la clave es la cuenta Russell o `sin_cuenta:…`), de
  * un mes con diferencia en el pago (`pago:2026-02`), de un mes cuya corrección llegó sin el
- * original (`oportunidad:2026-01`) o de lo restado como saldo inicial (`saldo_inicial`, guarda el
- * total), estas tres en la dimensión `control`. Guarda la diferencia del momento: si después cambia,
- * la marca queda desactualizada y la fila vuelve a pedirla.
+ * original (`oportunidad:2026-01`) o de lo restado como saldo inicial (`saldo_inicial`), estas tres en
+ * la dimensión `control`.
+ *
+ * Como en los módulos, una fila del cruce, un mes de pagos o los saldos restados pueden llevar varias
+ * marcas: sin `numero` se crea una nueva; con `numero` se reescribe esa. Cada una dice el `monto` que
+ * explica, y la fila queda explicada cuando lo que falta queda bajo el umbral (cruce) o en cero
+ * (pagos y saldos restados). `diferencia` congela la cifra de la fila al guardar. La de oportunidad
+ * es una sola por mes y no lleva monto.
  */
 export async function guardarMarcaImpuesto(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = MarcaImpuestoSchema.safeParse({
@@ -662,6 +667,12 @@ export async function guardarMarcaImpuesto(_prev: ActionState, formData: FormDat
   });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   const { revisionId, clave, nota, referenciaAnexo } = parsed.data;
+  const conMonto = !clave.startsWith("oportunidad:");
+  const monto = conMonto ? leerMontoFormulario(formData.get("monto")) : null;
+  if (conMonto && monto == null) return { ok: false, message: "Indica el monto que explica esta marca." };
+  const numeroCrudo = String(formData.get("numero") ?? "").trim();
+  const numeroEditado = numeroCrudo ? Number(numeroCrudo) : null;
+  if (numeroEditado != null && (!Number.isSafeInteger(numeroEditado) || numeroEditado <= 0)) return { ok: false, message: "Marca inválida." };
   const acceso = await revisionConAlcance(revisionId, "impuestos:editar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { revision, impuesto: imp } = acceso;
@@ -672,53 +683,71 @@ export async function guardarMarcaImpuesto(_prev: ActionState, formData: FormDat
     const objetivo = await objetivoDeMarca(vista, clave);
     if (!objetivo.ok) return { ok: false, message: objetivo.message };
     const { dimension, diferencia, etiqueta } = objetivo;
+    const periodoMarca = { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo };
+    const deLaFila = { dimension, ...(dimension === "cuenta4" ? { cuenta4: clave } : { clave }) };
+
+    // La marca que se reescribe: la del número (tiene que ser de esta fila) o, en oportunidad, la del mes.
+    const buscarExistente = (db: Pick<typeof prisma, "marcaCruceModulo">) =>
+      numeroEditado != null || !conMonto
+        ? db.marcaCruceModulo.findFirst({
+            where: { ...periodoMarca, ...(numeroEditado != null ? { numero: numeroEditado } : deLaFila) },
+            select: { id: true, numero: true, dimension: true, cuenta4: true, clave: true, _count: { select: { adjuntos: true } } },
+          })
+        : Promise.resolve(null);
+    const esDeLaFila = (m: { dimension: string; cuenta4: string | null; clave: string | null }) =>
+      m.dimension === dimension && (dimension === "cuenta4" ? m.cuenta4 : m.clave) === clave;
+    const previa = await buscarExistente(prisma);
+    if (numeroEditado != null && (!previa || !esDeLaFila(previa))) return { ok: false, message: "Esa marca ya no es de esta fila. Recarga la pantalla." };
 
     // Los soportes se validan antes de escribir: un archivo inválido no deja la marca a medias.
-    const guardada = await prisma.marcaCruceModulo.findFirst({
-      where: { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo, dimension, ...(dimension === "cuenta4" ? { cuenta4: clave } : { clave }) },
-      select: { _count: { select: { adjuntos: true } } },
-    });
-    const preparados = await prepararSoportesMarca(soportesDelFormulario(formData), guardada?._count.adjuntos ?? 0);
+    const preparados = await prepararSoportesMarca(soportesDelFormulario(formData), previa?._count.adjuntos ?? 0);
     if (!preparados.ok) return { ok: false, message: preparados.message };
 
     const user = await getCurrentUser();
-    const { id: marcaId, numero } = await prisma.$transaction(async (tx) => {
+    const datos = {
+      nota, referenciaAnexo: referenciaAnexo || null, diferencia, monto: monto == null ? null : new Prisma.Decimal(monto.toFixed(2)),
+      marcadoPor: user?.name ?? null, marcadoPorId: user?.id ?? null, marcadoEn: new Date(),
+    };
+    const guardada = await prisma.$transaction(async (tx) => {
       await tomarCandadoTransaccion(tx, `marca-${imp.slug}:${revision.clienteId}:${revision.periodo}`);
-      const delPeriodo = await tx.marcaCruceModulo.findMany({
-        where: { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo },
-        select: { id: true, numero: true, cuenta4: true, clave: true, dimension: true },
-      });
-      const existente = delPeriodo.find((m) => m.dimension === dimension && (dimension === "cuenta4" ? m.cuenta4 : m.clave) === clave);
-      const datos = { nota, referenciaAnexo: referenciaAnexo || null, diferencia, marcadoPor: user?.name ?? null, marcadoPorId: user?.id ?? null, marcadoEn: new Date() };
+      const existente = await buscarExistente(tx);
+      if (numeroEditado != null && (!existente || !esDeLaFila(existente))) return null;
       if (existente) {
         await tx.marcaCruceModulo.update({ where: { id: existente.id }, data: datos });
-        return { id: existente.id, numero: existente.numero };
+        return { id: existente.id, numero: existente.numero, nueva: false };
       }
-      const siguiente = siguienteNumeroMarca(delPeriodo.map((m) => m.numero));
+      const usados = await tx.marcaCruceModulo.findMany({ where: periodoMarca, select: { numero: true } });
+      const siguiente = siguienteNumeroMarca(usados.map((m) => m.numero));
       const creada = await tx.marcaCruceModulo.create({
-        data: {
-          clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo, numero: siguiente, dimension,
-          ...(dimension === "cuenta4" ? { cuenta4: clave } : { clave }),
-          ...datos,
-        },
+        data: { ...periodoMarca, numero: siguiente, ...deLaFila, ...datos },
         select: { id: true },
       });
-      return { id: creada.id, numero: siguiente };
+      return { id: creada.id, numero: siguiente, nueva: true };
     });
-    const subidos = await persistirSoportesMarca(marcaId, user?.id ?? null, preparados.soportes);
+    if (!guardada) return { ok: false, message: "Esa marca ya no es de esta fila. Recarga la pantalla." };
+    const subidos = await persistirSoportesMarca(guardada.id, user?.id ?? null, preparados.soportes);
     await logAudit({
       user: user?.name ?? "Sistema",
-      action: `MARCÓ DIFERENCIA DE ${imp.nombreCorto.toUpperCase()}`,
+      action: guardada.nueva ? `MARCÓ DIFERENCIA DE ${imp.nombreCorto.toUpperCase()}` : `EDITÓ MARCA DE ${imp.nombreCorto.toUpperCase()}`,
       entity: `${imp.nombre} · ${revision.nombreCliente} · ${revision.anio} corte ${etiquetaMes(revision.mesCorte)}`,
-      detail: `Marca ${numero} · ${etiqueta} · diferencia ${diferencia}${subidos ? ` · ${subidos} soporte(s)` : ""} · ${nota}`,
+      detail: `Marca ${guardada.numero} · ${etiqueta}${monto == null ? "" : ` · explica ${monto.toFixed(2)} de ${diferencia.toFixed(2)}`}${subidos ? ` · ${subidos} soporte(s)` : ""} · ${nota}`,
       clientId: revision.clienteId,
       documento: documentoAuditoria("revision", revision.id),
     });
     revalidatePath(`${rutaDe(imp)}/${revision.id}`);
-    return { ok: true, message: `Marca ${numero} guardada.` };
+    return { ok: true, message: guardada.nueva ? `Marca ${guardada.numero} guardada.` : `Marca ${guardada.numero} actualizada.` };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("guardarMarcaImpuesto", e) };
   }
+}
+
+/** El monto de una marca tal como lo manda el formulario (un número con su signo); null si no sirve. */
+function leerMontoFormulario(valor: unknown): number | null {
+  const texto = typeof valor === "number" ? String(valor) : typeof valor === "string" ? valor.trim() : "";
+  if (!texto) return null;
+  const n = Number(texto);
+  if (!Number.isFinite(n) || Math.abs(n) >= 1e13) return null;
+  return Math.round(n * 100) / 100 + 0;
 }
 
 type ObjetivoMarca = { ok: true; dimension: "cuenta4" | "control"; diferencia: number; etiqueta: string } | { ok: false; message: string };
@@ -758,42 +787,168 @@ async function objetivoDeMarca(vista: RevisionVista, clave: string): Promise<Obj
   return { ok: true, dimension: "cuenta4", diferencia: fila.diferencia, etiqueta: `Cruce · ${fila.cuentaRussell ?? fila.conceptos.map((c) => c.etiqueta).join(", ")}` };
 }
 
-/** Quita la marca de una fila del cruce o de un mes (la fila vuelve a pedirla si su diferencia lo exige). */
+/** Retira UNA marca (por su número) y sus soportes, también de las filas donde se compartía. Las demás marcas de la fila no se tocan. */
 export async function quitarMarcaImpuesto(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const revisionId = Number(formData.get("revisionId"));
-  const clave = String(formData.get("clave") ?? "");
-  if (!Number.isSafeInteger(revisionId) || revisionId <= 0 || !CLAVE_MARCA_IMPUESTO.test(clave)) return { ok: false, message: "Marca inválida." };
+  const numero = Number(formData.get("numero"));
+  if (!Number.isSafeInteger(revisionId) || revisionId <= 0 || !Number.isSafeInteger(numero) || numero <= 0) return { ok: false, message: "Marca inválida." };
   const acceso = await revisionConAlcance(revisionId, "impuestos:editar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { revision, impuesto: imp } = acceso;
-  const control = clave.startsWith("pago:") || clave.startsWith("oportunidad:") || clave === CLAVE_MARCA_SALDO_INICIAL;
 
   try {
     const user = await getCurrentUser();
     const marca = await prisma.marcaCruceModulo.findFirst({
-      where: {
-        clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo,
-        ...(control ? { dimension: "control", clave } : { dimension: "cuenta4", cuenta4: clave }),
-      },
-      select: { id: true, numero: true, nota: true, adjuntos: { select: { claveObjeto: true } } },
+      where: { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo, numero },
+      select: { id: true, numero: true, nota: true, cuenta4: true, clave: true, adjuntos: { select: { claveObjeto: true } }, _count: { select: { renglonesCompartidos: true } } },
     });
-    if (!marca) return { ok: true, message: "La fila ya no tenía marca." };
-    // Primero la fila (la cascada se lleva los adjuntos) y después los objetos: al revés, un fallo
-    // dejaría registros apuntando a soportes que ya no existen.
+    if (!marca) return { ok: true, message: "Esa marca ya no existía." };
+    // Primero la fila (la cascada se lleva los adjuntos y las filas compartidas) y después los
+    // objetos: al revés, un fallo dejaría registros apuntando a soportes que ya no existen.
     await prisma.marcaCruceModulo.delete({ where: { id: marca.id } });
     await Promise.allSettled(marca.adjuntos.map((a) => eliminarObjeto(a.claveObjeto)));
+    const compartidas = marca._count.renglonesCompartidos;
     await logAudit({
       user: user?.name ?? "Sistema",
       action: `QUITÓ MARCA DE ${imp.nombreCorto.toUpperCase()}`,
       entity: `${imp.nombre} · ${revision.nombreCliente} · ${revision.anio} corte ${etiquetaMes(revision.mesCorte)}`,
-      detail: `Marca ${marca.numero} · ${clave}${marca.adjuntos.length ? ` · ${marca.adjuntos.length} soporte(s)` : ""} · ${marca.nota}`,
+      detail: `Marca ${marca.numero} · ${marca.cuenta4 ?? marca.clave ?? ""}${compartidas ? ` · también de ${compartidas} fila(s) donde se compartía` : ""}${marca.adjuntos.length ? ` · ${marca.adjuntos.length} soporte(s)` : ""} · ${marca.nota}`,
       clientId: revision.clienteId,
       documento: documentoAuditoria("revision", revision.id),
     });
     revalidatePath(`${rutaDe(imp)}/${revision.id}`);
-    return { ok: true, message: "Marca quitada." };
+    return {
+      ok: true,
+      message: compartidas
+        ? `Marca ${marca.numero} quitada, también de ${compartidas === 1 ? "1 fila" : `${compartidas} filas`} donde se compartía.`
+        : `Marca ${marca.numero} quitada.`,
+    };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("quitarMarcaImpuesto", e) };
+  }
+}
+
+// ===== Una marca, varias diferencias =====
+// En vez de escribir otra marca, una que ya existe explica también otra fila de la misma pestaña (otra
+// fila del cruce contable, otro mes de pagos) con el monto que explica allí. La marca sigue en su fila;
+// las demás van en `renglon_marca_cruce` con la clave de la fila.
+
+/** Las filas donde una marca se puede usar también: las del cruce entre sí y los meses de pagos entre sí. */
+function familiaMarca(clave: string): "cruce" | "pago" | null {
+  if (clave.startsWith("pago:")) return "pago";
+  if (clave.startsWith("oportunidad:") || clave === CLAVE_MARCA_SALDO_INICIAL) return null;
+  return "cruce";
+}
+
+/**
+ * Usa una marca de la revisión en OTRA fila de la misma pestaña, con el monto que explica allí; si ya
+ * estaba en esa fila, cambia su monto. La cifra de la fila se toma de la revisión de hoy.
+ */
+export async function usarMarcaImpuestoEnFila(input: { revisionId: number; numero: number; clave: string; monto: number }): Promise<ActionState> {
+  const revisionId = Number(input.revisionId);
+  const numero = Number(input.numero);
+  const clave = String(input.clave ?? "");
+  if (!Number.isSafeInteger(revisionId) || revisionId <= 0 || !Number.isSafeInteger(numero) || numero <= 0 || !CLAVE_MARCA_IMPUESTO.test(clave)) {
+    return { ok: false, message: "Marca inválida." };
+  }
+  const familia = familiaMarca(clave);
+  if (!familia) return { ok: false, message: "En esta fila no se usan marcas de otras filas: lleva las suyas." };
+  const monto = leerMontoFormulario(input.monto);
+  if (monto == null) return { ok: false, message: "Indica el monto que explica la marca en esta fila." };
+  const acceso = await revisionConAlcance(revisionId, "impuestos:editar");
+  if (!acceso.ok) return { ok: false, message: acceso.message };
+  const { revision, impuesto: imp } = acceso;
+  const periodoMarca = { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo };
+
+  try {
+    const marca = await prisma.marcaCruceModulo.findFirst({
+      where: { ...periodoMarca, numero },
+      select: { id: true, numero: true, dimension: true, cuenta4: true, clave: true },
+    });
+    if (!marca) return { ok: false, message: "Esa marca ya no existe. Recarga la pantalla." };
+    const propia = marca.dimension === "cuenta4" ? marca.cuenta4 : marca.clave;
+    if (!propia || familiaMarca(propia) !== familia || (familia === "cruce" && marca.dimension !== "cuenta4")) {
+      return { ok: false, message: familia === "cruce" ? "Solo una marca del cruce contable se usa en otra fila del cruce." : "Solo una marca de Pagos se usa en otro período de Pagos." };
+    }
+    if (propia === clave) return { ok: false, message: `La marca ${marca.numero} ya es de esta fila: edítala en su observación.` };
+
+    const vista = await cargarRevision(revision.id);
+    if (!vista) return { ok: false, message: "La revisión no existe." };
+    const objetivo = await objetivoDeMarca(vista, clave);
+    if (!objetivo.ok) return { ok: false, message: objetivo.message };
+
+    const user = await getCurrentUser();
+    const datos = {
+      monto: new Prisma.Decimal(monto.toFixed(2)),
+      diferencia: new Prisma.Decimal(objetivo.diferencia.toFixed(2)),
+      agregadoPor: user?.name ?? null,
+      agregadoPorId: user?.id ?? null,
+      agregadoEn: new Date(),
+    };
+    const yaEstaba = await prisma.$transaction(async (tx) => {
+      await tomarCandadoTransaccion(tx, `marca-${imp.slug}:${revision.clienteId}:${revision.periodo}`);
+      const llave = { marcaId: marca.id, dimension: objetivo.dimension, renglon: clave };
+      const antes = await tx.renglonMarcaCruce.findUnique({ where: { marcaId_dimension_renglon: llave }, select: { id: true } });
+      await tx.renglonMarcaCruce.upsert({
+        where: { marcaId_dimension_renglon: llave },
+        create: { ...llave, ...periodoMarca, ...datos },
+        update: datos,
+      });
+      return antes != null;
+    });
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: yaEstaba ? `CAMBIÓ LO QUE EXPLICA UNA MARCA COMPARTIDA DE ${imp.nombreCorto.toUpperCase()}` : `USÓ EN OTRA FILA UNA MARCA DE ${imp.nombreCorto.toUpperCase()}`,
+      entity: `${imp.nombre} · ${revision.nombreCliente} · ${revision.anio} corte ${etiquetaMes(revision.mesCorte)}`,
+      detail: `Marca ${marca.numero} (de ${propia}) · ${objetivo.etiqueta} · explica ${monto.toFixed(2)} de ${objetivo.diferencia.toFixed(2)}`,
+      clientId: revision.clienteId,
+      documento: documentoAuditoria("revision", revision.id),
+    });
+    revalidatePath(`${rutaDe(imp)}/${revision.id}`);
+    return {
+      ok: true,
+      message: yaEstaba ? `Monto de la marca ${marca.numero} en esta fila actualizado.` : `La marca ${marca.numero} ahora explica también esta fila.`,
+    };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("usarMarcaImpuestoEnFila", e) };
+  }
+}
+
+/** Quita una marca compartida de UNA fila; la marca y sus demás filas no se tocan. */
+export async function quitarMarcaImpuestoDeFila(input: { revisionId: number; numero: number; clave: string }): Promise<ActionState> {
+  const revisionId = Number(input.revisionId);
+  const numero = Number(input.numero);
+  const clave = String(input.clave ?? "");
+  const familia = CLAVE_MARCA_IMPUESTO.test(clave) ? familiaMarca(clave) : null;
+  if (!Number.isSafeInteger(revisionId) || revisionId <= 0 || !Number.isSafeInteger(numero) || numero <= 0 || !familia) {
+    return { ok: false, message: "Marca inválida." };
+  }
+  const acceso = await revisionConAlcance(revisionId, "impuestos:editar");
+  if (!acceso.ok) return { ok: false, message: acceso.message };
+  const { revision, impuesto: imp } = acceso;
+
+  try {
+    const borrados = await prisma.renglonMarcaCruce.deleteMany({
+      where: {
+        dimension: familia === "cruce" ? "cuenta4" : "control",
+        renglon: clave,
+        marca: { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo, numero },
+      },
+    });
+    if (borrados.count === 0) return { ok: false, message: "Esa marca ya no estaba en esta fila." };
+    const user = await getCurrentUser();
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: `QUITÓ DE UNA FILA UNA MARCA COMPARTIDA DE ${imp.nombreCorto.toUpperCase()}`,
+      entity: `${imp.nombre} · ${revision.nombreCliente} · ${revision.anio} corte ${etiquetaMes(revision.mesCorte)}`,
+      detail: `Marca ${numero} · ${clave}`,
+      clientId: revision.clienteId,
+      documento: documentoAuditoria("revision", revision.id),
+    });
+    revalidatePath(`${rutaDe(imp)}/${revision.id}`);
+    return { ok: true, message: `La marca ${numero} ya no explica esta fila.` };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("quitarMarcaImpuestoDeFila", e) };
   }
 }
 
@@ -889,18 +1044,20 @@ export async function escogerBalanceImpuesto(_prev: ActionState, formData: FormD
 }
 
 /** Huella de lo que el cierre evaluó: formularios del año, causales y marcas de la revisión. */
-async function firmaParaCierre(db: Pick<typeof prisma, "formularioDianCargado" | "periodoSinFormulario" | "marcaCruceModulo">, r: { id: number; impuesto: string; clienteId: number; anio: number; periodo: string }): Promise<string> {
+async function firmaParaCierre(db: Pick<typeof prisma, "formularioDianCargado" | "periodoSinFormulario" | "marcaCruceModulo" | "renglonMarcaCruce">, r: { id: number; impuesto: string; clienteId: number; anio: number; periodo: string }): Promise<string> {
   const imp = impuestoDe(r.impuesto);
-  const [formularios, causales, marcas] = await Promise.all([
+  const [formularios, causales, marcas, compartidas] = await Promise.all([
     db.formularioDianCargado.findMany({ where: { clienteId: r.clienteId, impuesto: imp.clave, anio: r.anio }, select: { id: true, estado: true, actualizadoEn: true }, orderBy: { id: "asc" } }),
     db.periodoSinFormulario.findMany({ where: { clienteId: r.clienteId, anio: r.anio, formulario: imp.declaracion.codigo }, select: { periodo: true, causal: true }, orderBy: { periodo: "asc" } }),
-    db.marcaCruceModulo.findMany({ where: { clienteId: r.clienteId, moduloCodigo: imp.clave, periodo: r.periodo }, select: { id: true, diferencia: true, marcadoEn: true }, orderBy: { id: "asc" } }),
+    db.marcaCruceModulo.findMany({ where: { clienteId: r.clienteId, moduloCodigo: imp.clave, periodo: r.periodo }, select: { id: true, diferencia: true, monto: true, marcadoEn: true }, orderBy: { id: "asc" } }),
+    db.renglonMarcaCruce.findMany({ where: { clienteId: r.clienteId, moduloCodigo: imp.clave, periodo: r.periodo }, select: { id: true, monto: true, agregadoEn: true }, orderBy: { id: "asc" } }),
   ]);
   return createHash("sha256")
     .update(JSON.stringify([
       formularios.map((f) => [f.id, f.estado, f.actualizadoEn.getTime()]),
       causales.map((c) => [c.periodo, c.causal]),
-      marcas.map((m) => [m.id, m.diferencia.toString(), m.marcadoEn.getTime()]),
+      marcas.map((m) => [m.id, m.diferencia.toString(), m.monto?.toString() ?? null, m.marcadoEn.getTime()]),
+      compartidas.map((c) => [c.id, c.monto.toString(), c.agregadoEn.getTime()]),
     ]))
     .digest("hex");
 }

@@ -109,7 +109,10 @@ describe("Excel de una revisión de Retención en la fuente", () => {
     const detalle = {
       filas: [{ nit: "900000002", nombre: "Alfa S.A.S.", cuentaCliente: "23651501", nombreCuenta: "Honorarios", cuentaRussell: "236515", saldoInicial: 20_000, saldoFinal: 20_000, restado: 20_000 }],
       terceros: 1, cuentas: 1, total: 20_000,
-      marca: { numero: 3, nota: "Retenciones de diciembre pagadas en enero", referenciaAnexo: null, diferencia: 20_000, marcadoPor: null, marcadoEn: "2026-11-06T00:00:00.000Z", vigente: true },
+      marcas: {
+        marcas: [{ numero: 3, nota: "Retenciones de diciembre pagadas en enero", referenciaAnexo: null, diferencia: 20_000, monto: 20_000, marcadoPor: null, marcadoEn: "2026-11-06T00:00:00.000Z" }],
+        explicado: 20_000, porExplicar: 0, explicada: true,
+      },
     };
     const ws = libroRetencion(meta, vista, formularios, { cruce, saldoInicialRestado: detalle }).getWorksheet("Saldos restados")!;
     const filas: unknown[][] = [];

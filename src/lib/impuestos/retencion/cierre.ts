@@ -19,6 +19,12 @@ export type TipoPendiente = "formularios" | "cruce" | "pagos" | "saldo_inicial";
 
 export type PendienteCierre = { tipo: TipoPendiente; texto: string };
 
+/** «marca 3» o «marcas 3 y 5». */
+function etiquetaNumeros(numeros: readonly number[]): string {
+  if (numeros.length === 1) return `marca ${numeros[0]}`;
+  return `marcas ${numeros.slice(0, -1).join(", ")} y ${numeros[numeros.length - 1]}`;
+}
+
 export type EvaluacionCierreRetencion = { pendientes: PendienteCierre[]; avisos: string[] };
 
 const pesos = (n: number) => `${n < 0 ? "-" : ""}$ ${Math.abs(n).toLocaleString("es-CO", { maximumFractionDigits: 2 })}`;
@@ -55,10 +61,10 @@ export function evaluarCierreRetencion(e: {
     if (!e.sinCruce) pendientes.push({ tipo: "cruce", texto: `Cruce contable: ${e.cruce.mensaje}` });
   } else {
     for (const f of e.cruce.resultado.grupos.flatMap((g) => g.filas)) {
-      if (!f.requiereMarca || f.marca?.vigente) continue;
+      if (!f.requiereMarca || f.explicada) continue;
       pendientes.push({
         tipo: "cruce",
-        texto: `Cruce contable · ${etiquetaFilaCruce(f)}: la diferencia de ${pesos(f.diferencia)} ${f.marca ? "tiene la marca desactualizada" : "exige marca"}.`,
+        texto: `Cruce contable · ${etiquetaFilaCruce(f)}: la diferencia de ${pesos(f.diferencia)} ${f.marcas.length > 0 ? `tiene ${pesos(f.porExplicar)} sin explicar con sus marcas` : "exige marca"}.`,
       });
     }
     if (e.cruce.resultado.grupos.some((g) => g.filas.some((f) => f.posiblesDian.length > 0))) {
@@ -73,15 +79,15 @@ export function evaluarCierreRetencion(e: {
     // cambió) es pendiente; con ella queda como aviso. Una copia antigua sin el dato no lo menciona.
     const inicial = e.cruce.resultado.saldoInicial;
     if (inicial?.restado) {
-      const marca = e.cruce.resultado.marcaSaldoInicial;
+      const marcas = e.cruce.resultado.marcasSaldoInicial;
       const texto = `saldos restados de NITs con saldo inicial a enero (${alcanceSaldoInicial(inicial)}): se resta el saldo inicial del saldo final, por ${pesos(inicial.monto)}`;
-      if (marca?.vigente) avisos.push(`Cruce contable: ${texto} (marca ${marca.numero}).`);
-      else pendientes.push({ tipo: "saldo_inicial", texto: `${texto.charAt(0).toUpperCase()}${texto.slice(1)}, ${marca ? "con la marca desactualizada" : "sin marca"}.` });
+      if (marcas?.explicada) avisos.push(`Cruce contable: ${texto} (${etiquetaNumeros(marcas.marcas.map((m) => m.numero))}).`);
+      else pendientes.push({ tipo: "saldo_inicial", texto: `${texto.charAt(0).toUpperCase()}${texto.slice(1)}, ${marcas && marcas.marcas.length > 0 ? `con ${pesos(marcas.porExplicar)} sin explicar con sus marcas` : "sin marca"}.` });
     }
   }
 
   for (const f of e.pagos.filas) {
-    if (!f.requiereMarca || f.marca?.vigente) continue;
+    if (!f.requiereMarca || f.explicada) continue;
     const sin350 = f.recibosSin350 ?? [];
     const motivos = [
       ...(sin350.length > 0
@@ -92,7 +98,7 @@ export function evaluarCierreRetencion(e: {
     ];
     pendientes.push({
       tipo: "pagos",
-      texto: `${etq(f.periodo)}: ${motivos.join("; ")} ${f.marca ? "con la marca desactualizada" : "sin marca"}.`,
+      texto: `${etq(f.periodo)}: ${motivos.join("; ")} ${f.marcas.length > 0 ? `con ${pesos(f.porExplicar)} sin explicar con sus marcas` : "sin marca"}.`,
     });
   }
 

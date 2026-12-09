@@ -90,9 +90,12 @@ export function CampoMontoMarca({
   faltante,
   cifra,
   otras,
+  unidad = "renglón",
 }: {
   texto: string;
   onCambiar: (texto: string) => void;
+  /** Cómo se llama lo que se explica: el renglón de la cédula o, en impuestos, la fila (sus renglones son los del formulario). */
+  unidad?: "renglón" | "fila";
   /** Lo que falta por explicar sin contar esta marca: la cifra menos lo que explican las demás. */
   faltante: number;
   /** La cifra del renglón que explican sus marcas. */
@@ -125,12 +128,12 @@ export function CampoMontoMarca({
         </div>
       </label>
       <span className="text-[11px] text-ink-500">
-        Cifra del renglón {fmtContable(cifra)}
+        Cifra {unidad === "fila" ? "de la fila" : "del renglón"} {fmtContable(cifra)}
         {otras !== 0 ? ` · otras marcas explican ${fmtContable(otras)}` : ""}
         {quedaria == null
           ? " · escribe el monto con su signo, p. ej. -1.234.567,89"
           : Math.abs(quedaria) <= 0.01
-            ? " · con este monto el renglón queda explicado"
+            ? ` · con este monto ${unidad === "fila" ? "la fila queda explicada" : "el renglón queda explicado"}`
             : ` · con este monto quedan ${fmtContable(quedaria)} por explicar`}
       </span>
     </div>
