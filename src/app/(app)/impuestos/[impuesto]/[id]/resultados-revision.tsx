@@ -22,7 +22,7 @@ import { avisoReciboDeOtro350, avisoRecibosSin350 } from "@/lib/impuestos/retenc
 import type { EvaluacionCierreRetencion, TipoPendiente } from "@/lib/impuestos/retencion/cierre";
 import { alcanceSaldoInicial, CLAVE_MARCA_SALDO_INICIAL, type DetalleSaldoInicialRestado } from "@/lib/impuestos/retencion/cruce";
 import type { CierreRetencionVista } from "@/lib/impuestos/retencion/resultados-servidor";
-import { CeldaMarca, MarcaModal } from "./marca-modal";
+import { CeldaMarca, MarcaModal, SoportesDeMarca } from "./marca-modal";
 import type { TabRevisionRetencion } from "./tabs";
 
 // Oportunidad, pagos efectuados, novedades (qué falta para cerrar) y la barra de cierre en firme.
@@ -102,6 +102,7 @@ function ObservacionesMarcas({ filas, etiqueta, puedeEditar, onEditar, slug }: {
               {puedeEditar && <button type="button" onClick={() => onEditar(clave)} className={`ml-auto ${BOTON_SECUNDARIO}`}>Editar</button>}
             </div>
             <p className="whitespace-pre-line text-ink-700">{m.nota}</p>
+            <SoportesDeMarca marca={m} />
             <p className="text-[11px] text-ink-400">{m.referenciaAnexo ? `Ref. ${m.referenciaAnexo} · ` : ""}{m.marcadoPor ?? "—"} · {fmtDateTime(m.marcadoEn)}</p>
           </li>
         ))}

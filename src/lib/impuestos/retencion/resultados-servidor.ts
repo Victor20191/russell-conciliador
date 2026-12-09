@@ -56,6 +56,7 @@ async function marcasDeControl(revision: Pick<RevisionVista, "clienteId" | "peri
   const filas = await prisma.marcaCruceModulo.findMany({
     where: { clienteId: revision.clienteId, moduloCodigo: impuestoDe(revision).clave, periodo: revision.periodo, dimension: "control" },
     orderBy: { numero: "asc" },
+    include: { adjuntos: { select: { id: true, nombreArchivo: true, tipoContenido: true, tamanoBytes: true }, orderBy: { id: "asc" } } },
   });
   return filas
     .filter((m) => m.clave)
@@ -67,6 +68,7 @@ async function marcasDeControl(revision: Pick<RevisionVista, "clienteId" | "peri
       diferencia: Number(m.diferencia),
       marcadoPor: m.marcadoPor,
       marcadoEn: m.marcadoEn.toISOString(),
+      soportes: m.adjuntos,
     }));
 }
 

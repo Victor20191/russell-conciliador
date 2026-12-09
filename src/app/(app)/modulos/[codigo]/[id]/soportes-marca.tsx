@@ -184,19 +184,21 @@ export function ListaSoportesMarca({ adjuntos }: { adjuntos: AdjuntoMarca[] }) {
 
 /**
  * Soportes de la marca en su modal: los ya guardados (se eliminan en el acto) y los nuevos,
- * que se suben al guardar la marca.
+ * que se suben al guardar la marca. En los módulos se elimina por el cargue (`encabezadoId`);
+ * en Impuestos · DIAN, con la acción de la revisión (`eliminarSoporte`).
  */
 export function EditorSoportesMarca({
-  encabezadoId,
   yaGuardados,
   nuevos,
   onCambiarNuevos,
+  disabled = false,
+  ...eliminacion
 }: {
-  encabezadoId: number;
   yaGuardados: AdjuntoMarca[];
   nuevos: File[];
   onCambiarNuevos: (archivos: File[]) => void;
-}) {
+  disabled?: boolean;
+} & ({ encabezadoId: number } | { eliminarSoporte: (soporteId: number) => Promise<{ ok?: boolean; message?: string }> })) {
   const router = useRouter();
   const [borrandoSoporte, startBorrarSoporte] = useTransition();
   const cupo = SOPORTES_MARCA_MAX - yaGuardados.length - nuevos.length;
@@ -213,7 +215,9 @@ export function EditorSoportesMarca({
 
   const quitarSoporte = (soporteId: number) => {
     startBorrarSoporte(async () => {
-      const r = await eliminarSoporteMarca({ encabezadoId, soporteId });
+      const r = "eliminarSoporte" in eliminacion
+        ? await eliminacion.eliminarSoporte(soporteId)
+        : await eliminarSoporteMarca({ encabezadoId: eliminacion.encabezadoId, soporteId });
       if (r.ok) {
         notifySuccess(r.message ?? "Soporte eliminado.");
         router.refresh();
@@ -245,7 +249,7 @@ export function EditorSoportesMarca({
               <button
                 type="button"
                 onClick={() => quitarSoporte(a.id)}
-                disabled={borrandoSoporte}
+                disabled={borrandoSoporte || disabled}
                 title="Eliminar este soporte"
                 aria-label="Eliminar este soporte"
                 className="shrink-0 rounded p-0.5 text-err-500 transition hover:bg-err-50 hover:text-err-700 disabled:opacity-60"
@@ -279,11 +283,12 @@ export function EditorSoportesMarca({
       )}
 
       {cupo > 0 ? (
-        <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-md border border-ink-200 px-2.5 py-1.5 text-[11.5px] font-semibold text-ink-600 transition hover:bg-ink-50 hover:text-ink-900">
+        <label className={`inline-flex w-fit items-center gap-1.5 rounded-md border border-ink-200 px-2.5 py-1.5 text-[11.5px] font-semibold text-ink-600 transition ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-ink-50 hover:text-ink-900"}`}>
           <Icon name="plus" size={12} /> Adjuntar soporte
           <input
             type="file"
             multiple
+            disabled={disabled}
             accept=".pdf,.xlsx,.xlsm,.xls,.csv,.jpg,.jpeg,.png,.webp"
             className="hidden"
             onChange={(e) => {

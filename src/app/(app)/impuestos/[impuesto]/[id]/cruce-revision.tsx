@@ -10,7 +10,7 @@ import { fmt, fmtContable, fmtDateTime } from "@/lib/format";
 import { SelectorBalanceCruce } from "@/components/selector-balance-cruce";
 import { escogerBalanceImpuesto } from "@/app/actions/impuestos-revisiones";
 import { NOMBRE_SIN_TERCERO } from "@/lib/balance/movimientos-tercero-constantes";
-import { CeldaMarca, MarcaModal } from "./marca-modal";
+import { CeldaMarca, MarcaModal, SoportesDeMarca } from "./marca-modal";
 import { ConmutadorCeros } from "./vistas-revision";
 import type { ImpuestoDian } from "@/lib/impuestos/impuestos-dian";
 import { etiquetaPeriodo } from "@/lib/impuestos/periodicidad";
@@ -782,6 +782,7 @@ function Observaciones({ filas, puedeEditar, onEditar }: { filas: FilaCruce[]; p
                   {puedeEditar && <button type="button" onClick={() => onEditar(f.clave)} className={`ml-auto ${BOTON_SECUNDARIO}`}>Editar</button>}
                 </div>
                 <p className="whitespace-pre-line text-ink-700">{m.nota}</p>
+                <SoportesDeMarca marca={m} />
                 <p className="text-[11px] text-ink-400">
                   {m.referenciaAnexo ? `Ref. ${m.referenciaAnexo} · ` : ""}
                   {m.marcadoPor ?? "—"} · {fmtDateTime(m.marcadoEn)}

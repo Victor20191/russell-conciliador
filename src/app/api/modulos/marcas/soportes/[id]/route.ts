@@ -5,12 +5,14 @@ import { getCurrentUser } from "@/lib/dal";
 import { authorizePermiso } from "@/lib/rbac";
 import { registrarError } from "@/lib/errores";
 import { tipoContenidoSoporte } from "@/lib/modulos/marcas-adjuntos";
+import { impuestoPorClave } from "@/lib/impuestos/impuestos-dian";
 import { obtenerObjeto } from "@/lib/storage/objetos";
 
 // Descarga del SOPORTE de una marca de auditoría del cruce contable. El binario vive en
 // el almacenamiento de objetos; esta ruta lo sirve con la misma autorización que la
 // pantalla: permiso de lectura del módulo Y alcance sobre el cliente de la marca (un id
-// adivinado no puede sacar los papeles de otro cliente).
+// adivinado no puede sacar los papeles de otro cliente). Las marcas de Impuestos · DIAN viven en la
+// misma tabla, con el código del impuesto (RET, IVA, RST): las suyas piden el permiso de impuestos.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -35,12 +37,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       claveObjeto: true,
       tipoContenido: true,
       nombreArchivo: true,
-      marca: { select: { clienteId: true } },
+      marca: { select: { clienteId: true, moduloCodigo: true } },
     },
   });
   if (!soporte) return new Response("No encontrado", { status: 404 });
 
-  const autorizado = await authorizePermiso("modulos_datos:ver", { clientId: soporte.marca.clienteId });
+  const autorizado = impuestoPorClave(soporte.marca.moduloCodigo)
+    ? await authorizePermiso("impuestos:ver", { clientId: soporte.marca.clienteId, modo: "lectura" })
+    : await authorizePermiso("modulos_datos:ver", { clientId: soporte.marca.clienteId });
   if (!autorizado.ok) return new Response("No autorizado", { status: 403 });
 
   try {

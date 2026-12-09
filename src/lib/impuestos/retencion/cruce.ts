@@ -3,6 +3,7 @@ import { claveCuentasMapeo, cuentasDeMapeo, esTerceroDian, pareceNombreDian, ren
 import { impuestoPorClave, RETENCION, type ClaveImpuesto, type ImpuestoDian } from "../impuestos-dian";
 import { NOMBRE_SIN_TERCERO } from "@/lib/balance/movimientos-tercero-constantes";
 import type { EleccionBalanceVista } from "@/lib/modulos/compuerta-cruce";
+import type { AdjuntoMarca } from "@/lib/modulos/marcas-cruce";
 import type { PeriodoRevision } from "./periodos-revision";
 import { controlPorPagar, type ControlPorPagar, type FilaCuentaPorPagar } from "./por-pagar";
 
@@ -82,6 +83,8 @@ export type MarcaCruceRetencion = {
   diferencia: number;
   marcadoPor: string | null;
   marcadoEn: string;
+  /** Soportes adjuntos (imagen, PDF, Excel o CSV). Las copias congeladas anteriores no los traen. */
+  soportes?: AdjuntoMarca[];
 };
 
 export type FilaCruce = {

@@ -166,13 +166,7 @@ import {
   validarReferenciaAnexo,
   leerDimensionMarca,
 } from "@/lib/modulos/marcas-cruce";
-import {
-  claveSoporteMarca,
-  nombreArchivoSeguro,
-  SOPORTES_MARCA_MAX,
-  validarSoporteMarca,
-  type TipoSoporteMarca,
-} from "@/lib/modulos/marcas-adjuntos";
+import { persistirSoportesMarca, prepararSoportesMarca, soportesDelFormulario } from "@/lib/modulos/marcas-adjuntos-servidor";
 import { almacenamientoDisponible, eliminarObjeto, obtenerObjeto, subirObjeto } from "@/lib/storage/objetos";
 import { rolesLlaveItemDe, clavesDeDetalle, decidirCarga, remapFilas } from "@/lib/modulos/fraccionamiento";
 import { observacionesSinAnexo, parsearAnexosConLote } from "@/lib/modulos/archivos-carga";
@@ -4210,46 +4204,6 @@ async function auditarMarcaCruce(
   });
 }
 
-/** Los archivos que vienen del formulario de la marca, ya filtrados. */
-function soportesDelFormulario(formData: FormData): File[] {
-  return formData.getAll("soportes").filter((v): v is File => v instanceof File && v.size > 0);
-}
-
-/**
- * Valida los soportes ANTES de tocar la BD (contenido real, no extensión) y los devuelve
- * listos para subir. Que un anexo inválido no deje la marca escrita a medias.
- */
-async function prepararSoportesMarca(archivos: File[], yaGuardados: number) {
-  if (archivos.length === 0) return { ok: true as const, soportes: [] };
-  if (yaGuardados + archivos.length > SOPORTES_MARCA_MAX) {
-    return {
-      ok: false as const,
-      message: `Una marca admite hasta ${SOPORTES_MARCA_MAX} soportes (ya tiene ${yaGuardados}).`,
-    };
-  }
-  if (!almacenamientoDisponible()) {
-    return {
-      ok: false as const,
-      message: "El almacenamiento de soportes no está configurado. Avisa al administrador o guarda la marca sin adjuntos.",
-    };
-  }
-
-  const soportes: { bytes: Uint8Array; tipo: TipoSoporteMarca; contentType: string; nombre: string; tamano: number }[] = [];
-  for (const archivo of archivos) {
-    const bytes = new Uint8Array(await archivo.arrayBuffer());
-    const val = validarSoporteMarca(bytes, archivo.name);
-    if (!val.ok) return { ok: false as const, message: val.error };
-    soportes.push({
-      bytes,
-      tipo: val.tipo,
-      contentType: val.contentType,
-      nombre: nombreArchivoSeguro(archivo.name, val.tipo),
-      tamano: bytes.length,
-    });
-  }
-  return { ok: true as const, soportes };
-}
-
 /**
  * Guarda una MARCA de una cuenta del cruce contable —o de un tercero del cruce por tercero
  * (`dimension=tercero` + `clave`), o de una cuenta del control de deducciones— y sube sus soportes.
@@ -4551,41 +4505,6 @@ export async function guardarMarcaCruce(formData: FormData): Promise<ActionState
     const enFirme = await respuestaPeriodoEnFirme(e, { entidad: ctx.encabezado.nombreCliente });
     if (enFirme) return enFirme;
     return { ok: false, message: mensajeErrorBD("guardarMarcaCruce", e) };
-  }
-}
-
-/**
- * Sube los soportes y los registra. Si un archivo falla a mitad, se barre lo ya subido:
- * un objeto huérfano en el almacenamiento no le sirve a nadie. La marca en sí ya está
- * guardada — el detalle no se pierde porque el anexo no haya podido subir.
- */
-async function persistirSoportesMarca(
-  marcaId: number,
-  userId: number | null,
-  soportes: { bytes: Uint8Array; tipo: TipoSoporteMarca; contentType: string; nombre: string; tamano: number }[],
-): Promise<number> {
-  if (soportes.length === 0) return 0;
-  const claves: string[] = [];
-  try {
-    for (const soporte of soportes) {
-      const clave = claveSoporteMarca(marcaId, randomUUID().slice(0, 12), soporte.tipo);
-      await subirObjeto({ key: clave, cuerpo: soporte.bytes, contentType: soporte.contentType });
-      claves.push(clave);
-      await prisma.adjuntoMarcaCruce.create({
-        data: {
-          marcaId,
-          claveObjeto: clave,
-          nombreArchivo: soporte.nombre,
-          tipoContenido: soporte.contentType,
-          tamanoBytes: soporte.tamano,
-          subidoPorId: userId,
-        },
-      });
-    }
-    return soportes.length;
-  } catch (e) {
-    await Promise.allSettled(claves.map((clave) => eliminarObjeto(clave)));
-    throw e;
   }
 }
 

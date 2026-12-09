@@ -11,7 +11,8 @@ import { authorizePermiso } from "@/lib/rbac";
 import { mensajeErrorBD } from "@/lib/errores";
 import { iaDisponible } from "@/lib/anthropic";
 import { registrarConsumoIA } from "@/lib/ia/uso";
-import { almacenamientoDisponible, subirObjeto } from "@/lib/storage/objetos";
+import { almacenamientoDisponible, eliminarObjeto, subirObjeto } from "@/lib/storage/objetos";
+import { persistirSoportesMarca, prepararSoportesMarca, soportesDelFormulario } from "@/lib/modulos/marcas-adjuntos-servidor";
 import { fechaCalendarioISO, fechaCalendarioPrisma } from "@/lib/fecha-hora";
 import { CLAVE_MARCA_IMPUESTO, ConfirmarFormularioDianSchema, ConfirmarFormulariosDianSchema, MarcaImpuestoSchema, PeriodoSinFormularioSchema, RevisionImpuestoSchema, type ActionState } from "@/lib/definitions";
 import { tomarCandadoTransaccion } from "@/lib/candados";
@@ -672,8 +673,16 @@ export async function guardarMarcaImpuesto(_prev: ActionState, formData: FormDat
     if (!objetivo.ok) return { ok: false, message: objetivo.message };
     const { dimension, diferencia, etiqueta } = objetivo;
 
+    // Los soportes se validan antes de escribir: un archivo inválido no deja la marca a medias.
+    const guardada = await prisma.marcaCruceModulo.findFirst({
+      where: { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo, dimension, ...(dimension === "cuenta4" ? { cuenta4: clave } : { clave }) },
+      select: { _count: { select: { adjuntos: true } } },
+    });
+    const preparados = await prepararSoportesMarca(soportesDelFormulario(formData), guardada?._count.adjuntos ?? 0);
+    if (!preparados.ok) return { ok: false, message: preparados.message };
+
     const user = await getCurrentUser();
-    const numero = await prisma.$transaction(async (tx) => {
+    const { id: marcaId, numero } = await prisma.$transaction(async (tx) => {
       await tomarCandadoTransaccion(tx, `marca-${imp.slug}:${revision.clienteId}:${revision.periodo}`);
       const delPeriodo = await tx.marcaCruceModulo.findMany({
         where: { clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo },
@@ -683,23 +692,25 @@ export async function guardarMarcaImpuesto(_prev: ActionState, formData: FormDat
       const datos = { nota, referenciaAnexo: referenciaAnexo || null, diferencia, marcadoPor: user?.name ?? null, marcadoPorId: user?.id ?? null, marcadoEn: new Date() };
       if (existente) {
         await tx.marcaCruceModulo.update({ where: { id: existente.id }, data: datos });
-        return existente.numero;
+        return { id: existente.id, numero: existente.numero };
       }
       const siguiente = siguienteNumeroMarca(delPeriodo.map((m) => m.numero));
-      await tx.marcaCruceModulo.create({
+      const creada = await tx.marcaCruceModulo.create({
         data: {
           clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo, numero: siguiente, dimension,
           ...(dimension === "cuenta4" ? { cuenta4: clave } : { clave }),
           ...datos,
         },
+        select: { id: true },
       });
-      return siguiente;
+      return { id: creada.id, numero: siguiente };
     });
+    const subidos = await persistirSoportesMarca(marcaId, user?.id ?? null, preparados.soportes);
     await logAudit({
       user: user?.name ?? "Sistema",
       action: `MARCÓ DIFERENCIA DE ${imp.nombreCorto.toUpperCase()}`,
       entity: `${imp.nombre} · ${revision.nombreCliente} · ${revision.anio} corte ${etiquetaMes(revision.mesCorte)}`,
-      detail: `Marca ${numero} · ${etiqueta} · diferencia ${diferencia} · ${nota}`,
+      detail: `Marca ${numero} · ${etiqueta} · diferencia ${diferencia}${subidos ? ` · ${subidos} soporte(s)` : ""} · ${nota}`,
       clientId: revision.clienteId,
       documento: documentoAuditoria("revision", revision.id),
     });
@@ -764,15 +775,18 @@ export async function quitarMarcaImpuesto(_prev: ActionState, formData: FormData
         clienteId: revision.clienteId, moduloCodigo: imp.clave, periodo: revision.periodo,
         ...(control ? { dimension: "control", clave } : { dimension: "cuenta4", cuenta4: clave }),
       },
-      select: { id: true, numero: true, nota: true },
+      select: { id: true, numero: true, nota: true, adjuntos: { select: { claveObjeto: true } } },
     });
     if (!marca) return { ok: true, message: "La fila ya no tenía marca." };
+    // Primero la fila (la cascada se lleva los adjuntos) y después los objetos: al revés, un fallo
+    // dejaría registros apuntando a soportes que ya no existen.
     await prisma.marcaCruceModulo.delete({ where: { id: marca.id } });
+    await Promise.allSettled(marca.adjuntos.map((a) => eliminarObjeto(a.claveObjeto)));
     await logAudit({
       user: user?.name ?? "Sistema",
       action: `QUITÓ MARCA DE ${imp.nombreCorto.toUpperCase()}`,
       entity: `${imp.nombre} · ${revision.nombreCliente} · ${revision.anio} corte ${etiquetaMes(revision.mesCorte)}`,
-      detail: `Marca ${marca.numero} · ${clave} · ${marca.nota}`,
+      detail: `Marca ${marca.numero} · ${clave}${marca.adjuntos.length ? ` · ${marca.adjuntos.length} soporte(s)` : ""} · ${marca.nota}`,
       clientId: revision.clienteId,
       documento: documentoAuditoria("revision", revision.id),
     });
@@ -780,6 +794,44 @@ export async function quitarMarcaImpuesto(_prev: ActionState, formData: FormData
     return { ok: true, message: "Marca quitada." };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("quitarMarcaImpuesto", e) };
+  }
+}
+
+/** Elimina UN soporte de una marca de la revisión, sin tocar la explicación. */
+export async function eliminarSoporteMarcaImpuesto(input: { revisionId: number; soporteId: number }): Promise<ActionState> {
+  const revisionId = Number(input.revisionId);
+  const soporteId = Number(input.soporteId);
+  if (!Number.isSafeInteger(revisionId) || revisionId <= 0 || !Number.isSafeInteger(soporteId) || soporteId <= 0) return { ok: false, message: "Soporte inválido." };
+  const acceso = await revisionConAlcance(revisionId, "impuestos:editar");
+  if (!acceso.ok) return { ok: false, message: acceso.message };
+  const { revision, impuesto: imp } = acceso;
+
+  try {
+    const soporte = await prisma.adjuntoMarcaCruce.findUnique({
+      where: { id: soporteId },
+      select: { claveObjeto: true, nombreArchivo: true, marca: { select: { numero: true, clienteId: true, moduloCodigo: true, periodo: true } } },
+    });
+    if (!soporte) return { ok: false, message: "Ese soporte ya no existe." };
+    // El permiso se verificó sobre ESTA revisión: el soporte tiene que ser de una marca suya.
+    const m = soporte.marca;
+    if (m.clienteId !== revision.clienteId || m.moduloCodigo !== imp.clave || m.periodo !== revision.periodo) {
+      return { ok: false, message: "Ese soporte no pertenece a esta revisión." };
+    }
+    await prisma.adjuntoMarcaCruce.delete({ where: { id: soporteId } });
+    await eliminarObjeto(soporte.claveObjeto).catch(() => {});
+    const user = await getCurrentUser();
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: `ELIMINÓ SOPORTE DE MARCA DE ${imp.nombreCorto.toUpperCase()}`,
+      entity: `${imp.nombre} · ${revision.nombreCliente} · ${revision.anio} corte ${etiquetaMes(revision.mesCorte)}`,
+      detail: `Marca ${m.numero} · ${soporte.nombreArchivo}`,
+      clientId: revision.clienteId,
+      documento: documentoAuditoria("revision", revision.id),
+    });
+    revalidatePath(`${rutaDe(imp)}/${revision.id}`);
+    return { ok: true, message: "Soporte eliminado." };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("eliminarSoporteMarcaImpuesto", e) };
   }
 }
 

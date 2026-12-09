@@ -446,21 +446,21 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
             {
               nombre: "Marcar una diferencia",
               queHace:
-                "Explica la diferencia de una fila con una nota y, si se quiere, la referencia del anexo. La marca toma un número del período y guarda la diferencia del momento: si la diferencia cambia, queda desactualizada y la fila vuelve a pedirla.",
+                "Explica la diferencia de una fila con una nota y, si se quiere, la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV). La marca toma un número del período y guarda la diferencia del momento: si la diferencia cambia, queda desactualizada y la fila vuelve a pedirla.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La fila tiene diferencia.", "La explicación tiene al menos 10 caracteres.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Editar la marca",
-              queHace: "Cambia la explicación o la referencia; la marca queda con la diferencia de hoy.",
+              queHace: "Cambia la explicación o la referencia, agrega soportes o elimina uno de los que tiene; la marca queda con la diferencia de hoy.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Quitar marca",
-              queHace: "Retira la marca; si la diferencia llega al umbral, la fila vuelve a pedirla.",
+              queHace: "Retira la marca con sus soportes; si la diferencia llega al umbral, la fila vuelve a pedirla.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "quitarMarcaImpuesto" },
@@ -480,7 +480,7 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar un mes sin original",
-              queHace: "Explica por qué falta el 350 original de un mes cuya corrección sí se cargó (sin él no se mide la presentación). La marca es opcional: para cerrar en firme hay que cargar el original.",
+              queHace: "Explica por qué falta el 350 original de un mes cuya corrección sí se cargó (sin él no se mide la presentación). La marca es opcional: para cerrar en firme hay que cargar el original. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La corrección del mes llegó sin su original.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
@@ -500,14 +500,14 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar una diferencia en el pago",
-              queHace: "Explica la diferencia del mes, por qué un recibo paga un 350 de otro período o por qué hay recibos 490 en un mes sin 350. La marca guarda la cifra: si la diferencia cambia, queda desactualizada. Es obligatoria para cerrar.",
+              queHace: "Explica la diferencia del mes, por qué un recibo paga un 350 de otro período o por qué hay recibos 490 en un mes sin 350. La marca guarda la cifra: si la diferencia cambia, queda desactualizada. Es obligatoria para cerrar. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["El mes tiene diferencia en el pago, un recibo que paga un 350 de otro período, recibos 490 sin 350 (aunque se haya registrado que no hubo formulario) o le falta un recibo 490 que el 350 obliga a pagar.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Quitar marca",
-              queHace: "Retira la marca del mes; si sigue la diferencia, vuelve a pedirla.",
+              queHace: "Retira la marca del mes con sus soportes; si sigue la diferencia, vuelve a pedirla.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "quitarMarcaImpuesto" },
@@ -531,7 +531,7 @@ export const FICHA_RETENCION_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar los saldos restados",
-              queHace: "Explica por qué se les resta a esos NITs el saldo inicial que traían a enero (por ejemplo, retenciones del año anterior pagadas en enero). Es una sola marca para todo lo restado y guarda el total: si cambia, queda desactualizada. Es obligatoria para cerrar.",
+              queHace: "Explica por qué se les resta a esos NITs el saldo inicial que traían a enero (por ejemplo, retenciones del año anterior pagadas en enero). Es una sola marca para todo lo restado y guarda el total: si cambia, queda desactualizada. Es obligatoria para cerrar. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["El cruce contable resta el saldo inicial.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
@@ -875,21 +875,21 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
             {
               nombre: "Marcar una diferencia",
               queHace:
-                "Explica la diferencia de una fila con una nota y, si se quiere, la referencia del anexo. La marca toma un número del período y guarda la diferencia del momento: si la diferencia cambia, queda desactualizada y la fila vuelve a pedirla. Desde el umbral «Diferencias de impuestos» la marca es obligatoria.",
+                "Explica la diferencia de una fila con una nota y, si se quiere, la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV). La marca toma un número del período y guarda la diferencia del momento: si la diferencia cambia, queda desactualizada y la fila vuelve a pedirla. Desde el umbral «Diferencias de impuestos» la marca es obligatoria.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La fila tiene diferencia.", "La explicación tiene al menos 10 caracteres.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Editar la marca",
-              queHace: "Cambia la explicación o la referencia; la marca queda con la diferencia de hoy.",
+              queHace: "Cambia la explicación o la referencia, agrega soportes o elimina uno de los que tiene; la marca queda con la diferencia de hoy.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Quitar marca",
-              queHace: "Retira la marca; si la diferencia llega al umbral, la fila vuelve a pedirla.",
+              queHace: "Retira la marca con sus soportes; si la diferencia llega al umbral, la fila vuelve a pedirla.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "quitarMarcaImpuesto" },
@@ -909,7 +909,7 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar un período sin original",
-              queHace: "Explica por qué falta el 300 original de un período cuya corrección sí se cargó (sin él no se mide la presentación). La marca es opcional: para cerrar en firme hay que cargar el original.",
+              queHace: "Explica por qué falta el 300 original de un período cuya corrección sí se cargó (sin él no se mide la presentación). La marca es opcional: para cerrar en firme hay que cargar el original. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La corrección del período llegó sin su original.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
@@ -929,14 +929,14 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar una diferencia en el pago",
-              queHace: "Explica la diferencia del período, por qué un recibo paga un 300 de otro período o por qué hay recibos 490 en un período sin 300. La marca guarda la cifra: si la diferencia cambia, queda desactualizada. Es obligatoria para cerrar.",
+              queHace: "Explica la diferencia del período, por qué un recibo paga un 300 de otro período o por qué hay recibos 490 en un período sin 300. La marca guarda la cifra: si la diferencia cambia, queda desactualizada. Es obligatoria para cerrar. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["El período tiene diferencia en el pago, un recibo que paga un 300 de otro período, recibos 490 sin 300 o le falta el recibo 490 de su saldo a pagar.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Quitar marca",
-              queHace: "Retira la marca del período; si sigue la diferencia, vuelve a pedirla.",
+              queHace: "Retira la marca del período con sus soportes; si sigue la diferencia, vuelve a pedirla.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "quitarMarcaImpuesto" },
@@ -960,7 +960,7 @@ export const FICHA_IVA_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar los saldos restados",
-              queHace: "Explica por qué se les resta a esos NITs el saldo inicial que traían a enero (por ejemplo, el IVA del último período del año anterior, declarado y pagado en enero). Es una sola marca para todo lo restado y guarda el total: si cambia, queda desactualizada. Es obligatoria para cerrar.",
+              queHace: "Explica por qué se les resta a esos NITs el saldo inicial que traían a enero (por ejemplo, el IVA del último período del año anterior, declarado y pagado en enero). Es una sola marca para todo lo restado y guarda el total: si cambia, queda desactualizada. Es obligatoria para cerrar. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["El cruce contable resta el saldo inicial.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
@@ -1292,14 +1292,14 @@ export const FICHA_RST_REVISION: FichaAyuda = {
             {
               nombre: "Marcar una diferencia",
               queHace:
-                "Explica la diferencia de una fila con una nota y, si se quiere, la referencia del anexo. La marca toma un número del período y guarda la diferencia del momento: si la diferencia cambia, queda desactualizada y la fila vuelve a pedirla. Desde el umbral «Diferencias de impuestos» la marca es obligatoria.",
+                "Explica la diferencia de una fila con una nota y, si se quiere, la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV). La marca toma un número del período y guarda la diferencia del momento: si la diferencia cambia, queda desactualizada y la fila vuelve a pedirla. Desde el umbral «Diferencias de impuestos» la marca es obligatoria.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La fila tiene diferencia.", "La explicación tiene al menos 10 caracteres.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Quitar marca",
-              queHace: "Retira la marca; si la diferencia llega al umbral, la fila vuelve a pedirla.",
+              queHace: "Retira la marca con sus soportes; si la diferencia llega al umbral, la fila vuelve a pedirla.",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "quitarMarcaImpuesto" },
@@ -1326,14 +1326,14 @@ export const FICHA_RST_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar una diferencia en el pago",
-              queHace: "Explica la diferencia del bimestre, por qué un recibo paga un 2593 de otro bimestre, por qué hay recibos 490 en un bimestre sin 2593 o por qué falta el recibo. La marca guarda la cifra: si la diferencia cambia, queda desactualizada.",
+              queHace: "Explica la diferencia del bimestre, por qué un recibo paga un 2593 de otro bimestre, por qué hay recibos 490 en un bimestre sin 2593 o por qué falta el recibo. La marca guarda la cifra: si la diferencia cambia, queda desactualizada. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["El bimestre tiene diferencia en el pago, un recibo de otro 2593, recibos 490 sin 2593 o le falta el recibo 490 de sus valores a pagar."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },
             },
             {
               nombre: "Quitar marca",
-              queHace: "Retira la marca del bimestre; si sigue la diferencia, vuelve a pedirla.",
+              queHace: "Retira la marca del bimestre con sus soportes; si sigue la diferencia, vuelve a pedirla.",
               regla: REGLAS.marcarImpuestos,
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "quitarMarcaImpuesto" },
             },
@@ -1356,7 +1356,7 @@ export const FICHA_RST_REVISION: FichaAyuda = {
           acciones: [
             {
               nombre: "Marcar los saldos restados",
-              queHace: "Explica por qué se les resta a esos NITs el saldo inicial que traían a enero. Es una sola marca para todo lo restado y guarda el total: si cambia, queda desactualizada. Es obligatoria para cerrar.",
+              queHace: "Explica por qué se les resta a esos NITs el saldo inicial que traían a enero. Es una sola marca para todo lo restado y guarda el total: si cambia, queda desactualizada. Es obligatoria para cerrar. Admite la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV).",
               regla: REGLAS.marcarImpuestos,
               condiciones: ["El cruce contable resta el saldo inicial.", "La revisión no está en firme."],
               fuente: { archivo: `${ACCIONES}/impuestos-revisiones.ts`, funcion: "guardarMarcaImpuesto" },

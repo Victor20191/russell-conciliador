@@ -6,12 +6,13 @@ import { Icon } from "@/components/icons";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { fmtContable } from "@/lib/format";
 import { notifyActionState } from "@/lib/client-notifications";
-import { guardarMarcaImpuesto, quitarMarcaImpuesto } from "@/app/actions/impuestos-revisiones";
+import { eliminarSoporteMarcaImpuesto, guardarMarcaImpuesto, quitarMarcaImpuesto } from "@/app/actions/impuestos-revisiones";
+import { EditorSoportesMarca, ListaSoportesMarca } from "@/app/(app)/modulos/[codigo]/[id]/soportes-marca";
 import type { ActionState } from "@/lib/definitions";
 import type { MarcaCruceRetencion } from "@/lib/impuestos/retencion/cruce";
 
 // Panel de una marca de la revisión (fila del cruce, mes de pagos o mes de oportunidad): explicación,
-// referencia del anexo, guardar y quitar.
+// referencia del anexo, soportes (imagen, PDF, Excel o CSV), guardar y quitar.
 
 const BOTON_PRIMARIO = "rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 const MAX_NOTA = 2000;
@@ -45,6 +46,8 @@ export function MarcaModal({
   const [stateQuitar, actionQuitar, quitando] = useActionState<ActionState, FormData>(quitarMarcaImpuesto, {});
   const [nota, setNota] = useState(marca?.nota ?? "");
   const [referencia, setReferencia] = useState(marca?.referenciaAnexo ?? "");
+  // Los soportes nuevos se suben al guardar la marca; los ya guardados se eliminan en el acto.
+  const [nuevos, setNuevos] = useState<File[]>([]);
   // Cerrar cambia el estado de la pantalla que abrió el panel: en un efecto, no al dibujar.
   useEffect(() => {
     if (state.ok || stateQuitar.ok) onClose();
@@ -75,7 +78,14 @@ export function MarcaModal({
         </div>
       }
     >
-      <form id="marca-retencion" action={action} className="flex flex-col gap-2 text-[12.5px]">
+      <form
+        id="marca-retencion"
+        action={(datos) => {
+          for (const archivo of nuevos) datos.append("soportes", archivo);
+          action(datos);
+        }}
+        className="flex flex-col gap-2 text-[12.5px]"
+      >
         <input type="hidden" name="revisionId" value={revisionId} />
         <input type="hidden" name="clave" value={clave} />
         <div className="text-ink-600">{resumen}</div>
@@ -106,6 +116,13 @@ export function MarcaModal({
             className="rounded-md border border-ink-200 bg-white px-2 py-1.5"
           />
         </label>
+        <EditorSoportesMarca
+          yaGuardados={marca?.soportes ?? []}
+          nuevos={nuevos}
+          onCambiarNuevos={setNuevos}
+          disabled={ocupado}
+          eliminarSoporte={(soporteId) => eliminarSoporteMarcaImpuesto({ revisionId, soporteId })}
+        />
       </form>
       {marca && (
         <form id="quitar-marca-retencion" action={actionQuitar} className="hidden">
@@ -115,6 +132,11 @@ export function MarcaModal({
       )}
     </Modal>
   );
+}
+
+/** Los soportes de una marca en su observación al pie (enlaces de descarga; nada si no tiene). */
+export function SoportesDeMarca({ marca }: { marca: NonNullable<MarcaVm> }) {
+  return <ListaSoportesMarca adjuntos={marca.soportes ?? []} />;
 }
 
 /** El número de una marca en la tabla (enlace a su observación al pie) o el botón para crearla. */

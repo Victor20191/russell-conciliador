@@ -114,6 +114,7 @@ export async function cargarCruceRetencion(
     prisma.marcaCruceModulo.findMany({
       where: { clienteId: revision.clienteId, moduloCodigo: impuesto.clave, periodo: revision.periodo, dimension: "cuenta4" },
       orderBy: { numero: "asc" },
+      include: { adjuntos: { select: { id: true, nombreArchivo: true, tipoContenido: true, tamanoBytes: true }, orderBy: { id: "asc" } } },
     }),
     impuesto.cruce.signoPorNaturaleza || cuentasPorPagar.length
       ? prisma.standardAccount.findMany({ where: { code: { in: todasLasCuentas } }, select: { code: true, nature: true, name: true } })
@@ -196,6 +197,7 @@ export async function cargarCruceRetencion(
         diferencia: Number(m.diferencia),
         marcadoPor: m.marcadoPor,
         marcadoEn: m.marcadoEn.toISOString(),
+        soportes: m.adjuntos,
       })),
   });
   return {
