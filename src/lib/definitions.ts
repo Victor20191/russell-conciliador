@@ -2,7 +2,8 @@ import * as z from "zod";
 import type { EntradaHistorial } from "@/lib/soporte-historial";
 import { tieneDigitosNit } from "@/lib/nit";
 import { DIAS_ALERTA_VENCIMIENTO_MAXIMO, DIAS_ALERTA_VENCIMIENTO_MINIMO } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
-import { esUrlHttp } from "@/lib/soporte-estados";
+import { ESTADOS_TICKET, esUrlHttp } from "@/lib/soporte-estados";
+import { DECISIONES_VALIDACION } from "@/lib/soporte-validacion";
 import { SpecCargaSchema } from "@/lib/balance/extraccion/esquema";
 import { SpecModuloSchema } from "@/lib/modulos/extraccion/esquema";
 import { motivoFechaFutura, motivoMesesCompletos } from "@/lib/fecha-cargue";
@@ -82,7 +83,7 @@ export const SupportTicketStatusSchema = z
   .object({
     ticketId: z.coerce.number({ error: "Ticket inválido." }).int().positive({ error: "Ticket inválido." }),
     updatedAt: z.string().datetime({ offset: true, error: "La versión del ticket no es válida." }),
-    status: z.enum(["abierto", "en_evaluacion", "en_proceso", "resuelto", "cerrado"], {
+    status: z.enum(ESTADOS_TICKET, {
       error: "El estado no es válido.",
     }),
     // Si «Resuelto» exige la solución lo decide `cambiarEstadoTicket` con el ticket a la vista:
@@ -104,10 +105,21 @@ export const SupportTicketStatusSchema = z
 export const SupportTicketGestionSchema = z.object({
   ticketId: z.coerce.number({ error: "Ticket inválido." }).int().positive({ error: "Ticket inválido." }),
   updatedAt: z.string().datetime({ offset: true, error: "La versión del ticket no es válida." }),
-  status: z.enum(["abierto", "en_evaluacion", "en_proceso", "resuelto", "cerrado"], {
+  status: z.enum(ESTADOS_TICKET, {
     error: "El estado no es válido.",
   }),
   texto: z.string().trim().max(5000, { error: "El texto es demasiado largo." }).optional(),
+});
+
+/**
+ * Respuesta de quien reportó a una novedad en «Validación del usuario». Guard por
+ * estado (no por `updatedAt`): lo único que importa es que siga en validación.
+ * Si el comentario es obligatorio lo decide `validarComentarioValidacion`.
+ */
+export const SupportTicketValidacionSchema = z.object({
+  ticketId: z.coerce.number({ error: "Reporte inválido." }).int().positive({ error: "Reporte inválido." }),
+  decision: z.enum(DECISIONES_VALIDACION, { error: "Elige si la solución funciona o no." }),
+  comentario: z.string().trim().max(5000, { error: "El comentario es demasiado largo." }).optional(),
 });
 
 export const SupportTicketDeleteSchema = z.object({
@@ -162,6 +174,12 @@ export type DetalleTicket = {
   historial: EntradaHistorial[];
   /** Si quien mira puede responder en el hilo (Xentria, o el autor del ticket). */
   puedeEscribir: boolean;
+  /** Novedad pública (sin cuenta que la creara): nadie puede validarla en la plataforma. */
+  esPublica: boolean;
+  /** Quien mira es quien la reportó y está en «Validación del usuario»: puede responder si funciona. */
+  puedeValidar: boolean;
+  /** En «Validación del usuario»: cuándo se da por resuelta sin respuesta (ISO). */
+  validacionVenceEl: string | null;
 };
 
 export type DetalleTicketState =

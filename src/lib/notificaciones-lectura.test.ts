@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ session: vi.fn(), rows: vi.fn(), permiso: vi.fn(), balance: vi.fn(), modulo: vi.fn(), borrador: vi.fn(), conciliacion: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ default: { notification: { findMany: mocks.rows } } }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), rows: vi.fn(), permiso: vi.fn(), balance: vi.fn(), modulo: vi.fn(), borrador: vi.fn(), conciliacion: vi.fn(), ticket: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ default: { notification: { findMany: mocks.rows }, supportTicket: { findUnique: mocks.ticket } } }));
 vi.mock("@/lib/dal", () => ({ verifySession: mocks.session }));
 vi.mock("@/lib/rbac", () => ({ authorizePermiso: mocks.permiso }));
 vi.mock("@/lib/rbac/contexto", () => ({ clienteDeBalance: mocks.balance, clienteDeModuloDato: mocks.modulo, clienteDeLoteModulo: mocks.borrador, clienteDeConciliacion: mocks.conciliacion }));
@@ -63,6 +63,24 @@ describe("campana personal con alcance vigente", () => {
   });
   it("tipos desconocidos (también el retirado «dian») y clientes sin resolver fallan cerrados", async () => {
     mocks.rows.mockResolvedValue([aviso({ entityType: "dian", clientId: null }), aviso({ entityType: "desconocido" }), aviso({ clientId: null })]);
+    expect(await listarNotificacionesActuales()).toEqual([]);
+  });
+  it("el aviso de la Mesa de ayuda solo lo lee quien reportó la novedad, con permiso de ver Ayuda", async () => {
+    const avisoSoporte = aviso({ entityType: "soporte", entityId: 14, clientId: null, target: "TKT-14" });
+    mocks.rows.mockResolvedValue([avisoSoporte]);
+    mocks.ticket.mockResolvedValue({ createdById: 7 });
+    expect((await listarNotificacionesActuales()).map((n) => n.target)).toEqual(["TKT-14"]);
+    expect(mocks.permiso).toHaveBeenCalledWith("soporte:ver");
+    // Otro creador, novedad borrada, sin permiso o con cliente: falla cerrado.
+    mocks.ticket.mockResolvedValue({ createdById: 8 });
+    expect(await listarNotificacionesActuales()).toEqual([]);
+    mocks.ticket.mockResolvedValue(null);
+    expect(await listarNotificacionesActuales()).toEqual([]);
+    mocks.ticket.mockResolvedValue({ createdById: 7 });
+    mocks.permiso.mockResolvedValue({ ok: false });
+    expect(await listarNotificacionesActuales()).toEqual([]);
+    mocks.permiso.mockResolvedValue({ ok: true });
+    mocks.rows.mockResolvedValue([{ ...avisoSoporte, clientId: 12 }]);
     expect(await listarNotificacionesActuales()).toEqual([]);
   });
   it("no consulta notificaciones cuando no hay sesión o falta cambiar contraseña", async () => {

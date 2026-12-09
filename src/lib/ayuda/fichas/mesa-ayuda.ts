@@ -8,7 +8,8 @@ const ACCIONES = "src/app/actions";
 export const FICHA_MESA_AYUDA: FichaAyuda = {
   id: "soporte.mesa_ayuda",
   titulo: "Mesa de ayuda",
-  proposito: "Las novedades reportadas sobre la plataforma: fallas, dudas y mejoras. Xentria las atiende y documenta la solución.",
+  proposito:
+    "Las novedades reportadas sobre la plataforma: fallas, dudas y mejoras. Xentria las atiende y documenta la solución, y quien las reportó confirma si funciona.",
   antesDeEmpezar: ["Antes de reportar, ten a mano la URL exacta de la pantalla y una captura completa."],
   etapas: [
     {
@@ -46,6 +47,18 @@ export const FICHA_MESA_AYUDA: FichaAyuda = {
           fuente: { archivo: `${ACCIONES}/soporte-preferencias.ts`, funcion: "guardarEstadosOcultosTickets" },
         },
         {
+          nombre: "Sí, funciona · No, sigue fallando",
+          queHace:
+            "En el detalle de una novedad en «Validación del usuario», confirma si la solución de Xentria funciona: «Sí, funciona» la pasa a «Resuelto» (comentario opcional) y «No, sigue fallando» a «Reabierto», contando qué pasó.",
+          regla: REGLAS.verMesaAyuda,
+          condiciones: [
+            "Solo quien reportó la novedad.",
+            "Al reabrir es obligatorio explicar qué pasó o qué no salió bien.",
+            "Si nadie responde en 7 días, la novedad pasa sola a «Resuelto» y el hilo lo dice.",
+          ],
+          fuente: { archivo: `${ACCIONES}/soporte.ts`, funcion: "responderValidacionTicket" },
+        },
+        {
           nombre: "Enviar mensaje",
           queHace: "En el detalle de una novedad, agrega un mensaje a su hilo.",
           regla: REGLAS.verMesaAyuda,
@@ -62,7 +75,9 @@ export const FICHA_MESA_AYUDA: FichaAyuda = {
           queHace: "Cambia el estado de la novedad y documenta la respuesta oficial o un mensaje para quien la reportó.",
           regla: REGLAS.gestionarNovedad,
           condiciones: [
-            "La respuesta oficial se escribe una sola vez: al pasar a «Resuelto» se pide solo si la novedad aún no tiene; lo que se añada después va como mensaje del hilo.",
+            "La respuesta oficial se escribe una sola vez: al pasar a «Validación del usuario» o a «Resuelto» se pide solo si la novedad aún no tiene; lo que se añada después va como mensaje del hilo.",
+            "«Validación del usuario» le avisa en la campana a quien la reportó para que la pruebe. Una novedad reportada sin cuenta en la plataforma no puede ir a ese estado.",
+            "Pasar de «Validación del usuario» a «Resuelto» la confirma en nombre de quien la reportó; si no se escribe nada, el hilo dice que la confirmó Xentria.",
           ],
           fuente: { archivo: `${ACCIONES}/soporte.ts`, funcion: "gestionarTicket" },
         },
@@ -77,9 +92,14 @@ export const FICHA_MESA_AYUDA: FichaAyuda = {
   ],
   estados: [
     { etiqueta: "Abierto", significado: "Entró y todavía nadie la tomó." },
+    { etiqueta: "Reabierto", significado: "Quien la reportó probó la solución y sigue fallando; vuelve a Xentria." },
     { etiqueta: "En evaluación", significado: "Es una mejora de la plataforma y está en estudio." },
     { etiqueta: "En proceso", significado: "Xentria la está atendiendo." },
-    { etiqueta: "Resuelto", significado: "Se solucionó y quedó documentada." },
+    {
+      etiqueta: "Validación del usuario",
+      significado: "Xentria la solucionó; quien la reportó debe probarla y confirmar si funciona.",
+    },
+    { etiqueta: "Resuelto", significado: "Se solucionó y quedó confirmada (por quien la reportó, por Xentria o a los 7 días sin respuesta)." },
     { etiqueta: "Cerrado", significado: "Cerrada sin más gestión." },
   ],
   preguntas: [
@@ -88,5 +108,10 @@ export const FICHA_MESA_AYUDA: FichaAyuda = {
       respuesta: "Por defecto se ocultan «Resuelto» y «Cerrado»: actívalos en «Estados» o usa «Mostrar todos temporalmente».",
     },
     { pregunta: "¿Quién puede escribir en el hilo?", respuesta: "Quien reportó la novedad y Xentria; los demás la ven sin poder escribir." },
+    {
+      pregunta: "¿Qué pasa si no respondo la validación?",
+      respuesta:
+        "A los 7 días en «Validación del usuario» la novedad pasa sola a «Resuelto» y el hilo lo deja escrito. Si después sigue fallando, escribe en el hilo para que Xentria la reabra.",
+    },
   ],
 };

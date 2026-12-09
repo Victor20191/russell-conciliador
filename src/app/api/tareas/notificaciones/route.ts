@@ -2,8 +2,10 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { registrarError } from "@/lib/errores";
 import { procesarNotificacionesPendientes, RUTA_REPORTES_EJECUTIVOS } from "@/lib/notificaciones/reporte-ejecutivo-servidor";
+import { resolverValidacionesVencidas } from "@/lib/soporte-validacion-servidor";
 
-// Disparador de las notificaciones programadas (hoy: el reporte semanal para gerencia).
+// Disparador de las tareas programadas: el reporte semanal para gerencia y el paso de
+// las novedades de la Mesa de ayuda que vencieron en «Validación del usuario».
 //
 // Lo llama el crontab del servidor cada 10 minutos —no hay un programador dentro de la
 // app: PM2 reinicia el proceso por memoria y un temporizador interno se perdería—. La
@@ -49,12 +51,20 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const resumen = await procesarNotificacionesPendientes(new Date());
+    const ahora = new Date();
+    const resumen = await procesarNotificacionesPendientes(ahora);
     // Solo si algo cambió: el historial y la próxima fecha de la pantalla.
     if (resumen.enviadas + resumen.omitidas + resumen.errores + resumen.saltadas + resumen.perdidasCerradas > 0) {
       revalidatePath(RUTA_REPORTES_EJECUTIVOS);
     }
-    return Response.json({ ok: true, ...resumen });
+    // Mesa de ayuda: las novedades que llevan los días de «Validación del usuario»
+    // sin respuesta pasan a «Resuelto». Nunca lanza.
+    const validaciones = await resolverValidacionesVencidas(ahora);
+    if (validaciones.resueltas.length > 0) {
+      revalidatePath("/reportes");
+      revalidatePath("/config/soporte");
+    }
+    return Response.json({ ok: true, ...resumen, novedadesResueltasSinValidacion: validaciones.resueltas.length });
   } catch (error) {
     registrarError("apiTareasNotificaciones", error);
     return Response.json({ ok: false, message: "No se pudieron procesar las notificaciones." }, { status: 500 });

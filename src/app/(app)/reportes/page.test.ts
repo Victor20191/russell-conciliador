@@ -44,6 +44,9 @@ vi.mock("@/lib/soporte-rutas", () => ({
   etiquetaUbicacionNovedad: () => null,
 }));
 vi.mock("./nueva-novedad-form", () => ({ default: () => "Nueva novedad" }));
+vi.mock("@/lib/soporte-validacion-servidor", () => ({
+  resolverValidacionesVencidas: async () => ({ revisadas: 0, resueltas: [] }),
+}));
 // La vista es un componente cliente; aquí solo interesa QUÉ filas recibe.
 vi.mock("./tickets-vista", () => ({
   default: (props: { tickets: { dominio: string }[]; estadosOcultosIniciales: string[] }) => {

@@ -2910,7 +2910,7 @@ model SupportTicket {
   menuLabel             String?                   @map("menu_etiqueta")
   // URL exacta de la pantalla donde ocurrió la novedad (la pega quien reporta).
   pageUrl               String?                   @map("url_pagina")
-  status                String                    @default("abierto") @map("estado") // abierto | en_evaluacion | en_proceso | resuelto | cerrado
+  status                String                    @default("abierto") @map("estado") // abierto | reabierto | en_evaluacion | en_proceso | validacion_usuario | resuelto | cerrado (CHECK en la migración 20261209140000)
   solution              String?                   @map("solucion")
   resolvedById          Int?                      @map("resuelto_por_id")
   resolvedByName        String?                   @map("resuelto_por_nombre")

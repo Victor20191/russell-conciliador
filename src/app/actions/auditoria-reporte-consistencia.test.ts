@@ -149,7 +149,9 @@ describe("consistencia de generación del reporte", () => {
       const consulta = mocks.tickets.mock.calls[0][0];
       expect(consulta.where.createdById).toEqual({ not: null });
       expect(consulta.where.status).toBeUndefined();
-      expect(consulta.where.OR[0].events.some.newStatus).toEqual({ in: ["en_proceso", "resuelto", "cerrado"] });
+      expect(consulta.where.OR[0].events.some.newStatus).toEqual({
+        in: ["en_proceso", "validacion_usuario", "resuelto", "cerrado", "reabierto"],
+      });
       const guardado = mocks.guardar.mock.calls[0][0];
       expect(guardado.report.html).toContain('id="tickets-atendidos"');
       expect(guardado.report.html).toContain("TKT-56");

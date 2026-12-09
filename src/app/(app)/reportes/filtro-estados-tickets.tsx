@@ -6,8 +6,10 @@ import { ESTADOS_TICKET, etiquetaEstadoTicket, type EstadoTicket } from "@/lib/s
 
 const PUNTO_ESTADO: Record<EstadoTicket, string> = {
   abierto: "bg-warn-500",
+  reabierto: "bg-err-500",
   en_evaluacion: "bg-ai-500",
   en_proceso: "bg-navy-500",
+  validacion_usuario: "bg-info-500",
   resuelto: "bg-ok-500",
   cerrado: "bg-ink-400",
 };

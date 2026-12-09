@@ -24,6 +24,7 @@ const TONO_INSIGNIA: Record<string, string> = {
   ink: "bg-ink-100 text-ink-600",
   ai: "bg-ai-100 text-ai-700",
   err: "bg-err-100 text-err-700",
+  info: "bg-info-100 text-info-700",
   warn: "bg-warn-100 text-warn-700",
 };
 

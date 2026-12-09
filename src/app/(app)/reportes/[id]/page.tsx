@@ -3,13 +3,15 @@ import prisma from "@/lib/prisma";
 import { authorizePermiso, requirePermiso } from "@/lib/rbac";
 import { getCurrentUser } from "@/lib/dal";
 import { BackLink, Chip, PageHeader } from "@/components/ui";
-import { etiquetaEstadoTicket, tonoEstadoTicket } from "@/lib/soporte";
+import { ESTADO_TICKET_VALIDACION_USUARIO, etiquetaEstadoTicket, tonoEstadoTicket } from "@/lib/soporte";
 import { etiquetaUbicacionNovedad } from "@/lib/soporte-rutas";
 import TicketHistorial from "@/components/ticket-historial";
 import TicketUrlPagina from "@/components/ticket-url-pagina";
 import TicketMensajeForm from "@/components/ticket-mensaje-form";
 import TicketGestionForm from "../../config/soporte/ticket-gestion-form";
 import { historialDeTicket, ladoParaEscribir, SELECT_HISTORIAL } from "@/lib/soporte-historial";
+import { inicioValidacion, puedeValidarComoUsuario, venceValidacion } from "@/lib/soporte-validacion";
+import TicketValidacionUsuario, { AvisoValidacionPendiente } from "@/components/ticket-validacion-usuario";
 
 export default async function ReporteDetallePage({
   params,
@@ -67,6 +69,14 @@ export default async function ReporteDetallePage({
   });
 
   const ubicacion = etiquetaUbicacionNovedad(ticket.routeLabel, ticket.menuLabel);
+  // «Validación del usuario»: responde quien la reportó (Xentria la gestiona con su caja).
+  const enValidacion = ticket.status === ESTADO_TICKET_VALIDACION_USUARIO;
+  const puedeValidar =
+    !admin.ok &&
+    puedeValidarComoUsuario({ status: ticket.status, usuarioId: actor.id, creadoPorId: ticket.createdById });
+  const validacionVenceEl = enValidacion
+    ? venceValidacion(inicioValidacion(ticket.events, ticket.updatedAt)).toISOString()
+    : null;
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -88,6 +98,12 @@ export default async function ReporteDetallePage({
         )}
         <TicketUrlPagina url={ticket.pageUrl} className="mb-4" />
         <TicketHistorial entradas={historial} />
+        {enValidacion &&
+          (puedeValidar ? (
+            <TicketValidacionUsuario ticketId={ticket.id} code={ticket.code} venceEl={validacionVenceEl} />
+          ) : (
+            <AvisoValidacionPendiente venceEl={validacionVenceEl} />
+          ))}
         {/* Quien administra soporte gestiona AQUÍ, sin salir de Ayuda: la misma
             caja (componente y Server Action) que `/config/soporte/[id]`, solo
             que `navegarAlCerrar={false}` la mantiene en esta página aunque el
@@ -101,6 +117,7 @@ export default async function ReporteDetallePage({
               status: ticket.status,
               tieneRespuesta: Boolean(ticket.solution),
               updatedAt: ticket.updatedAt.toISOString(),
+              publica: ticket.createdById === null,
             }}
             navegarAlCerrar={false}
           />

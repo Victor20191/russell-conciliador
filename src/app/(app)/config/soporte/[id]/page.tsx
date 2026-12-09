@@ -4,11 +4,13 @@ import prisma from "@/lib/prisma";
 import { authorizePermiso, requirePermiso } from "@/lib/rbac";
 import { BackLink, Chip } from "@/components/ui";
 import { fmtDate, fmtDateTime, fmtHora12 } from "@/lib/format";
-import { etiquetaEstadoTicket, tonoEstadoTicket } from "@/lib/soporte";
+import { ESTADO_TICKET_VALIDACION_USUARIO, etiquetaEstadoTicket, tonoEstadoTicket } from "@/lib/soporte";
 import { etiquetaUbicacionNovedad } from "@/lib/soporte-rutas";
 import TicketHistorial from "@/components/ticket-historial";
 import TicketUrlPagina from "@/components/ticket-url-pagina";
 import { historialDeTicket, SELECT_HISTORIAL } from "@/lib/soporte-historial";
+import { inicioValidacion, venceValidacion } from "@/lib/soporte-validacion";
+import { AvisoValidacionPendiente } from "@/components/ticket-validacion-usuario";
 import TicketGestionForm from "../ticket-gestion-form";
 import TicketEliminarBoton from "../ticket-eliminar-boton";
 
@@ -129,6 +131,11 @@ export default async function SoporteTicketDetallePage({
             <div className="mt-3">
               <TicketHistorial entradas={historial} />
             </div>
+            {ticket.status === ESTADO_TICKET_VALIDACION_USUARIO && (
+              <AvisoValidacionPendiente
+                venceEl={venceValidacion(inicioValidacion(ticket.events, ticket.updatedAt)).toISOString()}
+              />
+            )}
             {/* La gestión vive AQUÍ, al pie del hilo, y no en un panel aparte:
                 escribirle a quien reportó y mover el estado son el mismo acto.
                 Tenerlos en dos formularios obligaba a elegir entre dos cajas de
@@ -140,6 +147,7 @@ export default async function SoporteTicketDetallePage({
                 status: ticket.status,
                 tieneRespuesta: Boolean(ticket.solution),
                 updatedAt: ticket.updatedAt.toISOString(),
+                publica: ticket.createdById === null,
               }}
             />
           </section>

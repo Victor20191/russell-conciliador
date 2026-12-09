@@ -13,11 +13,13 @@
 //     49 tickets de una cuenta borrada parecen hallazgos de pruebas cargados en
 //     bloque, y contarlos le atribuiría al cliente un trabajo que no pidió.
 //  2. **Un ticket cuenta en el período en que se TRABAJÓ**: si dentro de él pasó
-//     a «En proceso», o pasó a «Resuelto» o «Cerrado» desde un estado sin
-//     resolver (23/Nov/2026: «atendido» incluye empezar a trabajarlo). Pasar de
-//     «Resuelto» a «Cerrado» no es una atención nueva: sin esa regla, el ticket
-//     resuelto en un reporte reaparecería en el siguiente apenas alguien lo
-//     cierre. El ticket que se empezó en un período y se resolvió en otro sale en
+//     a «En proceso», o pasó a «Validación del usuario», «Resuelto» o «Cerrado»
+//     desde un estado sin solución (23/Nov/2026: «atendido» incluye empezar a
+//     trabajarlo). Pasar entre estados con solución («Validación del usuario» →
+//     «Resuelto» cuando quien reportó lo confirma, o «Resuelto» → «Cerrado») no
+//     es una atención nueva: sin esa regla, el ticket entregado en un reporte
+//     reaparecería en el siguiente apenas alguien lo confirme o lo cierre. Si se
+//     reabre y Xentria lo vuelve a entregar, sí es una atención nueva. El ticket que se empezó en un período y se resolvió en otro sale en
 //     los dos, cada uno con lo que se hizo en él. Dentro del período sale una sola
 //     vez, con el último estado al que llegó en él (no el de hoy: un reporte
 //     pasado no cambia porque el ticket se reabra después).
@@ -33,13 +35,23 @@
 import {
   ESTADO_TICKET_CERRADO,
   ESTADO_TICKET_EN_PROCESO,
+  ESTADO_TICKET_REABIERTO,
   ESTADO_TICKET_RESUELTO,
+  ESTADO_TICKET_VALIDACION_USUARIO,
   etiquetaEstadoTicket,
 } from "@/lib/soporte-estados";
 import { esCuentaInterna } from "./usuarios-reporte";
 
-/** Los estados que muestran que un ticket se atendió: se empezó, se resolvió o se cerró. */
-export const ESTADOS_ATENDIDOS = [ESTADO_TICKET_EN_PROCESO, ESTADO_TICKET_RESUELTO, ESTADO_TICKET_CERRADO] as const;
+/**
+ * Los estados que muestran que un ticket se atendió: se empezó, se entregó para
+ * que quien lo reportó lo valide, se resolvió o se cerró.
+ */
+export const ESTADOS_ATENDIDOS = [
+  ESTADO_TICKET_EN_PROCESO,
+  ESTADO_TICKET_VALIDACION_USUARIO,
+  ESTADO_TICKET_RESUELTO,
+  ESTADO_TICKET_CERRADO,
+] as const;
 export type EstadoAtendido = (typeof ESTADOS_ATENDIDOS)[number];
 
 export function esEstadoAtendido(estado: string | null | undefined): estado is EstadoAtendido {
@@ -51,14 +63,20 @@ function esEstadoFinal(estado: string | null | undefined): boolean {
   return estado === ESTADO_TICKET_RESUELTO || estado === ESTADO_TICKET_CERRADO;
 }
 
+/** Xentria ya entregó la solución: en validación, resuelto o cerrado. */
+function esEstadoConSolucion(estado: string | null | undefined): boolean {
+  return estado === ESTADO_TICKET_VALIDACION_USUARIO || esEstadoFinal(estado);
+}
+
 /**
  * ¿Este cambio de estado es una atención? Entrar a «En proceso» desde otro
- * estado, o entrar a «Resuelto»/«Cerrado» desde uno sin resolver. Pasar de
- * «Resuelto» a «Cerrado» (o al revés) es trámite, no atención.
+ * estado, o entrar a «Validación del usuario»/«Resuelto»/«Cerrado» desde uno
+ * sin solución. Moverse entre esos tres (confirmar, cerrar) es trámite, no
+ * atención.
  */
 export function esMovimientoDeAtencion(e: Pick<EventoTicketReporte, "estadoAnterior" | "estadoNuevo">): boolean {
   if (e.estadoNuevo === ESTADO_TICKET_EN_PROCESO) return e.estadoAnterior !== ESTADO_TICKET_EN_PROCESO;
-  return esEstadoFinal(e.estadoNuevo) && !esEstadoFinal(e.estadoAnterior);
+  return esEstadoConSolucion(e.estadoNuevo) && !esEstadoConSolucion(e.estadoAnterior);
 }
 
 /** Cambio de estado de un ticket (`eventos_ticket_soporte`), con la fecha ya en ISO. */
@@ -110,8 +128,16 @@ export type TicketsAtendidos = {
   hasta: string;
   total: number;
   enProceso: number;
+  /** Entregados y esperando que quien los reportó los pruebe. Las instantáneas anteriores no lo traen. */
+  enValidacion?: number;
   cerrados: number;
   resueltos: number;
+  /**
+   * Tickets del cliente que quien los reportó reabrió en el período porque la
+   * solución no funcionó (estén o no entre los atendidos). Las instantáneas
+   * anteriores no lo traen.
+   */
+  reabiertos?: number;
   tickets: TicketAtendido[];
 };
 
@@ -183,6 +209,7 @@ export function limpiarTextoTicket(texto: string | null | undefined): string {
 /** Frase para el ticket atendido sin nada que mostrar como respuesta. */
 export function fraseSinRespuesta(estado: EstadoAtendido): string {
   if (estado === ESTADO_TICKET_EN_PROCESO) return "En proceso: todavía sin respuesta documentada";
+  if (estado === ESTADO_TICKET_VALIDACION_USUARIO) return "En validación del usuario sin respuesta documentada";
   return `${estado === ESTADO_TICKET_CERRADO ? "Cerrado" : "Resuelto"} sin respuesta documentada`;
 }
 
@@ -227,8 +254,10 @@ export function construirTicketsAtendidos(params: {
   const ventana = { desde: inicio, hasta: corte !== null && corte < fin ? corte : fin };
 
   const tickets: TicketAtendido[] = [];
+  let reabiertos = 0;
   for (const candidato of params.candidatos) {
     if (!esTicketDelCliente(candidato.correoCreador)) continue;
+    if (seReabrioEnPeriodo(candidato, ventana)) reabiertos += 1;
     // Lo que se hizo EN el período: un reporte pasado no cambia si el ticket se reabre después.
     const atencion = atencionEnPeriodo(candidato, ventana);
     if (atencion === null) continue;
@@ -256,23 +285,50 @@ export function construirTicketsAtendidos(params: {
     hasta: params.hasta,
     total: tickets.length,
     enProceso: tickets.filter((t) => t.estado === ESTADO_TICKET_EN_PROCESO).length,
+    enValidacion: tickets.filter((t) => t.estado === ESTADO_TICKET_VALIDACION_USUARIO).length,
     cerrados: tickets.filter((t) => t.estado === ESTADO_TICKET_CERRADO).length,
     resueltos: tickets.filter((t) => t.estado === ESTADO_TICKET_RESUELTO).length,
+    reabiertos,
     tickets,
   };
 }
 
-/** «5 cerrados, 2 resueltos, 1 en proceso»; vacío si no hubo ninguno. Singular cuando es uno. */
+/** ¿Quien lo reportó lo reabrió dentro de la ventana? */
+function seReabrioEnPeriodo(
+  ticket: Pick<TicketCandidato, "eventos">,
+  ventana: { desde: number; hasta: number },
+): boolean {
+  return ticket.eventos.some((e) => {
+    const t = ms(e.creadoEn);
+    return e.estadoNuevo === ESTADO_TICKET_REABIERTO && t !== null && t >= ventana.desde && t <= ventana.hasta;
+  });
+}
+
+/**
+ * «5 cerrados, 2 resueltos, 1 en validación del usuario, 1 en proceso»; vacío si
+ * no hubo ninguno. Singular cuando es uno.
+ */
 export function desgloseTicketsAtendidos(
-  t: Pick<TicketsAtendidos, "cerrados" | "resueltos"> & { enProceso?: number },
+  t: Pick<TicketsAtendidos, "cerrados" | "resueltos"> & { enProceso?: number; enValidacion?: number },
 ): string {
   const partes: string[] = [];
   if (t.cerrados > 0) partes.push(`${t.cerrados} ${t.cerrados === 1 ? "cerrado" : "cerrados"}`);
   if (t.resueltos > 0) partes.push(`${t.resueltos} ${t.resueltos === 1 ? "resuelto" : "resueltos"}`);
-  // Las instantáneas anteriores no traen el conteo de «en proceso».
+  // Las instantáneas anteriores no traen los conteos de «en validación» ni de «en proceso».
+  const enValidacion = t.enValidacion ?? 0;
+  if (enValidacion > 0) partes.push(`${enValidacion} en validación del usuario`);
   const enProceso = t.enProceso ?? 0;
   if (enProceso > 0) partes.push(`${enProceso} en proceso`);
   return partes.join(", ");
+}
+
+/** «2 tickets se reabrieron porque la solución no funcionó»; vacío si ninguno (o si la instantánea no lo trae). */
+export function fraseReaperturas(t: { reabiertos?: number }): string {
+  const n = t.reabiertos ?? 0;
+  if (n <= 0) return "";
+  return n === 1
+    ? "1 ticket se reabrió porque la solución no funcionó"
+    : `${n} tickets se reabrieron porque la solución no funcionó`;
 }
 
 /** Estado como lo ve el lector («En proceso», «Cerrado», «Resuelto»). */

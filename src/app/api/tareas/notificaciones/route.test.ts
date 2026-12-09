@@ -4,10 +4,12 @@ vi.mock("@/lib/notificaciones/reporte-ejecutivo-servidor", () => ({
   procesarNotificacionesPendientes: vi.fn(),
   RUTA_REPORTES_EJECUTIVOS: "/config/reportes-ejecutivos",
 }));
+vi.mock("@/lib/soporte-validacion-servidor", () => ({ resolverValidacionesVencidas: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/errores", () => ({ registrarError: vi.fn() }));
 import { revalidatePath } from "next/cache";
 import { procesarNotificacionesPendientes } from "@/lib/notificaciones/reporte-ejecutivo-servidor";
+import { resolverValidacionesVencidas } from "@/lib/soporte-validacion-servidor";
 import { POST } from "./route";
 
 const URL_RUTA = "http://127.0.0.1:3001/api/tareas/notificaciones";
@@ -21,6 +23,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("CRON_SECRET", SECRETO);
   vi.mocked(procesarNotificacionesPendientes).mockResolvedValue(SIN_ACTIVIDAD);
+  vi.mocked(resolverValidacionesVencidas).mockResolvedValue({ revisadas: 0, resueltas: [] });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -62,7 +65,13 @@ describe("POST /api/tareas/notificaciones", () => {
     vi.mocked(procesarNotificacionesPendientes).mockResolvedValue({ ...SIN_ACTIVIDAD, revisadas: 1, enviadas: 1 });
     const response = await POST(solicitud(`Bearer ${SECRETO}`));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, ...SIN_ACTIVIDAD, revisadas: 1, enviadas: 1 });
+    expect(await response.json()).toEqual({
+      ok: true,
+      ...SIN_ACTIVIDAD,
+      revisadas: 1,
+      enviadas: 1,
+      novedadesResueltasSinValidacion: 0,
+    });
     expect(procesarNotificacionesPendientes).toHaveBeenCalledOnce();
     expect(vi.mocked(procesarNotificacionesPendientes).mock.calls[0][0]).toBeInstanceOf(Date);
     expect(revalidatePath).toHaveBeenCalledWith("/config/reportes-ejecutivos");
@@ -75,6 +84,17 @@ describe("POST /api/tareas/notificaciones", () => {
   test("si no hubo nada que hacer, no revalida la pantalla", async () => {
     await POST(solicitud(`Bearer ${SECRETO}`));
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  test("también da por resueltas las novedades vencidas en «Validación del usuario» y revalida Ayuda", async () => {
+    vi.mocked(resolverValidacionesVencidas).mockResolvedValue({ revisadas: 3, resueltas: ["TKT-7", "TKT-9"] });
+    const response = await POST(solicitud(`Bearer ${SECRETO}`));
+    expect(response.status).toBe(200);
+    expect((await response.json()).novedadesResueltasSinValidacion).toBe(2);
+    expect(vi.mocked(resolverValidacionesVencidas).mock.calls[0][0]).toBeInstanceOf(Date);
+    expect(revalidatePath).toHaveBeenCalledWith("/reportes");
+    expect(revalidatePath).toHaveBeenCalledWith("/config/soporte");
+    expect(revalidatePath).not.toHaveBeenCalledWith("/config/reportes-ejecutivos");
   });
 
   test("un fallo interno responde 500 sin filtrar el error original", async () => {

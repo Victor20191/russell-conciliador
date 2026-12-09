@@ -17,9 +17,21 @@ type AlcanceNotificacion = {
   entityId: number | null;
 };
 
+/**
+ * Aviso de la Mesa de ayuda (no es de un cliente): solo lo ve quien reportó la
+ * novedad, mientras la novedad exista y conserve el permiso de ver Ayuda.
+ */
+async function puedeLeerAvisoSoporte(n: AlcanceNotificacion, userId: number): Promise<boolean> {
+  if (n.entityId == null || n.clientId !== null) return false;
+  const ticket = await prisma.supportTicket.findUnique({ where: { id: n.entityId }, select: { createdById: true } });
+  if (!ticket || ticket.createdById !== userId) return false;
+  return (await authorizePermiso("soporte:ver")).ok;
+}
+
 /** Revalida la cartera actual: recibir un aviso ayer no concede acceso hoy. */
 async function puedeLeerNotificacion(n: AlcanceNotificacion, userId: number): Promise<boolean> {
   if (n.userId !== userId) return false;
+  if (n.entityType === "soporte") return puedeLeerAvisoSoporte(n, userId);
   let clienteId: number | null;
   switch (n.entityType) {
     case "balance":

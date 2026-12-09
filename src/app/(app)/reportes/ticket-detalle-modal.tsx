@@ -8,11 +8,12 @@ import { Chip } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { obtenerDetalleTicket } from "@/app/actions/soporte";
 import { fmtDateTime } from "@/lib/format";
-import { etiquetaEstadoTicket, tonoEstadoTicket } from "@/lib/soporte-estados";
+import { ESTADO_TICKET_VALIDACION_USUARIO, etiquetaEstadoTicket, tonoEstadoTicket } from "@/lib/soporte-estados";
 import type { DetalleTicket } from "@/lib/definitions";
 import TicketHistorial from "@/components/ticket-historial";
 import TicketUrlPagina from "@/components/ticket-url-pagina";
 import TicketMensajeForm from "@/components/ticket-mensaje-form";
+import TicketValidacionUsuario, { AvisoValidacionPendiente } from "@/components/ticket-validacion-usuario";
 import TicketGestionForm from "../config/soporte/ticket-gestion-form";
 
 type Respuesta = { ticketId: number; detalle: DetalleTicket | null; error: string | null };
@@ -134,6 +135,20 @@ export default function TicketDetalleModal({
             )}
             <TicketUrlPagina url={detalle.pageUrl} className="mb-3" />
             <TicketHistorial entradas={detalle.historial} />
+            {/* En «Validación del usuario» le toca a quien la reportó: él responde
+                si funciona; los demás (Xentria incluida) ven hasta cuándo espera. */}
+            {detalle.status === ESTADO_TICKET_VALIDACION_USUARIO &&
+              (detalle.puedeValidar ? (
+                <TicketValidacionUsuario
+                  key={detalle.id}
+                  ticketId={detalle.id}
+                  code={detalle.code}
+                  venceEl={detalle.validacionVenceEl}
+                  onRespondido={recargar}
+                />
+              ) : (
+                <AvisoValidacionPendiente venceEl={detalle.validacionVenceEl} />
+              ))}
             {/* Quien administra soporte gestiona AQUÍ, con la misma caja que
                 `/config/soporte/[id]`; quien no administra conserva la caja
                 simple de mensajes en su propio lado del hilo. */}
@@ -146,6 +161,7 @@ export default function TicketDetalleModal({
                   status: detalle.status,
                   tieneRespuesta: detalle.tieneRespuesta,
                   updatedAt: detalle.updatedAt,
+                  publica: detalle.esPublica,
                 }}
                 navegarAlCerrar={false}
                 alActualizar={recargar}

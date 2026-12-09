@@ -51,6 +51,13 @@ describe("filtro del listado de gestión de reportes", () => {
     expect(esTicketEnGestion("cerrado")).toBe(false);
   });
 
+  test("«Reabierto» vuelve a ser de Xentria; «Validación del usuario» le toca a quien reportó", () => {
+    expect(esTicketEnGestion("reabierto")).toBe(true);
+    expect(esTicketEnGestion("validacion_usuario")).toBe(false);
+    const conNuevos = [...filas, fila({ id: 6, status: "reabierto" }), fila({ id: 7, status: "validacion_usuario" })];
+    expect(filtrarTicketsGestion(conNuevos, { estado: FILTRO_ESTADO_EN_GESTION }).map((f) => f.id)).toEqual([1, 2, 5, 6]);
+  });
+
   test("un estado concreto filtra exacto", () => {
     expect(filtrarTicketsGestion(filas, { estado: "resuelto" }).map((f) => f.id)).toEqual([3]);
     expect(filtrarTicketsGestion(filas, { estado: "cerrado" }).map((f) => f.id)).toEqual([4]);
@@ -74,15 +81,19 @@ describe("resumen por estado", () => {
   test("cuenta todos los estados aunque alguno esté en cero", () => {
     expect(contarTicketsPorEstado(filas)).toEqual({
       abierto: 1,
+      reabierto: 0,
       en_evaluacion: 1,
       en_proceso: 1,
+      validacion_usuario: 0,
       resuelto: 1,
       cerrado: 1,
     });
     expect(contarTicketsPorEstado([])).toEqual({
       abierto: 0,
+      reabierto: 0,
       en_evaluacion: 0,
       en_proceso: 0,
+      validacion_usuario: 0,
       resuelto: 0,
       cerrado: 0,
     });
@@ -91,8 +102,10 @@ describe("resumen por estado", () => {
   test("ignora estados desconocidos sin romper el conteo", () => {
     expect(contarTicketsPorEstado([fila({ id: 9, status: "raro" }), fila({ id: 10, status: "abierto" })])).toEqual({
       abierto: 1,
+      reabierto: 0,
       en_evaluacion: 0,
       en_proceso: 0,
+      validacion_usuario: 0,
       resuelto: 0,
       cerrado: 0,
     });

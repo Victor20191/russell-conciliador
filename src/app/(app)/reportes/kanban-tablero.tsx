@@ -8,7 +8,7 @@ import TicketEliminarModal, { type TicketEliminable } from "@/components/ticket-
 import { cambiarEstadoTicket } from "@/app/actions/soporte";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmtDate } from "@/lib/format";
-import { ETIQUETA_ESTADO_TICKET, type EstadoTicket } from "@/lib/soporte-estados";
+import { ESTADO_TICKET_VALIDACION_USUARIO, ETIQUETA_ESTADO_TICKET, type EstadoTicket } from "@/lib/soporte-estados";
 import {
   agruparTicketsKanban,
   COLUMNAS_KANBAN,
@@ -24,11 +24,13 @@ const TONO_COLUMNA: Record<string, { punto: string; conteo: string; zona: string
   warn: { punto: "bg-warn-500", conteo: "bg-warn-100 text-warn-700", zona: "border-warn-500 bg-warn-100" },
   ai: { punto: "bg-ai-500", conteo: "bg-ai-100 text-ai-700", zona: "border-ai-500 bg-ai-100" },
   blue: { punto: "bg-navy-500", conteo: "bg-blue-100 text-navy-700", zona: "border-navy-500 bg-blue-100" },
+  err: { punto: "bg-err-500", conteo: "bg-err-100 text-err-700", zona: "border-err-500 bg-err-100" },
+  info: { punto: "bg-info-500", conteo: "bg-info-100 text-info-700", zona: "border-info-500 bg-info-100" },
   ok: { punto: "bg-ok-500", conteo: "bg-ok-100 text-ok-700", zona: "border-ok-500 bg-ok-100" },
   ink: { punto: "bg-ink-400", conteo: "bg-ink-100 text-ink-600", zona: "border-ink-400 bg-ink-100/60" },
 };
 
-/** Movimiento a «Resuelto» esperando el texto de la solución. */
+/** Movimiento a «Validación del usuario» o «Resuelto» esperando el texto de la solución. */
 type PendienteSolucion = { ticket: TicketKanban; destino: EstadoTicket };
 
 /**
@@ -39,7 +41,8 @@ type PendienteSolucion = { ticket: TicketKanban; destino: EstadoTicket };
  *
  * El movimiento se pinta de inmediato (optimista) y se confirma con la Server
  * Action; si el servidor lo rechaza, la tarjeta vuelve a su columna. Pasar a
- * «Resuelto» abre el modal de la solución, porque la acción la exige.
+ * «Validación del usuario» o a «Resuelto» sin respuesta oficial abre el modal de
+ * la solución, porque la acción la exige.
  *
  * El borrado definitivo es otra puerta: solo aparece con `soporte:eliminar`
  * (Superadministrador) y reutiliza el mismo modal de confirmación de la bandeja
@@ -85,7 +88,16 @@ export default function KanbanTablero({
 
   const columnas = useMemo(() => agruparTicketsKanban(filas), [filas]);
   const columnasVisibles = COLUMNAS_KANBAN.filter(columna => !estadosOcultos.includes(columna.estado));
-  const distribucion = ["", "", "md:grid-cols-2", "md:grid-cols-2 lg:grid-cols-3", "md:grid-cols-2 xl:grid-cols-4", "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"][columnasVisibles.length] ?? "";
+  const distribucion = [
+    "",
+    "",
+    "md:grid-cols-2",
+    "md:grid-cols-2 lg:grid-cols-3",
+    "md:grid-cols-2 xl:grid-cols-4",
+    "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5",
+    "md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6",
+    "md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7",
+  ][columnasVisibles.length] ?? "";
 
   const confirmar = (ticket: TicketKanban, destino: EstadoTicket, texto?: string) => {
     const origen = ticket.status as EstadoTicket;
@@ -164,6 +176,9 @@ export default function KanbanTablero({
     setPorResolver(null);
     confirmar(ticket, destino, texto);
   };
+
+  // Enviar a validación y resolver piden el mismo texto; cambia lo que se le dice a Xentria.
+  const aValidacion = porResolver?.destino === ESTADO_TICKET_VALIDACION_USUARIO;
 
   return (
     <div className="flex flex-col gap-3">
@@ -303,7 +318,7 @@ export default function KanbanTablero({
       <Modal
         open={porResolver !== null}
         onClose={() => setPorResolver(null)}
-        title={`Resolver ${porResolver?.ticket.code ?? ""}`}
+        title={`${aValidacion ? "Enviar a validación" : "Resolver"} ${porResolver?.ticket.code ?? ""}`}
         size="lg"
         footer={
           <div className="flex justify-end gap-2">
@@ -319,14 +334,16 @@ export default function KanbanTablero({
               onClick={guardarSolucion}
               className="rounded-md bg-navy-700 px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-navy-600"
             >
-              Marcar como resuelto
+              {aValidacion ? "Enviar a validación del usuario" : "Marcar como resuelto"}
             </button>
           </div>
         }
       >
         <p className="text-[12.5px] text-ink-600">
-          <strong className="text-ink-800">{porResolver?.ticket.subject}</strong>. Un reporte solo pasa a
-          «Resuelto» con la explicación de cómo se solucionó; quien lo reportó la verá en su seguimiento.
+          <strong className="text-ink-800">{porResolver?.ticket.subject}</strong>.{" "}
+          {aValidacion
+            ? "Explica qué se corrigió y cómo probarlo: quien la reportó lo verá, recibirá un aviso y confirmará si funciona."
+            : "Un reporte solo pasa a «Resuelto» con la explicación de cómo se solucionó; quien lo reportó la verá en su seguimiento."}
         </p>
         <label htmlFor="kanban-solucion" className="mt-4 block text-xs font-semibold uppercase tracking-wider text-ink-500">
           Solución

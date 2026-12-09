@@ -2,6 +2,7 @@ import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { authorizePermiso, requirePermiso } from "@/lib/rbac";
 import { esTicketEnGestion, type TicketFilaGestion } from "@/lib/soporte-bandeja";
+import { resolverValidacionesVencidas } from "@/lib/soporte-validacion-servidor";
 import TicketsGestionTabla from "./tickets-gestion-tabla";
 
 // Tope de la bandeja: la tabla pagina en memoria, así que basta con traer los
@@ -13,6 +14,8 @@ export default async function SoporteAdminPage() {
   // El borrado definitivo es exclusivo del Superadministrador: la tabla solo
   // pinta el control si el permiso existe (la Server Action lo revalida).
   const puedeEliminar = (await authorizePermiso("soporte:eliminar")).ok;
+  // Las novedades vencidas en «Validación del usuario» pasan a «Resuelto» antes de listar.
+  await resolverValidacionesVencidas();
 
   const tickets = await prisma.supportTicket.findMany({
     orderBy: [{ createdAt: "desc" }],

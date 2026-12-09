@@ -18,6 +18,7 @@ import { hayConsumoIA, type CostosIA } from "./costos-ia";
 import {
   desgloseTicketsAtendidos,
   etiquetaEstadoAtendido,
+  fraseReaperturas,
   type TicketAtendido,
   type TicketsAtendidos,
 } from "./tickets-atendidos";
@@ -356,12 +357,15 @@ function filaTicket(t: TicketAtendido): string {
 function seccionTicketsAtendidos(tickets?: TicketsAtendidos | null): string {
   if (!tickets) return "";
   const rango = `${escapeHtml(soloFecha(tickets.desde))} – ${escapeHtml(soloFecha(tickets.hasta))}`;
-  const nota = `<p class="nota">Tickets que el equipo de Russell reportó desde la plataforma y que dentro del período pasaron a «En proceso», «Resuelto» o «Cerrado». Cada ticket aparece una sola vez, con el último estado al que llegó en el período; si se empezó en un período y se resolvió en otro, aparece en los dos. La solución es la respuesta que se le dio a quien lo reportó.</p>`;
+  const nota = `<p class="nota">Tickets que el equipo de Russell reportó desde la plataforma y que dentro del período pasaron a «En proceso», «Validación del usuario» (Xentria entregó la solución y quien lo reportó debe probarla), «Resuelto» o «Cerrado». Cada ticket aparece una sola vez, con el último estado al que llegó en el período; si se empezó en un período y se resolvió en otro, aparece en los dos. La solución es la respuesta que se le dio a quien lo reportó.</p>`;
+  // Las reaperturas se dicen aparte: no son atenciones, son soluciones que no funcionaron.
+  const reaperturas = fraseReaperturas(tickets);
+  const parrafoReaperturas = reaperturas ? `<p>Además, ${escapeHtml(reaperturas)}.</p>` : "";
   if (tickets.total === 0) {
-    return `\n<section id="tickets-atendidos"><h2>Tickets atendidos</h2><p>${SIN_TICKETS_ATENDIDOS}</p>${nota}</section>`;
+    return `\n<section id="tickets-atendidos"><h2>Tickets atendidos</h2><p>${SIN_TICKETS_ATENDIDOS}</p>${parrafoReaperturas}${nota}</section>`;
   }
   const desglose = desgloseTicketsAtendidos(tickets);
-  const resumen = `<p>En el período ${rango} ${tickets.total === 1 ? "se atendió" : "se atendieron"} <strong>${numero(tickets.total)}</strong> ${tickets.total === 1 ? "ticket" : "tickets"} (${escapeHtml(desglose)}).</p>`;
+  const resumen = `<p>En el período ${rango} ${tickets.total === 1 ? "se atendió" : "se atendieron"} <strong>${numero(tickets.total)}</strong> ${tickets.total === 1 ? "ticket" : "tickets"} (${escapeHtml(desglose)}).</p>${parrafoReaperturas}`;
   return `\n<section id="tickets-atendidos"><h2>Tickets atendidos</h2>
 ${resumen}<table><thead><tr><th style="width:11%">Ticket</th><th style="width:22%">Asunto y pantalla</th><th style="width:14%">Reportó</th><th style="width:11%">Atendido</th><th>Solución</th></tr></thead><tbody>${tickets.tickets.map(filaTicket).join("")}</tbody></table>
 ${nota}</section>`;
@@ -408,7 +412,7 @@ export function construirDocumentoConsistente({ uso, adopcion, novedades, compar
     mejoras.length > 0 ? `<li>Mejoras y correcciones desplegadas en el período: <strong>${numero(mejoras.length)}</strong>.</li>` : "",
   ].join("") || `<li>${SIN_AVANCES_NUEVOS}</li>`;
   const resumenTickets = tickets
-    ? `<li>Tickets atendidos: <strong>${numero(tickets.total)}</strong>${tickets.total > 0 ? ` (${escapeHtml(desgloseTicketsAtendidos(tickets))})` : ""}.</li>`
+    ? `<li>Tickets atendidos: <strong>${numero(tickets.total)}</strong>${tickets.total > 0 ? ` (${escapeHtml(desgloseTicketsAtendidos(tickets))})` : ""}${fraseReaperturas(tickets) ? `; ${escapeHtml(fraseReaperturas(tickets))}` : ""}.</li>`
     : "";
   const decision = adopcion.sinEvidencia > 0
     ? `Hay ${numero(adopcion.sinEvidencia)} funcionalidades sin actividad relacionada. Conviene revisar su contexto operativo antes de concluir que no se utilizan.`

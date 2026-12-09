@@ -78,6 +78,11 @@ describe("evaluarMovimientoKanban", () => {
     expect(mov).toMatchObject({ ok: true, pideSolucion: true });
   });
 
+  it("enviar a «Validación del usuario» también pide la respuesta oficial; reabrir no", () => {
+    expect(evaluarMovimientoKanban(filas, 2, "validacion_usuario")).toMatchObject({ ok: true, pideSolucion: true });
+    expect(evaluarMovimientoKanban(filas, 2, "reabierto")).toMatchObject({ ok: true, pideSolucion: false });
+  });
+
   it("con respuesta oficial ya escrita no la vuelve a pedir, tampoco desde «Cerrado»", () => {
     const conRespuesta = [ticket(3, "en_proceso", { tieneRespuesta: true }), ticket(4, "cerrado", { tieneRespuesta: true })];
     expect(evaluarMovimientoKanban(conRespuesta, 3, "resuelto")).toMatchObject({ ok: true, pideSolucion: false });

@@ -6,6 +6,7 @@ import {
   esMovimientoDeAtencion,
   esTicketDelCliente,
   fechaDeAtencion,
+  fraseReaperturas,
   fraseSinRespuesta,
   solucionDelTicket,
   ubicacionDelTicket,
@@ -169,6 +170,94 @@ describe("qué tickets entran", () => {
   });
 });
 
+describe("validación del usuario y reaperturas", () => {
+  it("entregarlo para que quien lo reportó lo valide es atenderlo", () => {
+    const r = construir([
+      ticket({
+        estado: "validacion_usuario",
+        eventos: [ev("en_proceso", "validacion_usuario", "2026-10-02T15:00:00.000Z")],
+      }),
+    ]);
+    expect(r.total).toBe(1);
+    expect(r.tickets[0]).toMatchObject({ estado: "validacion_usuario", atendidoEn: "2026-10-02T15:00:00.000Z" });
+    expect(r.enValidacion).toBe(1);
+    expect(desgloseTicketsAtendidos(r)).toBe("1 en validación del usuario");
+  });
+
+  it("entregado y confirmado en el mismo período sale UNA vez, como resuelto", () => {
+    const r = construir([
+      ticket({
+        estado: "resuelto",
+        eventos: [
+          ev("en_proceso", "validacion_usuario", "2026-10-01T15:00:00.000Z"),
+          ev("validacion_usuario", "resuelto", "2026-10-02T09:00:00.000Z"),
+        ],
+      }),
+    ]);
+    expect(r.total).toBe(1);
+    expect(r.tickets[0]!.estado).toBe("resuelto");
+  });
+
+  it("entregado en un período y confirmado en el siguiente NO se vuelve a contar", () => {
+    const r = construir([
+      ticket({
+        estado: "resuelto",
+        eventos: [
+          ev("en_proceso", "validacion_usuario", "2026-09-28T15:00:00.000Z"),
+          ev("validacion_usuario", "resuelto", "2026-10-02T09:00:00.000Z"),
+        ],
+      }),
+    ]);
+    expect(r.total).toBe(0);
+  });
+
+  it("reabierto y vuelto a entregar dentro del período es una atención nueva y cuenta la reapertura", () => {
+    const r = construir([
+      ticket({
+        estado: "validacion_usuario",
+        eventos: [
+          ev("en_proceso", "validacion_usuario", "2026-09-28T15:00:00.000Z"),
+          ev("validacion_usuario", "reabierto", "2026-10-01T09:00:00.000Z"),
+          ev("reabierto", "en_proceso", "2026-10-01T11:00:00.000Z"),
+          ev("en_proceso", "validacion_usuario", "2026-10-02T16:00:00.000Z"),
+        ],
+      }),
+    ]);
+    expect(r.total).toBe(1);
+    expect(r.tickets[0]!.estado).toBe("validacion_usuario");
+    expect(r.reabiertos).toBe(1);
+  });
+
+  it("cuenta las reaperturas del período aunque el ticket no se atendiera en él", () => {
+    const r = construir([
+      ticket({
+        estado: "reabierto",
+        eventos: [
+          ev("en_proceso", "validacion_usuario", "2026-09-28T15:00:00.000Z"),
+          ev("validacion_usuario", "reabierto", "2026-10-02T09:00:00.000Z"),
+        ],
+      }),
+      // Los de Xentria no cuentan, igual que en la lista.
+      ticket({
+        codigo: "TKT-2",
+        correoCreador: "dev@xentria.co",
+        estado: "reabierto",
+        eventos: [ev("validacion_usuario", "reabierto", "2026-10-02T09:00:00.000Z")],
+      }),
+    ]);
+    expect(r.total).toBe(0);
+    expect(r.reabiertos).toBe(1);
+    expect(fraseReaperturas(r)).toBe("1 ticket se reabrió porque la solución no funcionó");
+    expect(fraseReaperturas({ reabiertos: 3 })).toBe("3 tickets se reabrieron porque la solución no funcionó");
+    // Las instantáneas anteriores no traen el conteo.
+    expect(fraseReaperturas({})).toBe("");
+  });
+
+  it("sin respuesta documentada lo dice con el estado de validación", () => {
+    expect(fraseSinRespuesta("validacion_usuario")).toBe("En validación del usuario sin respuesta documentada");
+  });
+});
+
 describe("tickets anteriores a la tabla de eventos", () => {
   it("sin eventos, la atención es resolvedAt", () => {
     const r = construir([ticket({ eventos: [], resueltoEn: "2026-10-02T15:00:00.000Z" })]);
@@ -325,7 +414,9 @@ describe("piezas sueltas", () => {
     expect(esEstadoAtendido("en_proceso")).toBe(true);
     expect(esEstadoAtendido("resuelto")).toBe(true);
     expect(esEstadoAtendido("cerrado")).toBe(true);
+    expect(esEstadoAtendido("validacion_usuario")).toBe(true);
     expect(esEstadoAtendido("abierto")).toBe(false);
+    expect(esEstadoAtendido("reabierto")).toBe(false);
     expect(esEstadoAtendido("en_evaluacion")).toBe(false);
     expect(esEstadoAtendido(null)).toBe(false);
   });
@@ -336,6 +427,11 @@ describe("piezas sueltas", () => {
     expect(esMovimientoDeAtencion(ev("en_proceso", "resuelto", DESDE))).toBe(true);
     expect(esMovimientoDeAtencion(ev("abierto", "en_proceso", DESDE))).toBe(true);
     expect(esMovimientoDeAtencion(ev("en_proceso", "en_proceso", DESDE))).toBe(false);
+    // Confirmar lo que ya se entregó es trámite; volver a entregarlo tras reabrirlo, no.
+    expect(esMovimientoDeAtencion(ev("validacion_usuario", "resuelto", DESDE))).toBe(false);
+    expect(esMovimientoDeAtencion(ev("en_proceso", "validacion_usuario", DESDE))).toBe(true);
+    expect(esMovimientoDeAtencion(ev("reabierto", "validacion_usuario", DESDE))).toBe(true);
+    expect(esMovimientoDeAtencion(ev("validacion_usuario", "reabierto", DESDE))).toBe(false);
   });
 
   it("fechaDeAtencion da el último estado atendido dentro de la ventana", () => {

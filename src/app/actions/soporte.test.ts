@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   attachmentCreate: vi.fn(),
   messageCreate: vi.fn(),
   eventCreate: vi.fn(),
+  notificationCreate: vi.fn(),
+  registrarError: vi.fn(),
   platformModuleFindMany: vi.fn(),
   rolePermissionFindMany: vi.fn(),
   authorizePermiso: vi.fn(),
@@ -45,6 +47,9 @@ vi.mock("@/lib/prisma", () => {
     supportTicketEvent: {
       create: mocks.eventCreate,
     },
+    notification: {
+      create: mocks.notificationCreate,
+    },
     platformModule: {
       findMany: mocks.platformModuleFindMany,
     },
@@ -64,7 +69,10 @@ vi.mock("@/lib/prisma", () => {
 vi.mock("@/lib/rbac", () => ({ authorizePermiso: mocks.authorizePermiso }));
 vi.mock("@/lib/dal", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/audit", () => ({ logAudit: mocks.logAudit }));
-vi.mock("@/lib/errores", () => ({ mensajeErrorBD: (contexto: string) => `${contexto}: error` }));
+vi.mock("@/lib/errores", () => ({
+  mensajeErrorBD: (contexto: string) => `${contexto}: error`,
+  registrarError: mocks.registrarError,
+}));
 vi.mock("@/lib/storage/evidencias-tickets", () => ({
   almacenamientoEvidenciasTicketsDisponible: mocks.almacenamientoEvidenciasTicketsDisponible,
   subirEvidenciaTicket: mocks.subirEvidenciaTicket,
@@ -82,7 +90,9 @@ import {
   gestionarTicket,
   guardarSolucionTicket,
   obtenerDetalleTicket,
+  responderValidacionTicket,
 } from "./soporte";
+import { NOTA_CONFIRMADO_POR_XENTRIA } from "@/lib/soporte-validacion";
 
 const rutaBalance = catalogoUbicacionesNovedad().find((ruta) => ruta.etiqueta === "Balance de comprobación")!;
 const menuBorrador = rutaBalance.menus.find((menu) => menu.etiqueta === "Borrador Balance")!;
@@ -161,6 +171,7 @@ describe("Server Actions de soporte", () => {
     mocks.updateMany.mockResolvedValue({ count: 1 });
     mocks.messageCreate.mockResolvedValue({ id: 1 });
     mocks.eventCreate.mockResolvedValue({ id: 1 });
+    mocks.notificationCreate.mockResolvedValue({ id: 1 });
     mocks.almacenamientoEvidenciasTicketsDisponible.mockReturnValue(false);
   });
 
@@ -936,6 +947,267 @@ describe("Server Actions de soporte", () => {
       const resultado = await obtenerDetalleTicket(14);
 
       expect(resultado).toEqual({ ok: false, message: "Este reporte ya no existe." });
+    });
+  });
+
+  // «Validación del usuario»: Xentria entrega la solución y quien reportó la
+  // confirma («Resuelto») o la reabre («Reabierto»).
+  describe("validación del usuario", () => {
+    const enProceso = {
+      code: "TKT-7",
+      status: "en_proceso",
+      solution: null,
+      resolvedAt: null,
+      createdById: 3,
+    };
+    const enValidacion = {
+      code: "TKT-7",
+      status: "validacion_usuario",
+      solution: "Se corrigió el mapeo de la cuenta 1105.",
+      resolvedAt: new Date("2026-12-01T15:00:00.000Z"),
+      createdById: 3,
+    };
+
+    function comoQuienReporto() {
+      mocks.authorizePermiso.mockImplementation(async (permiso: string) =>
+        permiso === "soporte:administrar"
+          ? { ok: false, message: "Sin permiso." }
+          : { ok: true, userId: 3, role: "Staff" },
+      );
+      mocks.getCurrentUser.mockResolvedValue({ id: 3, name: "Ana Pérez" });
+    }
+
+    function formularioValidacion(decision: string, comentario = "") {
+      const form = new FormData();
+      form.set("ticketId", "14");
+      form.set("decision", decision);
+      form.set("comentario", comentario);
+      return form;
+    }
+
+    it("pasar a validación exige la respuesta oficial y no escribe sin ella", async () => {
+      mocks.findUnique.mockResolvedValue(enProceso);
+      const resultado = await gestionarTicket(undefined, formularioGestion("validacion_usuario", ""));
+      expect(resultado.ok).toBe(false);
+      expect(resultado.errors?.texto?.[0]).toMatch(/Explica/);
+      expect(mocks.updateMany).not.toHaveBeenCalled();
+      expect(mocks.notificationCreate).not.toHaveBeenCalled();
+    });
+
+    it("con la respuesta, la guarda como oficial, deja el hito y avisa en la campana a quien reportó", async () => {
+      mocks.findUnique.mockResolvedValue(enProceso);
+      const texto = "Se corrigió el mapeo; carga de nuevo el balance de julio para probarlo.";
+      const resultado = await gestionarTicket(undefined, formularioGestion("validacion_usuario", texto));
+      expect(resultado).toEqual({ ok: true });
+      expect(mocks.updateMany.mock.calls[0]![0].data).toMatchObject({
+        status: "validacion_usuario",
+        solution: texto,
+        resolvedById: 9,
+        resolvedByName: "Técnica Soporte",
+        resolvedAt: expect.any(Date),
+      });
+      expect(mocks.eventCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ previousStatus: "en_proceso", newStatus: "validacion_usuario" }),
+      });
+      // La respuesta oficial no se duplica como mensaje del hilo.
+      expect(mocks.messageCreate).not.toHaveBeenCalled();
+      expect(mocks.notificationCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 3,
+          clientId: null,
+          entityType: "soporte",
+          entityId: 14,
+          who: "Técnica Soporte",
+          target: "TKT-7",
+          unread: true,
+        }),
+      });
+    });
+
+    it("un fallo del aviso no tumba el cambio de estado", async () => {
+      mocks.findUnique.mockResolvedValue(enProceso);
+      mocks.notificationCreate.mockRejectedValue(new Error("caída"));
+      const resultado = await gestionarTicket(
+        undefined,
+        formularioGestion("validacion_usuario", "Se corrigió el mapeo de la cuenta 1105."),
+      );
+      expect(resultado).toEqual({ ok: true });
+      expect(mocks.registrarError).toHaveBeenCalledWith("avisarValidacionPendiente", expect.any(Error));
+    });
+
+    it("una novedad pública no puede ir a validación (nadie podría responderla)", async () => {
+      mocks.findUnique.mockResolvedValue({ ...enProceso, createdById: null });
+      const porGestion = await gestionarTicket(
+        undefined,
+        formularioGestion("validacion_usuario", "Se corrigió el mapeo de la cuenta 1105."),
+      );
+      const porTablero = await cambiarEstadoTicket(
+        undefined,
+        formularioEstado("validacion_usuario", "Se corrigió el mapeo de la cuenta 1105."),
+      );
+      expect(porGestion.errors?.status?.[0]).toMatch(/sin cuenta/);
+      expect(porTablero.errors?.status?.[0]).toMatch(/sin cuenta/);
+      expect(mocks.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("si Xentria la da por resuelta sin escribir nada, el hilo dice que la confirmó Xentria", async () => {
+      mocks.findUnique.mockResolvedValue(enValidacion);
+      const resultado = await cambiarEstadoTicket(undefined, formularioEstado("resuelto"));
+      expect(resultado).toEqual({ ok: true });
+      const data = mocks.updateMany.mock.calls[0]![0].data;
+      expect(data).toEqual({ status: "resuelto" });
+      expect(mocks.messageCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ authorSide: "xentria", body: NOTA_CONFIRMADO_POR_XENTRIA }),
+      });
+      expect(mocks.notificationCreate).not.toHaveBeenCalled();
+    });
+
+    it("si Xentria escribe al confirmarla, su texto es la nota y no se agrega la automática", async () => {
+      mocks.findUnique.mockResolvedValue(enValidacion);
+      await gestionarTicket(undefined, formularioGestion("resuelto", "Ana lo confirmó por teléfono."));
+      expect(mocks.messageCreate).toHaveBeenCalledTimes(1);
+      expect(mocks.messageCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ body: "Ana lo confirmó por teléfono." }),
+      });
+    });
+
+    it("completa la fecha de resolución si la respuesta vieja no la tenía (lo exige la BD)", async () => {
+      mocks.findUnique.mockResolvedValue({ ...enValidacion, status: "reabierto", resolvedAt: null });
+      await cambiarEstadoTicket(undefined, formularioEstado("validacion_usuario"));
+      expect(mocks.updateMany.mock.calls[0]![0].data).toMatchObject({
+        status: "validacion_usuario",
+        resolvedAt: expect.any(Date),
+        resolvedByName: "Técnica Soporte",
+      });
+    });
+
+    it("«Sí, funciona» de quien reportó la pasa a «Resuelto» con su hito", async () => {
+      comoQuienReporto();
+      mocks.findUnique.mockResolvedValue(enValidacion);
+      const resultado = await responderValidacionTicket(undefined, formularioValidacion("funciona"));
+      expect(resultado).toEqual({ ok: true });
+      expect(mocks.updateMany).toHaveBeenCalledWith({
+        where: { id: 14, status: "validacion_usuario" },
+        data: { status: "resuelto" },
+      });
+      expect(mocks.eventCreate).toHaveBeenCalledWith({
+        data: {
+          ticketId: 14,
+          authorId: 3,
+          authorName: "Ana Pérez",
+          previousStatus: "validacion_usuario",
+          newStatus: "resuelto",
+        },
+      });
+      expect(mocks.messageCreate).not.toHaveBeenCalled();
+      expect(mocks.logAudit).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "CONFIRMÓ LA SOLUCIÓN DE UNA NOVEDAD", entity: "TKT-7" }),
+      );
+      expect(mocks.revalidatePath).toHaveBeenCalledWith("/reportes");
+    });
+
+    it("«No, sigue fallando» exige contar qué pasó y no escribe sin eso", async () => {
+      comoQuienReporto();
+      mocks.findUnique.mockResolvedValue(enValidacion);
+      const resultado = await responderValidacionTicket(undefined, formularioValidacion("no_funciona", "  mal "));
+      expect(resultado.ok).toBe(false);
+      expect(resultado.errors?.comentario?.[0]).toMatch(/qué pasó/);
+      expect(mocks.findUnique).not.toHaveBeenCalled();
+      expect(mocks.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("«No, sigue fallando» la reabre y deja lo que pasó en el hilo, del lado de quien reportó", async () => {
+      comoQuienReporto();
+      mocks.findUnique.mockResolvedValue(enValidacion);
+      const motivo = "Volví a cargar el balance y la cuenta 1105 sigue saliendo en cero.";
+      const resultado = await responderValidacionTicket(undefined, formularioValidacion("no_funciona", motivo));
+      expect(resultado).toEqual({ ok: true });
+      expect(mocks.updateMany).toHaveBeenCalledWith({
+        where: { id: 14, status: "validacion_usuario" },
+        data: { status: "reabierto" },
+      });
+      expect(mocks.messageCreate).toHaveBeenCalledWith({
+        data: { ticketId: 14, authorId: 3, authorName: "Ana Pérez", authorSide: "reportante", body: motivo },
+      });
+      expect(mocks.eventCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ previousStatus: "validacion_usuario", newStatus: "reabierto" }),
+      });
+      expect(mocks.logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "REABRIÓ UNA NOVEDAD" }));
+    });
+
+    it("solo quien reportó la novedad puede validarla", async () => {
+      mocks.authorizePermiso.mockResolvedValue({ ok: true, userId: 8, role: "Staff" });
+      mocks.findUnique.mockResolvedValue(enValidacion);
+      const resultado = await responderValidacionTicket(undefined, formularioValidacion("funciona"));
+      expect(resultado).toEqual({ ok: false, message: "Solo quien reportó la novedad puede validarla." });
+      expect(mocks.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("si ya no está en validación, avisa y no escribe", async () => {
+      comoQuienReporto();
+      mocks.findUnique.mockResolvedValue({ ...enValidacion, status: "resuelto" });
+      const resultado = await responderValidacionTicket(undefined, formularioValidacion("funciona"));
+      expect(resultado.ok).toBe(false);
+      expect(resultado.message).toMatch(/ya no está/);
+      expect(mocks.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("si cambió mientras la probaba, no deja hito ni mensaje sueltos", async () => {
+      comoQuienReporto();
+      mocks.findUnique.mockResolvedValue(enValidacion);
+      mocks.updateMany.mockResolvedValue({ count: 0 });
+      const resultado = await responderValidacionTicket(
+        undefined,
+        formularioValidacion("no_funciona", "Sigue saliendo en cero la cuenta 1105."),
+      );
+      expect(resultado.ok).toBe(false);
+      expect(mocks.messageCreate).not.toHaveBeenCalled();
+      expect(mocks.eventCreate).not.toHaveBeenCalled();
+      expect(mocks.logAudit).not.toHaveBeenCalled();
+    });
+
+    it("el detalle le ofrece validar solo a quien reportó y dice cuándo vence", async () => {
+      const detalle = {
+        id: 14,
+        code: "TKT-7",
+        createdById: 3,
+        reporterFirstName: "Ana",
+        reporterLastName: "Pérez",
+        subject: "No cuadra la 1105",
+        description: "La cuenta sale en cero.",
+        routeLabel: null,
+        menuLabel: null,
+        pageUrl: null,
+        status: "validacion_usuario",
+        solution: "Se corrigió el mapeo.",
+        resolvedByName: "Técnica Soporte",
+        resolvedAt: new Date("2026-12-01T15:00:00.000Z"),
+        createdAt: new Date("2026-11-30T15:00:00.000Z"),
+        updatedAt: new Date("2026-12-02T15:00:00.000Z"),
+        attachments: [],
+        messages: [],
+        events: [
+          {
+            id: 1,
+            authorName: "Técnica Soporte",
+            previousStatus: "en_proceso",
+            newStatus: "validacion_usuario",
+            createdAt: new Date("2026-12-01T15:00:00.000Z"),
+          },
+        ],
+      };
+      comoQuienReporto();
+      mocks.findUnique.mockResolvedValue(detalle);
+      const delReportante = await obtenerDetalleTicket(14);
+      expect(delReportante.ok && delReportante.ticket).toMatchObject({
+        puedeValidar: true,
+        esPublica: false,
+        validacionVenceEl: "2026-12-08T15:00:00.000Z",
+      });
+
+      mocks.authorizePermiso.mockResolvedValue({ ok: true, userId: 9, role: "Administrador" });
+      const deXentria = await obtenerDetalleTicket(14);
+      expect(deXentria.ok && deXentria.ticket).toMatchObject({ puedeValidar: false });
     });
   });
 });

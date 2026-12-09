@@ -10,6 +10,7 @@ import { clasificarDominioReporte } from "@/lib/soporte-dominios";
 import { resolverEstadosOcultosTickets } from "@/lib/soporte-preferencias";
 import { getPublicacionModulos } from "@/lib/rbac/publicacion";
 import { getMatriz } from "@/lib/rbac/contexto";
+import { resolverValidacionesVencidas } from "@/lib/soporte-validacion-servidor";
 import NuevaNovedadForm from "./nueva-novedad-form";
 import TicketsVista from "./tickets-vista";
 
@@ -23,6 +24,9 @@ export default async function ReportesPage() {
     authorizePermiso("soporte:eliminar"),
     getPublicacionModulos(),
     getMatriz(),
+    // Antes de leer el listado: las novedades que vencieron en «Validación del
+    // usuario» pasan a «Resuelto» aunque el cron no haya pasado todavía.
+    resolverValidacionesVencidas(),
   ]);
   if (!actor) return null;
 

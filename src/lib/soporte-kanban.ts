@@ -3,7 +3,9 @@ import {
   ESTADO_TICKET_CERRADO,
   ESTADO_TICKET_EN_EVALUACION,
   ESTADO_TICKET_EN_PROCESO,
+  ESTADO_TICKET_REABIERTO,
   ESTADO_TICKET_RESUELTO,
+  ESTADO_TICKET_VALIDACION_USUARIO,
   ESTADOS_TICKET,
   ETIQUETA_ESTADO_TICKET,
   esEstadoTicket,
@@ -28,7 +30,7 @@ export type TicketKanban = {
   /** Origen del reportante (Russell / Xentria / otros), para el filtro del listado. */
   dominio: DominioReporte;
   status: string;
-  /** Ya tiene respuesta oficial: pasar a «Resuelto» no la pide de nuevo (ni la reescribe). */
+  /** Ya tiene respuesta oficial: pasar a «Validación del usuario» o «Resuelto» no la pide de nuevo (ni la reescribe). */
   tieneRespuesta: boolean;
   adjuntos: number;
   createdAt: string;
@@ -43,7 +45,7 @@ export type TicketKanban = {
 export const COLUMNAS_KANBAN: readonly {
   estado: EstadoTicket;
   etiqueta: string;
-  tono: "warn" | "ai" | "blue" | "ok" | "ink";
+  tono: "warn" | "err" | "ai" | "blue" | "info" | "ok" | "ink";
   ayuda: string;
 }[] = [
   {
@@ -51,6 +53,12 @@ export const COLUMNAS_KANBAN: readonly {
     etiqueta: ETIQUETA_ESTADO_TICKET[ESTADO_TICKET_ABIERTO],
     tono: "warn",
     ayuda: "Entró y todavía nadie la tomó.",
+  },
+  {
+    estado: ESTADO_TICKET_REABIERTO,
+    etiqueta: ETIQUETA_ESTADO_TICKET[ESTADO_TICKET_REABIERTO],
+    tono: "err",
+    ayuda: "Quien la reportó la probó y sigue fallando.",
   },
   {
     estado: ESTADO_TICKET_EN_EVALUACION,
@@ -65,10 +73,16 @@ export const COLUMNAS_KANBAN: readonly {
     ayuda: "Xentria la está atendiendo.",
   },
   {
+    estado: ESTADO_TICKET_VALIDACION_USUARIO,
+    etiqueta: ETIQUETA_ESTADO_TICKET[ESTADO_TICKET_VALIDACION_USUARIO],
+    tono: "info",
+    ayuda: "Xentria la solucionó; quien la reportó debe probarla.",
+  },
+  {
     estado: ESTADO_TICKET_RESUELTO,
     etiqueta: ETIQUETA_ESTADO_TICKET[ESTADO_TICKET_RESUELTO],
     tono: "ok",
-    ayuda: "Se solucionó y quedó documentada.",
+    ayuda: "Se solucionó y quedó confirmada.",
   },
   {
     estado: ESTADO_TICKET_CERRADO,
@@ -106,7 +120,8 @@ export type MovimientoKanban =
  * una acción en un arrastre que terminó en su propia columna.
  *
  * `pideSolucion` traduce la regla del servidor (`requiereSolucion`): pasar a
- * «Resuelto» un ticket SIN respuesta oficial exige explicar cómo se solucionó,
+ * «Validación del usuario» o a «Resuelto» un ticket SIN respuesta oficial
+ * exige explicar cómo se solucionó,
  * así que el tablero pide el texto en el momento del arrastre. Con respuesta ya
  * escrita no se pide: la respuesta oficial se escribe una sola vez, como en
  * «Guardar cambios» del detalle.

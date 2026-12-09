@@ -1,7 +1,8 @@
 // Lectura de los tickets de soporte para la sección «Tickets atendidos».
 //
 // Solo lee. La consulta es deliberadamente más ancha que la regla (trae todo
-// ticket que tuvo algún movimiento hacia «En proceso», «Resuelto» o «Cerrado»,
+// ticket que tuvo algún movimiento hacia «En proceso», «Validación del usuario»,
+// «Resuelto», «Cerrado» o «Reabierto»,
 // o un `resolvedAt`, dentro de la ventana, esté como esté hoy) y la decisión
 // final de qué cuenta como «atendido» la toma `construirTicketsAtendidos`, que
 // es pura y está probada: la regla vive en un solo lugar.
@@ -16,6 +17,7 @@
 // sección en vez de afirmar que no hubo tickets.
 import "server-only";
 import prisma from "@/lib/prisma";
+import { ESTADO_TICKET_REABIERTO } from "@/lib/soporte-estados";
 import {
   construirTicketsAtendidos,
   ESTADOS_ATENDIDOS,
@@ -31,7 +33,8 @@ export async function construirTicketsAtendidosReporte(params: {
 }): Promise<TicketsAtendidos | null> {
   try {
     const corte = params.corte && params.corte < params.hasta ? params.corte : params.hasta;
-    const estados = [...ESTADOS_ATENDIDOS];
+    // También los reabiertos en la ventana: cuentan en «reabiertos» aunque no se atendieran en ella.
+    const estados: string[] = [...ESTADOS_ATENDIDOS, ESTADO_TICKET_REABIERTO];
 
     const filas = await prisma.supportTicket.findMany({
       where: {

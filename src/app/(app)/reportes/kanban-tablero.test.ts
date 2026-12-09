@@ -52,8 +52,16 @@ describe("KanbanTablero", () => {
       }),
     );
 
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(5);
-    for (const etiqueta of ["Abierto", "En evaluación", "En proceso", "Resuelto", "Cerrado"]) {
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
+    for (const etiqueta of [
+      "Abierto",
+      "Reabierto",
+      "En evaluación",
+      "En proceso",
+      "Validación del usuario",
+      "Resuelto",
+      "Cerrado",
+    ]) {
       expect(html).toContain(`aria-label="Buscar por nombre del ticket en ${etiqueta}"`);
     }
   });
@@ -69,8 +77,9 @@ it("oculta columnas completas y adapta el ancho sin quitar destinos del selector
   expect(html).not.toContain('aria-label="Cerrado (1)"');
   expect(html).not.toContain('aria-label="Resuelto (0)"');
   expect(html).not.toContain("Finalizado");
-  expect(html).toContain("lg:grid-cols-3");
-  expect(html).not.toContain("xl:grid-cols-5");
+  // Quedan 5 de las 7 columnas: el tablero reparte el ancho entre ellas.
+  expect(html).toContain("xl:grid-cols-5");
+  expect(html).not.toContain("xl:grid-cols-7");
   expect(html).toContain('value="cerrado"');
   expect(html).toContain('value="resuelto"');
 });

@@ -7,13 +7,29 @@ export const ESTADO_TICKET_ABIERTO = "abierto";
  */
 export const ESTADO_TICKET_EN_EVALUACION = "en_evaluacion";
 export const ESTADO_TICKET_EN_PROCESO = "en_proceso";
+/**
+ * Xentria documentó la solución y el turno es de QUIEN REPORTÓ: debe probarla y
+ * decir si funciona («Resuelto») o si sigue fallando («Reabierto», con lo que
+ * pasó). Si no responde en `DIAS_VALIDACION_USUARIO` días, la plataforma la da
+ * por resuelta (`resolverValidacionesVencidas`).
+ */
+export const ESTADO_TICKET_VALIDACION_USUARIO = "validacion_usuario";
+/** Quien reportó probó la solución y no funcionó: vuelve a la cola de Xentria. */
+export const ESTADO_TICKET_REABIERTO = "reabierto";
 export const ESTADO_TICKET_RESUELTO = "resuelto";
 export const ESTADO_TICKET_CERRADO = "cerrado";
 
+/**
+ * El orden es el del flujo (izquierda = entra, derecha = termina): lo usan el
+ * Kanban, los filtros y el orden por estado de la tabla. «Reabierto» va junto a
+ * «Abierto» porque los dos esperan a que Xentria los tome.
+ */
 export const ESTADOS_TICKET = [
   ESTADO_TICKET_ABIERTO,
+  ESTADO_TICKET_REABIERTO,
   ESTADO_TICKET_EN_EVALUACION,
   ESTADO_TICKET_EN_PROCESO,
+  ESTADO_TICKET_VALIDACION_USUARIO,
   ESTADO_TICKET_RESUELTO,
   ESTADO_TICKET_CERRADO,
 ] as const;
@@ -22,11 +38,16 @@ export type EstadoTicket = (typeof ESTADOS_TICKET)[number];
 
 export const ETIQUETA_ESTADO_TICKET: Record<EstadoTicket, string> = {
   abierto: "Abierto",
+  reabierto: "Reabierto",
   en_evaluacion: "En evaluación",
   en_proceso: "En proceso",
+  validacion_usuario: "Validación del usuario",
   resuelto: "Resuelto",
   cerrado: "Cerrado",
 };
+
+/** Días que espera una novedad en «Validación del usuario» antes de darse por resuelta. */
+export const DIAS_VALIDACION_USUARIO = 7;
 
 export const ADJUNTOS_MAX = 5;
 export const ADJUNTO_MAX_BYTES = 4 * 1024 * 1024;
@@ -70,7 +91,14 @@ export function etiquetaEstadoTicket(estado: string): string {
   return esEstadoTicket(estado) ? ETIQUETA_ESTADO_TICKET[estado] : estado;
 }
 
-export function tonoEstadoTicket(estado: string): "ok" | "warn" | "err" | "blue" | "ink" | "ai" {
+export type TonoEstadoTicket = "ok" | "warn" | "err" | "info" | "blue" | "ink" | "ai";
+
+/**
+ * Tono de la etiqueta del estado. Sigue el esquema de colores de las alertas:
+ * azul claro para «Validación del usuario» (espera a otra persona) y magenta
+ * para «Reabierto» (la solución falló y hay que corregir).
+ */
+export function tonoEstadoTicket(estado: string): TonoEstadoTicket {
   switch (estado) {
     case ESTADO_TICKET_RESUELTO:
       return "ok";
@@ -78,6 +106,10 @@ export function tonoEstadoTicket(estado: string): "ok" | "warn" | "err" | "blue"
       return "ai";
     case ESTADO_TICKET_EN_PROCESO:
       return "blue";
+    case ESTADO_TICKET_VALIDACION_USUARIO:
+      return "info";
+    case ESTADO_TICKET_REABIERTO:
+      return "err";
     case ESTADO_TICKET_CERRADO:
       return "ink";
     default:
@@ -85,8 +117,14 @@ export function tonoEstadoTicket(estado: string): "ok" | "warn" | "err" | "blue"
   }
 }
 
+/**
+ * ¿Pasar a este estado exige la respuesta oficial (si la novedad aún no tiene)?
+ * «Validación del usuario» la exige porque es cuando Xentria entrega la
+ * solución: quien reportó necesita saber qué se corrigió para probarlo.
+ * «Resuelto» también, para cuando Xentria la da por terminada sin validación.
+ */
 export function requiereSolucion(estado: string): boolean {
-  return estado === ESTADO_TICKET_RESUELTO;
+  return estado === ESTADO_TICKET_VALIDACION_USUARIO || estado === ESTADO_TICKET_RESUELTO;
 }
 
 export function nombreReportanteDesdeSesion(nombre: string): { firstName: string; lastName: string } {

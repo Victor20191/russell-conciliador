@@ -6,7 +6,10 @@ import { gestionarTicket } from "@/app/actions/soporte";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { notifyActionState } from "@/lib/client-notifications";
 import {
+  DIAS_VALIDACION_USUARIO,
   ESTADO_TICKET_CERRADO,
+  ESTADO_TICKET_RESUELTO,
+  ESTADO_TICKET_VALIDACION_USUARIO,
   ESTADOS_TICKET,
   ETIQUETA_ESTADO_TICKET,
   requiereSolucion,
@@ -41,6 +44,8 @@ export default function TicketGestionForm({
     status: string;
     tieneRespuesta: boolean;
     updatedAt: string;
+    /** Novedad pública (sin cuenta): no se ofrece «Validación del usuario» porque nadie podría responderla. */
+    publica?: boolean;
   };
   /** `false` en `/reportes` y su modal: gestionar nunca saca de Ayuda. */
   navegarAlCerrar?: boolean;
@@ -70,6 +75,13 @@ export default function TicketGestionForm({
   // El texto se convierte en la respuesta OFICIAL solo al resolver un ticket que
   // todavía no tiene una: una respuesta ya escrita nunca se reescribe.
   const esRespuesta = cambiaEstado && requiereSolucion(estadoSeleccionado) && !ticket.tieneRespuesta;
+  const aValidacion = estadoSeleccionado === ESTADO_TICKET_VALIDACION_USUARIO;
+  // Resolver una novedad que esperaba la validación es confirmarla en nombre de quien la reportó.
+  const confirmaPorElUsuario =
+    estadoActual === ESTADO_TICKET_VALIDACION_USUARIO && estadoSeleccionado === ESTADO_TICKET_RESUELTO;
+  const estadosOfrecidos = ESTADOS_TICKET.filter(
+    (estado) => !(ticket.publica && estado === ESTADO_TICKET_VALIDACION_USUARIO && estadoActual !== estado),
+  );
 
   useEffect(() => {
     // Un resultado se procesa una sola vez: elegir otro estado después de
@@ -105,7 +117,9 @@ export default function TicketGestionForm({
         maxLength={5000}
         placeholder={
           esRespuesta
-            ? "Explica cómo se solucionó: este texto queda como la respuesta oficial del ticket."
+            ? aValidacion
+              ? "Explica qué se corrigió y cómo probarlo: este texto queda como la respuesta oficial y quien la reportó lo usará para validar."
+              : "Explica cómo se solucionó: este texto queda como la respuesta oficial del ticket."
             : "Responde a quien reportó la novedad, o deja constancia de algo que pasó después…"
         }
         className="w-full resize-y rounded-md border border-ink-200 bg-white px-3 py-2.5 text-[13px] leading-5 text-ink-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
@@ -127,7 +141,7 @@ export default function TicketGestionForm({
             onChange={(e) => setEstadoSeleccionado(e.target.value as EstadoTicket)}
             className="mt-1.5 block rounded-md border border-ink-200 bg-white px-3 py-2 text-[13px] text-ink-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           >
-            {ESTADOS_TICKET.map((estado) => (
+            {estadosOfrecidos.map((estado) => (
               <option key={estado} value={estado}>
                 {ETIQUETA_ESTADO_TICKET[estado]}
               </option>
@@ -152,8 +166,12 @@ export default function TicketGestionForm({
 
       <p className="mt-2 text-[11.5px] text-ink-500">
         {esRespuesta
-          ? "Al resolver, el texto queda como la respuesta oficial y es obligatorio."
-          : "Lo que escribas y el estado quedan visibles para quien reportó la novedad. Usa «En evaluación» cuando la novedad no sea una falla sino una mejora en estudio."}
+          ? "Al pasar a «Validación del usuario» o a «Resuelto», el texto queda como la respuesta oficial y es obligatorio."
+          : confirmaPorElUsuario
+            ? "La das por resuelta en nombre de quien la reportó. Si no escribes nada, el hilo dirá que la confirmó Xentria."
+            : aValidacion && cambiaEstado
+              ? `Quien la reportó recibirá un aviso para probarla y confirmar si funciona; si no responde en ${DIAS_VALIDACION_USUARIO} días, pasa sola a «Resuelto».`
+              : "Lo que escribas y el estado quedan visibles para quien reportó la novedad. Usa «Validación del usuario» cuando la solución esté lista para que la pruebe, y «En evaluación» cuando no sea una falla sino una mejora en estudio."}
       </p>
     </form>
   );

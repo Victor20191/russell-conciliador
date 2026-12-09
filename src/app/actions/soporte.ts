@@ -9,7 +9,7 @@ import { getCurrentUser } from "@/lib/dal";
 import { logAudit } from "@/lib/audit";
 import { getClientIp } from "@/lib/request";
 import { consumirCuotaSolicitud, CUOTA_SOPORTE_PUBLICO } from "@/lib/seguridad/limite-solicitudes";
-import { mensajeErrorBD } from "@/lib/errores";
+import { mensajeErrorBD, registrarError } from "@/lib/errores";
 import {
   SupportTicketCreateSchema,
   SupportTicketDeleteSchema,
@@ -19,6 +19,7 @@ import {
   SupportTicketMessageSchema,
   SupportTicketSolutionSchema,
   SupportTicketStatusSchema,
+  SupportTicketValidacionSchema,
   type ActionState,
   type DetalleTicketState,
   type SupportTicketCreateState,
@@ -32,12 +33,21 @@ import {
   crearUrlSeguimiento,
   ESTADO_TICKET_CERRADO,
   ESTADO_TICKET_RESUELTO,
+  ESTADO_TICKET_VALIDACION_USUARIO,
   etiquetaEstadoTicket,
   huellaTokenAcceso,
   keyAdjuntoTicket,
   nombreReportanteDesdeSesion,
   requiereSolucion,
 } from "@/lib/soporte";
+import {
+  estadoTrasValidacion,
+  inicioValidacion,
+  NOTA_CONFIRMADO_POR_XENTRIA,
+  puedeValidarComoUsuario,
+  validarComentarioValidacion,
+  venceValidacion,
+} from "@/lib/soporte-validacion";
 import {
   etiquetaUbicacionNovedad as resolverEtiquetaUbicacion,
   resolverUbicacionNovedad,
@@ -316,6 +326,7 @@ export async function obtenerDetalleTicket(ticketId: number): Promise<DetalleTic
     if (!admin.ok && ticket.createdById === null) {
       return { ok: false, message: "Este reporte no está disponible." };
     }
+    const enValidacion = ticket.status === ESTADO_TICKET_VALIDACION_USUARIO;
 
     return {
       ok: true,
@@ -341,6 +352,18 @@ export async function obtenerDetalleTicket(ticketId: number): Promise<DetalleTic
             usuarioId: authz.userId ?? null,
             creadoPorId: ticket.createdById,
           }) !== null,
+        esPublica: ticket.createdById === null,
+        // Xentria no responde la validación: la gestiona desde su caja, moviendo el estado.
+        puedeValidar:
+          !admin.ok &&
+          puedeValidarComoUsuario({
+            status: ticket.status,
+            usuarioId: authz.userId ?? null,
+            creadoPorId: ticket.createdById,
+          }),
+        validacionVenceEl: enValidacion
+          ? venceValidacion(inicioValidacion(ticket.events, ticket.updatedAt)).toISOString()
+          : null,
       },
     };
   } catch (e) {
@@ -367,6 +390,7 @@ async function moverEstadoTicket({
   data,
   autorId,
   autor,
+  notaXentria,
 }: {
   ticketId: number;
   updatedAt: Date;
@@ -374,12 +398,19 @@ async function moverEstadoTicket({
   data: { status: string } & Record<string, unknown>;
   autorId: number | null;
   autor: string;
+  /** Nota automática de Xentria que acompaña el cambio (va en la misma transacción). */
+  notaXentria?: string;
 }): Promise<number> {
   return prisma.$transaction(async (tx) => {
     const actualizado = await tx.supportTicket.updateMany({
       where: { id: ticketId, updatedAt },
       data,
     });
+    if (actualizado.count === 1 && notaXentria) {
+      await tx.supportTicketMessage.create({
+        data: { ticketId, authorId: autorId, authorName: autor, authorSide: "xentria", body: notaXentria },
+      });
+    }
     if (actualizado.count === 1 && data.status !== estadoAnterior) {
       await tx.supportTicketEvent.create({
         data: {
@@ -393,6 +424,83 @@ async function moverEstadoTicket({
     }
     return actualizado.count;
   });
+}
+
+/**
+ * Reglas de Xentria al mover el estado que dependen de la novedad:
+ *
+ * - Una novedad pública (sin cuenta que la creara) no puede ir a «Validación
+ *   del usuario»: quien la reportó no tiene cómo responder en la plataforma.
+ * - Pasar de «Validación del usuario» a «Resuelto» es confirmar en nombre de
+ *   quien la reportó: si Xentria no escribe nada, queda una nota que lo dice
+ *   (salvo que quien la mueve sea quien la reportó).
+ */
+function reglasMovimientoXentria(p: {
+  estadoAnterior: string;
+  destino: string;
+  creadoPorId: number | null;
+  actorId: number | null;
+  hayTexto: boolean;
+}): { error: string } | { notaXentria?: string } {
+  if (p.destino === ESTADO_TICKET_VALIDACION_USUARIO && p.estadoAnterior !== p.destino && p.creadoPorId === null) {
+    return {
+      error:
+        "Esta novedad se reportó sin cuenta en la plataforma: nadie puede validarla aquí. Pásala a «Resuelto».",
+    };
+  }
+  const confirmaPorElUsuario =
+    p.estadoAnterior === ESTADO_TICKET_VALIDACION_USUARIO &&
+    p.destino === ESTADO_TICKET_RESUELTO &&
+    p.actorId !== p.creadoPorId;
+  return confirmaPorElUsuario && !p.hayTexto ? { notaXentria: NOTA_CONFIRMADO_POR_XENTRIA } : {};
+}
+
+/**
+ * La BD exige `resuelto_en` en «Validación del usuario» y «Resuelto»
+ * (`tickets_soporte_resolucion_check`). Una respuesta oficial siempre se guarda
+ * con su fecha, pero si una novedad vieja la tuviera sin fecha, se completa al
+ * entrar a esos estados en vez de fallar contra la restricción.
+ */
+function completarResolucion(
+  destino: string,
+  ticket: { solution: string | null; resolvedAt: Date | null },
+  actorId: number | null,
+  autor: string,
+): { resolvedById?: number | null; resolvedByName?: string; resolvedAt?: Date } {
+  if (!requiereSolucion(destino) || !ticket.solution || ticket.resolvedAt !== null) return {};
+  return { resolvedById: actorId, resolvedByName: autor, resolvedAt: new Date() };
+}
+
+/**
+ * Aviso en la campana de quien reportó: Xentria dejó la novedad lista para que
+ * la pruebe. Es un efecto secundario: si falla, no tumba el cambio de estado.
+ */
+async function avisarValidacionPendiente(p: {
+  ticketId: number;
+  code: string;
+  creadoPorId: number | null;
+  actorId: number | null;
+  actor: string;
+}): Promise<void> {
+  if (p.creadoPorId === null || p.creadoPorId === p.actorId) return;
+  try {
+    await prisma.notification.create({
+      data: {
+        userId: p.creadoPorId,
+        clientId: null,
+        entityType: "soporte",
+        entityId: p.ticketId,
+        kind: "system",
+        who: p.actor,
+        // La campana pinta «<who> <text> <target>».
+        text: "solucionó tu novedad; pruébala y confirma en Ayuda si funciona:",
+        target: p.code,
+        unread: true,
+      },
+    });
+  } catch (e) {
+    registrarError("avisarValidacionPendiente", e);
+  }
 }
 
 export async function guardarSolucionTicket(
@@ -494,16 +602,26 @@ export async function cambiarEstadoTicket(
     const [ticket, actor] = await Promise.all([
       prisma.supportTicket.findUnique({
         where: { id: parsed.data.ticketId },
-        select: { code: true, status: true, solution: true, createdById: true },
+        select: { code: true, status: true, solution: true, resolvedAt: true, createdById: true },
       }),
       getCurrentUser(),
     ]);
     if (!ticket) return { ok: false, message: "El ticket ya no existe." };
 
+    const reglas = reglasMovimientoXentria({
+      estadoAnterior: ticket.status,
+      destino: parsed.data.status,
+      creadoPorId: ticket.createdById,
+      actorId: authz.userId ?? null,
+      hayTexto: false,
+    });
+    if ("error" in reglas) return { ok: false, errors: { status: [reglas.error] } };
+
     // La respuesta oficial se escribe UNA vez, como en «Guardar cambios» del detalle
-    // (`gestionarTicket`): pasar a «Resuelto» la exige solo si el ticket todavía no
-    // tiene, y una ya escrita nunca se reescribe —tampoco en un ticket cerrado—. Lo que
-    // haya que añadir después va como mensaje del hilo (`agregarMensajeTicket`).
+    // (`gestionarTicket`): pasar a «Validación del usuario» o a «Resuelto» la exige
+    // solo si el ticket todavía no tiene, y una ya escrita nunca se reescribe —tampoco
+    // en un ticket cerrado—. Lo que haya que añadir después va como mensaje del hilo
+    // (`agregarMensajeTicket`).
     const yaTieneRespuesta = !!ticket.solution?.trim();
     const esRespuesta =
       requiereSolucion(parsed.data.status) && parsed.data.status !== ticket.status && !yaTieneRespuesta;
@@ -519,24 +637,28 @@ export async function cambiarEstadoTicket(
       };
     }
 
-    const resuelto = parsed.data.status === ESTADO_TICKET_RESUELTO;
+    // Quién respondió y cuándo acompañan a la respuesta oficial: se escriben con
+    // ella y no en cada paso a «Resuelto», que también puede ser la confirmación
+    // de quien reportó (y moverlos cambiaría el autor de la respuesta en el hilo).
+    const autor = actor?.name ?? "Administrador";
     const count = await moverEstadoTicket({
       ticketId: parsed.data.ticketId,
       updatedAt: new Date(parsed.data.updatedAt),
       estadoAnterior: ticket.status,
       data: {
         status: parsed.data.status,
-        ...(esRespuesta ? { solution: parsed.data.solution } : {}),
-        ...(resuelto
+        ...(esRespuesta
           ? {
+              solution: parsed.data.solution,
               resolvedById: authz.userId,
-              resolvedByName: actor?.name ?? "Administrador",
+              resolvedByName: autor,
               resolvedAt: new Date(),
             }
-          : {}),
+          : completarResolucion(parsed.data.status, ticket, authz.userId ?? null, autor)),
       },
       autorId: authz.userId ?? null,
-      autor: actor?.name ?? "Administrador",
+      autor,
+      notaXentria: reglas.notaXentria,
     });
     if (count !== 1) {
       return {
@@ -545,8 +667,18 @@ export async function cambiarEstadoTicket(
       };
     }
 
+    if (parsed.data.status === ESTADO_TICKET_VALIDACION_USUARIO && ticket.status !== parsed.data.status) {
+      await avisarValidacionPendiente({
+        ticketId: parsed.data.ticketId,
+        code: ticket.code,
+        creadoPorId: ticket.createdById,
+        actorId: authz.userId ?? null,
+        actor: autor,
+      });
+    }
+
     await logAudit({
-      user: actor?.name ?? "Administrador",
+      user: autor,
       action: "ACTUALIZÓ ESTADO DE REPORTE",
       entity: ticket.code,
       detail: `Estado: ${etiquetaEstadoTicket(parsed.data.status)}.`,
@@ -569,8 +701,9 @@ export async function cambiarEstadoTicket(
  * de cara a quien gestiona, hacían lo mismo.
  *
  * La regla que ordena todo es una sola: **el destino del texto lo decide la
- * transición de estado, no un campo aparte.** Al pasar a «Resuelto» un ticket
- * que aún no tiene respuesta oficial, el texto queda como esa respuesta (la
+ * transición de estado, no un campo aparte.** Al pasar a «Validación del
+ * usuario» o a «Resuelto» un ticket que aún no tiene respuesta oficial, el
+ * texto queda como esa respuesta (la
  * burbuja destacada del hilo, la que también ve el portal público). En cualquier
  * otro caso entra al hilo como un mensaje más de Xentria.
  *
@@ -606,7 +739,7 @@ export async function gestionarTicket(
     const [ticket, actor] = await Promise.all([
       prisma.supportTicket.findUnique({
         where: { id: parsed.data.ticketId },
-        select: { code: true, status: true, solution: true, createdById: true },
+        select: { code: true, status: true, solution: true, resolvedAt: true, createdById: true },
       }),
       getCurrentUser(),
     ]);
@@ -616,6 +749,14 @@ export async function gestionarTicket(
     const cambiaEstado = parsed.data.status !== ticket.status;
     const esRespuesta =
       cambiaEstado && requiereSolucion(parsed.data.status) && !ticket.solution;
+    const reglas = reglasMovimientoXentria({
+      estadoAnterior: ticket.status,
+      destino: parsed.data.status,
+      creadoPorId: ticket.createdById,
+      actorId: authz.userId ?? null,
+      hayTexto: texto.length > 0,
+    });
+    if ("error" in reglas) return { ok: false, errors: { status: [reglas.error] } };
 
     if (esRespuesta && texto.length < 10) {
       return { ok: false, errors: { texto: ["Explica cómo se solucionó la solicitud."] } };
@@ -643,16 +784,26 @@ export async function gestionarTicket(
                 resolvedByName: autor,
                 resolvedAt: new Date(),
               }
-            : {}),
+            : completarResolucion(parsed.data.status, ticket, authz.userId ?? null, autor)),
         },
         autorId: authz.userId ?? null,
         autor,
+        notaXentria: reglas.notaXentria,
       });
       if (count !== 1) {
         return {
           ok: false,
           message: "Otra persona actualizó este ticket. Recarga la página antes de guardar.",
         };
+      }
+      if (parsed.data.status === ESTADO_TICKET_VALIDACION_USUARIO) {
+        await avisarValidacionPendiente({
+          ticketId: parsed.data.ticketId,
+          code: ticket.code,
+          creadoPorId: ticket.createdById,
+          actorId: authz.userId ?? null,
+          actor: autor,
+        });
       }
     }
 
@@ -688,6 +839,102 @@ export async function gestionarTicket(
     return { ok: true };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("gestionarTicket", e) };
+  }
+}
+
+/**
+ * Respuesta de quien reportó a una novedad en «Validación del usuario»:
+ * «Sí, funciona» la pasa a «Resuelto» (comentario opcional) y «No, sigue
+ * fallando» a «Reabierto» (con lo que pasó, obligatorio). El comentario entra al
+ * hilo del lado de quien reportó y el hito del cambio queda a su nombre, todo en
+ * una transacción.
+ *
+ * Solo la puede dar quien reportó la novedad: `soporte:ver` deja ver todas, pero
+ * validar es de su autor (`puedeValidarComoUsuario`). El guard es por ESTADO y no
+ * por `updatedAt`: lo único que importa es que siga en validación, y así un
+ * mensaje de Xentria mientras la prueba no le hace perder la respuesta.
+ */
+export async function responderValidacionTicket(
+  _prev: ActionState | undefined,
+  formData: FormData,
+): Promise<ActionState> {
+  const authz = await authorizePermiso("soporte:ver");
+  if (!authz.ok) return { ok: false, message: authz.message };
+
+  const parsed = SupportTicketValidacionSchema.safeParse({
+    ticketId: formData.get("ticketId"),
+    decision: formData.get("decision"),
+    comentario: formData.get("comentario") ?? undefined,
+  });
+  if (!parsed.success) {
+    return { ok: false, errors: z.flattenError(parsed.error).fieldErrors };
+  }
+  const { ticketId, decision } = parsed.data;
+  const comentario = validarComentarioValidacion(decision, parsed.data.comentario ?? "");
+  if (!comentario.ok) return { ok: false, errors: { comentario: [comentario.error] } };
+
+  try {
+    const [ticket, actor] = await Promise.all([
+      prisma.supportTicket.findUnique({
+        where: { id: ticketId },
+        select: { code: true, status: true, createdById: true },
+      }),
+      getCurrentUser(),
+    ]);
+    if (!ticket) return { ok: false, message: "Este reporte ya no existe." };
+    if (ticket.status !== ESTADO_TICKET_VALIDACION_USUARIO) {
+      return { ok: false, message: "Esta novedad ya no está en «Validación del usuario». Recarga la página." };
+    }
+    if (!puedeValidarComoUsuario({ status: ticket.status, usuarioId: authz.userId ?? null, creadoPorId: ticket.createdById })) {
+      return { ok: false, message: "Solo quien reportó la novedad puede validarla." };
+    }
+
+    const destino = estadoTrasValidacion(decision);
+    const autor = actor?.name ?? "Usuario de la plataforma";
+    const autorId = authz.userId ?? null;
+    const aplicado = await prisma.$transaction(async (tx) => {
+      const actualizado = await tx.supportTicket.updateMany({
+        where: { id: ticketId, status: ESTADO_TICKET_VALIDACION_USUARIO },
+        data: { status: destino },
+      });
+      if (actualizado.count !== 1) return false;
+      if (comentario.comentario) {
+        await tx.supportTicketMessage.create({
+          data: { ticketId, authorId: autorId, authorName: autor, authorSide: "reportante", body: comentario.comentario },
+        });
+      }
+      await tx.supportTicketEvent.create({
+        data: {
+          ticketId,
+          authorId: autorId,
+          authorName: autor,
+          previousStatus: ESTADO_TICKET_VALIDACION_USUARIO,
+          newStatus: destino,
+        },
+      });
+      return true;
+    });
+    if (!aplicado) {
+      return { ok: false, message: "Esta novedad cambió mientras la revisabas. Recarga la página." };
+    }
+
+    await logAudit({
+      user: autor,
+      action: decision === "funciona" ? "CONFIRMÓ LA SOLUCIÓN DE UNA NOVEDAD" : "REABRIÓ UNA NOVEDAD",
+      entity: ticket.code,
+      detail:
+        decision === "funciona"
+          ? "Quien la reportó la probó y funciona: pasó a «Resuelto»."
+          : "Quien la reportó la probó y sigue fallando: pasó a «Reabierto».",
+    });
+    revalidatePath(ADMIN_PATH);
+    revalidatePath(`${ADMIN_PATH}/${ticketId}`);
+    revalidatePath(USER_PATH);
+    revalidatePath(`${USER_PATH}/${ticketId}`);
+    revalidatePath(`/soporte/tickets/${ticket.code}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("responderValidacionTicket", e) };
   }
 }
 

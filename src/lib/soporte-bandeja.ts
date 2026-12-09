@@ -2,6 +2,7 @@ import {
   ESTADO_TICKET_ABIERTO,
   ESTADO_TICKET_EN_EVALUACION,
   ESTADO_TICKET_EN_PROCESO,
+  ESTADO_TICKET_REABIERTO,
   ESTADOS_TICKET,
   esEstadoTicket,
   type EstadoTicket,
@@ -42,12 +43,15 @@ export function esFiltroEstadoTicket(valor: string): valor is FiltroEstadoTicket
 }
 
 /**
- * Un ticket sigue «en gestión» mientras Xentria no lo haya resuelto ni cerrado.
- * Una mejora «En evaluación» cuenta como pendiente: todavía debe decidirse.
+ * Un ticket sigue «en gestión» mientras le toque a Xentria: entró, se reabrió,
+ * se está evaluando o se está atendiendo. Una mejora «En evaluación» cuenta como
+ * pendiente: todavía debe decidirse. «Validación del usuario» NO cuenta: Xentria
+ * ya entregó la solución y el turno es de quien la reportó.
  */
 export function esTicketEnGestion(status: string): boolean {
   return (
     status === ESTADO_TICKET_ABIERTO ||
+    status === ESTADO_TICKET_REABIERTO ||
     status === ESTADO_TICKET_EN_EVALUACION ||
     status === ESTADO_TICKET_EN_PROCESO
   );

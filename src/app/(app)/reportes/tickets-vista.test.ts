@@ -71,8 +71,8 @@ describe("preferencias de estados de Ayuda", () => {
     }));
     expect(html).toContain(TICKET.subject);
     expect(html).not.toContain(cerrada.subject);
-    expect(html.match(/type="checkbox"/g)).toHaveLength(5);
-    expect(html.match(/checked=""/g)).toHaveLength(3);
+    expect(html.match(/type="checkbox"/g)).toHaveLength(7);
+    expect(html.match(/checked=""/g)).toHaveLength(5);
     expect(html).toContain("Mostrar todos");
     expect(html).toContain("Estados visibles");
   });
@@ -81,7 +81,7 @@ describe("preferencias de estados de Ayuda", () => {
       tickets: [cerrada], puedeMover: false, puedeEliminar: false, estadosOcultosIniciales: [],
     }));
     expect(html).toContain(cerrada.subject);
-    expect(html.match(/checked=""/g)).toHaveLength(5);
+    expect(html.match(/checked=""/g)).toHaveLength(7);
   });
   it("explica un listado vacío por estados y permite mostrarlos temporalmente", () => {
     const html = renderToStaticMarkup(createElement(TicketsVista, {

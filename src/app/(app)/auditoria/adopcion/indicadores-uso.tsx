@@ -16,6 +16,7 @@ import { hayConsumoIA, type CostosIA } from "@/lib/auditoria/reporte-ejecutivo/c
 import {
   desgloseTicketsAtendidos,
   etiquetaEstadoAtendido,
+  fraseReaperturas,
   type TicketsAtendidosVista,
 } from "@/lib/auditoria/reporte-ejecutivo/tickets-atendidos";
 import { fechaColombiaISO } from "@/lib/fecha-hora";
@@ -451,9 +452,12 @@ export function TicketsAtendidosCard({ tickets }: { tickets?: TicketsAtendidosVi
     <Card className="p-4">
       <h2 className="text-[13px] font-semibold text-navy-800">Tickets atendidos</h2>
       <p className="mt-0.5 text-[11.5px] text-ink-500">
-        Tickets del equipo que pasaron a «En proceso», «Resuelto» o «Cerrado» entre {soloFecha(tickets.desde)} y{" "}
-        {soloFecha(tickets.hasta)}.
+        Tickets del equipo que pasaron a «En proceso», «Validación del usuario», «Resuelto» o «Cerrado» entre{" "}
+        {soloFecha(tickets.desde)} y {soloFecha(tickets.hasta)}.
       </p>
+      {fraseReaperturas(tickets) && (
+        <p className="mt-1 text-[11.5px] text-err-700">Además, {fraseReaperturas(tickets)}.</p>
+      )}
 
       {tickets.total === 0 ? (
         <p className="py-6 text-center text-[12.5px] text-ink-400">
