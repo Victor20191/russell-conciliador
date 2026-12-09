@@ -21,7 +21,7 @@ import { AYUDA_FILTRO_FILA, coincideGrupoDetalle, FILTRO_FILA, hayFiltrosDetalle
 import { alternarOrden, ordenarFilas, type OrdenTabla } from "@/lib/modulos/orden-tabla";
 import { AYUDA_COMODIN } from "@/lib/filtro-comodin";
 import { EncabezadoOrdenable } from "@/components/encabezado-ordenable";
-import { textoCeldaDetalle, tituloCeldaDetalle, valorColumnaDetalle } from "@/lib/modulos/celda-detalle-modulo";
+import { esColumnaRangoVencimiento, soltarFiltrosYOrden, textoCeldaDetalle, tituloCeldaDetalle, valorColumnaDetalle, vistaColumnasDetalle } from "@/lib/modulos/celda-detalle-modulo";
 import { controlSeccion, etiquetaRenglonNoSuma, etiquetaSinItems, explicacionSinItems, indiceColumnaValor, valorAlIncluir } from "@/lib/modulos/renglones-archivo";
 import { grupoDeFila, type ResumenBorrador } from "@/lib/modulos/borrador-resumen";
 import { rolDeAgruparPor, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
@@ -253,7 +253,9 @@ export default function BorradorModuloClient({
   // Columnas vacías en todo el cargue y rangos que no suman: ocultas hasta que se pidan (las
   // decide el servidor, que es quien ve el archivo entero).
   const [verTodasColumnas, setVerTodasColumnas] = useState(false);
-  const columnas = verTodasColumnas ? columnasDelCargue : resumen.columnasVisibles;
+  // Cartera y CxP: «Ocultar rangos» deja el documento, sus días vencidos y su saldo sin desplazarse.
+  const [ocultarRangos, setOcultarRangos] = useState(false);
+  const { columnas, ocultas: columnasOcultas, rangos } = vistaColumnasDetalle({ todas: columnasDelCargue, visibles: resumen.columnasVisibles, ocultas: resumen.columnasOcultas, verTodas: verTodasColumnas, ocultarRangos });
   const idxValor = indiceColumnaValor(columnas);
   const [overrideOmit, setOverrideOmit] = useState<Record<number, boolean>>({});
   // Subtotal del archivo ↔ movimiento: rescatar un falso positivo («Incluir» en una fila
@@ -642,6 +644,18 @@ export default function BorradorModuloClient({
   const ordenarPor = (columna: string) => {
     setOrden((actual) => alternarOrden(actual, columna, primeraDireccion(columna)));
     reiniciarDetalle(true);
+  };
+  const alternarRangos = () => {
+    if (!ocultarRangos) {
+      // Un filtro o un orden sobre un rango escondido se suelta: no seguiría recortando a ciegas.
+      const soltar = soltarFiltrosYOrden(filtrosColumnas, orden, new Set(columnasDelCargue.filter(esColumnaRangoVencimiento).map((c) => c.nombre)));
+      if (soltar.filtros !== filtrosColumnas || soltar.orden !== orden) {
+        setFiltrosColumnas(soltar.filtros);
+        setOrden(soltar.orden);
+        reiniciarDetalle(soltar.filtros === filtrosColumnas);
+      }
+    }
+    setOcultarRangos((v) => !v);
   };
 
   const alternarGrupo = (clasificador: string) => {
@@ -1128,14 +1142,25 @@ export default function BorradorModuloClient({
                 {verEstructura ? "Ocultar renglones de cuenta" : `Mostrar renglones de cuenta del archivo (${renglonesEstructura})`}
               </button>
             )}
-            {resumen.columnasOcultas.length > 0 && (
+            {rangos > 0 && (
+              <button
+                type="button"
+                aria-pressed={ocultarRangos}
+                onClick={alternarRangos}
+                title={ocultarRangos ? "Vuelve a mostrar las columnas de rangos de vencimiento" : "Esconde las columnas de rangos de vencimiento: quedan a la vista el documento, sus días vencidos y su saldo"}
+                className="rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-medium text-ink-600 hover:bg-ink-50"
+              >
+                {ocultarRangos ? `Mostrar rangos (${rangos})` : "Ocultar rangos"}
+              </button>
+            )}
+            {columnasOcultas.length > 0 && (
               <button
                 type="button"
                 onClick={() => setVerTodasColumnas((v) => !v)}
-                title={verTodasColumnas ? "Oculta las columnas sin datos y los rangos que no suman al saldo" : `Ocultas: ${resumen.columnasOcultas.map((c) => c.etiqueta).join(", ")}`}
+                title={verTodasColumnas ? "Oculta las columnas sin datos y los rangos que no suman al saldo" : `Ocultas: ${columnasOcultas.map((c) => c.etiqueta).join(", ")}`}
                 className="rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-medium text-ink-600 hover:bg-ink-50"
               >
-                {verTodasColumnas ? "Ocultar columnas sin datos" : `Mostrar todas las columnas (${resumen.columnasOcultas.length} ocultas)`}
+                {verTodasColumnas ? "Ocultar columnas sin datos" : `Mostrar todas las columnas (${columnasOcultas.length} ocultas)`}
               </button>
             )}
             {hayCambios && <span className="text-[11px] font-medium text-warn-700">Guarda para incluir tus cambios</span>}

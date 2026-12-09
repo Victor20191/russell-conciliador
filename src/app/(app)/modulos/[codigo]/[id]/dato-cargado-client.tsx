@@ -59,7 +59,7 @@ import { filtrarFilasCruce, hayFiltrosCruce, type FiltrosCruce } from "@/lib/mod
 import { alternarOrden, ordenarFilas, type OrdenTabla } from "@/lib/modulos/orden-tabla";
 import { AYUDA_COMODIN } from "@/lib/filtro-comodin";
 import { EncabezadoOrdenable } from "@/components/encabezado-ordenable";
-import { textoCeldaDetalle, tituloCeldaDetalle, valorColumnaDetalle } from "@/lib/modulos/celda-detalle-modulo";
+import { esColumnaRangoVencimiento, soltarFiltrosYOrden, textoCeldaDetalle, tituloCeldaDetalle, valorColumnaDetalle, vistaColumnasDetalle } from "@/lib/modulos/celda-detalle-modulo";
 import { esEncabezadoTercero, indiceColumnaValor } from "@/lib/modulos/renglones-archivo";
 import { CLAVE_SIN_CUENTA, NOMBRE_SIN_CUENTA, cuentasDeClaveCruce, type ColumnaCifrasCruce, type CuentaDisparCruce, type HijoContableCruce, type ResumenCruceContable } from "@/lib/modulos/cruce-contable";
 import { resumenSignoContrario, type ResumenSignoContrario, type SignoContrarioFila } from "@/lib/modulos/signo-contrario-cruce";
@@ -2610,11 +2610,13 @@ function DetalleTab({ columnas: columnasDelCargue, columnasVisibles, totalFilas,
   const celda = (f: FilaDetalleVm, col: Columna) => textoCeldaDetalle(valorColumnaDetalle(f, col), col);
   const [verTodasColumnas, setVerTodasColumnas] = useState(false);
   const { pantallaCompleta, alternar: alternarPantallaCompleta } = usePantallaCompletaTabla();
-  const ocultas = useMemo(
+  // Cartera y CxP: «Ocultar rangos» deja el documento, sus días vencidos y su saldo sin desplazarse.
+  const [ocultarRangos, setOcultarRangos] = useState(false);
+  const todasLasOcultas = useMemo(
     () => columnasDelCargue.filter((c) => !columnasVisibles.some((v) => v.nombre === c.nombre && v.familia?.etiqueta === c.familia?.etiqueta)),
     [columnasDelCargue, columnasVisibles],
   );
-  const columnas = verTodasColumnas ? columnasDelCargue : columnasVisibles;
+  const { columnas, ocultas, rangos } = vistaColumnasDetalle({ todas: columnasDelCargue, visibles: columnasVisibles, ocultas: todasLasOcultas, verTodas: verTodasColumnas, ocultarRangos });
   const idxValor = indiceColumnaValor(columnas);
   const [filtros, setFiltros] = useState<FiltrosDetalleModulo>({});
   const hayFiltros = hayFiltrosDetalleModulo(filtros);
@@ -2622,6 +2624,15 @@ function DetalleTab({ columnas: columnasDelCargue, columnasVisibles, totalFilas,
   // 500 filas traídas y mentiría sobre las demás).
   const [orden, setOrden] = useState<OrdenTabla>(null);
   const ordenarPor = (columna: string) => setOrden((actual) => alternarOrden(actual, columna));
+  const alternarRangos = () => {
+    if (!ocultarRangos) {
+      // Un filtro o un orden sobre un rango escondido se suelta: no seguiría recortando a ciegas.
+      const soltar = soltarFiltrosYOrden(filtros, orden, new Set(columnasDelCargue.filter(esColumnaRangoVencimiento).map((c) => c.nombre)));
+      setFiltros(soltar.filtros);
+      setOrden(soltar.orden);
+    }
+    setOcultarRangos((v) => !v);
+  };
   const [filas, setFilas] = useState<FilaDetalleVm[]>([]);
   const [total, setTotal] = useState(totalFilas);
   const [cargando, setCargando] = useState(true);
@@ -2673,6 +2684,17 @@ function DetalleTab({ columnas: columnasDelCargue, columnasVisibles, totalFilas,
           {cargando ? " · trayendo…" : ""}
         </span>
         <div className="flex flex-wrap items-center gap-2">
+          {rangos > 0 && (
+            <button
+              type="button"
+              aria-pressed={ocultarRangos}
+              onClick={alternarRangos}
+              title={ocultarRangos ? "Vuelve a mostrar las columnas de rangos de vencimiento" : "Esconde las columnas de rangos de vencimiento: quedan a la vista el documento, sus días vencidos y su saldo"}
+              className="rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-medium text-ink-600 hover:bg-ink-50"
+            >
+              {ocultarRangos ? `Mostrar rangos (${rangos})` : "Ocultar rangos"}
+            </button>
+          )}
           {ocultas.length > 0 && (
             <button
               type="button"

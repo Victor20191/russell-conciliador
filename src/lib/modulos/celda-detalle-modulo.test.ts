@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fmtContable } from "@/lib/format";
 import { filtrarFilasDetalleModulo } from "./filtros-detalle-modulo";
-import { celdaSinValor, columnasVisiblesDetalle, fechaDeCelda, textoCeldaDetalle, tituloCeldaDetalle, valorColumnaDetalle, valorOrdenFiltroDetalle } from "./celda-detalle-modulo";
+import { celdaSinValor, columnasVisiblesDetalle, fechaDeCelda, soltarFiltrosYOrden, textoCeldaDetalle, tituloCeldaDetalle, valorColumnaDetalle, valorOrdenFiltroDetalle, vistaColumnasDetalle } from "./celda-detalle-modulo";
 
 const SALDO = { nombre: "total", tipo: "moneda", esValor: true };
 const edad = (etiqueta: string) => ({ nombre: `_edades:${etiqueta}`, tipo: "moneda", familia: { clave: "_edades", etiqueta } });
@@ -76,6 +76,55 @@ describe("columnas visibles del detalle", () => {
     const { visibles, ocultas } = columnasVisiblesDetalle(columnas, [cabecera, notaCredito, factura, conCupo], ["cuenta"]);
     expect(visibles.map((c) => c.nombre)).toEqual(["cuenta", "nit", "total", "_edades:Corriente", "_edades:De 1 a 30"]);
     expect(ocultas.map((c) => c.nombre)).toEqual(["dv", "_edades:De 361 o mas", "_edades:Cupo", "_edades:Posfechados"]);
+  });
+});
+
+describe("«Ocultar rangos» en el detalle", () => {
+  // DERMAPAU, Cartera: documento, días y saldo, seis rangos con dato y uno vacío.
+  const DIAS = { nombre: "diasVencidos", tipo: "numero" };
+  const DV = { nombre: "dv", tipo: "texto" };
+  const rangos = ["1-30", "31-60", "61-90", "91-180", "181-360", "Vigente"].map(edad);
+  const todas = [DIAS, SALDO, DV, ...rangos, edad("Más de 360")];
+  const visibles = [DIAS, SALDO, ...rangos];
+  const ocultas = [DV, edad("Más de 360")];
+
+  it("con los rangos a la vista no cambia nada y los cuenta", () => {
+    const v = vistaColumnasDetalle({ todas, visibles, ocultas, verTodas: false, ocultarRangos: false });
+    expect(v.columnas).toEqual(visibles);
+    expect(v.ocultas).toEqual(ocultas);
+    expect(v.rangos).toBe(6);
+  });
+
+  it("los esconde y «Mostrar todas las columnas» ya no los cuenta", () => {
+    const v = vistaColumnasDetalle({ todas, visibles, ocultas, verTodas: false, ocultarRangos: true });
+    expect(v.columnas.map((c) => c.nombre)).toEqual(["diasVencidos", "total"]);
+    expect(v.ocultas.map((c) => c.nombre)).toEqual(["dv"]);
+    expect(v.rangos).toBe(6);
+  });
+
+  it("con todas las columnas a la vista, esconde también los rangos vacíos", () => {
+    const v = vistaColumnasDetalle({ todas, visibles, ocultas, verTodas: true, ocultarRangos: true });
+    expect(v.columnas.map((c) => c.nombre)).toEqual(["diasVencidos", "total", "dv"]);
+    expect(v.rangos).toBe(7);
+  });
+
+  it("un módulo sin rangos no tiene botón", () => {
+    const v = vistaColumnasDetalle({ todas: [DIAS, SALDO], visibles: [DIAS, SALDO], ocultas: [], verTodas: false, ocultarRangos: false });
+    expect(v.rangos).toBe(0);
+  });
+
+  it("suelta el filtro y el orden de un rango escondido, y nada más", () => {
+    const nombres = new Set(rangos.map((c) => c.nombre));
+    const filtros = { "_edades:1-30": "> 0", diasVencidos: "> 90" };
+    const r = soltarFiltrosYOrden(filtros, { columna: "_edades:31-60", direccion: "asc" }, nombres);
+    expect(r.filtros).toEqual({ diasVencidos: "> 90" });
+    expect(r.orden).toBeNull();
+    // Sin nada que soltar, los mismos objetos: la tabla no vuelve a pedir sus filas.
+    const sinRangos = { diasVencidos: "> 90" };
+    const orden = { columna: "total", direccion: "desc" };
+    const igual = soltarFiltrosYOrden(sinRangos, orden, nombres);
+    expect(igual.filtros).toBe(sinRangos);
+    expect(igual.orden).toBe(orden);
   });
 });
 

@@ -8,7 +8,7 @@
 //    documento no sumaba;
 //  - las fechas, que algunos libros entregan como número de serie de Excel («46009»).
 import { fmtContable, fmtNum } from "@/lib/format";
-import { CLAVE_FORMULA, CLAVE_MONEDA, CLAVE_ORIGEN_VALOR, CLAVE_SALDO_DIVISA, CLAVE_SALDO_REPORTADO, CLAVE_TRM } from "./cartera/detalle-cartera";
+import { CLAVE_EDADES, CLAVE_FORMULA, CLAVE_MONEDA, CLAVE_ORIGEN_VALOR, CLAVE_SALDO_DIVISA, CLAVE_SALDO_REPORTADO, CLAVE_TRM } from "./cartera/detalle-cartera";
 import { esRotuloEdad } from "./cartera/edades";
 import { fechaISO } from "./cartera/fecha-corte";
 import { parsearFechaCelda } from "./nomina/periodo";
@@ -163,4 +163,47 @@ export function columnasVisiblesDetalle<C extends ColumnaCeldaDetalle>(
     else ocultas.push(columna);
   }
   return { visibles, ocultas };
+}
+
+/** ¿Es una de las columnas de rangos de vencimiento que pone el archivo (Cartera y CxP)? */
+export function esColumnaRangoVencimiento(columna: Pick<ColumnaCeldaDetalle, "familia">): boolean {
+  return columna.familia?.clave === CLAVE_EDADES;
+}
+
+/**
+ * Lo que pinta la tabla de detalle con sus dos botones de columnas: «Mostrar todas las columnas»
+ * (las vacías y los rangos que no suman) y, en Cartera y CxP, «Ocultar rangos», que esconde los
+ * rangos de vencimiento para leer el documento, sus días vencidos y su saldo sin desplazarse.
+ * Con los rangos escondidos, el primero ni los cuenta ni los devuelve. `rangos` dice cuántos
+ * rangos tendría la tabla a la vista: sin ninguno, el botón no aparece.
+ */
+export function vistaColumnasDetalle<C extends ColumnaCeldaDetalle>(p: {
+  todas: readonly C[];
+  visibles: readonly C[];
+  ocultas: readonly C[];
+  verTodas: boolean;
+  ocultarRangos: boolean;
+}): { columnas: C[]; ocultas: C[]; rangos: number } {
+  const base = p.verTodas ? p.todas : p.visibles;
+  const rangos = base.filter(esColumnaRangoVencimiento).length;
+  if (!p.ocultarRangos) return { columnas: [...base], ocultas: [...p.ocultas], rangos };
+  const sinRango = (c: C) => !esColumnaRangoVencimiento(c);
+  return { columnas: base.filter(sinRango), ocultas: p.ocultas.filter(sinRango), rangos };
+}
+
+/**
+ * Al esconder columnas, sus filtros y su orden se sueltan: un filtro que no se ve seguiría
+ * recortando la tabla sin que nadie sepa por qué. Devuelve los MISMOS objetos si no hay nada
+ * que soltar, para no volver a pedir las filas.
+ */
+export function soltarFiltrosYOrden<O extends { columna: string } | null>(
+  filtros: Record<string, string>,
+  orden: O,
+  nombres: ReadonlySet<string>,
+): { filtros: Record<string, string>; orden: O | null } {
+  const sobra = Object.keys(filtros).some((k) => nombres.has(k) && filtros[k].trim() !== "");
+  return {
+    filtros: sobra ? Object.fromEntries(Object.entries(filtros).filter(([k]) => !nombres.has(k))) : filtros,
+    orden: orden && nombres.has(orden.columna) ? null : orden,
+  };
 }

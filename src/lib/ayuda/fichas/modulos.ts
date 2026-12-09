@@ -488,6 +488,13 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.cargarModulo,
           },
           {
+            nombre: "Ocultar rangos · Mostrar rangos (N)",
+            queHace: "En el encabezado del detalle: esconde las columnas de rangos de vencimiento para ver el documento, sus días vencidos y su saldo sin desplazarse a la derecha; el mismo botón las devuelve. Un filtro o un orden puesto en un rango se quita al esconderlo. No cambia lo que se guarda ni el Excel.",
+            condiciones: ["Solo aparece si el archivo trae rangos de vencimiento."],
+            regla: REGLAS.cargarModulo,
+            aplica: conDetalleTercero,
+          },
+          {
             nombre: "Expandir todo · Contraer todo",
             queHace: "En el encabezado del detalle: abre todos los grupos a la vista con sus filas, o los cierra todos. Respeta el grupo elegido en los chips.",
             condiciones: ["«Expandir todo» llega hasta 5.000 filas; con más, se abren los grupos que hagan falta, se elige uno en los chips o se usa un filtro."],
@@ -927,6 +934,13 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
             titulo: "Consultar",
             acciones: [
               { nombre: "Filtros por columna · Ver más filas", queHace: "Busca y recorre las filas del archivo. La casilla de la columna «Fila Excel» busca por la fila de la hoja original, la misma que muestra Excel: «376», un tramo «370-376», varias «376, 801» o «> 1000». Las filas de total del archivo no se cargan, así que no aparecen aquí.", regla: REGLAS.verModulo },
+              {
+                nombre: "Ocultar rangos · Mostrar rangos (N)",
+                queHace: "Esconde las columnas de rangos de vencimiento para ver el documento, sus días vencidos y su saldo sin desplazarse a la derecha; el mismo botón las devuelve. Un filtro o un orden puesto en un rango se quita al esconderlo. No cambia el Excel.",
+                condiciones: ["Solo aparece si el archivo trae rangos de vencimiento."],
+                regla: REGLAS.verModulo,
+                aplica: conDetalleTercero,
+              },
               { nombre: "Comentario de la fila", queHace: "Conversación de una fila del cargue.", regla: REGLAS.comentarModulo },
             ],
           },
