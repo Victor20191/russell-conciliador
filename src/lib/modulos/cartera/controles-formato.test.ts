@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlesFormatoCartera, nivelDeFilas, tipoFormatoDeFilas, type FilaControlFormato } from "./controles-formato";
+import { controlesFormatoCartera, nivelDeFilas, rangosSinCifras, tipoFormatoDeFilas, type FilaControlFormato } from "./controles-formato";
 import { CLAVE_EDADES, CLAVE_SALDO_DECLARADO, CLAVE_SALDO_DIVISA, CLAVE_SALDO_REPORTADO, CLAVE_SUMA_EDADES, CLAVE_TOTAL_IMPRESO, CLAVE_TRM } from "./detalle-cartera";
 
 let fila = 0;
@@ -293,5 +293,48 @@ describe("edades vs total en las filas de total con importe impreso", () => {
     const filas = [soloEdades("860042945", 100), soloEdades("860042945", 200), cabecera];
     const r = controlesFormatoCartera({ filas, nivelImputable: "documento", formatos: formato("documento_edades"), tipoDeducido: "documento_edades" });
     expect(r.edadesVsTotal).toMatchObject({ estado: "no_validado", comparadas: 0 });
+  });
+});
+
+describe("rangos de edad sin cifras", () => {
+  /** Documento leído con edades: `edades` en el orden del archivo. */
+  const conRangos = (nit: string, valor: number, edades: Record<string, number>): FilaControlFormato =>
+    documento(nit, valor, { [CLAVE_EDADES]: edades, [CLAVE_SUMA_EDADES]: Object.values(edades).reduce((s, v) => s + v, 0) });
+  const vacios = { Vigente: 0, "1-30": 0, "31-60": 0, "+360": 0 };
+
+  it("ningún documento con saldo trae cifra en un rango: avisa con los documentos y los rangos (DERMAPAU)", () => {
+    const filas = [conRangos("800208590", 42_500_000, vacios), conRangos("800208590", 17_500_000, vacios), conRangos("900111222", 5_000, { Vigente: 0, "1-30": 0, "61-90": 0 })];
+    const r = controlesFormatoCartera({ filas, nivelImputable: "documento", formatos: formato("documento_edades"), tipoDeducido: "documento_edades" });
+    expect(r.rangosSinCifras).toEqual({ documentos: 3, rangos: ["Vigente", "1-30", "31-60", "61-90", "+360"] });
+    // Solo informa: no es una diferencia por comentar.
+    expect(r.alertas).toBe(0);
+  });
+
+  it("nombra los rangos de lo corriente a lo más vencido aunque el dato guardado los desordene", () => {
+    const guardado = { "1-30": 0, "+360": 0, "31-60": 0, Vigente: 0, Otros: 0 };
+    expect(rangosSinCifras([conRangos("800208590", 100, guardado)])?.rangos).toEqual(["Vigente", "1-30", "31-60", "+360", "Otros"]);
+  });
+
+  it("con un solo documento que traiga cifra en un rango no avisa", () => {
+    const filas = [conRangos("800208590", 42_500_000, vacios), conRangos("800208590", 17_500_000, { ...vacios, "31-60": 17_500_000 })];
+    expect(rangosSinCifras(filas)).toBeNull();
+  });
+
+  it("no cuentan los documentos en cero ni las filas que no imputan («Total» del cliente)", () => {
+    const total = { ...conRangos("800208590", 0, { ...vacios, Vigente: 60_000_000 }), imputable: false };
+    expect(rangosSinCifras([conRangos("800208590", 60_000_000, vacios), total])).toEqual({ documentos: 1, rangos: ["Vigente", "1-30", "31-60", "+360"] });
+    expect(rangosSinCifras([conRangos("800208590", 0, vacios)])).toBeNull();
+  });
+
+  it("el formato declara edades y la lectura no trajo ningún rango: avisa sin nombrarlos", () => {
+    const filas = [documento("800208590", 100), documento("900111222", 50)];
+    const r = controlesFormatoCartera({ filas, nivelImputable: "documento", formatos: formato("documento_edades"), tipoDeducido: "documento_edades" });
+    expect(r.rangosSinCifras).toEqual({ documentos: 2, rangos: [] });
+  });
+
+  it("un formato sin edades no lo mira", () => {
+    const filas = [conRangos("800208590", 42_500_000, vacios)];
+    const r = controlesFormatoCartera({ filas, nivelImputable: "documento", formatos: formato("documento"), tipoDeducido: "documento" });
+    expect(r.rangosSinCifras).toBeNull();
   });
 });

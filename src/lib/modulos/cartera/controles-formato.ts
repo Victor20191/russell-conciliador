@@ -10,6 +10,7 @@
 // bueno lo que no se pudo revisar. Ninguno bloquea. Se calculan igual en el borrador (en vivo) y
 // en el dato cargado (con el detalle, donde las cabeceras y los totales por cliente se conservan).
 import { CLAVE_SALDO_REPORTADO, CLAVE_SUMA_EDADES, CLAVE_TOTAL_IMPRESO, CLAVE_TRM, filaCarteraDesdeDetalle, leerEdades } from "./detalle-cartera";
+import { esRotuloEdad, ordenarRotulos, type RotuloEdad } from "./edades";
 import {
   compararSaldosTercero,
   materializarSaldosTercero,
@@ -83,6 +84,17 @@ export type ControlEdadesTotal = {
   saldoEnPrimeraFila?: boolean;
 };
 
+/**
+ * Formato con edades en el que ningún documento con saldo trae cifra en un rango: el cargue
+ * quedaría sin edades. Suele ser una lectura que toma cada rango de una columna vacía.
+ */
+export type RangosSinCifras = {
+  /** Documentos con saldo, todos sin cifra en sus rangos. */
+  documentos: number;
+  /** Rangos que la lectura trajo («Vigente», «1-30»…), de lo corriente a lo más vencido; vacío si ninguno. */
+  rangos: string[];
+};
+
 export type ControlesFormatoCartera = {
   /** Tipos de los archivos del cargue, sin repetir, en el orden del catálogo. */
   tipos: TipoFormatoCartera[];
@@ -92,6 +104,8 @@ export type ControlesFormatoCartera = {
   documentosVsCliente: ControlDocumentosCliente | null;
   edadesVsTotal: ControlEdadesTotal | null;
   tercerosVsCuenta: ControlTercerosCuenta | null;
+  /** null = el tipo no trae edades, o algún documento trae cifra en un rango. Solo informa. */
+  rangosSinCifras: RangosSinCifras | null;
   /** Diferencias a revisar (los «no validado» no cuentan como alerta). */
   alertas: number;
 };
@@ -355,6 +369,32 @@ const comparableEdades = (datos: Record<string, unknown>): boolean => {
   return total != null && total !== 0 && suma != null && suma !== 0;
 };
 
+/**
+ * ¿Ningún documento con saldo trae cifra en sus rangos de edad? DERMAPAU (OASISCOM, Cartera
+ * 2026-09): el patrón tomaba cada rango de la columna de su rótulo, vacía en los documentos, y los
+ * 120 salieron con todas las edades en cero sin que nada lo dijera. Las filas que no imputan (los
+ * «Total» del cliente) no cuentan: lo que se carga son los documentos. null si no hay documentos
+ * con saldo o si alguno trae una edad.
+ */
+export function rangosSinCifras(filas: readonly Pick<FilaControlFormato, "valor" | "imputable" | "datos">[]): RangosSinCifras | null {
+  const documentos = filas.filter((f) => f.imputable && f.valor !== 0);
+  if (documentos.length === 0) return null;
+  const rangos: string[] = [];
+  for (const f of documentos) {
+    const edades = leerEdades(f.datos);
+    if (edades == null) continue;
+    for (const [etiqueta, valor] of Object.entries(edades)) {
+      if (valor !== 0) return null;
+      if (!rangos.includes(etiqueta)) rangos.push(etiqueta);
+    }
+  }
+  // El dato guardado (jsonb) no conserva el orden de los rangos: se ordenan por antigüedad; los
+  // que no se reconocen como rango van al final, como vinieron.
+  const reconocidos = rangos.flatMap((r) => { const rotulo = esRotuloEdad(r); return rotulo ? [{ r, rotulo }] : []; });
+  const otros = rangos.filter((r) => esRotuloEdad(r) == null);
+  return { documentos: documentos.length, rangos: [...ordenarRotulos<{ r: string; rotulo: RotuloEdad }>(reconocidos).map((x) => x.r), ...otros] };
+}
+
 /** Nivel de las filas de un cargue: el que traen guardado; si no dicen nada, tercero. */
 export function nivelDeFilas(filas: readonly Pick<FilaControlFormato, "nivel" | "imputable">[]): NivelCartera {
   const imputable = filas.find((f) => f.imputable && (f.nivel === "tercero" || f.nivel === "documento"));
@@ -449,12 +489,16 @@ export function controlesFormatoCartera(input: {
   // ===== Σ de los terceros contra el total de la cuenta =====
   const tercerosVsCuenta = tipos.some(tipoPorCuentaYTercero) ? controlTercerosVsCuenta(filas) : null;
 
+  // ===== Rangos de edad sin cifras ===== (solo informa: no es una diferencia que se comente)
+  const sinCifras = tipos.some(tipoConEdades) ? rangosSinCifras(filas) : null;
+
   return {
     tipos,
     deducido,
     documentosVsCliente,
     edadesVsTotal,
     tercerosVsCuenta,
+    rangosSinCifras: sinCifras,
     alertas: (documentosVsCliente?.diferencias.cantidad ?? 0)
       + (edadesVsTotal?.diferencias.cantidad ?? 0)
       + (tercerosVsCuenta?.diferencias.cantidad ?? 0),

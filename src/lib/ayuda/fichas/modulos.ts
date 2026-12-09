@@ -436,6 +436,12 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.cargarModulo,
           },
           {
+            nombre: "Los rangos de edad vienen vacíos",
+            queHace: "Aviso informativo de los archivos con edades: ningún documento con saldo trae cifra en sus rangos («Vigente», «1-30»…), así que se cargaría sin edades. Suele pasar cuando la lectura toma cada rango de la columna de su título y en el archivo las cifras están en otra. Si el archivo sí trae las edades, se corrige con «Corregir lectura» y otra versión del patrón, o un administrador corrige la versión. No bloquea la carga; si se carga así, el mismo aviso queda en las Novedades del cargue.",
+            regla: REGLAS.cargarModulo,
+            aplica: conDetalleTercero,
+          },
+          {
             nombre: "Filas que parecen el total del archivo",
             queHace: "Aviso informativo: una fila que está sumando vale lo mismo que todas las demás juntas, o dos o tres filas traen ese mismo valor (por ejemplo «Total Mes» y «TOTAL GENERAL»). Dice las filas del Excel y cómo quedaría el módulo si se cargan: al doble con una, al triple con dos. Si son el total, se quitan con «Omitir»; es informativo y no bloquea la carga.",
             regla: REGLAS.cargarModulo,

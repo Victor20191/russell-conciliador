@@ -3,8 +3,10 @@
 // cuenta— con su veredicto, o «sin validar» y el porqué cuando el archivo no trae con qué
 // comparar. Lo usan el borrador (resumen, dentro de «Validación del archivo») y las Novedades del
 // dato cargado (con las tablas).
+import { Alerta } from "@/components/alerta";
+import { ROTULO_EFECTO_CARGA } from "@/components/efecto-carga";
 import { fmtContable, fmtNum } from "@/lib/format";
-import type { ControlesFormatoCartera, EstadoControlFormato } from "@/lib/modulos/cartera/controles-formato";
+import type { ControlesFormatoCartera, EstadoControlFormato, RangosSinCifras } from "@/lib/modulos/cartera/controles-formato";
 import { esTipoFormatoDeclarable, INFO_TIPO_FORMATO } from "@/lib/modulos/cartera/tipo-formato";
 
 const TONO: Record<EstadoControlFormato, string> = {
@@ -33,6 +35,30 @@ const plural = (n: number, uno: string, varios: string) => `${fmtNum(n)} ${n ===
 /** «, 3 documentos» cuando la diferencia es de todo el bloque del cliente. */
 const documentosDelBloque = (n: number | undefined) => (n != null && n > 1 ? `, ${fmtNum(n)} documentos` : "");
 
+/** Rangos que se nombran en el aviso de rangos vacíos. */
+const RANGOS_EN_AVISO = 8;
+
+/**
+ * Formato con edades cuyos documentos no traen cifra en ningún rango: el cargue queda sin edades.
+ * Informa (azul): se puede cargar igual. En el borrador dice cómo corregirlo antes de cargar; en el
+ * cargue, que hay que volver a cargar.
+ */
+function AvisoRangosSinCifras({ aviso, cargado }: { aviso: RangosSinCifras; cargado: boolean }) {
+  const { documentos, rangos } = aviso;
+  const nombrados = rangos.slice(0, RANGOS_EN_AVISO).join(", ") + (rangos.length > RANGOS_EN_AVISO ? "…" : "");
+  const cuales = rangos.length > 0 ? `cifra en sus rangos (${nombrados})` : "rangos de edad, aunque el formato los pide";
+  return (
+    <Alerta nivel="informativa" rotulo={cargado ? undefined : ROTULO_EFECTO_CARGA.informativa} titulo="Los rangos de edad vienen vacíos">
+      {documentos === 1 ? `El único documento con saldo no trae ${cuales}` : `Ninguno de los ${fmtNum(documentos)} documentos con saldo trae ${cuales}`}
+      {cargado ? ", así que este cargue quedó sin edades." : ", así que se cargaría sin edades."} Suele pasar cuando la lectura toma cada rango
+      de la columna de su título y en el archivo las cifras están en otra.{" "}
+      {cargado
+        ? "Si el archivo sí trae las edades, vuelve a cargarlo con una versión del patrón que las lea."
+        : "Si el archivo sí trae las edades, usa «Corregir lectura» con otra versión del patrón o pide a un administrador que corrija la versión."}
+    </Alerta>
+  );
+}
+
 export function ControlesFormato({
   controles,
   detalle = false,
@@ -57,6 +83,8 @@ export function ControlesFormato({
           auxiliar. Lo cargado se conserva con sus controles; para el próximo período pide el auxiliar por documento o por edades.
         </div>
       )}
+
+      {controles.rangosSinCifras && <AvisoRangosSinCifras aviso={controles.rangosSinCifras} cargado={detalle} />}
 
       {docs && (
         <div className={`rounded-md border px-3 py-2 text-[12px] ${TONO_COMENTARIO[docs.estado]}`}>

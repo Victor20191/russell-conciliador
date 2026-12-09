@@ -52,7 +52,7 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 | Marcas pendientes, vencimiento imposible, cédula con varios nombres, documentos o edades que no cuadran con el total del cliente, fechas y saldos por comentar | acción |
 | Negativos y alertas de costo, si el módulo exige comentario; depreciación sin costo | acción |
 | Los mismos, si no exige comentario | informativa |
-| Filas excluidas, filas que parecen total, ítems ya cargados, total ≠ cantidad × unitario, control del archivo que no cuadra, subtotales, aviso de columna doble o de hojas | informativa |
+| Filas excluidas, filas que parecen total, ítems ya cargados, total ≠ cantidad × unitario, control del archivo que no cuadra, subtotales, aviso de columna doble o de hojas, rangos de edad vacíos (Cartera y CxP) | informativa |
 | Cuentas restadas o que no entran al cruce, otro balance que sirve | informativa |
 | Obligaciones con más días de vencidas que los de la ficha del cliente: sin comentario / todos los terceros con comentario | informativa / resuelta |
 | Obligaciones vencidas: saldo que «No se pudo medir» | informativa |
