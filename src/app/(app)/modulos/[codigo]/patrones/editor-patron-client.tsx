@@ -529,6 +529,9 @@ export default function EditorPatronClient({
             conNivelCartera={conNivelCartera}
             modo="patron"
             onCambiarHoja={cambiarHoja}
+            // Solo el mapeo que propone la lectura: el de una versión guardada o el que se trasladó
+            // de otra («Nueva a partir de esta») ya trae sus elecciones.
+            marcarRecomendadas={!edicion && !esNuevoInventario && analisis.coincidenciaBase == null}
           /></details>}
           <label className="mt-4 flex flex-col gap-1">
             <span className="text-[11px] font-medium text-ink-600">Nota (opcional)</span>

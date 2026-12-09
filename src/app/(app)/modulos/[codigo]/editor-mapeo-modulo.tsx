@@ -5,6 +5,7 @@
 // no se piden los datos de un cargue (TRM, fecha de corte, fila del total): son de cada archivo.
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useRef,
@@ -23,11 +24,13 @@ import { Alerta } from "@/components/alerta";
 import { totalesQueSeSumarian } from "@/lib/modulos/extraccion/rotulo-gran-total";
 import {
   esTipoFormatoCartera,
+  esTipoFormatoDeclarable,
   faltantesTipoFormato,
   INFO_TIPO_FORMATO,
   nivelCarteraDeSpec,
   nivelDeTipoFormato,
   tipoFormatoSugerido,
+  type TipoFormatoCartera,
 } from "@/lib/modulos/cartera/tipo-formato";
 import { sugerirTrmCierre, type AnalisisModulo } from "@/app/actions/modulos-datos";
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
@@ -87,6 +90,12 @@ export type EditorMapeoModuloHandle = {
 };
 
 type ModoClasificador = "columna" | "arrastrar" | "seccion" | "global";
+
+const modoClasificadorDe = (s: SpecModulo): ModoClasificador => s.clasificadorModo ?? (s.arrastrarClasificador ? "arrastrar" : "columna");
+
+/** Las tarjetas de la forma del archivo que pueden llegar con la opción recomendada marcada. */
+type PreguntaForma = "tipoFormato" | "agrupador" | "tercero";
+const NINGUNA_TOCADA: ReadonlySet<PreguntaForma> = new Set();
 
 export const celdaTxt = (v: CeldaMuestra): string => (v == null ? "" : typeof v === "number" ? String(v) : v);
 
@@ -308,6 +317,7 @@ export function EditorMapeoModulo({
   onConfirmarCorte,
   exigirTipoFormato = false,
   mapeoBloqueado = false,
+  marcarRecomendadas = false,
 }: {
   moduloCodigo: string;
   analisis: AnalisisModulo;
@@ -347,6 +357,12 @@ export function EditorMapeoModulo({
    * aplicativo no tiene patrón y la lectura se configura ahí, porque podrá guardarse como patrón).
    */
   exigirTipoFormato?: boolean;
+  /**
+   * El mapeo es el que propuso la lectura de la muestra (patrón nuevo): las tarjetas de la forma
+   * del archivo llegan con la opción recomendada ya marcada. Sin él (editar una versión, partir de
+   * otra, la carga) la recomendación solo se señala.
+   */
+  marcarRecomendadas?: boolean;
 }) {
   const esCarga = modoEditor === "carga";
   // Nómina es el único módulo con devengo/deducción. Los códigos de deducción solo hacen falta
@@ -389,6 +405,12 @@ export function EditorMapeoModulo({
   const tipoFormatoConError = campoConError?.tipo === "tipoFormato";
   const mensajeError = errorActivo?.mensaje ?? "";
   const campoTipoFormato: CampoErrorMapeo = { tipo: "tipoFormato" };
+  // Las tarjetas en que quien mapea ya eligió, para ESTE análisis: otra muestra u otra hoja traen
+  // otro mapeo y las vuelven a dejar libres (se deriva del análisis, sin efectos que las limpien).
+  const [tocadasDe, setTocadasDe] = useState<{ analisis: AnalisisModulo; preguntas: ReadonlySet<PreguntaForma> } | null>(null);
+  const tocadas = tocadasDe?.analisis === analisis ? tocadasDe.preguntas : NINGUNA_TOCADA;
+  const tocar = (pregunta: PreguntaForma) =>
+    setTocadasDe((t) => ({ analisis, preguntas: new Set([...(t?.analisis === analisis ? t.preguntas : []), pregunta]) }));
 
   const setCol = (rol: string, col: number) => setSpec((s) => {
     if (!s) return s;
@@ -397,21 +419,20 @@ export function EditorMapeoModulo({
   });
   const setEnc = (v: number) => setSpec((s) => (s ? { ...s, filaEncabezado: v } : s));
   const setDat = (v: number) => setSpec((s) => (s ? { ...s, primeraFilaDatos: v } : s));
-  const modo: ModoClasificador = spec.clasificadorModo ?? (spec.arrastrarClasificador ? "arrastrar" : "columna");
+  const modo = modoClasificadorDe(spec);
   // Cómo se reconoce el renglón de título: la negrita o una columna mapeada que venga vacía en él.
   const letraSenal = (col: number) => columnaLetra(col - 1 + (analisis.columnaInicial ?? 0));
   const opcionesSenal = opcionesSenalSeccion(roles, spec, clasificadorRol, letraSenal);
   const valorSenal = valorSenalSeccion(spec, opcionesSenal);
-  const setModo = (m: ModoClasificador) =>
-    setSpec((s) => {
-      if (!s) return s;
-      const siguiente = { ...s, clasificadorModo: m, arrastrarClasificador: m === "arrastrar" ? true : undefined };
-      if (m !== "seccion") return sinSenalSeccion(siguiente);
-      // Al entrar al modo se conserva la señal que siga valiendo; si no, se propone desde la muestra.
-      const opciones = opcionesSenalSeccion(roles, siguiente, clasificadorRol, letraSenal);
-      if (valorSenalSeccion(siguiente, opciones)) return siguiente;
-      return conSenalSeccion(siguiente, sugerirSenalSeccion(analisis.muestraFilas ?? [], siguiente, clasificadorRol, opciones));
-    });
+  const conModoClasificador = (s: SpecModulo, m: ModoClasificador): SpecModulo => {
+    const siguiente = { ...s, clasificadorModo: m, arrastrarClasificador: m === "arrastrar" ? true : undefined };
+    if (m !== "seccion") return sinSenalSeccion(siguiente);
+    // Al entrar al modo se conserva la señal que siga valiendo; si no, se propone desde la muestra.
+    const opciones = opcionesSenalSeccion(roles, siguiente, clasificadorRol, letraSenal);
+    if (valorSenalSeccion(siguiente, opciones)) return siguiente;
+    return conSenalSeccion(siguiente, sugerirSenalSeccion(analisis.muestraFilas ?? [], siguiente, clasificadorRol, opciones));
+  };
+  const setModo = (m: ModoClasificador) => setSpec((s) => (s ? conModoClasificador(s, m) : s));
   // Selección del clasificador: -1 = un solo valor global; ≥1 = columna.
   const onSelectClasificador = (v: number) => {
     if (v === -1) { setModo("global"); return; }
@@ -497,7 +518,50 @@ export function EditorMapeoModulo({
   // Cartera y CxP: ¿el NIT viene en cada fila o en una fila del cliente con sus documentos debajo?
   const modoTercero = modoTerceroDe(spec);
   const terceroPareceCabecera = conNivelCartera && muestraPareceCabecera(analisis.muestraFilas ?? [], spec.columnas);
-  const etiquetaNit = roles.find((rol) => rol.nombre === "nit")?.etiqueta ?? "NIT / cédula del tercero";
+
+  // Patrón nuevo: la opción recomendada de cada tarjeta llega marcada y quien mapea la cambia si
+  // quiere. Mientras no elija en esa tarjeta, la marca sigue a la recomendación (que cambia al
+  // mapear la columna del agrupador o del NIT, por ejemplo) y, sin recomendación, vuelve a lo que
+  // propuso la lectura de la muestra (`analisis.spec`).
+  const propuesto = analisis.spec ?? spec;
+  const libre = (pregunta: PreguntaForma) => marcarRecomendadas && !tocadas.has(pregunta);
+  // El tipo se sugiere con el nivel de la muestra: el que fija la marca no puede decidir la sugerencia.
+  const tipoMuestra = tipoFormatoSugerido({ ...spec, tipoFormato: undefined, nivel: propuesto.nivel });
+  const tipoRecomendado = esTipoFormatoDeclarable(tipoMuestra) ? tipoMuestra : null;
+  const objetivoTipo: TipoFormatoCartera | "sin" | null =
+    libre("tipoFormato") && conNivelCartera && !propuesto.tipoFormato ? (tipoRecomendado ?? "sin") : null;
+  const modoPropuesto = modoClasificadorDe(propuesto);
+  const objetivoAgrupador: ModoClasificador | null =
+    libre("agrupador") && modo !== "global" && modoPropuesto !== "global" ? (modoRecomendado ?? modoPropuesto) : null;
+  const objetivoTercero: ModoTercero | null =
+    libre("tercero") && conNivelCartera ? (terceroPareceCabecera ? "cabecera" : modoTerceroDe(propuesto)) : null;
+  const marcarObjetivos = useEffectEvent(() => {
+    setSpec((s) => {
+      if (!s) return s;
+      let siguiente = s;
+      if (objetivoTipo != null) {
+        const tipo = objetivoTipo === "sin" ? undefined : objetivoTipo;
+        if (siguiente.tipoFormato !== tipo) {
+          siguiente = { ...siguiente, tipoFormato: tipo, nivel: tipo ? nivelDeTipoFormato(tipo) : propuesto.nivel };
+        }
+      }
+      if (objetivoAgrupador != null && modoClasificadorDe(siguiente) !== objetivoAgrupador) {
+        siguiente = conModoClasificador(siguiente, objetivoAgrupador);
+      }
+      if (objetivoTercero != null && modoTerceroDe(siguiente) !== objetivoTercero) {
+        siguiente = conModoTercero(siguiente, objetivoTercero);
+      }
+      // Sin cambios se devuelve el mismo mapeo: no hay otro render.
+      return siguiente;
+    });
+  });
+  // También corre si el mapeo cambia de mano (otra muestra u otra hoja) con los mismos objetivos.
+  useEffect(() => {
+    if (objetivoTipo == null && objetivoAgrupador == null && objetivoTercero == null) return;
+    marcarObjetivos();
+  }, [objetivoTipo, objetivoAgrupador, objetivoTercero, spec.tipoFormato, modo, modoTercero]);
+
+  const etiquetaNit =roles.find((rol) => rol.nombre === "nit")?.etiqueta ?? "NIT / cédula del tercero";
   // En renglones de sección, si la sección se lee en la columna del NIT, la fila del cliente se toma
   // como sección y sus documentos nunca heredan el NIT (le pasó a INDAER con la cuenta en la F).
   const seccionTapaCabecera = modoTercero === "cabecera" && modo === "seccion"
@@ -689,8 +753,8 @@ export function EditorMapeoModulo({
                 </span>
               }
               valor={spec.tipoFormato ?? ""}
-              onCambiar={setTipoFormato}
-              recomendado={spec.tipoFormato ? null : tipoSugerido}
+              onCambiar={(t) => { tocar("tipoFormato"); setTipoFormato(t); }}
+              recomendado={marcarRecomendadas ? tipoRecomendado : spec.tipoFormato ? null : tipoSugerido}
               pie={
                 <>
                   <span className="text-[11px] leading-snug text-ink-500">
@@ -769,7 +833,7 @@ export function EditorMapeoModulo({
             familia={familia}
             etiqueta={etiquetaAgrupador(clasificadorEtiqueta)}
             valor={modo}
-            onCambiar={setModo}
+            onCambiar={(m) => { tocar("agrupador"); setModo(m); }}
             recomendado={modoRecomendado}
             pie={(spec.columnas[clasificadorRol] ?? 0) >= 1 && (
               <MuestraDeColumnas
@@ -785,7 +849,7 @@ export function EditorMapeoModulo({
               familia={familia}
               etiqueta={etiquetaNit}
               valor={modoTercero}
-              onCambiar={(m: ModoTercero) => setSpec((s) => (s ? conModoTercero(s, m) : s))}
+              onCambiar={(m: ModoTercero) => { tocar("tercero"); setSpec((s) => (s ? conModoTercero(s, m) : s)); }}
               recomendado={terceroPareceCabecera ? "cabecera" : null}
               pie={(spec.columnas.nit ?? 0) >= 1 && (
                 <MuestraDeColumnas
