@@ -1912,7 +1912,12 @@ function ConsolidadoTab({
                   <td className="px-3 py-2">
                     <div className="flex min-w-0 flex-col gap-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {asignadas.length === 0 && <span className="text-[11.5px] font-medium text-warn-700">sin cuenta</span>}
+                        {/* Un concepto de control (deducción a pasivo/activo) o de fuera del módulo llega
+                            sin cuenta Russell por diseño: no es un pendiente, y no se pinta como tal. Si el
+                            auditor le asigna una a mano, se muestra la cuenta y este rótulo desaparece. */}
+                        {asignadas.length === 0 && (c.sugerencia?.destino === "control" || c.sugerencia?.destino === "fuera")
+                          ? <span className="text-[11.5px] font-medium text-ink-500" title={c.sugerencia.destino === "control" ? "La cuenta del cliente es de pasivo o activo: el concepto va al control de deducciones y no cruza contra el gasto" : "La cuenta del cliente es de una clase que Nómina no concilia"}>{c.sugerencia.destino === "control" ? "de control · no cruza contra el gasto" : "fuera del módulo · no cruza mientras no le asignes cuenta"}</span>
+                          : asignadas.length === 0 && <span className="text-[11.5px] font-medium text-warn-700">sin cuenta</span>}
                         {asignadas.map((cod) => {
                           const ctas = homologacionCliente[cod] ?? [];
                           const delPeriodo = codigosExtra.has(cod);
