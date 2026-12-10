@@ -208,28 +208,30 @@ describe("marcas del control de deducciones (Nómina)", () => {
     conceptos: [],
   });
 
-  it("toda diferencia desde un centavo exige marca; sin la cuenta en el balance, contra cero", () => {
+  it("es de solo consulta: toda diferencia desde un centavo admite marca y ninguna la exige; sin la cuenta en el balance, contra cero", () => {
     const { filas, resumen } = anotarControlConMarcas([
       filaControl("236505", -1_000, -1_000),
       filaControl("237005", -500, -500.02),
       filaControl("237025", null, -300),
     ], []);
-    expect(filas.map((f) => [f.cuentaCliente, f.diferenciaEfectiva, f.requiereMarca])).toEqual([
-      ["236505", 0, false],
-      ["237005", 0.02, true],
-      ["237025", 300, true],
+    expect(filas.map((f) => [f.cuentaCliente, f.diferenciaEfectiva, f.admiteMarca, f.requiereMarca])).toEqual([
+      ["236505", 0, false, false],
+      ["237005", 0.02, true, false],
+      ["237025", 300, true, false],
     ]);
-    expect(resumen).toMatchObject({ conDiferencia: 2, pendientes: 2, marcadas: 0 });
+    // Nada pendiente para el cierre: las diferencias se cuentan como de marca opcional.
+    expect(resumen).toMatchObject({ conDiferencia: 0, pendientes: 0, desactualizadas: 0, marcadas: 0, bajoUmbral: 2 });
   });
 
-  it("la marca se pega por la cuenta del cliente y queda desactualizada si cambia la diferencia", () => {
+  it("la marca se pega por la cuenta del cliente y no queda por explicar aunque cambie la diferencia", () => {
     const marcaControl = marca({ dimension: "control", cuenta4: "", clave: "237025", diferencia: 300, numero: 7 });
     const vigente = anotarControlConMarcas([filaControl("237025", null, -300)], [marcaControl]);
     expect(vigente.filas[0].marcas.map((m) => m.numero)).toEqual([7]);
     expect(vigente.filas[0].desactualizada).toBe(false);
-    expect(vigente.resumen).toMatchObject({ marcadas: 1, pendientes: 0 });
+    expect(vigente.resumen).toMatchObject({ pendientes: 0, desactualizadas: 0 });
     const cambio = anotarControlConMarcas([filaControl("237025", null, -450)], [marcaControl]);
-    expect(cambio.resumen).toMatchObject({ desactualizadas: 1 });
+    expect(cambio.filas[0]).toMatchObject({ explicado: 300, porExplicar: 150, desactualizada: false });
+    expect(cambio.resumen).toMatchObject({ pendientes: 0, desactualizadas: 0 });
     // Una marca de cuenta con la misma clave no se confunde con la del control.
     expect(anotarControlConMarcas([filaControl("237025", null, -300)], [marca({ cuenta4: "237025" })]).filas[0].marcas).toEqual([]);
   });
@@ -345,12 +347,12 @@ describe("varias marcas por renglón, cada una con su monto", () => {
     expect(observacionesDeMarcas(filas).map((o) => [o.marca.numero, o.fila.cuenta4])).toEqual([[2, "1435"], [6, "1435"]]);
   });
 
-  it("control de deducciones: entre todas tienen que cubrir la diferencia al centavo", () => {
+  it("control de deducciones: las marcas suman lo que explican y lo que falte no queda pendiente", () => {
     const fila = { cuentaCliente: "237005", nombre: "Libranzas", cuentasBalance: ["237005"], contable: -500, modulo: -800, diferencia: 300, cuadra: false, conceptos: [] };
     const dos = (montos: number[]) =>
       anotarControlConMarcas([fila], montos.map((monto, i) => marca({ dimension: "control", cuenta4: "", clave: "237005", numero: i + 1, diferencia: 300, monto })));
     expect(dos([200, 100]).filas[0]).toMatchObject({ explicado: 300, desactualizada: false });
-    expect(dos([200, 99.98]).filas[0]).toMatchObject({ desactualizada: true, porExplicar: 0.02 });
+    expect(dos([200, 50]).filas[0]).toMatchObject({ explicado: 250, porExplicar: 50, desactualizada: false });
   });
 });
 

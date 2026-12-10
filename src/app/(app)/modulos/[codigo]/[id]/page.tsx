@@ -465,7 +465,6 @@ export default async function DatoModuloPage({
           : null,
         alertasComentario,
         motivoCatalogo ? [...cruce.bloqueosCierre, motivoCatalogo] : cruce.bloqueosCierre,
-        cruce.resumenMarcasControl,
       )
     : null;
   const cierreVm: CierreConciliacionVm = {
@@ -669,7 +668,7 @@ export default async function DatoModuloPage({
     multiAsignado: cruce.cruceContable?.multiAsignado.length ?? 0,
     cruceCalculado: cruce.cruceContable != null && !cruce.bloqueo,
     motivoSinCruce,
-    marcasPendientes: sinMarca(cruce.resumenMarcas) + (exigeTercero ? sinMarca(cruceTercero?.resumenMarcas) : 0) + sinMarca(cruce.resumenMarcasControl),
+    marcasPendientes: sinMarca(cruce.resumenMarcas) + (exigeTercero ? sinMarca(cruceTercero?.resumenMarcas) : 0),
     alertasPendientes: alertasComentario.filter((a) => a.estado !== "comentada").length,
     motivoNoCerrable: evaluacionCierre ? (evaluacionCierre.ok ? null : evaluacionCierre.motivo) : motivoSinCruce ?? "Falta el cruce contable.",
     enFirme,

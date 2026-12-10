@@ -262,24 +262,11 @@ export function evaluarCierreConciliacion(
    * configuración o en el archivo, así que se informan antes que lo demás.
    */
   bloqueos?: readonly string[] | null,
-  /** Nómina: el control de deducciones, donde toda diferencia exige marca vigente. */
-  controlDeducciones?: ResumenMarcas | null,
 ): EvaluacionCierre {
   if (cruce && cruce.filas.length > 0 && bloqueos && bloqueos.length > 0) return { ok: false, motivo: bloqueos[0] };
   const evaluacion = evaluarCruceParaCierre(cruce, resumenMarcas, tercero);
   if (!evaluacion.ok) return evaluacion;
-  if (controlDeducciones && controlDeducciones.pendientes > 0) {
-    return {
-      ok: false,
-      motivo: `Quedan ${controlDeducciones.pendientes} diferencia(s) del control de deducciones sin marca de auditoría. Márcalas antes de cerrar la conciliación.`,
-    };
-  }
-  if (controlDeducciones && controlDeducciones.desactualizadas > 0) {
-    return {
-      ok: false,
-      motivo: motivoPorExplicar(controlDeducciones, " del control de deducciones"),
-    };
-  }
+  // El control de deducciones de Nómina es de solo consulta: sus diferencias no entran al cierre.
   // Las que piden aprobación del senior se nombran aparte: solo él (o el gerente) puede escribirla.
   const aprobaciones = (alertas ?? []).filter((a) => a.estado === "pendiente" && a.aprobacionSenior).map((a) => `«${a.etiqueta}»`);
   const pendientes = (alertas ?? []).filter((a) => a.estado === "pendiente" && !a.aprobacionSenior).map((a) => `«${a.etiqueta}»`);

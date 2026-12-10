@@ -4382,7 +4382,7 @@ export async function guardarMarcaCruce(formData: FormData): Promise<ActionState
       }
     }
   } else if (dimension === "control") {
-    // Nómina: el renglón del control de deducciones (toda diferencia exige marca).
+    // Nómina: el renglón del control de deducciones (solo consulta: la marca es opcional).
     const filaControl = cruceVigente.controlMarcado.find((f) => f.cuentaCliente === clave);
     if (!filaControl) return { ok: false, message: "Esa cuenta ya no aparece en el control de deducciones. Recarga la pantalla." };
     diferencia = filaControl.diferenciaEfectiva;
@@ -5975,7 +5975,6 @@ export async function cerrarConciliacionModulo(input: {
         : null,
       alertasComentario,
       motivoCatalogo ? [...cruce.bloqueosCierre, motivoCatalogo] : cruce.bloqueosCierre,
-      cruce.resumenMarcasControl,
     );
     if (!evaluacion.ok) return { ok: false, message: `No se puede cerrar: ${evaluacion.motivo}` };
 

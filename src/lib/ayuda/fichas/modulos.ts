@@ -78,7 +78,6 @@ function erroresDelReporte(d: DescriptorModulo): string[] {
 function motivosNoCierre(d: DescriptorModulo): string {
   const extra = [
     porTercero(d) ? "el cruce por tercero no disponible o diferencias por tercero sin marca" : null,
-    esNomina(d) ? "diferencias del control de deducciones sin marca" : null,
     esAfi(d) ? "depreciación sin emparejar con su activo (ninguna marca lo resuelve)" : null,
   ].filter(Boolean);
   return [
@@ -1033,7 +1032,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
               {
                 nombre: "Control de deducciones",
                 queHace:
-                  "Los conceptos que van a cuentas de pasivo, activo o ingreso del cliente, comparados con su saldo; toda diferencia necesita marcas que la expliquen al centavo para cerrar. Cada renglón admite varias marcas, cada una con su monto. La diferencia lleva el «!» y el aviso de la tarjeta dice cuántas exigen marca y cuántas la tienen.",
+                  "Los conceptos que van a cuentas de pasivo, activo o ingreso del cliente, comparados con su saldo. Es solo de consulta: sus diferencias no impiden cerrar y llevan el «!» en azul claro. La marca es opcional, para dejar explicada una diferencia; cada renglón admite varias, cada una con su monto.",
                 regla: REGLAS.editarModulo,
                 aplica: esNomina,
               },
@@ -1052,7 +1051,6 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
                   "Cada alerta que lo exige tiene su comentario en Novedades.",
                   ...(porTercero(d) ? ["Un «Vencimiento imposible» tiene la aprobación, con comentario, del senior o gerente asignado al cliente."] : []),
                   ...(porTercero(d) ? ["El cruce por tercero está disponible y sus diferencias están explicadas por sus marcas."] : []),
-                  ...(esNomina(d) ? ["El control de deducciones está explicado por sus marcas."] : []),
                   ...(esAfi(d) ? ["Toda depreciación está emparejada con su activo."] : []),
                 ],
                 fuente: { archivo: ACCIONES_MODULOS, funcion: "cerrarConciliacionModulo" },

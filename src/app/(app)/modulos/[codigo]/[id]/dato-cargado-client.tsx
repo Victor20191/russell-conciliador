@@ -368,7 +368,7 @@ export type CruceContableVm = {
   cedulaActivos?: boolean;
   /** Depreciaciones que no se pudieron emparejar porque agrupan activos de renglones distintos. */
   sinEmparejarActivos?: string[];
-  /** Nómina: el control de deducciones con sus marcas (toda diferencia exige marca para cerrar). */
+  /** Nómina: el control de deducciones con sus marcas (solo consulta: la marca es opcional y no impide cerrar). */
   controlMarcado?: FilaControlMarcada[];
   resumenMarcasControl?: ResumenMarcas | null;
   /** Activos fijos: depreciaciones con saldo que ninguna pareja reclama (impiden cerrar). */
@@ -3489,7 +3489,6 @@ function CruceContableTab({
         <ControlDeduccionesCard
           filas={cruceContable.controlMarcado ?? []}
           totales={cruceContable.nomina.control.totales}
-          resumen={cruceContable.resumenMarcasControl ?? null}
           moduloLabel={moduloLabel}
           ladoModulo={ladoModuloCruce(moduloLabel)}
           encabezadoId={encabezadoId}

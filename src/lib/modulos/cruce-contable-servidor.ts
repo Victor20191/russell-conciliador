@@ -242,7 +242,7 @@ export type ResultadoCruceModulo = {
    * evalúan la página y el cierre con `evaluarCierreConciliacion`.
    */
   bloqueosCierre: string[];
-  /** Nómina: el control de deducciones con sus marcas (toda diferencia exige marca para cerrar). */
+  /** Nómina: el control de deducciones con sus marcas (solo consulta: la marca es opcional y no impide cerrar). */
   controlMarcado: FilaControlMarcada[];
   resumenMarcasControl: ResumenMarcas | null;
   /** Activos fijos: el cargue solo trae costo o solo depreciación y todavía falta el otro archivo. */
@@ -806,7 +806,7 @@ export async function construirCruceContableModulo(insumos: InsumosCruceModulo):
       })
     : null;
   const motivoSinPareja = cruceContable ? motivoDepreciacionSinPareja({ sinEmparejar: sinEmparejarActivos, sinActivo: depreciacionSinActivo }) : null;
-  // Nómina: el control de deducciones exige marca en toda diferencia (desde 1 centavo).
+  // Nómina: el control de deducciones es de solo consulta; sus diferencias admiten marca opcional.
   const controlFilas = nomina?.control?.filas ?? [];
   const controlAnotado = controlFilas.length > 0
     ? anotarControlConMarcas(controlFilas, await marcasControlDelPeriodo(encabezado.clienteId, moduloCodigo, encabezado.periodo))

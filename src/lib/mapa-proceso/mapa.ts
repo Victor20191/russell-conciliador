@@ -133,7 +133,7 @@ export type EntradaMapaModulo = {
   cruceCalculado: boolean;
   /** Por qué no hay cruce (falta el balance cerrado, el prevalidador, etc.). */
   motivoSinCruce: string | null;
-  /** Diferencias sin marca vigente (cédula, terceros y control de deducciones). */
+  /** Diferencias sin marca vigente (cédula y terceros; el control de deducciones es de solo consulta). */
   marcasPendientes: number;
   /** Alertas sin comentario, sin aprobación del Senior o con comentario por revisar. */
   alertasPendientes: number;

@@ -655,7 +655,7 @@ export type FilaControlMarcada = FilaControlDeducciones & MarcasDelRenglon & {
   /** La diferencia que se concilia: sin la cuenta en el balance, la contabilidad cuenta como cero. */
   diferenciaEfectiva: number;
   admiteMarca: boolean;
-  /** Toda diferencia desde 1 centavo exige marca para cerrar (la hoja de alertas). */
+  /** Siempre `false`: el control es de solo consulta y su marca es opcional. */
   requiereMarca: boolean;
 };
 
@@ -665,9 +665,11 @@ export function diferenciaControl(fila: Pick<FilaControlDeducciones, "diferencia
 }
 
 /**
- * Pega a cada renglón del control de deducciones su marca y resume lo pendiente. A diferencia de la
- * cédula no hay tolerancia parametrizable: toda diferencia de más de un centavo exige marca, también
- * la de una cuenta del cliente que no está en el balance.
+ * Pega a cada renglón del control de deducciones sus marcas. El control es de SOLO CONSULTA: toda
+ * diferencia de más de un centavo —también la de una cuenta del cliente que no está en el balance—
+ * admite marca, pero ninguna la exige ni impide cerrar. Por eso una marca que explica solo parte de
+ * la diferencia no queda «por explicar», y el resumen no trae pendientes: las diferencias se cuentan
+ * en `bajoUmbral` (marca opcional), como las de la cédula que no alcanzan la tolerancia.
  */
 export function anotarControlConMarcas(
   filas: readonly FilaControlDeducciones[],
@@ -683,29 +685,20 @@ export function anotarControlConMarcas(
       ...fila,
       diferenciaEfectiva,
       admiteMarca: admite,
-      requiereMarca: admite,
-      // Sin tolerancia parametrizable: lo que falta por explicar tiene que ser de un centavo o menos.
-      ...explicarRenglon(diferenciaEfectiva, porClave.get(fila.cuentaCliente) ?? [], { admite, umbral: 0, tolerancia }),
+      requiereMarca: false,
+      // Umbral infinito: lo que una marca deje sin explicar nunca la vuelve «desactualizada».
+      ...explicarRenglon(diferenciaEfectiva, porClave.get(fila.cuentaCliente) ?? [], { admite, umbral: Number.POSITIVE_INFINITY, tolerancia }),
     };
   });
-  const resumen = anotadas.reduce<ResumenMarcas>(
-    (acc, fila) => {
-      if (!fila.requiereMarca) return acc;
-      acc.conDiferencia += 1;
-      if (fila.marcas.length > 0) {
-        acc.marcadas += 1;
-        if (fila.desactualizada) {
-          acc.desactualizadas += 1;
-          acc.montoPorExplicar = redondear((acc.montoPorExplicar ?? 0) + fila.porExplicar);
-        }
-      } else {
-        acc.pendientes += 1;
-        acc.montoPendiente = redondear(acc.montoPendiente + fila.diferenciaEfectiva);
-      }
-      return acc;
-    },
-    { conDiferencia: 0, marcadas: 0, pendientes: 0, desactualizadas: 0, montoPendiente: 0, montoPorExplicar: 0, bajoUmbral: 0 },
-  );
+  const resumen: ResumenMarcas = {
+    conDiferencia: 0,
+    marcadas: 0,
+    pendientes: 0,
+    desactualizadas: 0,
+    montoPendiente: 0,
+    montoPorExplicar: 0,
+    bajoUmbral: anotadas.filter((f) => f.admiteMarca).length,
+  };
   return { filas: anotadas, resumen };
 }
 
