@@ -48,8 +48,10 @@ export type FilaCruceContable = {
    * De qué se compone `inventario`: los clasificadores del archivo que suman a esta fila, de mayor
    * a menor. En una fila agrupada van los de sus varias cuentas y los 1:1 de cualquiera de ellas,
    * que es justo lo que no se podía ver al expandir («¿de dónde salen estos 698 millones?»).
+   * `soloEn` va solo en una fila agrupada y solo en el concepto que NO está asignado a todas las
+   * cuentas del renglón: las que sí tiene, ordenadas. Es informativo; la cifra no cambia.
    */
-  detalleModulo?: { clasificador: string; total: number }[];
+  detalleModulo?: { clasificador: string; total: number; soloEn?: string[] }[];
   /**
    * Activos fijos: el desglose del renglón en costo (15##) y depreciación (1592##), cada uno con
    * su diferencia. `contable`/`inventario` son el NETO, así que la marca y el cierre siguen
@@ -303,7 +305,14 @@ export function construirCruceContable(
   /** Los clasificadores que suman a la fila: los 1:1 de sus cuentas y, si agrupa, los de varias. */
   const detalleModuloDe = (miembros: readonly string[], multi: readonly ClasificadorCruce[]) =>
     [...miembros.flatMap((c) => entradasPorCuenta.get(c) ?? []), ...multi]
-      .map((c) => ({ clasificador: c.clasificador, total: c.total }))
+      .map((c) => {
+        const propias = miembros.filter((cuenta) => c.cuentas4.includes(cuenta)).sort();
+        return {
+          clasificador: c.clasificador,
+          total: c.total,
+          ...(miembros.length > 1 && propias.length < miembros.length ? { soloEn: propias } : {}),
+        };
+      })
       .sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || a.clasificador.localeCompare(b.clasificador));
 
   const construirFila = (base: Pick<FilaCruceContable, "cuenta4" | "nombre" | "cuentas" | "clasificadores" | "desglose" | "cuentasDispares" | "detalleModulo">, miembros: readonly string[], extraInventario: number, multi: readonly ClasificadorCruce[] = []): FilaCruceContable => {

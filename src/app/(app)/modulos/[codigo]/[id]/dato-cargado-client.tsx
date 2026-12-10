@@ -149,7 +149,7 @@ function FilaConceptoAgrupado({ grupo, abierto, columnas, onAlternar, selecciona
  * suman a ella, de mayor a menor. Va al lado de las cuentas del cliente, que explican el otro lado.
  */
 function DetalleModuloFila({ detalle, etiqueta, descripcionDe, excluidos, onAlternar, onSeleccionarTodos }: {
-  detalle: readonly { clasificador: string; total: number }[];
+  detalle: readonly { clasificador: string; total: number; soloEn?: readonly string[] }[];
   etiqueta: string;
   descripcionDe: (clasificador: string) => string | null;
   /** Conceptos marcados NO CONTABILIZADOS: su total no cuenta del lado del módulo. */
@@ -183,6 +183,12 @@ function DetalleModuloFila({ detalle, etiqueta, descripcionDe, excluidos, onAlte
             <>
               <span className="shrink-0 tabular-nums text-[11.5px] text-ink-600 sm:w-[110px]">{d.clasificador}</span>
               <span className={`min-w-0 flex-1 truncate text-[12px] ${fuera ? "text-ink-400" : "text-ink-700"}`} title={descripcion ?? undefined}>{descripcion ?? ""}</span>
+              {/* Renglón agrupado: el concepto que no va a todas sus cuentas dice a cuáles sí. Solo informa. */}
+              {d.soloEn && d.soloEn.length > 0 && (
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-[10.5px] text-ink-400" title="Este concepto no está asignado a todas las cuentas del renglón. La cifra no cambia: el renglón compara la suma de todas.">
+                  solo {d.soloEn.join(", ")}
+                </span>
+              )}
               <span className={`shrink-0 tabular-nums text-[12px] ${fuera ? "text-ink-400 line-through" : "text-ink-800"}`}>{fmtContable(d.total)}</span>
             </>
           );

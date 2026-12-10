@@ -983,7 +983,7 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
             acciones: [
               {
                 nombre: "Qué compone (›)",
-                queHace: "Despliega las cuentas del cliente y los conceptos del archivo que forman el renglón.",
+                queHace: "Despliega las cuentas del cliente y los conceptos del archivo que forman el renglón. En un renglón agrupado, el concepto que no está asignado a todas sus cuentas lleva una nota gris «solo …» con las que sí tiene; es informativa y no cambia la cifra.",
                 regla: REGLAS.verModulo,
               },
               { nombre: "Ocultar las cuentas en cero", queHace: "Esconde los renglones en cero sin marca.", regla: REGLAS.verModulo },

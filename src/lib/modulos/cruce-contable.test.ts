@@ -380,7 +380,8 @@ describe("detalleModulo: de donde sale el lado del modulo de cada fila", () => {
     const agrupada = r.filas.find((f) => f.cuentas)!;
     expect(agrupada.detalleModulo).toEqual([
       { clasificador: "1050", total: 600 },
-      { clasificador: "1061", total: 90 },
+      // El que no va a todas las cuentas del renglón dice a cuáles sí.
+      { clasificador: "1061", total: 90, soloEn: ["520506"] },
     ]);
     // La suma del desglose es exactamente el lado modulo de la fila.
     expect(agrupada.detalleModulo!.reduce((s, d) => s + d.total, 0)).toBe(agrupada.inventario);
