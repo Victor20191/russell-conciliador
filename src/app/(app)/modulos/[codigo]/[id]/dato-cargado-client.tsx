@@ -873,6 +873,12 @@ export default function DatoCargadoClient({
               className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[12.5px] font-semibold ${tab === t ? "border-navy-700 text-navy-700" : "border-transparent text-ink-500 hover:text-ink-700"}`}
             >
               {etiquetaTab(t)}
+              {/* El cruce por subcuenta no decide el cierre: se rotula para no confundirlo con el Cruce contable. */}
+              {t === "subcuenta" && (
+                <span title="Vista informativa: sus diferencias no impiden cerrar. La conciliación oficial es la del Cruce contable." className="ml-1.5 rounded-full bg-info-100 px-1.5 py-0.5 text-[10px] font-bold text-info-700">
+                  Solo consulta
+                </span>
+              )}
               {t === "novedades" && alertas > 0 && <span className="ml-1.5 rounded-full bg-err-100 px-1.5 text-[10px] font-bold text-err-700">{alertas}</span>}
               {t === "novedades" && obligacionesSinComentario > 0 && (
                 <span title="Terceros con obligaciones vencidas sin comentario (no impiden cerrar)" className="ml-1 rounded-full bg-info-100 px-1.5 text-[10px] font-bold text-info-700">
@@ -3756,7 +3762,7 @@ function VistaSubcuentaNominaCard({ vista, moduloLabel }: { vista: NonNullable<R
           Cruce por subcuenta · cuentas del CLIENTE (sin homologar) · balance vs {ladoModuloCruce(moduloLabel).toLocaleLowerCase("es")}
         </div>
         <div className="my-1.5 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-[11.5px] text-blue-800">
-          Aquí <b>no interviene el plan Russell</b>: se comparan los saldos del balance en las cuentas del cliente, tal como él las lleva, contra los conceptos del archivo que traen la cuenta del cliente. La conciliación oficial es la del Cruce contable.
+          <b>Solo consulta:</b> las diferencias de esta vista son informativas, no impiden cerrar ni hay que resolverlas aquí. La conciliación oficial es la del Cruce contable. Aquí <b>no interviene el plan Russell</b>: se comparan los saldos del balance en las cuentas del cliente, tal como él las lleva, contra los conceptos del archivo que traen la cuenta del cliente.
         </div>
         <p className="text-[11px] text-ink-500">
           Los dos lados son cuentas del CLIENTE, agrupadas por los dígitos 5 y 6 de su código (06 sueldos, 15 horas extras, 27 auxilio de transporte…), sumando administración, ventas y producción: contabilidad = Σ de las cuentas del cliente del BALANCE con esa subcuenta; {ladoModuloCruce(moduloLabel).toLocaleLowerCase("es")} = Σ de los conceptos del MÓDULO cuya cuenta del cliente tiene esa subcuenta. Un concepto sin cuenta del cliente no entra: se lista al pie. No es el plan Russell, por eso aquí se ven subcuentas que él reúne en «95 otros». Cuadra sin regla de clase; no decide el cierre.
