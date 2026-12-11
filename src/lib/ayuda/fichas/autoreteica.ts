@@ -368,7 +368,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los 14 campos, la ReteICA a terceros, el vencimiento, los días frente a él y si cuenta en la completitud).",
+            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los 14 campos, la ReteICA a terceros, los otros valores que suman o restan, el vencimiento, los días frente a él y si cuenta en la completitud).",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -621,10 +621,11 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Valores por período",
               queHace:
-                "Los campos de dinero 1 a 8 y la ReteICA a terceros, como se guardaron al confirmar; el vencimiento (9, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
+                "Los campos de dinero 1 a 8, la ReteICA a terceros y los otros valores que suman o restan para llegar al total, como se guardaron al confirmar; el vencimiento (9, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
+                "«Otros que suman» y «Otros que restan» son los renglones clasificados así en «Revisar» (otras sanciones, un saldo a favor del período anterior, lo pagado en la declaración que se corrige…): explican un total distinto de la suma de los campos.",
                 "Las declaraciones por confirmar no suman hasta que se confirman.",
               ],
             },

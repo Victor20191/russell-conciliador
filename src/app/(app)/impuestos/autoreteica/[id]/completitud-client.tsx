@@ -512,10 +512,10 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11.5px] text-ink-500">
-        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. Los días son la presentación menos el vencimiento del calendario del municipio: positivo es tarde.
+        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. «Otros que suman» y «Otros que restan» explican un total distinto de la suma de los campos (por ejemplo, un saldo a favor del período anterior o lo pagado en la declaración que se corrige). Los días son la presentación menos el vencimiento del calendario del municipio: positivo es tarde.
       </p>
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[1680px] text-[12px]">
+        <table className="w-full min-w-[1880px] text-[12px]">
           <thead>
             <tr className="border-b border-ink-150 bg-ink-50 text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">
               <th className="px-2 py-2">Período</th>

@@ -182,7 +182,7 @@ describe("completitudIca · corte a agosto", () => {
   it("con varios establecimientos, todos cuentan y se suman (Pereira BM1, cinco tiendas)", () => {
     const totales = ["455000.00", "120000.00", "98000.50", "77000.25", "64000.25"];
     const tiendas = totales.map((total, i) =>
-      declaracion(PEREIRA, 2, { establecimiento: `Tienda ${i + 1}`, valores: valores({ autorretencionIca: total, totalAPagar: total, reteicaTerceros: i === 0 ? null : "1000.00" }) }),
+      declaracion(PEREIRA, 2, { establecimiento: `Tienda ${i + 1}`, valores: valores({ autorretencionIca: total, totalAPagar: total, reteicaTerceros: i === 0 ? null : "1000.00", otroResta: i === 0 ? "300.00" : null }) }),
     );
     const ent = entrada([municipio(PEREIRA, "Pereira", "Bimestral")], tiendas);
     const r = completitudIca(ent);
@@ -191,6 +191,9 @@ describe("completitudIca · corte a agosto", () => {
     const v = valoresIca(r, ent.declaraciones);
     expect(v.municipios[0]!.periodos[0]!.valores.totalAPagar).toBe("814001.00");
     expect(v.municipios[0]!.periodos[0]!.valores.reteicaTerceros).toBe("4000.00");
+    expect(v.municipios[0]!.periodos[0]!.valores.otroResta).toBe("300.00");
+    expect(v.municipios[0]!.periodos[0]!.valores.otroSuma).toBeNull();
+    expect(v.total.otroResta).toBe("300.00");
     expect(v.municipios[0]!.periodos[0]!.valores.base).toBeNull(); // «No viene» queda vacío, no 0
     expect(v.municipios[0]!.periodos[0]!.establecimientos).toBe(5);
   });

@@ -514,7 +514,11 @@ export function sumarValoresIca(valores: readonly (string | null | undefined)[])
   return total == null ? null : textoDeCentavosIca(total);
 }
 
-/** Las columnas de la vista de valores: los campos de dinero 1 a 8 y la ReteICA a terceros. */
+/**
+ * Las columnas de la vista de valores: los campos de dinero 1 a 8, la ReteICA a terceros y los otros
+ * valores que suman o restan para llegar al total (saldo a favor anterior, valor pagado en la que se
+ * corrige, otras sanciones…), que explican un total distinto de la suma de los campos.
+ */
 export const COLUMNAS_VALORES_ICA = [
   { columna: "base", numero: "1", nombre: "Base" },
   { columna: "autorretencionIca", numero: "2", nombre: "Autorretención" },
@@ -527,6 +531,8 @@ export const COLUMNAS_VALORES_ICA = [
   { columna: "retencionesAFavor", numero: "7", nombre: "Retenciones a favor" },
   { columna: "totalAPagar", numero: "8", nombre: "Total a pagar" },
   { columna: "reteicaTerceros", numero: "", nombre: "ReteICA a terceros" },
+  { columna: "otroSuma", numero: "", nombre: "Otros que suman" },
+  { columna: "otroResta", numero: "", nombre: "Otros que restan" },
 ] as const satisfies readonly { columna: ColumnaValorIca; numero: string; nombre: string }[];
 
 export type ColumnaVistaValoresIca = (typeof COLUMNAS_VALORES_ICA)[number]["columna"];

@@ -29,7 +29,7 @@ const municipios = [
 const declaraciones = [
   declaracion(1, 1, "Neiva", 1, {
     fechaPresentacion: "2026-02-20",
-    valores: { ...VACIOS, base: "208179000.00", autorretencionIca: "833000.00", reteicaTerceros: "15000.00", totalAPagar: "848000.00" },
+    valores: { ...VACIOS, base: "208179000.00", autorretencionIca: "833000.00", reteicaTerceros: "15000.00", otroResta: "5000.00", totalAPagar: "848000.00" },
   }),
   declaracion(2, 1, "Neiva", 2, { estado: "por_confirmar" }),
   declaracion(3, 2, "Cúcuta", 8, { numero: "042408", valores: { ...VACIOS, totalAPagar: "3500000.00" } }),
@@ -90,6 +90,12 @@ describe("Excel de un cargue de AutoReteICA", () => {
     expect(enero.getCell(columna("8 Total a pagar")).value).toBe(848_000);
     expect(enero.getCell(columna("3 Sanción extemporaneidad")).value).toBeNull(); // «No viene» queda vacío
     expect(enero.getCell(columna("ReteICA a terceros")).value).toBe(15_000);
+    // Los otros que suman o restan van después de la ReteICA, antes de la fecha límite del formulario.
+    expect(columna("Otros que suman")).toBe(columna("ReteICA a terceros") + 1);
+    expect(columna("Otros que restan")).toBe(columna("ReteICA a terceros") + 2);
+    expect(columna("Fecha límite del formulario")).toBe(columna("ReteICA a terceros") + 3);
+    expect(enero.getCell(columna("Otros que suman")).value).toBeNull();
+    expect(enero.getCell(columna("Otros que restan")).value).toBe(5_000);
     expect(enero.getCell(columna("9 Fecha de vencimiento (Excel)")).value).toEqual(new Date(Date.UTC(2026, 1, 18)));
     expect(enero.getCell(columna("Días (presentación menos vencimiento)")).value).toBe(2);
     expect(enero.getCell(columna("Cuenta en la completitud")).value).toBe("Sí");

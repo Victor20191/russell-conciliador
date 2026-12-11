@@ -151,7 +151,8 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   const vencimientos = new Map(datos.vencimientos.map((v) => [`${v.municipioId}|${v.mesFinal}`, v.fecha]));
 
   const dinero = COLUMNAS_VALORES_ICA.filter((c) => c.numero !== "");
-  const reteica = COLUMNAS_VALORES_ICA.find((c) => c.columna === "reteicaTerceros")!;
+  // Sin número: la ReteICA a terceros y los otros que suman o restan, después del radicado.
+  const auxiliares = COLUMNAS_VALORES_ICA.filter((c) => c.numero === "");
   const encabezado = ws.addRow([
     "Municipio",
     "Departamento",
@@ -166,7 +167,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
     "10 Fecha de presentación",
     "11 Fecha de pago",
     "12 Radicado",
-    reteica.nombre,
+    ...auxiliares.map((c) => c.nombre),
     "Fecha límite del formulario",
     "Días (presentación menos vencimiento)",
     "Cuenta en la completitud",
@@ -176,7 +177,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   const colDinero = 9;
   const colVencimiento = colDinero + dinero.length;
   const colReteica = colVencimiento + 4;
-  const colLimite = colReteica + 1;
+  const colLimite = colReteica + auxiliares.length;
 
   const orden = [...datos.declaraciones]
     .filter((d) => d.estado !== "descartado")
@@ -206,7 +207,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
       fechaExcel(d.fechaPresentacion),
       fechaExcel(d.fechaPago),
       d.numero ?? "",
-      numeroExcel(d.valores.reteicaTerceros),
+      ...auxiliares.map((c) => numeroExcel(d.valores[c.columna])),
       fechaExcel(d.fechaLimiteLeida),
       dias,
       cuentaDeclaracion(d, datos.completitud),
@@ -230,8 +231,10 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
     ws.getColumn(c).numFmt = FECHA;
   }
   ws.getColumn(colVencimiento + 3).width = 20;
-  ws.getColumn(colReteica).width = 16;
-  ws.getColumn(colReteica).numFmt = PESOS_CENTAVOS;
+  for (let c = colReteica; c < colLimite; c++) {
+    ws.getColumn(c).width = 16;
+    ws.getColumn(c).numFmt = PESOS_CENTAVOS;
+  }
   ws.getColumn(colLimite + 1).width = 14;
   ws.getColumn(colLimite + 2).width = 44;
   ws.getColumn(colLimite + 3).width = 34;
