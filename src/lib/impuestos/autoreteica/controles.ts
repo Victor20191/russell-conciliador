@@ -71,7 +71,7 @@ export type ContextoControlesIca = {
   /** Campos declarados «No viene en el formulario». */
   ausentes?: readonly ClaveCampoIca[];
   /** Vencimiento del Excel para el período (ISO); undefined si no se consultó, null si no hay. */
-  vencimientoExcel?: string | null;
+  vencimientoCalendario?: string | null;
   /** Otras declaraciones no descartadas del mismo municipio, año y período. */
   otrasDelPeriodo?: readonly { numero: string | null; establecimiento: string | null }[];
 };
@@ -406,12 +406,12 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     avisa("fecha_limite", `La fecha límite «${d.fechaLimite.texto}» no se pudo convertir.`);
   }
 
-  // Vencimiento: manda el Excel del cliente; la fecha impresa es referencia.
-  if (periodo.mesFinal != null && ctx.vencimientoExcel !== undefined) {
-    if (ctx.vencimientoExcel == null) {
-      avisa("sin_vencimiento", "No hay vencimiento en el Excel del cliente para este período.");
-    } else if (d.fechaLimite?.iso && d.fechaLimite.iso !== ctx.vencimientoExcel) {
-      avisa("vencimiento", `La fecha límite del formulario (${d.fechaLimite.iso}) no coincide con el vencimiento del Excel (${ctx.vencimientoExcel}).`);
+  // Vencimiento: manda el calendario del municipio (periodicidad y último dígito del NIT); la fecha impresa es referencia.
+  if (periodo.mesFinal != null && ctx.vencimientoCalendario !== undefined) {
+    if (ctx.vencimientoCalendario == null) {
+      avisa("sin_vencimiento", "No hay vencimiento en el calendario del municipio para este período y el último dígito del NIT.");
+    } else if (d.fechaLimite?.iso && d.fechaLimite.iso !== ctx.vencimientoCalendario) {
+      avisa("vencimiento", `La fecha límite del formulario (${d.fechaLimite.iso}) no coincide con el vencimiento del calendario del municipio (${ctx.vencimientoCalendario}).`);
     }
   }
 

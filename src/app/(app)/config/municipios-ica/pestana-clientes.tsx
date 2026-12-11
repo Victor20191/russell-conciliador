@@ -401,7 +401,7 @@ function MunicipioClienteModal({
         )}
         {cambiaPeriodicidad && (
           <Alerta nivel="informativa" titulo="Cambia la periodicidad">
-            Desde ahora se esperan los períodos de la nueva periodicidad. Los vencimientos ya cargados se conservan: se guardan por el mes final del período.
+            Desde ahora se esperan los períodos de la nueva periodicidad, y el cliente toma los vencimientos de la tabla de esa periodicidad en el calendario del municipio.
           </Alerta>
         )}
       </form>

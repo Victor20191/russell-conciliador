@@ -315,10 +315,10 @@ describe("año, período y fechas", () => {
     expect(claves(evaluar({ ...NEIVA_ENERO, clase: "" }, { ...NEIVA, claseElegida: "auto" }))).not.toContain("clase");
   });
 
-  it("el vencimiento lo manda el Excel del cliente", () => {
-    expect(control(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoExcel: null }), "sin_vencimiento")!.nivel).toBe("informativa");
-    expect(control(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoExcel: "2026-02-18" }), "vencimiento")!.mensaje).toContain("2026-02-18");
-    expect(claves(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoExcel: "2026-02-20" }))).not.toContain("vencimiento");
+  it("el vencimiento lo manda el calendario del municipio", () => {
+    expect(control(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoCalendario: null }), "sin_vencimiento")!.nivel).toBe("informativa");
+    expect(control(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoCalendario: "2026-02-18" }), "vencimiento")!.mensaje).toContain("2026-02-18");
+    expect(claves(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoCalendario: "2026-02-20" }))).not.toContain("vencimiento");
     expect(claves(evaluar(NEIVA_ENERO, NEIVA))).not.toContain("sin_vencimiento");
   });
 

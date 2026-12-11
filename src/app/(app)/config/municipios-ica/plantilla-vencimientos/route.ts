@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import prisma from "@/lib/prisma";
+import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { autorizarAutoreteica } from "@/lib/impuestos/autoreteica/acceso-servidor";
-import { municipiosDelClienteIca, vencimientosGuardadosIca } from "@/lib/impuestos/autoreteica/configuracion-servidor";
+import { calendarioIcaGuardado, catalogoParaComparar, municipiosEnUsoIca } from "@/lib/impuestos/autoreteica/configuracion-servidor";
+import { periodosSinCalendarioIca } from "@/lib/impuestos/autoreteica/vencimientos";
 import { crearPlantillaVencimientosIca, nombrePlantillaVencimientosIca } from "@/lib/import/vencimientos-ica";
 import { VencimientosIcaSchema } from "@/lib/definitions";
 import { mensajeErrorBD } from "@/lib/errores";
@@ -9,34 +10,56 @@ import { mensajeErrorBD } from "@/lib/errores";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** Un id positivo de la URL, o null si no viene. */
+function idDe(valor: string | null): number | null | "invalido" {
+  if (valor == null || valor === "") return null;
+  const n = Number(valor);
+  return Number.isInteger(n) && n > 0 ? n : "invalido";
+}
+
 /**
- * Plantilla de vencimientos de un cliente y un año (`?cliente=<id>&anio=<año>`): sale llena con
- * sus municipios activos, los períodos del año según su periodicidad y las fechas ya cargadas.
+ * Plantilla del calendario de vencimientos de un año (`?anio=<año>`, y opcionales `&municipio=<id>`
+ * y `&cliente=<id>`): trae escritos los calendarios ya cargados y, en blanco, los períodos que usan
+ * los clientes y no tienen calendario. Con municipio, solo ese; con cliente, solo sus municipios y
+ * su periodicidad.
  */
 export async function GET(request: NextRequest) {
   const authz = await autorizarAutoreteica("impuestos:configurar");
   if (!authz.ok) return NextResponse.json({ message: authz.message }, { status: 403 });
-  const parsed = VencimientosIcaSchema.safeParse({ clienteId: request.nextUrl.searchParams.get("cliente"), anio: request.nextUrl.searchParams.get("anio") });
+  const sp = request.nextUrl.searchParams;
+  const parsed = VencimientosIcaSchema.safeParse({ anio: sp.get("anio") });
   if (!parsed.success) return NextResponse.json({ message: parsed.error.issues[0]?.message ?? "Datos inválidos." }, { status: 400 });
-  const { clienteId, anio } = parsed.data;
-  const alcance = await autorizarAutoreteica("impuestos:configurar", { clientId: clienteId });
-  if (!alcance.ok) return NextResponse.json({ message: alcance.message }, { status: 403 });
+  const { anio } = parsed.data;
+  const municipioId = idDe(sp.get("municipio"));
+  const clienteId = idDe(sp.get("cliente"));
+  if (municipioId === "invalido" || clienteId === "invalido") return NextResponse.json({ message: "Municipio o cliente inválido." }, { status: 400 });
+  if (clienteId != null) {
+    const alcance = await autorizarAutoreteica("impuestos:configurar", { clientId: clienteId });
+    if (!alcance.ok) return NextResponse.json({ message: alcance.message }, { status: 403 });
+  }
 
   try {
-    const [cliente, municipios, existentes] = await Promise.all([
-      prisma.client.findUnique({ where: { id: clienteId }, select: { name: true, nit: true, code: true } }),
-      municipiosDelClienteIca(clienteId),
-      vencimientosGuardadosIca(clienteId, anio),
+    // Los municipios en uso: los del cliente o, sin cliente, los de los clientes de la cartera.
+    const alcance = clienteId != null ? null : await alcanceLecturaUsuario();
+    const usos = await municipiosEnUsoIca({
+      clienteIds: clienteId != null ? [clienteId] : alcance!.todos ? undefined : alcance!.clientIds,
+      municipioId: municipioId ?? undefined,
+    });
+    const [guardados, catalogo] = await Promise.all([
+      calendarioIcaGuardado({ anios: [anio], municipioIds: municipioId != null ? [municipioId] : clienteId != null ? [...new Set(usos.map((u) => u.municipioId))] : undefined }),
+      catalogoParaComparar(),
     ]);
-    if (!cliente) return NextResponse.json({ message: "El cliente no existe." }, { status: 404 });
-    if (!municipios.some((m) => m.activo)) return NextResponse.json({ message: `${cliente.name} no tiene municipios activos.` }, { status: 409 });
+    // Con cliente, solo la periodicidad con la que declara en cada municipio.
+    const delCliente = new Set(usos.map((u) => `${u.municipioId}|${u.periodicidad}`));
+    const cargados = clienteId != null ? guardados.filter((g) => delCliente.has(`${g.municipioId}|${g.periodicidad}`)) : guardados;
+    const faltantes = periodosSinCalendarioIca(usos, cargados, anio).map((f) => ({ nombre: f.nombre, departamento: f.departamento, periodicidad: f.periodicidad, mesFinal: f.mesFinal }));
 
-    const buffer = await crearPlantillaVencimientosIca({ cliente, anio, municipios, existentes });
+    const buffer = await crearPlantillaVencimientosIca({ anio, cargados, faltantes, catalogo: catalogo.filter((m) => m.activo) });
     const body = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
     return new Response(body, {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${nombrePlantillaVencimientosIca(cliente, anio)}"`,
+        "Content-Disposition": `attachment; filename="${nombrePlantillaVencimientosIca(anio)}"`,
         "Cache-Control": "no-store",
         "Content-Length": String(buffer.byteLength),
       },

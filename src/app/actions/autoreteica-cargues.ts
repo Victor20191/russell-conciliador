@@ -62,6 +62,7 @@ import { definicionCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import { mensajeConflictoHomologacionIca, planHomologacionIca, type PlanHomologacionIca } from "@/lib/impuestos/autoreteica/homologacion";
 import { esClaseMunicipioIca, LecturaDeclaracionIcaSchema, normalizarLecturaIca } from "@/lib/impuestos/autoreteica/lectura";
 import { ETIQUETA_CLASE_ICA } from "@/lib/impuestos/autoreteica/pantalla";
+import { digitoVencimientoIca } from "@/lib/impuestos/autoreteica/vencimientos";
 import {
   aplicarCambiosRevisionIca,
   aplicarRelacionIca,
@@ -477,18 +478,23 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
     const homologaciones = await homologacionesParaLlavesIca(prisma, municipioId, llaves);
     const lectura = { ...base, declaraciones: homologarLecturaIca(base, indice, municipioId, homologaciones) };
 
-    // Con el período ya leído: vencimiento del Excel y otras declaraciones del mismo período.
+    // Con el período ya leído: el vencimiento del calendario del municipio (periodicidad del cargue y
+    // último dígito del NIT del cliente) y otras declaraciones del mismo período.
+    const digito = digitoVencimientoIca(cargue.nitCliente);
     const [vencimiento, otras] = await Promise.all([
-      mesFinal == null
+      mesFinal == null || digito == null
         ? Promise.resolve(null)
-        : prisma.vencimientoIca.findUnique({ where: { clienteId_municipioId_anio_mesFinal: { clienteId: cargue.clienteId, municipioId, anio: cargue.anio, mesFinal } }, select: { fecha: true } }),
+        : prisma.vencimientoMunicipioIca.findUnique({
+            where: { municipioId_periodicidad_anio_mesFinal_digito: { municipioId, periodicidad, anio: cargue.anio, mesFinal, digito } },
+            select: { fecha: true },
+          }),
       mesFinal == null
         ? Promise.resolve([])
         : prisma.declaracionIcaCargada.findMany({ where: { clienteId: cargue.clienteId, municipioId, anio: cargue.anio, mesFinal, estado: { not: "descartado" } }, select: { numero: true, establecimiento: true } }),
     ]);
     const contextoCompleto = {
       ...ctx,
-      vencimientoExcel: mesFinal == null ? undefined : vencimiento ? fechaCalendarioISO(vencimiento.fecha) : null,
+      vencimientoCalendario: mesFinal == null ? undefined : vencimiento ? fechaCalendarioISO(vencimiento.fecha) : null,
       otrasDelPeriodo: otras,
     };
     // Ausencias recordadas: lo que la última confirmada del municipio declaró «No viene» se propone.

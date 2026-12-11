@@ -12,6 +12,7 @@ import {
   type VistaValoresIca,
 } from "./completitud";
 import { leerControlesGuardados } from "./controles";
+import { digitoVencimientoIca, vencimientosDelClienteIca } from "./vencimientos";
 import { COLUMNA_DE_CAMPO_ICA, type ColumnaValorIca, type ValoresConfirmadosIca } from "./revision";
 import { controlesPorConfirmarIca } from "./revision-servidor";
 import { esPeriodicidadIca, etiquetaMesFinal, nombreMes, type PeriodicidadIca } from "./municipios";
@@ -164,8 +165,13 @@ const causalCompletitud = (c: { municipioId: number; mesFinal: number; causal: s
   registradoEn: c.registradoEn.toISOString(),
 });
 
-/** Todo lo de un cargue para la completitud: declaraciones no descartadas, causales y vencimientos del año. */
-async function datosCompletitudIca(cargue: { clienteId: number; anio: number; mesCorte: number; municipios: MunicipioCargueGuardado[] }) {
+/**
+ * Todo lo de un cargue para la completitud: declaraciones no descartadas, causales y vencimientos del
+ * año. El vencimiento sale del calendario de cada municipio, con la periodicidad del municipio en el
+ * cargue y el último dígito del NIT del cliente.
+ */
+async function datosCompletitudIca(cargue: { clienteId: number; nitCliente: string; anio: number; mesCorte: number; municipios: MunicipioCargueGuardado[] }) {
+  const digito = digitoVencimientoIca(cargue.nitCliente);
   const municipioIds = cargue.municipios.map((m) => m.municipioId);
   const [filas, causales, vencimientos] = await Promise.all([
     prisma.declaracionIcaCargada.findMany({
@@ -176,21 +182,26 @@ async function datosCompletitudIca(cargue: { clienteId: number; anio: number; me
       where: { clienteId: cargue.clienteId, anio: cargue.anio },
       select: { municipioId: true, mesFinal: true, causal: true, registradoPor: true, registradoEn: true },
     }),
-    prisma.vencimientoIca.findMany({
-      where: { clienteId: cargue.clienteId, anio: cargue.anio, municipioId: { in: municipioIds } },
-      select: { municipioId: true, mesFinal: true, fecha: true },
-    }),
+    digito == null
+      ? []
+      : prisma.vencimientoMunicipioIca.findMany({
+          where: { anio: cargue.anio, digito, municipioId: { in: municipioIds } },
+          select: { municipioId: true, periodicidad: true, mesFinal: true, digito: true, fecha: true },
+        }),
   ]);
   const declaraciones = filas.map(declaracionCompletitud);
-  const delExcel: VencimientoCompletitudIca[] = vencimientos.map((v) => ({ municipioId: v.municipioId, mesFinal: v.mesFinal, fecha: fechaCalendarioISO(v.fecha) }));
+  const delCalendario: VencimientoCompletitudIca[] = vencimientosDelClienteIca(
+    vencimientos.map((v) => ({ ...v, fecha: fechaCalendarioISO(v.fecha) })),
+    { nit: cargue.nitCliente, municipios: cargue.municipios },
+  );
   const completitud = completitudIca({
     mesCorte: cargue.mesCorte,
     municipios: cargue.municipios.map(municipioCompletitud),
     declaraciones,
     causales: causales.map(causalCompletitud),
-    vencimientos: delExcel,
+    vencimientos: delCalendario,
   });
-  return { declaraciones, vencimientos: delExcel, completitud, valores: valoresIca(completitud, declaraciones) };
+  return { declaraciones, vencimientos: delCalendario, completitud, valores: valoresIca(completitud, declaraciones) };
 }
 
 /** Para el Excel del cargue: la completitud, los valores y las declaraciones del cliente y el año. */

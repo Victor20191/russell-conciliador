@@ -4,7 +4,7 @@
 //     municipios retirados del cargue y las declaraciones que quedan fuera de los períodos esperados.
 //   · «Declaraciones»: una fila por declaración confirmada o por confirmar del cliente y el año, con
 //     los 14 campos (los de dinero, de las sumas guardadas al confirmar), la ReteICA a terceros, el
-//     vencimiento del Excel de vencimientos, los días de la presentación frente a él y si cuenta.
+//     vencimiento del calendario del municipio, los días de la presentación frente a él y si cuenta.
 
 import ExcelJS from "exceljs";
 import {

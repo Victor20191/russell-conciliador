@@ -313,12 +313,12 @@ function PeriodoModal({
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
           <span>
-            <span className="text-ink-500">Vencimiento (Excel de vencimientos): </span>
+            <span className="text-ink-500">Vencimiento (calendario del municipio): </span>
             <span className="font-semibold text-ink-800">{fechaCorta(celda.vencimiento) ?? "sin cargar"}</span>
           </span>
-          {/* Se carga en Municipios ICA, con el cliente y el año del cargue ya escogidos. */}
+          {/* Se carga en Municipios ICA, con el municipio, el cliente y el año del cargue ya escogidos. */}
           {!celda.vencimiento && (
-            <Link href={hrefVencimientos} className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 hover:underline">
+            <Link href={`${hrefVencimientos}&municipio=${fila.municipioId}`} className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 hover:underline">
               <Icon name="calendar" size={11} /> Cargar vencimientos
             </Link>
           )}
@@ -512,7 +512,7 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11.5px] text-ink-500">
-        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. Los días son la presentación menos el vencimiento del Excel de vencimientos: positivo es tarde.
+        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. Los días son la presentación menos el vencimiento del calendario del municipio: positivo es tarde.
       </p>
       <Card className="overflow-x-auto p-0">
         <table className="w-full min-w-[1680px] text-[12px]">

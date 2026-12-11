@@ -83,7 +83,7 @@ export type CausalSinDeclaracionIca = {
   registradoEn: string;
 };
 
-/** El vencimiento del Excel de vencimientos (campo 9) de un municipio y período. */
+/** El vencimiento (campo 9) de un municipio y período: el del calendario del municipio para el dígito del NIT del cliente. */
 export type VencimientoCompletitudIca = { municipioId: number; mesFinal: number; fecha: string };
 
 export type EntradaCompletitudIca = {
@@ -153,7 +153,7 @@ export type CeldaCompletitudIca = {
   conCorreccion: boolean;
   causal: CausalSinDeclaracionIca | null;
   declaraciones: DeclaracionDelPeriodoIca[];
-  /** Campo 9 del Excel de vencimientos (AAAA-MM-DD). */
+  /** Campo 9, del calendario del municipio (AAAA-MM-DD). */
   vencimiento: string | null;
 };
 
@@ -569,7 +569,7 @@ export type ValoresPeriodoIca = {
   conCorreccion: boolean;
   /** Suma de las vigentes; null = sin dato o «No viene». */
   valores: ValoresVistaIca;
-  /** Campo 9: el del Excel de vencimientos. */
+  /** Campo 9: el del calendario del municipio. */
   vencimiento: string | null;
   /** La fecha límite impresa en el formulario (referencia). */
   fechaLimiteLeida: string | null;

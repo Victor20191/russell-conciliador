@@ -600,8 +600,8 @@ export const CargaMunicipiosClienteIcaSchema = z.object({
   paso: z.enum(["revisar", "aplicar"], { error: "Paso inválido." }),
   firma: z.string().trim().max(40).default(""),
 });
+// La plantilla del calendario de vencimientos: el año (la carga lee el año de cada fila).
 export const VencimientosIcaSchema = z.object({
-  clienteId: z.coerce.number().int().positive({ error: "Elige el cliente." }),
   anio: z.coerce.number().int().min(2020, { error: "Año inválido." }).max(2100, { error: "Año inválido." }),
 });
 // ---- AutoReteICA · Fase 2: cargues y declaraciones ----

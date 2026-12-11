@@ -47,19 +47,21 @@ export type FilaMunicipioClienteIca = {
   actualizadoEn: string;
 };
 
-/** Un vencimiento cargado. */
-export type FilaVencimientoIcaPantalla = {
-  id: number;
+/** Un período del calendario de vencimientos de un municipio, con la fecha de cada dígito del NIT. */
+export type FilaCalendarioIcaPantalla = {
   municipioId: number;
   municipio: string;
   departamento: string;
+  /** Mensual | Bimestral. */
+  periodicidad: string;
+  anio: number;
   mesFinal: number;
-  /** «Bimestre 04 · Julio-Agosto». */
+  /** «Bimestre 04 · Julio-Agosto» o «Mes 08 · Agosto». */
   periodo: string;
-  /** AAAA-MM-DD. */
-  fecha: string;
+  /** Dígito (0 a 9) → AAAA-MM-DD. */
+  fechas: Record<number, string>;
   cargadoPor: string | null;
-  /** ISO. */
+  /** ISO: la última vez que se cargó. */
   cargadoEn: string;
 };
 

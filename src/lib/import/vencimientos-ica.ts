@@ -1,19 +1,18 @@
-// VENCIMIENTOS DE ICA por cliente, municipio y período (AutoReteICA · Fase 1, campo 9 del diseño).
-// La plantilla sale LLENA para el cliente y el año elegidos: una fila por cada municipio activo del
-// cliente y cada período del año según su periodicidad (mensual 12, bimestral 6), con la fecha que
-// ya estuviera cargada. El usuario completa o corrige la columna de la fecha y la vuelve a subir.
+// CALENDARIO DE VENCIMIENTOS DE ICA por municipio (AutoReteICA, campo 9 del diseño).
+// Cada municipio publica, por periodicidad y período, el día de vencimiento de cada último dígito
+// del NIT. La plantilla sigue ese formato: una fila por municipio, periodicidad y período, con el
+// año y el mes del vencimiento y una columna por dígito (1 a 9 y 0) con el DÍA. Si un dígito vence
+// en otro mes, su casilla lleva la fecha completa (DD/MM/AAAA).
 //
-// Columnas: municipio, departamento, año, período (nombre), mes final (D5: el bimestre 4 es el 8)
-// y fecha de vencimiento (DD/MM/AAAA). La hoja «Instrucciones» trae el cliente y el año de la
-// plantilla, para no cargar la de otro cliente por error.
+// La carga es por partes: un archivo trae uno o varios municipios y cada fila crea o reemplaza el
+// calendario de ese período; lo que no viene en el archivo se queda como está.
 //
-// Puro (sin BD): la Server Action pasa el cliente, el año y sus municipios, y hace el upsert por
-// (cliente, municipio, año, mes final).
+// Puro (sin BD): la Server Action pasa el catálogo de municipios y guarda una fila por dígito.
 
 import ExcelJS from "exceljs";
 import { EXCEL, escribirLibroMarca } from "@/lib/export/marca-excel";
-import { claveNit } from "@/lib/nit";
 import {
+  DEPARTAMENTOS,
   departamentoCanonico,
   esMesFinalValido,
   limpiarNombreMunicipio,
@@ -21,37 +20,49 @@ import {
   mesesFinalesEnPalabras,
   mesFinalDesdeTexto,
   nombreCompletoMunicipio,
+  normalizarPeriodicidadIca,
   normalizarTextoMunicipio,
-  periodosDelAnio,
+  PERIODICIDADES_ICA,
   type PeriodicidadIca,
 } from "@/lib/impuestos/autoreteica/municipios";
+import {
+  DIGITOS_NIT_ICA,
+  etiquetaPeriodoCalendarioIca,
+  llavePeriodoCalendarioIca,
+  MESES_ICA,
+  mesVencimientoIca,
+  mismasFechasIca,
+  nombreMesIca,
+  periodicidadDelPeriodoIca,
+  periodosPlantillaIca,
+  type PeriodoCalendarioIca,
+} from "@/lib/impuestos/autoreteica/vencimientos";
 import { celdaTexto, cargarWorkbook, normalizar } from "./xlsx";
 import type { ErrorImport } from "./maestros";
-import { opcionClientePlantilla, valorClientePlantilla } from "./conceptos-nomina";
-import { BORDE_PLANTILLA_ICA, encabezadoPlantillaIca, instruccionesPlantillaIca } from "./municipios-ica";
+import { BORDE_PLANTILLA_ICA, instruccionesPlantillaIca } from "./municipios-ica";
 
 export const HOJA_VENCIMIENTOS_ICA = "Vencimientos";
-const HOJA_INSTRUCCIONES = "Instrucciones";
-export const HEADERS_PLANTILLA_VENCIMIENTOS_ICA = ["Municipio *", "Departamento *", "Año *", "Período", "Mes final *", "Fecha de vencimiento (DD/MM/AAAA)"] as const;
+const HOJA_LISTAS = "Listas";
+/** Encabezados de la fila 3 (las filas 1 y 2 rotulan las columnas de los dígitos). */
+export const HEADERS_PLANTILLA_VENCIMIENTOS_ICA = [
+  "Municipio *",
+  "Departamento *",
+  "Periodicidad *",
+  "Año reporte *",
+  "Período *",
+  "Año vencimiento",
+  "Mes de vencimiento *",
+  ...DIGITOS_NIT_ICA.map(String),
+] as const;
+const FILA_ENCABEZADOS = 3;
+const PRIMERA_FILA_DATOS = FILA_ENCABEZADOS + 1;
+const COLUMNA_PRIMER_DIGITO = 8; // H
+const FILAS_EDICION = 600;
 /** Un vencimiento va después del cierre del período y, a lo sumo, un año después. */
 const DIAS_MAXIMOS_DESPUES_DEL_CIERRE = 366;
 
-export type ClientePlantillaIca = { name: string; nit: string; code: string };
-
-/** Un municipio del cliente, con su periodicidad vigente. */
-export type MunicipioDelClienteIca = {
-  municipioId: number;
-  nombre: string;
-  departamento: string;
-  llave: string;
-  periodicidad: PeriodicidadIca;
-  /** false = el cliente lo tiene desactivado. */
-  activo: boolean;
-};
-
-export function nombrePlantillaVencimientosIca(cliente: ClientePlantillaIca, anio: number): string {
-  const codigo = (cliente.code || cliente.nit).replace(/[^A-Za-z0-9-]+/g, "_");
-  return `Vencimientos_ICA_${codigo}_${anio}.xlsx`;
+export function nombrePlantillaVencimientosIca(anio: number): string {
+  return `Vencimientos_ICA_${anio}.xlsx`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -107,6 +118,21 @@ export function fechaDeCelda(v: ExcelJS.CellValue): { iso: string } | { vacia: t
   return { invalida: texto };
 }
 
+/**
+ * La casilla de un dígito: el DÍA del mes de vencimiento (1 a 31) o, si ese dígito vence en otro
+ * mes, la fecha completa.
+ */
+export function diaODeCelda(v: ExcelJS.CellValue): { dia: number } | { iso: string } | { vacia: true } | { invalida: string } {
+  const valor = v != null && typeof v === "object" && !(v instanceof Date) && "result" in v ? (v as { result?: unknown }).result : v;
+  if (typeof valor === "number" && Number.isInteger(valor) && valor >= 1 && valor <= 31) return { dia: valor };
+  if (typeof valor === "string" && /^\s*\d{1,2}(\.0+)?\s*$/.test(valor)) {
+    const n = Number(valor.trim());
+    return n >= 1 && n <= 31 ? { dia: n } : { invalida: valor.trim() };
+  }
+  if (typeof valor === "number" && valor > 0 && valor < 1000) return { invalida: String(valor) }; // ni día ni fecha
+  return fechaDeCelda(v);
+}
+
 /** Último día del mes final del período, en ISO. */
 export function cierrePeriodoIso(anio: number, mesFinal: number): string {
   const dia = new Date(Date.UTC(anio, mesFinal, 0)).getUTCDate();
@@ -126,59 +152,158 @@ export function problemaFechaVencimiento(fechaIso: string, anio: number, mesFina
   return null;
 }
 
+/** Sin año de vencimiento: el del período si el mes de vencimiento va después del mes final; si no, el siguiente. */
+export function anioVencimientoPorDefecto(anio: number, mesFinal: number, mesVencimiento: number): number {
+  return mesVencimiento > mesFinal ? anio : anio + 1;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Plantilla
 // ---------------------------------------------------------------------------------------------
 
+/** Un período del calendario ya cargado, con el nombre de su municipio. */
+export type PeriodoPlantillaIca = PeriodoCalendarioIca & { nombre: string; departamento: string };
+
 export type DatosPlantillaVencimientosIca = {
-  cliente: ClientePlantillaIca;
   anio: number;
-  /** Municipios del cliente; la plantilla lleva solo los activos. */
-  municipios: readonly MunicipioDelClienteIca[];
-  /** Vencimientos ya cargados del año (fecha en ISO). */
-  existentes: readonly { municipioId: number; mesFinal: number; fecha: string }[];
+  /** Los calendarios ya cargados del año: salen escritos. */
+  cargados: readonly PeriodoPlantillaIca[];
+  /** Períodos que usan los clientes y no tienen calendario: salen en blanco para llenarlos. */
+  faltantes: readonly { nombre: string; departamento: string; periodicidad: PeriodicidadIca; mesFinal: number }[];
+  /** Municipios activos del catálogo, para la lista. */
+  catalogo: readonly { nombre: string; departamento: string }[];
 };
+
+function estiloEncabezadoIca(cell: ExcelJS.Cell): void {
+  cell.font = { color: { argb: EXCEL.textoEncabezado }, bold: true, size: 11 };
+  cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: EXCEL.encabezado } };
+  cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+  cell.border = BORDE_PLANTILLA_ICA;
+}
+
+function validacionLista(ws: ExcelJS.Worksheet, columna: number, formula: string, titulo: string, ayuda: string, estricta: boolean): void {
+  for (let fila = PRIMERA_FILA_DATOS; fila <= FILAS_EDICION; fila++) {
+    ws.getCell(fila, columna).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [formula],
+      showInputMessage: true,
+      promptTitle: titulo,
+      prompt: ayuda,
+      // Sin mensaje de error, Excel deja escribir un valor que no está en la lista.
+      showErrorMessage: estricta,
+    };
+  }
+}
 
 export async function crearPlantillaVencimientosIca(datos: DatosPlantillaVencimientosIca): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Russell Conciliador";
   wb.created = new Date();
 
-  const ws = wb.addWorksheet(HOJA_VENCIMIENTOS_ICA, { views: [{ state: "frozen", ySplit: 1 }] });
+  const ws = wb.addWorksheet(HOJA_VENCIMIENTOS_ICA, { views: [{ state: "frozen", ySplit: FILA_ENCABEZADOS, xSplit: 1 }] });
+  const ultimaColumna = HEADERS_PLANTILLA_VENCIMIENTOS_ICA.length;
+
+  // Filas 1 y 2: el título a la izquierda y el rótulo de las columnas de los dígitos.
+  ws.mergeCells(1, 1, 1, COLUMNA_PRIMER_DIGITO - 1);
+  ws.mergeCells(2, 1, 2, COLUMNA_PRIMER_DIGITO - 1);
+  ws.mergeCells(1, COLUMNA_PRIMER_DIGITO, 1, ultimaColumna);
+  ws.mergeCells(2, COLUMNA_PRIMER_DIGITO, 2, ultimaColumna);
+  ws.getCell(1, 1).value = `Vencimientos de ICA · ${datos.anio}`;
+  ws.getCell(2, 1).value = "Una fila por municipio, periodicidad y período. Lo que no viene en el archivo no cambia.";
+  ws.getCell(1, COLUMNA_PRIMER_DIGITO).value = "Día de vencimiento (si es de otro mes, la fecha DD/MM/AAAA)";
+  ws.getCell(2, COLUMNA_PRIMER_DIGITO).value = "Último dígito del NIT";
+  for (const fila of [1, 2]) {
+    ws.getCell(fila, 1).font = { bold: fila === 1, size: fila === 1 ? 13 : 10, color: { argb: fila === 1 ? EXCEL.titulo : EXCEL.textoSecundario } };
+    ws.getCell(fila, 1).alignment = { vertical: "middle" };
+    estiloEncabezadoIca(ws.getCell(fila, COLUMNA_PRIMER_DIGITO));
+  }
+  ws.getRow(1).height = 22;
+  const encabezados = ws.getRow(FILA_ENCABEZADOS);
+  HEADERS_PLANTILLA_VENCIMIENTOS_ICA.forEach((h, i) => {
+    const cell = encabezados.getCell(i + 1);
+    // Los dígitos van como número, como los publica el municipio.
+    cell.value = i + 1 >= COLUMNA_PRIMER_DIGITO ? Number(h) : h;
+    estiloEncabezadoIca(cell);
+  });
+  encabezados.height = 30;
+
+  // Listas: periodicidad, período, mes, departamento y los municipios del catálogo.
+  const listas = wb.addWorksheet(HOJA_LISTAS);
+  const periodos = periodosPlantillaIca();
+  const catalogo = [...datos.catalogo].sort((a, b) => a.nombre.localeCompare(b.nombre, "es") || a.departamento.localeCompare(b.departamento, "es"));
+  listas.addRow(["Periodicidad", "Período", "Mes", "Departamento", "Municipio del catálogo", "Su departamento"]);
+  const total = Math.max(PERIODICIDADES_ICA.length, periodos.length, MESES_ICA.length, DEPARTAMENTOS.length, catalogo.length, 1);
+  for (let i = 0; i < total; i++) {
+    listas.addRow([PERIODICIDADES_ICA[i] ?? "", periodos[i] ?? "", MESES_ICA[i] ?? "", DEPARTAMENTOS[i]?.nombre ?? "", catalogo[i]?.nombre ?? "", catalogo[i]?.departamento ?? ""]);
+  }
+  listas.getRow(1).eachCell((cell) => estiloEncabezadoIca(cell));
+  [14, 34, 14, 40, 32, 40].forEach((w, i) => {
+    listas.getColumn(i + 1).width = w;
+  });
+
   instruccionesPlantillaIca(wb, [
-    ["Cliente", opcionClientePlantilla(datos.cliente)],
     ["Año", datos.anio],
-    ["Uso", "Escribe la fecha de vencimiento de cada municipio y período en la última columna (DD/MM/AAAA) y sube el archivo en «Cargar vencimientos» con el mismo cliente y año elegidos."],
-    ["Filas", "Una por cada municipio activo del cliente y cada período del año según su periodicidad: mensual, 12 meses; bimestral, 6 bimestres. Las fechas ya cargadas vienen escritas."],
-    ["Mes final", "El período se identifica por su último mes: el bimestre 04 (julio-agosto) es el mes 8. Bimestral: 2, 4, 6, 8, 10 y 12. Mensual: del 1 al 12."],
-    ["Fecha", "Posterior al cierre del período y a no más de un año. Una fila sin fecha se omite: no borra la que ya estuviera cargada."],
-    ["Validación", "No se carga nada si alguna fila tiene errores: municipio que no es del cliente o que está desactivado, año distinto del elegido, mes final que no corresponde a la periodicidad o fecha inválida."],
-    ["Cliente y año", "Las dos primeras filas de esta hoja dicen de qué cliente y año es la plantilla: si se sube con otro cliente elegido, la carga se rechaza."],
+    ["Uso", "Una fila por municipio, periodicidad y período: el año y el mes en que vence y, en cada columna del 1 al 0, el día de vencimiento para los NIT que terminan en ese dígito (sin el de verificación). Sube el archivo en «Cargar vencimientos»."],
+    ["Por partes", "Un archivo puede traer uno o varios municipios, de cualquier año. Cada fila crea o reemplaza el calendario de ese municipio, periodicidad y período; lo que no viene en el archivo se queda como está. Una fila sin días se omite."],
+    ["Filas que trae", "Los calendarios ya cargados del año y, en blanco, los períodos que usan los clientes y todavía no tienen calendario."],
+    ["Municipio y departamento", "Como están en el catálogo de Municipios ICA (lista en la hoja Listas): las tildes, las mayúsculas y la puntuación no cuentan. Un municipio que no está en el catálogo se agrega primero en la pestaña Municipios."],
+    ["Periodicidad", "Mensual o Bimestral. Un municipio puede tener las dos tablas: van en filas distintas. Si se deja vacía, se toma del período («Bimestre 04 · …» es bimestral; «Mes 08 · …», mensual)."],
+    ["Período", "De la lista: «Bimestre 01 · Enero-Febrero» a «Bimestre 06 · Noviembre-Diciembre» o «Mes 01 · Enero» a «Mes 12 · Diciembre»."],
+    ["Año y mes de vencimiento", "El mes en que vence el período. Si el año queda vacío, se toma el del reporte cuando el mes va después del período y, si no, el siguiente (el bimestre 06 de 2026 vence en enero de 2027)."],
+    ["Días del 1 al 0", "Los 10 son obligatorios en una fila con días: si todos vencen el mismo día, escríbelo en las 10 casillas. Si un dígito vence en otro mes, escribe en su casilla la fecha completa (DD/MM/AAAA)."],
+    ["Validación", "No se carga nada si alguna fila tiene errores: municipio que no está en el catálogo o está inactivo, período que no corresponde a la periodicidad, días que faltan, un día que no existe en el mes o una fecha que no es posterior al cierre del período o que está a más de un año."],
   ]);
 
-  encabezadoPlantillaIca(ws, HEADERS_PLANTILLA_VENCIMIENTOS_ICA);
-  const fechas = new Map(datos.existentes.map((e) => [`${e.municipioId}|${e.mesFinal}`, e.fecha]));
-  const municipios = datos.municipios
-    .filter((m) => m.activo)
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es") || a.departamento.localeCompare(b.departamento, "es"));
+  // Filas: lo cargado y lo que falta, por municipio, periodicidad y período.
+  type Fila = { nombre: string; departamento: string; periodicidad: PeriodicidadIca; mesFinal: number; cargado?: PeriodoPlantillaIca };
+  const filas: Fila[] = [
+    ...datos.cargados.map((c) => ({ nombre: c.nombre, departamento: c.departamento, periodicidad: c.periodicidad, mesFinal: c.mesFinal, cargado: c })),
+    ...datos.faltantes.map((f) => ({ ...f })),
+  ].sort(
+    (a, b) =>
+      a.nombre.localeCompare(b.nombre, "es") || a.departamento.localeCompare(b.departamento, "es") || a.periodicidad.localeCompare(b.periodicidad, "es") || a.mesFinal - b.mesFinal,
+  );
+  let r = PRIMERA_FILA_DATOS;
+  let grupo = "";
   let par = false;
-  for (const m of municipios) {
-    par = !par;
-    for (const p of periodosDelAnio(m.periodicidad)) {
-      const iso = fechas.get(`${m.municipioId}|${p.mesFinal}`);
-      const row = ws.addRow([m.nombre, m.departamento, datos.anio, p.etiqueta, p.mesFinal, iso ? new Date(`${iso}T00:00:00.000Z`) : null]);
-      for (let col = 1; col <= HEADERS_PLANTILLA_VENCIMIENTOS_ICA.length; col++) {
-        const cell = row.getCell(col);
-        cell.border = BORDE_PLANTILLA_ICA;
-        cell.alignment = { vertical: "middle" };
-        // Cebra por municipio; la fecha, la columna que se diligencia, en blanco.
-        if (col < HEADERS_PLANTILLA_VENCIMIENTOS_ICA.length) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: par ? EXCEL.cebra : EXCEL.fondo } };
+  for (const f of filas) {
+    const clave = `${f.nombre}|${f.departamento}|${f.periodicidad}`;
+    if (clave !== grupo) {
+      grupo = clave;
+      par = !par;
+    }
+    const fechas = f.cargado ? DIGITOS_NIT_ICA.map((d) => f.cargado!.fechas[d]).filter((x): x is string => x != null) : [];
+    const vence = mesVencimientoIca(fechas);
+    const row = ws.getRow(r++);
+    row.values = [f.nombre, f.departamento, f.periodicidad, datos.anio, etiquetaPeriodoCalendarioIca(f.periodicidad, f.mesFinal), vence?.anio ?? null, vence ? nombreMesIca(vence.mes) : null];
+    DIGITOS_NIT_ICA.forEach((d, i) => {
+      const iso = f.cargado?.fechas[d];
+      const cell = row.getCell(COLUMNA_PRIMER_DIGITO + i);
+      if (!iso || !vence) return;
+      // En el mes de vencimiento, el día; en otro mes, la fecha completa.
+      if (Number(iso.slice(0, 4)) === vence.anio && Number(iso.slice(5, 7)) === vence.mes) cell.value = Number(iso.slice(8, 10));
+      else {
+        cell.value = new Date(`${iso}T00:00:00.000Z`);
+        cell.numFmt = "dd/mm/yyyy";
       }
-      row.getCell(6).numFmt = "dd/mm/yyyy";
+    });
+    for (let col = 1; col <= ultimaColumna; col++) {
+      const cell = row.getCell(col);
+      cell.border = BORDE_PLANTILLA_ICA;
+      cell.alignment = { vertical: "middle", horizontal: col >= COLUMNA_PRIMER_DIGITO ? "center" : undefined };
+      // Cebra por municipio y periodicidad; los días, lo que se diligencia, en blanco.
+      if (col < COLUMNA_PRIMER_DIGITO) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: par ? EXCEL.cebra : EXCEL.fondo } };
     }
   }
-  ws.autoFilter = { from: "A1", to: "F1" };
-  [30, 34, 8, 34, 11, 22].forEach((w, i) => {
+
+  validacionLista(ws, 1, `${HOJA_LISTAS}!$E$2:$E$${Math.max(catalogo.length, 1) + 1}`, "Municipio", "Como está en el catálogo de Municipios ICA.", false);
+  validacionLista(ws, 2, `${HOJA_LISTAS}!$D$2:$D$${DEPARTAMENTOS.length + 1}`, "Departamento", "Uno de los 32 departamentos o Bogotá, D. C.", false);
+  validacionLista(ws, 3, `${HOJA_LISTAS}!$A$2:$A$${PERIODICIDADES_ICA.length + 1}`, "Periodicidad", "Mensual o Bimestral.", true);
+  validacionLista(ws, 5, `${HOJA_LISTAS}!$B$2:$B$${periodos.length + 1}`, "Período", "Un bimestre o un mes del año del reporte.", false);
+  validacionLista(ws, 7, `${HOJA_LISTAS}!$C$2:$C$${MESES_ICA.length + 1}`, "Mes de vencimiento", "El mes en que vence el período.", false);
+  ws.autoFilter = { from: { row: FILA_ENCABEZADOS, column: 1 }, to: { row: FILA_ENCABEZADOS, column: ultimaColumna } };
+  [24, 24, 13, 9, 32, 11, 14, ...DIGITOS_NIT_ICA.map(() => 6)].forEach((w, i) => {
     ws.getColumn(i + 1).width = w;
   });
 
@@ -189,70 +314,62 @@ export async function crearPlantillaVencimientosIca(datos: DatosPlantillaVencimi
 // Lectura y validación
 // ---------------------------------------------------------------------------------------------
 
-export type FilaVencimientoIca = {
+/** Un municipio del catálogo, para ubicar las filas. */
+export type MunicipioCalendarioIca = { id: number; nombre: string; departamento: string; llave: string; activo: boolean };
+
+/** Un período leído del archivo, listo para guardar. */
+export type FilaCalendarioIca = PeriodoCalendarioIca & {
   fila: number;
-  municipioId: number;
   /** «Itagüí · Antioquia». */
   municipio: string;
-  mesFinal: number;
-  /** AAAA-MM-DD. */
-  fecha: string;
 };
 
 export type ParseVencimientosIca = {
-  filas: FilaVencimientoIca[];
+  filas: FilaCalendarioIca[];
   errores: ErrorImport[];
   avisos: string[];
-  /** Filas sin fecha: se omiten. */
+  /** Filas sin días: se omiten. */
   sinFecha: number;
 };
 
-type Columna = "municipio" | "departamento" | "anio" | "periodo" | "mes" | "fecha";
+type Columna = "municipio" | "departamento" | "periodicidad" | "anio" | "periodo" | "anioVencimiento" | "mesVencimiento";
 const ETIQUETA_COLUMNA: Record<Columna, string> = {
   municipio: "Municipio",
   departamento: "Departamento",
-  anio: "Año",
+  periodicidad: "Periodicidad",
+  anio: "Año reporte",
   periodo: "Período",
-  mes: "Mes final",
-  fecha: "Fecha de vencimiento",
+  anioVencimiento: "Año vencimiento",
+  mesVencimiento: "Mes de vencimiento",
 };
 
-function ubicarColumnas(ws: ExcelJS.Worksheet): Partial<Record<Columna, number>> {
-  const cols: Partial<Record<Columna, number>> = {};
-  ws.getRow(1).eachCell((cell, c) => {
-    const h = normalizar(celdaTexto(cell.value));
-    if (!h) return;
-    if (!cols.fecha && (h.includes("fecha") || h.includes("vencimiento"))) cols.fecha = c;
-    else if (!cols.departamento && h.includes("departamento")) cols.departamento = c;
-    else if (!cols.municipio && (h.includes("municipio") || h.includes("ciudad") || h.includes("distrito"))) cols.municipio = c;
-    else if (!cols.anio && (h === "ano" || h === "anio" || h.startsWith("ano ") || h.startsWith("anio "))) cols.anio = c;
-    else if (!cols.mes && h.startsWith("mes")) cols.mes = c;
-    else if (!cols.periodo && h.startsWith("periodo")) cols.periodo = c;
-  });
-  return cols;
-}
-
-/** ¿La celda «Cliente» de la plantilla nombra al cliente elegido? (sin la celda no se puede saber: sí). */
-function plantillaEsDelCliente(texto: string, cliente: ClientePlantillaIca): boolean {
-  const valor = valorClientePlantilla(texto);
-  if (!valor) return true;
-  const nit = claveNit(valor);
-  if (nit && nit === claveNit(cliente.nit)) return true;
-  const clave = normalizar(valor);
-  return clave === normalizar(cliente.code) || clave === normalizar(cliente.name);
-}
-
-function leerInstrucciones(wb: ExcelJS.Workbook): { cliente: string | null; anio: number | null } {
-  const ws = wb.getWorksheet(HOJA_INSTRUCCIONES);
-  let cliente: string | null = null;
-  let anio: number | null = null;
-  ws?.eachRow((row) => {
-    const rotulo = normalizar(celdaTexto(row.getCell(1).value));
-    const valor = celdaTexto(row.getCell(2).value);
-    if (rotulo === "cliente" && cliente == null) cliente = valor;
-    if ((rotulo === "ano" || rotulo === "anio") && anio == null && /^\d{4}$/.test(valor)) anio = Number(valor);
-  });
-  return { cliente, anio };
+/** La fila de los encabezados: la primera de las 10 primeras que tiene «Municipio». */
+function ubicarEncabezados(ws: ExcelJS.Worksheet): { fila: number; cols: Partial<Record<Columna, number>>; digitos: Map<number, number> } | null {
+  for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
+    const fila = ws.getRow(r);
+    const textos: { c: number; h: string; crudo: ExcelJS.CellValue }[] = [];
+    fila.eachCell((cell, c) => textos.push({ c, h: normalizar(celdaTexto(cell.value)), crudo: cell.value }));
+    if (!textos.some((t) => t.h.startsWith("municipio") || t.h === "ciudad")) continue;
+    const cols: Partial<Record<Columna, number>> = {};
+    const digitos = new Map<number, number>();
+    for (const { c, h } of textos) {
+      if (/^\d$/.test(h)) {
+        if (!digitos.has(Number(h))) digitos.set(Number(h), c);
+        continue;
+      }
+      const esAnio = h === "ano" || h === "anio" || h.startsWith("ano ") || h.startsWith("anio ");
+      const deVencimiento = h.includes("venc");
+      if (!cols.municipio && (h.startsWith("municipio") || h === "ciudad" || h.startsWith("distrito"))) cols.municipio = c;
+      else if (!cols.departamento && h.includes("departamento")) cols.departamento = c;
+      else if (!cols.periodicidad && h.startsWith("periodicidad")) cols.periodicidad = c;
+      else if (!cols.anioVencimiento && esAnio && deVencimiento) cols.anioVencimiento = c;
+      else if (!cols.anio && esAnio) cols.anio = c;
+      else if (!cols.mesVencimiento && h.startsWith("mes") && deVencimiento) cols.mesVencimiento = c;
+      else if (!cols.periodo && h.startsWith("periodo")) cols.periodo = c;
+    }
+    return { fila: r, cols, digitos };
+  }
+  return null;
 }
 
 const ARCHIVO_ILEGIBLE: ErrorImport = {
@@ -261,116 +378,157 @@ const ARCHIVO_ILEGIBLE: ErrorImport = {
   mensaje: "No se pudo leer el archivo. Asegúrate de subir un .xlsx válido (vuelve a guardarlo desde Excel si es necesario).",
 };
 
+/** «3, 7 y 0». */
+function enumerar(valores: readonly (string | number)[]): string {
+  const t = valores.map(String);
+  return t.length > 1 ? `${t.slice(0, -1).join(", ")} y ${t.at(-1)}` : (t[0] ?? "");
+}
+
 /**
- * Lee la plantilla y valida cada fila contra el cliente y el año elegidos: el municipio debe ser un
- * municipio activo del cliente, el año el elegido, el mes final uno de su periodicidad y la fecha
- * válida y posterior al cierre del período. Las filas sin fecha se omiten.
+ * Lee la plantilla y valida cada fila contra el catálogo: municipio activo, periodicidad, año,
+ * período de esa periodicidad, mes de vencimiento y los 10 días, cada fecha posterior al cierre del
+ * período y a no más de un año. Las filas sin días se omiten.
  */
-export async function parseVencimientosIcaWorkbook(
-  data: ArrayBuffer | Buffer,
-  contexto: { anio: number; cliente: ClientePlantillaIca; municipios: readonly MunicipioDelClienteIca[] },
-): Promise<ParseVencimientosIca> {
+export async function parseVencimientosIcaWorkbook(data: ArrayBuffer | Buffer, contexto: { catalogo: readonly MunicipioCalendarioIca[] }): Promise<ParseVencimientosIca> {
   const vacio = (error: ErrorImport): ParseVencimientosIca => ({ filas: [], errores: [error], avisos: [], sinFecha: 0 });
   const wb = await cargarWorkbook(data);
   if (!wb) return vacio(ARCHIVO_ILEGIBLE);
   const ws = wb.getWorksheet(HOJA_VENCIMIENTOS_ICA);
   if (!ws) return vacio({ hoja: HOJA_VENCIMIENTOS_ICA, fila: 0, mensaje: `No se encontró la hoja «${HOJA_VENCIMIENTOS_ICA}». Usa la plantilla descargada.` });
 
-  const instrucciones = leerInstrucciones(wb);
-  if (instrucciones.cliente && !plantillaEsDelCliente(instrucciones.cliente, contexto.cliente)) {
-    return vacio({
-      hoja: HOJA_INSTRUCCIONES,
-      fila: 1,
-      mensaje: `La plantilla es de «${instrucciones.cliente}», no de «${opcionClientePlantilla(contexto.cliente)}», el cliente elegido. Descarga la plantilla del cliente elegido o elige el otro cliente.`,
-    });
-  }
-
-  const cols = ubicarColumnas(ws);
-  const faltan: Columna[] = [];
-  if (!cols.municipio) faltan.push("municipio");
-  if (!cols.mes && !cols.periodo) faltan.push("mes");
-  if (!cols.fecha) faltan.push("fecha");
+  const encabezados = ubicarEncabezados(ws);
+  if (!encabezados) return vacio({ hoja: HOJA_VENCIMIENTOS_ICA, fila: 1, mensaje: "No se encontró la fila de encabezados (con «Municipio»). Usa la plantilla descargada." });
+  const { cols, digitos } = encabezados;
+  const faltan: string[] = [];
+  for (const k of ["municipio", "anio", "periodo", "mesVencimiento"] as const) if (!cols[k]) faltan.push(ETIQUETA_COLUMNA[k]);
+  const sinDigito = DIGITOS_NIT_ICA.filter((d) => !digitos.has(d));
+  if (sinDigito.length > 0) faltan.push(sinDigito.length === 1 ? `la del dígito ${sinDigito[0]}` : `las de los dígitos ${enumerar(sinDigito)}`);
   if (faltan.length > 0) {
-    return vacio({ hoja: HOJA_VENCIMIENTOS_ICA, fila: 1, mensaje: `Encabezados incompletos: faltan columnas (${faltan.map((k) => ETIQUETA_COLUMNA[k]).join(", ")}).` });
+    return vacio({ hoja: HOJA_VENCIMIENTOS_ICA, fila: encabezados.fila, mensaje: `Encabezados incompletos: faltan columnas (${faltan.join(", ")}).` });
   }
 
-  const porLlave = new Map(contexto.municipios.map((m) => [m.llave, m]));
-  const porNombre = new Map<string, MunicipioDelClienteIca[]>();
-  for (const m of contexto.municipios) {
+  const porLlave = new Map(contexto.catalogo.map((m) => [m.llave, m]));
+  const porNombre = new Map<string, MunicipioCalendarioIca[]>();
+  for (const m of contexto.catalogo) {
     const clave = normalizarTextoMunicipio(m.nombre);
     porNombre.set(clave, [...(porNombre.get(clave) ?? []), m]);
   }
 
   const val = (row: ExcelJS.Row, c?: number) => (c ? celdaTexto(row.getCell(c).value) : "");
   const salida: ParseVencimientosIca = { filas: [], errores: [], avisos: [], sinFecha: 0 };
-  const vistas = new Map<string, FilaVencimientoIca>();
-  for (let r = 2; r <= ws.rowCount; r++) {
+  const vistas = new Map<string, FilaCalendarioIca>();
+  for (let r = encabezados.fila + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const municipioTexto = limpiarNombreMunicipio(val(row, cols.municipio));
     const deptoTexto = val(row, cols.departamento).trim();
+    const periodicidadTexto = val(row, cols.periodicidad).trim();
     const anioTexto = val(row, cols.anio).trim();
     const periodoTexto = val(row, cols.periodo).trim();
-    const mesTexto = val(row, cols.mes).trim();
-    const fecha = fechaDeCelda(row.getCell(cols.fecha!).value);
-    if (!municipioTexto && !deptoTexto && !anioTexto && !periodoTexto && !mesTexto && "vacia" in fecha) continue; // fila vacía
-    if ("vacia" in fecha) {
+    const anioVencTexto = val(row, cols.anioVencimiento).trim();
+    const mesVencTexto = val(row, cols.mesVencimiento).trim();
+    const casillas = DIGITOS_NIT_ICA.map((d) => ({ digito: d, valor: diaODeCelda(row.getCell(digitos.get(d)!).value) }));
+    const sinDias = casillas.every((c) => "vacia" in c.valor);
+    if (sinDias && !municipioTexto && !deptoTexto && !periodicidadTexto && !anioTexto && !periodoTexto && !anioVencTexto && !mesVencTexto) continue; // fila vacía
+    if (sinDias) {
       salida.sinFecha++;
       continue;
     }
 
     const errs: string[] = [];
-    // El municipio: por nombre y departamento; sin departamento, por el nombre si el cliente tiene uno solo así.
-    let municipio: MunicipioDelClienteIca | undefined;
+    // El municipio: por nombre y departamento; sin departamento, por el nombre si hay uno solo así.
+    let municipio: MunicipioCalendarioIca | undefined;
     if (!municipioTexto) errs.push("Falta el municipio.");
     else if (deptoTexto) {
       const depto = departamentoCanonico(deptoTexto);
       if (!depto) errs.push(`«${deptoTexto}» no es un departamento de Colombia.`);
       else {
         municipio = porLlave.get(llaveMunicipio(municipioTexto, depto.nombre));
-        if (!municipio) errs.push(`«${municipioTexto} · ${depto.nombre}» no está entre los municipios del cliente: agrégalo en la pestaña Por cliente.`);
+        if (!municipio) errs.push(`«${municipioTexto} · ${depto.nombre}» no está en el catálogo de Municipios ICA: agrégalo en la pestaña Municipios.`);
       }
     } else {
       const candidatos = porNombre.get(normalizarTextoMunicipio(municipioTexto)) ?? [];
       if (candidatos.length === 1) municipio = candidatos[0];
-      else if (candidatos.length > 1) errs.push(`El cliente tiene varios municipios llamados «${municipioTexto}»: escribe el departamento.`);
-      else errs.push(`«${municipioTexto}» no está entre los municipios del cliente: agrégalo en la pestaña Por cliente.`);
+      else if (candidatos.length > 1) errs.push(`Hay varios municipios llamados «${municipioTexto}» en el catálogo: escribe el departamento.`);
+      else errs.push(`«${municipioTexto}» no está en el catálogo de Municipios ICA: agrégalo en la pestaña Municipios.`);
     }
     if (municipio && !municipio.activo) {
-      errs.push(`«${nombreCompletoMunicipio({ nombre: municipio.nombre, departamento: municipio.departamento })}» está desactivado para este cliente: actívalo en la pestaña Por cliente.`);
+      errs.push(`«${nombreCompletoMunicipio({ nombre: municipio.nombre, departamento: municipio.departamento })}» está inactivo en el catálogo: reactívalo en la pestaña Municipios.`);
     }
 
-    // Vacío vale por el año elegido. Con otro año, la fecha no se compara contra el período.
-    const esAnio = /^\d{4}(\.0+)?$/.test(anioTexto);
-    const anioOk = !anioTexto || (esAnio && Number(anioTexto) === contexto.anio);
-    if (anioTexto && !esAnio) errs.push(`«${anioTexto}» no es un año.`);
-    else if (!anioOk) errs.push(`El año ${Number(anioTexto)} no es el elegido (${contexto.anio}): carga cada año por separado.`);
+    // La periodicidad: la escrita o la que dice el período; si las dos y no coinciden, error.
+    const escrita = periodicidadTexto ? normalizarPeriodicidadIca(periodicidadTexto) : null;
+    const delPeriodo = periodicidadDelPeriodoIca(periodoTexto);
+    let periodicidad: PeriodicidadIca | null = null;
+    if (periodicidadTexto && !escrita) errs.push(`«${periodicidadTexto}» no es una periodicidad: Mensual o Bimestral.`);
+    else if (escrita && delPeriodo && escrita !== delPeriodo) errs.push(`El período «${periodoTexto}» es ${delPeriodo.toLowerCase()}, pero la periodicidad dice ${escrita}.`);
+    else periodicidad = escrita ?? delPeriodo;
+    if (!periodicidadTexto && !periodicidad) errs.push("Falta la periodicidad (Mensual o Bimestral).");
 
-    const mesFinal = mesTexto ? mesFinalDesdeTexto(mesTexto) : mesFinalDesdeTexto(periodoTexto);
-    if (!mesTexto && !periodoTexto) errs.push("Falta el mes final del período.");
-    else if (mesFinal == null) errs.push(`«${mesTexto || periodoTexto}» no es un mes final válido (del 1 al 12).`);
-    else if (municipio && !esMesFinalValido(municipio.periodicidad, mesFinal)) {
-      errs.push(`${municipio.nombre} declara ${municipio.periodicidad.toLowerCase()}: el mes final es ${mesesFinalesEnPalabras(municipio.periodicidad)}, no el ${mesFinal}.`);
+    const anio = /^\d{4}(\.0+)?$/.test(anioTexto) ? Number(anioTexto) : null;
+    if (!anioTexto) errs.push("Falta el año del reporte.");
+    else if (anio == null) errs.push(`«${anioTexto}» no es un año.`);
+
+    const mesFinal = mesFinalDesdeTexto(periodoTexto);
+    if (!periodoTexto) errs.push("Falta el período.");
+    else if (mesFinal == null) errs.push(`«${periodoTexto}» no es un período válido: elígelo de la lista.`);
+    else if (periodicidad && !esMesFinalValido(periodicidad, mesFinal)) {
+      errs.push(`«${periodoTexto}» no es un período ${periodicidad.toLowerCase()}: los de esa periodicidad terminan en ${mesesFinalesEnPalabras(periodicidad)}.`);
     }
 
-    if ("invalida" in fecha) errs.push(`«${fecha.invalida}» no es una fecha válida (DD/MM/AAAA).`);
-    else if (mesFinal != null && anioOk) {
-      const problema = problemaFechaVencimiento(fecha.iso, contexto.anio, mesFinal);
-      if (problema) errs.push(problema);
+    // El mes (y el año) de vencimiento: los necesitan las casillas que traen solo el día.
+    const conDia = casillas.some((c) => "dia" in c.valor);
+    const mesVencimiento = mesVencTexto ? mesFinalDesdeTexto(mesVencTexto) : null;
+    if (mesVencTexto && mesVencimiento == null) errs.push(`«${mesVencTexto}» no es un mes.`);
+    else if (!mesVencTexto && conDia) errs.push("Falta el mes de vencimiento.");
+    let anioVencimiento: number | null = null;
+    if (anioVencTexto) {
+      if (/^\d{4}(\.0+)?$/.test(anioVencTexto)) anioVencimiento = Number(anioVencTexto);
+      else errs.push(`«${anioVencTexto}» no es un año de vencimiento.`);
+    } else if (anio != null && mesFinal != null && mesVencimiento != null) anioVencimiento = anioVencimientoPorDefecto(anio, mesFinal, mesVencimiento);
+
+    // Las casillas de los dígitos: los 10, cada una con un día del mes o una fecha.
+    const fechas: Record<number, string> = {};
+    const vacias = casillas.filter((c) => "vacia" in c.valor).map((c) => c.digito);
+    if (vacias.length > 0) {
+      errs.push(
+        `Faltan los días de ${vacias.length === 1 ? `el dígito ${vacias[0]}` : `los dígitos ${enumerar(vacias)}`}: un calendario trae los 10 (si todos vencen el mismo día, escríbelo en las 10 casillas).`,
+      );
+    }
+    const problemas: string[] = [];
+    for (const { digito, valor } of casillas) {
+      if ("invalida" in valor) problemas.push(`dígito ${digito}: «${valor.invalida}» no es un día (1 a 31) ni una fecha (DD/MM/AAAA)`);
+      else if ("dia" in valor) {
+        if (mesVencimiento == null || anioVencimiento == null) continue; // ya se dijo qué falta
+        const iso = isoValido(anioVencimiento, mesVencimiento, valor.dia);
+        if (!iso) problemas.push(`dígito ${digito}: el día ${valor.dia} no existe en ${nombreMesIca(mesVencimiento).toLowerCase()} de ${anioVencimiento}`);
+        else fechas[digito] = iso;
+      } else if ("iso" in valor) fechas[digito] = valor.iso;
+    }
+    if (problemas.length > 0) errs.push(`${problemas.slice(0, 3).join("; ")}${problemas.length > 3 ? ` y ${problemas.length - 3} más` : ""}.`.replace(/^./, (c) => c.toUpperCase()));
+    if (anio != null && mesFinal != null && problemas.length === 0) {
+      // Una sola vez por fila: la primera fecha que no sirve y a cuántos dígitos más les pasa lo mismo.
+      const malos = DIGITOS_NIT_ICA.filter((d) => fechas[d] != null && problemaFechaVencimiento(fechas[d]!, anio, mesFinal) != null);
+      if (malos.length > 0) {
+        const primero = problemaFechaVencimiento(fechas[malos[0]!]!, anio, mesFinal)!;
+        const otros = malos.slice(1);
+        errs.push(`Dígito ${malos[0]}: ${primero}${otros.length > 0 ? ` Lo mismo pasa con ${otros.length === 1 ? "el dígito" : "los dígitos"} ${enumerar(otros)}.` : ""}`);
+      }
     }
 
-    if (errs.length > 0 || !municipio || mesFinal == null || !("iso" in fecha)) {
-      salida.errores.push({ hoja: HOJA_VENCIMIENTOS_ICA, fila: r, mensaje: errs.join(" ") });
+    if (errs.length > 0 || !municipio || !periodicidad || anio == null || mesFinal == null || Object.keys(fechas).length !== DIGITOS_NIT_ICA.length) {
+      salida.errores.push({ hoja: HOJA_VENCIMIENTOS_ICA, fila: r, mensaje: errs.join(" ") || "La fila está incompleta." });
       continue;
     }
 
-    const clave = `${municipio.municipioId}|${mesFinal}`;
+    const fila: FilaCalendarioIca = { fila: r, municipioId: municipio.id, municipio: nombreCompletoMunicipio({ nombre: municipio.nombre, departamento: municipio.departamento }), periodicidad, anio, mesFinal, fechas };
+    const clave = llavePeriodoCalendarioIca(fila);
     const previa = vistas.get(clave);
+    const nombre = `${fila.municipio}, ${periodicidad.toLowerCase()}, ${etiquetaPeriodoCalendarioIca(periodicidad, mesFinal)} de ${anio}`;
     if (previa) {
-      if (previa.fecha === fecha.iso) salida.avisos.push(`La fila ${r} repite la fila ${previa.fila} (${previa.municipio}, mes ${mesFinal}): se toma una vez.`);
-      else salida.errores.push({ hoja: HOJA_VENCIMIENTOS_ICA, fila: r, mensaje: `${previa.municipio}, mes final ${mesFinal}, ya viene en la fila ${previa.fila} con otra fecha (${fechaIsoATexto(previa.fecha)}).` });
+      if (mismasFechasIca(previa.fechas, fechas)) salida.avisos.push(`La fila ${r} repite la fila ${previa.fila} (${nombre}): se toma una vez.`);
+      else salida.errores.push({ hoja: HOJA_VENCIMIENTOS_ICA, fila: r, mensaje: `${nombre} ya viene en la fila ${previa.fila} con otras fechas.` });
       continue;
     }
-    const fila: FilaVencimientoIca = { fila: r, municipioId: municipio.municipioId, municipio: nombreCompletoMunicipio(municipio), mesFinal, fecha: fecha.iso };
     vistas.set(clave, fila);
     salida.filas.push(fila);
   }
@@ -383,5 +541,6 @@ export type ImportVencimientosIcaState = {
   message?: string;
   errores?: ErrorImport[];
   avisos?: string[];
+  /** Por período (cada uno con sus 10 dígitos). */
   resumen?: { creados: number; actualizados: number; sinCambios: number; sinFecha: number };
 };

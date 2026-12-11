@@ -76,7 +76,7 @@ export type CabeceraRevisionIca = {
   tipoSancionMarcado: DeclaracionLeidaIca["tipoSancionMarcado"];
   /** Campo 10. */
   fechaPresentacion: FechaLeidaIca | null;
-  /** Referencia del campo 9 (manda el Excel de vencimientos). */
+  /** Referencia del campo 9 (manda el calendario de vencimientos del municipio). */
   fechaLimite: FechaLeidaIca | null;
   /** Campo 11: lo escribe el usuario (AAAA-MM-DD). */
   fechaPago: string | null;
@@ -324,8 +324,8 @@ export type OtraDeclaracionIca = {
 };
 
 /** El contexto de los controles en «Revisar»: lo que depende del período se resuelve con el estado. */
-export type ContextoRevisionIca = Omit<ContextoControlesIca, "ausentes" | "vencimientoExcel" | "otrasDelPeriodo"> & {
-  /** Vencimientos del Excel del cliente para el municipio y el año: mes final → AAAA-MM-DD. */
+export type ContextoRevisionIca = Omit<ContextoControlesIca, "ausentes" | "vencimientoCalendario" | "otrasDelPeriodo"> & {
+  /** Vencimientos del calendario del municipio en el año, con la periodicidad elegida y el último dígito del NIT del cliente: mes final → AAAA-MM-DD. */
   vencimientos: Record<number, string>;
   /** Las demás declaraciones no descartadas del cliente, el municipio y el año. */
   otras: readonly OtraDeclaracionIca[];
@@ -379,7 +379,7 @@ export function controlesRevisionIca(estado: EstadoRevisionIca, ctx: ContextoRev
   const r = controlesDeclaracionIca(declaracionDeEstadoIca(estado), periodo, {
     ...base,
     ausentes: estado.ausentes,
-    vencimientoExcel: c.mesFinal == null ? undefined : (vencimientos[c.mesFinal] ?? null),
+    vencimientoCalendario: c.mesFinal == null ? undefined : (vencimientos[c.mesFinal] ?? null),
     otrasDelPeriodo: delPeriodo,
   });
   // Ya confirmada otra del mismo período: al confirmar se pregunta si es corrección u otro establecimiento.
@@ -764,9 +764,9 @@ export type CampoResumenIca = {
 
 /**
  * Los 14 campos con su valor y su estado: encontrado, falta o «No viene en el formulario». El 9 sale
- * del Excel de vencimientos y el 11 lo escribe el usuario: son informativos.
+ * del calendario de vencimientos del municipio y el 11 lo escribe el usuario: son informativos.
  */
-export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoExcel: string | null | undefined): CampoResumenIca[] {
+export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendario: string | null | undefined): CampoResumenIca[] {
   const ausentes = new Set<string>(estado.ausentes);
   const propuestos = new Set<string>(estado.ausentesPropuestos);
   const valores = materializarCamposIca({ ...estado, ausentes: [] });
@@ -774,7 +774,7 @@ export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoExcel: st
     const clave = def.clave as ClaveCampoIca;
     const filas = estado.renglones.filter((r) => r.campo === clave);
     const comun = { clave, numero: def.numero, nombre: def.nombre, renglones: filas.map((r) => (r.digitado ? "escrito a mano" : (r.renglon ?? r.rotulo))), origenes: filas.map((r) => r.origenCampo) };
-    if (clave === "fecha_vencimiento") return { ...comun, estado: "informativo" as const, valor: vencimientoExcel ?? null };
+    if (clave === "fecha_vencimiento") return { ...comun, estado: "informativo" as const, valor: vencimientoCalendario ?? null };
     if (clave === "fecha_pago") return { ...comun, estado: "informativo" as const, valor: estado.cabecera.fechaPago };
     if (clave === "fecha_presentacion" || clave === "radicado") {
       const valor = clave === "radicado" ? estado.cabecera.numero : (estado.cabecera.fechaPresentacion?.iso ?? null);

@@ -181,7 +181,7 @@ export default function PestanaMunicipios({ catalogo, puedeConfigurar }: { catal
                           type="button"
                           onClick={() => setEliminando(m)}
                           disabled={enUso}
-                          title={enUso ? "Se usa en clientes o vencimientos: inactívalo en vez de eliminarlo" : "Eliminar del catálogo"}
+                          title={enUso ? "Se usa en clientes o en el calendario de vencimientos: inactívalo en vez de eliminarlo" : "Eliminar del catálogo"}
                           aria-label={`Eliminar ${nombreCompletoMunicipio(m)}`}
                           className={`${CLASE_BOTON_FILA} border-ink-200 bg-white text-ink-600 hover:border-err-300 hover:bg-err-50 hover:text-err-700 disabled:hover:border-ink-200 disabled:hover:bg-white disabled:hover:text-ink-600`}
                         >
@@ -218,7 +218,7 @@ export default function PestanaMunicipios({ catalogo, puedeConfigurar }: { catal
           }
         >
           <p className="text-[12.5px] leading-relaxed text-ink-600">
-            Se elimina <span className="font-semibold text-ink-800">{nombreCompletoMunicipio(eliminando)}</span> del catálogo. Ningún cliente ni vencimiento lo usa. No se puede deshacer:
+            Se elimina <span className="font-semibold text-ink-800">{nombreCompletoMunicipio(eliminando)}</span> del catálogo. Ningún cliente lo usa y no tiene calendario de vencimientos. No se puede deshacer:
             para volver a tenerlo hay que agregarlo de nuevo.
           </p>
         </Modal>

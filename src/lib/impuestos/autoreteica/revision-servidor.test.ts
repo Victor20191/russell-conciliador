@@ -116,7 +116,13 @@ const db = {
     { cargueId: 5, municipioId: VILLAVICENCIO.id, periodicidad: "Bimestral" },
   ]),
   clienteMunicipioIca: tabla([{ clienteId: CLIENTE, municipioId: NEIVA.id, periodicidad: "Mensual" }]),
-  vencimientoIca: tabla([{ clienteId: CLIENTE, municipioId: NEIVA.id, anio: 2026, mesFinal: 2, fecha: new Date(Date.UTC(2026, 2, 20)) }]),
+  // El calendario de Neiva: el NIT ficticio termina en 6. La otra fila de otro dígito y la de la tabla
+  // bimestral no son del cliente (declara mensual en Neiva).
+  vencimientoMunicipioIca: tabla([
+    { municipioId: NEIVA.id, periodicidad: "Mensual", anio: 2026, mesFinal: 2, digito: 6, fecha: new Date(Date.UTC(2026, 2, 20)) },
+    { municipioId: NEIVA.id, periodicidad: "Mensual", anio: 2026, mesFinal: 2, digito: 5, fecha: new Date(Date.UTC(2026, 2, 19)) },
+    { municipioId: NEIVA.id, periodicidad: "Bimestral", anio: 2026, mesFinal: 2, digito: 6, fecha: new Date(Date.UTC(2026, 2, 25)) },
+  ]),
 } as never;
 
 const CARGUE: CargueParaRevisarIca = { id: 5, clienteId: CLIENTE, nombreCliente: RAZON_SOCIAL_FICTICIA_ICA, nitCliente: NIT_FICTICIO_ICA, anio: 2026, mesCorte: 12 };
@@ -139,6 +145,17 @@ describe("controlesPorConfirmarIca: la lista del cargue ve lo mismo que «Revisa
     const lista = await controlesPorConfirmarIca(db, CARGUE, [2, 3]);
     expect(lista.get(2)!.map((c) => c.clave)).not.toContain("suma");
     expect(lista.get(3)!.map((c) => c.clave)).not.toContain("suma");
+  });
+
+  it("el vencimiento sale del calendario del municipio: su periodicidad y el último dígito del NIT", async () => {
+    const neiva = await revisionDeDeclaracionIca(db, CARGUE, (await leerDeclaracionIcaGuardada(db, 2))!);
+    expect(neiva.contexto.vencimientos).toEqual({ 2: "2026-03-20" });
+    // Villavicencio no tiene calendario.
+    const villavicencio = await revisionDeDeclaracionIca(db, CARGUE, (await leerDeclaracionIcaGuardada(db, 3))!);
+    expect(villavicencio.contexto.vencimientos).toEqual({});
+    // Sin dígitos en el NIT, ninguno.
+    const sinNit = await revisionDeDeclaracionIca(db, { ...CARGUE, nitCliente: "" }, (await leerDeclaracionIcaGuardada(db, 2))!);
+    expect(sinNit.contexto.vencimientos).toEqual({});
   });
 
   it("sin declaraciones no consulta nada", async () => {

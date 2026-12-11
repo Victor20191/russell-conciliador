@@ -4,7 +4,8 @@
 //  - Catálogo de municipios (global): agregar, editar, inactivar, reactivar y eliminar el que no se usa.
 //  - Municipios de cada cliente: agregar, editar y activar o desactivar a mano, y la carga masiva
 //    desde Excel en dos pasos (revisar y aplicar).
-//  - Vencimientos por cliente, municipio, año y mes final: carga desde la plantilla del cliente.
+//  - Calendario de vencimientos por municipio, periodicidad, año, período y último dígito del NIT:
+//    carga por partes desde la plantilla (uno o varios municipios por archivo).
 //
 // Todo lo que escribe pide `impuestos:configurar` (Gerente, Socio y administradores) y que el módulo
 // «Impuestos municipales» esté publicado para el rol (`autorizarAutoreteica`). Lo de un cliente
@@ -25,7 +26,6 @@ import {
   EstadoMunicipioIcaSchema,
   MunicipioClienteIcaSchema,
   MunicipioIcaSchema,
-  VencimientosIcaSchema,
   type ActionState,
 } from "@/lib/definitions";
 import { autorizarAutoreteica } from "@/lib/impuestos/autoreteica/acceso-servidor";
@@ -39,7 +39,8 @@ import {
   problemaCodigoDane,
 } from "@/lib/impuestos/autoreteica/municipios";
 import { ETIQUETA_CLASE_ICA, type GuardarMunicipioIcaState } from "@/lib/impuestos/autoreteica/pantalla";
-import { catalogoParaComparar, municipiosDelClienteIca, vencimientosGuardadosIca } from "@/lib/impuestos/autoreteica/configuracion-servidor";
+import { calendarioIcaGuardado, catalogoParaComparar } from "@/lib/impuestos/autoreteica/configuracion-servidor";
+import { DIGITOS_NIT_ICA, etiquetaPeriodoCalendarioIca, llavePeriodoCalendarioIca, mismasFechasIca } from "@/lib/impuestos/autoreteica/vencimientos";
 import {
   firmaCargaMunicipiosCliente,
   parseMunicipiosClienteWorkbook,
@@ -194,7 +195,8 @@ export async function eliminarMunicipioIca(_prev: ActionState, formData: FormDat
     });
     if (!m) return { ok: false, message: "El municipio ya no existe. Recarga la página." };
     if (m._count.clientes > 0 || m._count.vencimientos > 0) {
-      return { ok: false, message: `«${nombreCompletoMunicipio(m)}» se usa en ${m._count.clientes} cliente(s) y ${m._count.vencimientos} vencimiento(s): inactívalo en vez de eliminarlo.` };
+      const usos = [m._count.clientes > 0 ? `${m._count.clientes} cliente(s)` : null, m._count.vencimientos > 0 ? "el calendario de vencimientos" : null].filter(Boolean).join(" y ");
+      return { ok: false, message: `«${nombreCompletoMunicipio(m)}» se usa en ${usos}: inactívalo en vez de eliminarlo.` };
     }
     await prisma.municipioIca.delete({ where: { id: m.id } });
     const user = await getCurrentUser();
@@ -434,70 +436,70 @@ export async function cargarMunicipiosCliente(_prev: CargaMunicipiosClienteState
 // =============================================================================================
 
 /**
- * Carga los vencimientos de un cliente y un año desde su plantilla: valida cada fila y guarda por
- * (cliente, municipio, año, mes final). Las filas sin fecha se omiten. Todo o nada.
+ * Carga el calendario de vencimientos desde la plantilla: uno o varios municipios, de cualquier año.
+ * Cada fila crea o reemplaza el calendario de su municipio, periodicidad y período (los 10 dígitos);
+ * lo que no viene en el archivo se queda como está. Las filas sin días se omiten. Todo o nada.
  */
 export async function importarVencimientosIca(_prev: ImportVencimientosIcaState, formData: FormData): Promise<ImportVencimientosIcaState> {
   const authz = await autorizarAutoreteica(PERMISO);
   if (!authz.ok) return { ok: false, message: authz.message };
-  const parsed = VencimientosIcaSchema.safeParse({ clienteId: formData.get("clienteId"), anio: formData.get("anio") });
-  if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const { clienteId, anio } = parsed.data;
-  const alcance = await autorizarAutoreteica(PERMISO, { clientId: clienteId });
-  if (!alcance.ok) return { ok: false, message: alcance.message };
   const archivo = archivoDe(formData);
   if (typeof archivo === "string") return { ok: false, message: archivo };
 
   try {
-    const [cliente, municipios] = await Promise.all([
-      prisma.client.findUnique({ where: { id: clienteId }, select: { id: true, name: true, nit: true, code: true } }),
-      municipiosDelClienteIca(clienteId),
-    ]);
-    if (!cliente) return { ok: false, message: "El cliente no existe." };
-    if (!municipios.some((m) => m.activo)) return { ok: false, message: `${cliente.name} no tiene municipios activos: agrégalos en la pestaña Por cliente.` };
-
-    const lectura = await parseVencimientosIcaWorkbook(await archivo.arrayBuffer(), { anio, cliente, municipios });
+    const lectura = await parseVencimientosIcaWorkbook(await archivo.arrayBuffer(), { catalogo: await catalogoParaComparar() });
     const avisos = lectura.avisos.length > 0 ? lectura.avisos : undefined;
     if (lectura.errores.length > 0) {
       return { ok: false, message: `${lectura.errores.length} fila(s) con errores. No se cargó nada.`, errores: lectura.errores, avisos };
     }
-    if (lectura.filas.length === 0) return { ok: false, message: `El archivo no trae fechas para cargar (${lectura.sinFecha} fila(s) sin fecha).`, avisos };
+    if (lectura.filas.length === 0) return { ok: false, message: `El archivo no trae días para cargar (${lectura.sinFecha} fila(s) sin días).`, avisos };
 
-    const guardados = new Map((await vencimientosGuardadosIca(clienteId, anio)).map((g) => [`${g.municipioId}|${g.mesFinal}`, g]));
-    const crear = lectura.filas.filter((f) => !guardados.has(`${f.municipioId}|${f.mesFinal}`));
+    const guardados = new Map(
+      (
+        await calendarioIcaGuardado({ anios: [...new Set(lectura.filas.map((f) => f.anio))], municipioIds: [...new Set(lectura.filas.map((f) => f.municipioId))] })
+      ).map((g) => [llavePeriodoCalendarioIca(g), g]),
+    );
+    const crear = lectura.filas.filter((f) => !guardados.has(llavePeriodoCalendarioIca(f)));
     const actualizar = lectura.filas.filter((f) => {
-      const g = guardados.get(`${f.municipioId}|${f.mesFinal}`);
-      return g != null && g.fecha !== f.fecha;
+      const g = guardados.get(llavePeriodoCalendarioIca(f));
+      return g != null && !mismasFechasIca(g.fechas, f.fechas);
     });
     const resumen = { creados: crear.length, actualizados: actualizar.length, sinCambios: lectura.filas.length - crear.length - actualizar.length, sinFecha: lectura.sinFecha };
-    if (crear.length + actualizar.length === 0) return { ok: true, message: "No hay cambios: las fechas ya estaban cargadas.", resumen, avisos };
+    if (crear.length + actualizar.length === 0) return { ok: true, message: "No hay cambios: esos calendarios ya estaban cargados.", resumen, avisos };
 
     const user = await getCurrentUser();
     const autor = user?.name ?? null;
+    const llaveBd = (f: (typeof lectura.filas)[number]) => ({ municipioId: f.municipioId, periodicidad: f.periodicidad, anio: f.anio, mesFinal: f.mesFinal });
     await prisma.$transaction(async (tx) => {
-      if (crear.length > 0) {
-        await tx.vencimientoIca.createMany({
-          data: crear.map((f) => ({ clienteId, municipioId: f.municipioId, anio, mesFinal: f.mesFinal, fecha: fechaCalendarioPrisma(f.fecha), cargadoPor: autor })),
-        });
-      }
-      for (const f of actualizar) {
-        await tx.vencimientoIca.update({
-          where: { clienteId_municipioId_anio_mesFinal: { clienteId, municipioId: f.municipioId, anio, mesFinal: f.mesFinal } },
-          data: { fecha: fechaCalendarioPrisma(f.fecha), cargadoPor: autor, cargadoEn: new Date() },
-        });
-      }
+      // Reemplazar un período es borrar sus 10 dígitos y escribirlos de nuevo.
+      if (actualizar.length > 0) await tx.vencimientoMunicipioIca.deleteMany({ where: { OR: actualizar.map(llaveBd) } });
+      await tx.vencimientoMunicipioIca.createMany({
+        data: [...crear, ...actualizar].flatMap((f) =>
+          DIGITOS_NIT_ICA.map((digito) => ({ ...llaveBd(f), digito, fecha: fechaCalendarioPrisma(f.fechas[digito]!), cargadoPor: autor })),
+        ),
+      });
     }, OPCIONES_TRANSACCION);
 
-    const cambiadas = actualizar.slice(0, 5).map((f) => `${f.municipio} mes ${f.mesFinal}: ${fechaIsoATexto(guardados.get(`${f.municipioId}|${f.mesFinal}`)!.fecha)} → ${fechaIsoATexto(f.fecha)}`);
+    const nombre = (f: (typeof lectura.filas)[number]) => `${f.municipio}, ${etiquetaPeriodoCalendarioIca(f.periodicidad, f.mesFinal)} de ${f.anio}`;
+    const cambiadas = actualizar.slice(0, 5).map((f) => {
+      const antes = guardados.get(llavePeriodoCalendarioIca(f))!.fechas;
+      const digitos = DIGITOS_NIT_ICA.filter((d) => antes[d] !== f.fechas[d]);
+      const ejemplo = digitos[0]!;
+      return `${nombre(f)}: ${digitos.length} dígito(s), p. ej. el ${ejemplo}: ${antes[ejemplo] ? fechaIsoATexto(antes[ejemplo]!) : "sin fecha"} → ${fechaIsoATexto(f.fechas[ejemplo]!)}`;
+    });
+    const municipios = [...new Set(lectura.filas.map((f) => f.municipio))];
     await logAudit({
       user: user?.name ?? "Sistema",
       action: "IMPORTÓ VENCIMIENTOS ICA",
-      entity: `Municipios ICA · vencimientos ${anio}`,
-      detail: [`${resumen.creados} nuevo(s), ${resumen.actualizados} cambiado(s), ${resumen.sinCambios} sin cambios`, ...cambiadas].join("; "),
-      clientId: clienteId,
+      entity: `Municipios ICA · calendario de vencimientos`,
+      detail: [
+        `${resumen.creados} período(s) nuevo(s), ${resumen.actualizados} cambiado(s), ${resumen.sinCambios} sin cambios`,
+        `Municipios: ${municipios.slice(0, 10).join(", ")}${municipios.length > 10 ? ` y ${municipios.length - 10} más` : ""}`,
+        ...cambiadas,
+      ].join("; "),
     });
     revalidatePath(RUTA);
-    return { ok: true, message: `Vencimientos cargados: ${resumen.creados} nuevo(s) y ${resumen.actualizados} cambiado(s).`, resumen, avisos };
+    return { ok: true, message: `Calendario cargado: ${resumen.creados} período(s) nuevo(s) y ${resumen.actualizados} cambiado(s).`, resumen, avisos };
   } catch (e) {
     if (esCodigoPrisma(e, "P2002")) return { ok: false, message: "Alguien cargó estos vencimientos al mismo tiempo: vuelve a cargar el archivo." };
     return { ok: false, message: mensajeErrorBD("importarVencimientosIca", e) };

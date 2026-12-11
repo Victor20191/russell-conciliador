@@ -2440,7 +2440,7 @@ model MunicipioIca {
   creadoEn       DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   clientes       ClienteMunicipioIca[]
-  vencimientos   VencimientoIca[]
+  vencimientos   VencimientoMunicipioIca[]
   carguesIca     CargueIcaMunicipio[]
   declaraciones  DeclaracionIcaCargada[]
   homologaciones HomologacionCampoIca[]
@@ -2467,20 +2467,24 @@ model ClienteMunicipioIca {
   @@map("cliente_municipio_ica")
 }
 
-/// Fecha de vencimiento por cliente, municipio y período (campo 9). Sale del Excel del cliente.
-model VencimientoIca {
-  id          Int          @id @default(autoincrement()) @map("id")
-  clienteId   Int          @map("cliente_id") // FK suave a clientes
-  municipioId Int          @map("municipio_id") // relación Restrict a municipio_ica
-  municipio   MunicipioIca @relation(fields: [municipioId], references: [id], onDelete: Restrict)
-  anio        Int          @map("anio")
-  mesFinal    Int          @map("mes_final") // D5: bimestre 4 → 8
-  fecha       DateTime     @map("fecha") @db.Date
-  cargadoPor  String?      @map("cargado_por")
-  cargadoEn   DateTime     @default(now()) @map("cargado_en") @db.Timestamptz(3)
+/// Calendario de vencimientos de ICA de un municipio (campo 9): la fecha de cada período según la
+/// periodicidad y el último dígito del NIT, sin el de verificación. Es del municipio: cada cliente
+/// toma la de su periodicidad y su dígito. Un período se carga con sus 10 dígitos.
+model VencimientoMunicipioIca {
+  id           Int          @id @default(autoincrement()) @map("id")
+  municipioId  Int          @map("municipio_id") // relación Restrict a municipio_ica
+  municipio    MunicipioIca @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  periodicidad String       @map("periodicidad") // Mensual | Bimestral: un municipio puede tener las dos tablas
+  anio         Int          @map("anio") // año gravable del período
+  mesFinal     Int          @map("mes_final") // D5: bimestre 4 → 8
+  digito       Int          @map("digito") // último dígito del NIT, de 0 a 9
+  fecha        DateTime     @map("fecha") @db.Date
+  cargadoPor   String?      @map("cargado_por")
+  cargadoEn    DateTime     @default(now()) @map("cargado_en") @db.Timestamptz(3)
 
-  @@unique([clienteId, municipioId, anio, mesFinal])
-  @@map("vencimiento_ica")
+  @@unique([municipioId, periodicidad, anio, mesFinal, digito])
+  @@index([anio, digito])
+  @@map("vencimiento_municipio_ica")
 }
 
 /// El cargue de AutoReteICA: uno por cliente y fecha de corte. Se llena por partes.

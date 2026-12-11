@@ -8,6 +8,7 @@ import type { HomologacionIca } from "./homologacion";
 import { esClaseMunicipioIca, LecturaDeclaracionIcaSchema, normalizarLecturaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
 import { entidadCoincide, type ControlIca } from "./controles";
 import { esPeriodicidadIca, type PeriodicidadIca } from "./municipios";
+import { digitoVencimientoIca } from "./vencimientos";
 import type { PeriodoIca } from "./periodo";
 import type { RevisionIcaVista } from "./pantalla";
 import {
@@ -194,7 +195,8 @@ type DatosRevisionIca = {
   /** Las del municipio y las de otros municipios con las llaves de la declaración. */
   homologaciones: HomologacionIca[];
   periodicidad: PeriodicidadIca;
-  vencimientos: readonly { mesFinal: number; fecha: Date }[];
+  /** El calendario del municipio para el dígito del NIT del cliente (de las dos periodicidades, si las tiene). */
+  vencimientos: readonly { periodicidad: string; mesFinal: number; fecha: Date }[];
   otras: OtraDeclaracionIca[];
 };
 
@@ -228,7 +230,7 @@ export async function revisionDeDeclaracionIca(db: Db, cargue: CargueParaRevisar
     porConfirmar && ausentesGuardados == null ? ausentesUltimaConfirmadaIca(db, d.municipioId, d.id) : Promise.resolve([]),
     porConfirmar ? homologacionesParaLlavesIca(db, d.municipioId, d.campos.filter((c) => !c.digitado).map((c) => c.llave)) : Promise.resolve([]),
     periodicidadElegida(db, cargue, d.municipioId, d.periodicidad),
-    db.vencimientoIca.findMany({ where: { clienteId: d.clienteId, municipioId: d.municipioId, anio: cargue.anio }, select: { mesFinal: true, fecha: true } }),
+    vencimientosDelDigitoIca(db, cargue, [d.municipioId]),
     db.declaracionIcaCargada.findMany({
       where: { clienteId: d.clienteId, municipioId: d.municipioId, anio: d.anio, estado: { not: "descartado" }, id: { not: d.id } },
       select: { id: true, mesFinal: true, numero: true, establecimiento: true, tipo: true, estado: true },
@@ -271,7 +273,7 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
       : Promise.resolve([]),
     db.cargueIcaMunicipio.findMany({ where: { cargueId: cargue.id, municipioId: { in: municipioIds } }, select: { municipioId: true, periodicidad: true } }),
     db.clienteMunicipioIca.findMany({ where: { clienteId: cargue.clienteId, municipioId: { in: municipioIds } }, select: { municipioId: true, periodicidad: true } }),
-    db.vencimientoIca.findMany({ where: { clienteId: cargue.clienteId, municipioId: { in: municipioIds }, anio: cargue.anio }, select: { municipioId: true, mesFinal: true, fecha: true } }),
+    vencimientosDelDigitoIca(db, cargue, municipioIds),
     db.declaracionIcaCargada.findMany({
       where: { clienteId: cargue.clienteId, municipioId: { in: municipioIds }, anio: cargue.anio, estado: { not: "descartado" } },
       select: { id: true, municipioId: true, mesFinal: true, numero: true, establecimiento: true, tipo: true, estado: true },
@@ -299,6 +301,19 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
     resultado.set(d.id, controlesRevisionIca(r.estado, r.contexto).controles);
   }
   return resultado;
+}
+
+/**
+ * El calendario de vencimientos de los municipios en el año del cargue, para el último dígito del NIT
+ * del cliente (sin dígito, ninguno). La periodicidad se elige al armar la revisión.
+ */
+async function vencimientosDelDigitoIca(db: Db, cargue: CargueParaRevisarIca, municipioIds: readonly number[]) {
+  const digito = digitoVencimientoIca(cargue.nitCliente);
+  if (digito == null || municipioIds.length === 0) return [];
+  return db.vencimientoMunicipioIca.findMany({
+    where: { municipioId: { in: [...municipioIds] }, anio: cargue.anio, digito },
+    select: { municipioId: true, periodicidad: true, mesFinal: true, fecha: true },
+  });
 }
 
 /** Arma la revisión con lo consultado (sin tocar la base): la misma para una declaración o para varias. */
@@ -339,7 +354,8 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
     // La de hoy en Municipios ICA: si se cambia allá, el aviso cambia también aquí.
     claseElegida: esClaseMunicipioIca(d.municipio.clase) ? d.municipio.clase : null,
     nombreArchivo: d.nombreArchivo,
-    vencimientos: Object.fromEntries(vencimientos.map((v) => [v.mesFinal, fechaCalendarioISO(v.fecha)])),
+    // El calendario del municipio con la periodicidad elegida y el dígito del NIT del cliente.
+    vencimientos: Object.fromEntries(vencimientos.filter((v) => v.periodicidad === periodicidad).map((v) => [v.mesFinal, fechaCalendarioISO(v.fecha)])),
     otras: otras satisfies OtraDeclaracionIca[],
   };
   return { declaracion: d, indice, periodoLeido, leida, guardado, estado, contexto, homologaciones };

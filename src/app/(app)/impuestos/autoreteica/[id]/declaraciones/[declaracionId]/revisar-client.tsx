@@ -330,8 +330,9 @@ const irASeccion = (id: string) => document.getElementById(id)?.scrollIntoView({
 
 const CLASE_ENLACE_CONTROL = "shrink-0 text-[11.5px] font-semibold text-blue-600 hover:underline";
 
-/** Municipios ICA › Vencimientos con el cliente y el año del cargue (de ahí sale el campo 9). */
-const hrefVencimientosIca = (revision: RevisionIcaVista) => hrefMunicipiosIca({ pestana: "vencimientos", clienteId: revision.clienteId, anio: revision.anioCargue });
+/** Municipios ICA › Vencimientos con el municipio, el cliente y el año del cargue (de ahí sale el campo 9). */
+const hrefVencimientosIca = (revision: RevisionIcaVista) =>
+  hrefMunicipiosIca({ pestana: "vencimientos", clienteId: revision.clienteId, anio: revision.anioCargue, municipioId: revision.municipioId });
 
 /**
  * Enlace a la pestaña de vencimientos. Se abre en otra pestaña del navegador para no perder lo que no
@@ -558,7 +559,7 @@ function CabeceraRevision({
             <span className="pt-1.5 text-ink-800">{revision.contexto.vencimientos[c.mesFinal]}</span>
           ) : (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 text-ink-800">
-              Sin vencimiento en el Excel del cliente
+              Sin vencimiento en el calendario del municipio
               <EnlaceVencimientos revision={revision} texto="Cargar vencimientos" />
             </span>
           )}
@@ -700,7 +701,7 @@ function CamposResumen({
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
                 <td className="px-3 py-2"><EstadoCampo c={c} /></td>
                 <td className="px-3 py-2 text-[11.5px] text-ink-500">
-                  {c.clave === "fecha_vencimiento" ? "Excel de vencimientos del cliente" : c.clave === "fecha_pago" ? "La escribe quien revisa" : c.renglones.length ? c.renglones.join(", ") : "—"}
+                  {c.clave === "fecha_vencimiento" ? "Calendario de vencimientos del municipio" : c.clave === "fecha_pago" ? "La escribe quien revisa" : c.renglones.length ? c.renglones.join(", ") : "—"}
                 </td>
                 {editable && (
                   <td className="px-3 py-2">

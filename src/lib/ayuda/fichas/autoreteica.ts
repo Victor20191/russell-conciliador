@@ -12,12 +12,12 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
   id: "parametros.municipios_ica",
   titulo: "Municipios ICA",
   proposito:
-    "Los municipios y distritos donde los clientes declaran ICA, con su clase (solo autorretención o retención y autorretención), en qué municipios declara cada cliente y con qué periodicidad, y la fecha de vencimiento de cada período. Es la base de la revisión de AutoReteICA. Todos consultan; agregan, editan y cargan quienes configuran Impuestos.",
+    "Los municipios y distritos donde los clientes declaran ICA, con su clase (solo autorretención o retención y autorretención), en qué municipios declara cada cliente y con qué periodicidad, y el calendario de vencimientos de cada municipio por último dígito del NIT. Es la base de la revisión de AutoReteICA. Todos consultan; agregan, editan y cargan quienes configuran Impuestos.",
   antesDeEmpezar: [
     "El catálogo de municipios vale para todos los clientes. Un municipio se identifica por su nombre y su departamento: hay municipios con el mismo nombre en departamentos distintos (Armenia, Rionegro, Barbosa).",
-    "En «Por cliente» y «Vencimientos» se ven los clientes de tu cartera; los administradores ven todos.",
-    "El período se identifica por su último mes: el bimestre 04 (julio-agosto) es el mes 8. Así, si un municipio cambia de periodicidad, los vencimientos ya cargados se conservan.",
-    "Las pestañas, el cliente y el año elegidos quedan en la dirección de la página: al cambiar de pestaña se conservan.",
+    "En «Por cliente» y en el filtro de cliente de «Vencimientos» se ven los clientes de tu cartera; los administradores ven todos. El calendario de vencimientos es del municipio: vale para todos los clientes.",
+    "El período se identifica por su último mes: el bimestre 04 (julio-agosto) es el mes 8. El vencimiento de un cliente sale del calendario de su municipio, con la periodicidad con la que declara allí y el último dígito de su NIT sin el de verificación (811041214 → 4).",
+    "Las pestañas, el cliente, el año y el municipio elegidos quedan en la dirección de la página: al cambiar de pestaña se conservan.",
   ],
   etapas: [
     {
@@ -25,7 +25,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
       acciones: [
         {
           nombre: "Pestañas",
-          queHace: "«Municipios» (el catálogo), «Por cliente» (los municipios de cada cliente) y «Vencimientos» (las fechas de cada período, por cliente y año). El número cuenta los municipios activos del catálogo y de los clientes y, con un cliente elegido, sus vencimientos del año.",
+          queHace: "«Municipios» (el catálogo), «Por cliente» (los municipios de cada cliente) y «Vencimientos» (el calendario de cada municipio por período y último dígito del NIT). El número cuenta los municipios activos del catálogo y de los clientes y los períodos con calendario del año.",
           regla: REGLAS.verImpuestos,
         },
       ],
@@ -35,7 +35,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
     {
       id: "municipios",
       titulo: "Municipios",
-      proposito: "El catálogo de municipios y distritos que reciben declaraciones de ICA, con su clase y cuántos clientes y vencimientos usan cada uno.",
+      proposito: "El catálogo de municipios y distritos que reciben declaraciones de ICA, con su clase, cuántos clientes lo usan y cuántos períodos de calendario de vencimientos tiene («Vencimientos»).",
       etapas: [
         {
           titulo: "Consultar",
@@ -80,7 +80,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
             },
             {
               nombre: "Editar",
-              queHace: "El lápiz de la fila cambia el nombre, el departamento, el código DANE o la clase, con las mismas reglas que al agregar. Los clientes y vencimientos que lo usan siguen con él.",
+              queHace: "El lápiz de la fila cambia el nombre, el departamento, el código DANE o la clase, con las mismas reglas que al agregar. Los clientes y el calendario de vencimientos que lo usan siguen con él.",
               regla: REGLAS.configurarImpuestos,
               fuente: { archivo: ACCIONES, funcion: "guardarMunicipioIca" },
             },
@@ -95,7 +95,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
               nombre: "Eliminar",
               queHace: "La papelera de la fila, con confirmación. Quita el municipio del catálogo; no se puede deshacer.",
               regla: REGLAS.configurarImpuestos,
-              condiciones: ["Solo si ningún cliente ni vencimiento lo usa. Con uso, se inactiva."],
+              condiciones: ["Solo si ningún cliente lo usa y no tiene calendario de vencimientos. Con uso, se inactiva."],
               fuente: { archivo: ACCIONES, funcion: "eliminarMunicipioIca" },
             },
           ],
@@ -112,7 +112,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
           acciones: [
             {
               nombre: "Cliente",
-              queHace: "Elige un cliente (escribe parte del nombre o del NIT) o déjalo en todos. El cliente elegido también queda para la pestaña Vencimientos.",
+              queHace: "Elige un cliente (escribe parte del nombre o del NIT) o déjalo en todos. El cliente elegido también queda como filtro de la pestaña Vencimientos.",
               regla: REGLAS.verMunicipiosIcaCliente,
             },
             {
@@ -139,7 +139,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
               nombre: "Editar",
               queHace: "El lápiz de la fila cambia la periodicidad, la nota y si está activo. El cliente y el municipio no cambian: si están mal, se desactiva la fila y se agrega el correcto.",
               regla: REGLAS.configurarMunicipiosIcaCliente,
-              condiciones: ["Al cambiar la periodicidad, los vencimientos ya cargados se conservan."],
+              condiciones: ["Al cambiar la periodicidad, el cliente toma los vencimientos de la tabla de la nueva periodicidad en el calendario del municipio."],
               fuente: { archivo: ACCIONES, funcion: "guardarMunicipioCliente" },
             },
             {
@@ -183,16 +183,21 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
     {
       id: "vencimientos",
       titulo: "Vencimientos",
-      proposito: "La fecha de vencimiento de cada período de cada municipio de un cliente, por año. Sale del calendario de cada municipio.",
+      proposito:
+        "El calendario de vencimientos de ICA de cada municipio: por periodicidad (mensual o bimestral; un municipio puede tener las dos tablas) y período, la fecha de vencimiento de cada último dígito del NIT. Cada cliente toma la fecha de su dígito con la periodicidad con la que declara en el municipio.",
       etapas: [
         {
           titulo: "Consultar",
           acciones: [
             {
-              nombre: "Cliente · Año",
+              nombre: "Año · Municipio · Cliente · Mostrar",
               queHace:
-                "Elige el cliente y el año. Arriba se ven sus municipios activos, cuántos períodos se esperan en el año según la periodicidad de cada uno y cuántos tienen fecha; abajo, los vencimientos cargados.",
-              regla: REGLAS.verMunicipiosIcaCliente,
+                "Elige el año y, si se quiere, un municipio o un cliente. La tabla trae una fila por municipio, periodicidad y período, con el mes en que vence y el día de cada dígito del 1 al 0 (si un dígito vence en otro mes, su fecha como día/mes); los períodos que usan los clientes y no tienen calendario salen con «Sin calendario». «Mostrar» deja todo, solo lo que tiene calendario o solo lo que falta.",
+              regla: REGLAS.verImpuestos,
+              condiciones: [
+                "Sin cliente, arriba se ven cuántos municipios y períodos tienen calendario y cuántos períodos que usan los clientes de tu cartera faltan por cargar.",
+                "Con cliente, solo sus municipios activos con su periodicidad, su último dígito del NIT (sin el de verificación) con la columna resaltada y cuántos de sus períodos del año tienen fecha.",
+              ],
             },
           ],
         },
@@ -200,22 +205,26 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
           titulo: "Cargar",
           acciones: [
             {
-              nombre: "Descargar plantilla del cliente",
+              nombre: "Descargar plantilla",
               queHace:
-                "Descarga la plantilla del cliente y el año elegidos, ya llena: una fila por municipio activo y período (mensual, 12; bimestral, 6), con su mes final y la fecha si ya estaba cargada.",
-              regla: REGLAS.configurarMunicipiosIcaCliente,
+                "Descarga la plantilla del año con los filtros elegidos: los calendarios ya cargados escritos y, en blanco, los períodos que usan los clientes y no tienen calendario. Una fila por municipio, periodicidad y período, con el año del reporte, el año y el mes de vencimiento y una columna por dígito del 1 al 0. La hoja «Listas» trae los municipios del catálogo, los períodos y los meses.",
+              regla: REGLAS.configurarImpuestos,
               fuente: { archivo: `${PLANTILLAS}/plantilla-vencimientos/route.ts`, funcion: "GET" },
             },
             {
               nombre: "Cargar vencimientos",
-              queHace: "Sube la plantilla con las fechas (DD/MM/AAAA). Guarda cada fecha por cliente, municipio, año y mes final: crea las nuevas y reemplaza las que cambian.",
-              regla: REGLAS.configurarMunicipiosIcaCliente,
+              queHace:
+                "Sube la plantilla con uno o varios municipios, de cualquier año, para ir agregándolos por partes. Cada fila crea o reemplaza el calendario de su municipio, periodicidad y período; lo que no viene en el archivo se queda como está.",
+              regla: REGLAS.configurarImpuestos,
               condiciones: [
                 "Todo o nada: con un error no se carga nada.",
-                "Cada fila es de un municipio activo del cliente, del año elegido y con un mes final de su periodicidad (bimestral: 2, 4, 6, 8, 10 y 12).",
-                "La fecha es posterior al cierre del período y a no más de un año.",
-                "La plantilla dice de qué cliente es: la de otro cliente se rechaza.",
-                "Las filas sin fecha se omiten: no borran la fecha que ya estuviera cargada.",
+                "El municipio está activo en el catálogo (el departamento se puede omitir si solo hay uno con ese nombre).",
+                "El período es de la periodicidad de la fila (bimestral: los bimestres 01 a 06; mensual: los meses 01 a 12). Sin periodicidad, se toma del período.",
+                "En cada casilla del 1 al 0 va el día dentro del mes de vencimiento o, si ese dígito vence en otro mes, la fecha completa (DD/MM/AAAA). Una fila con días trae los 10.",
+                "Sin año de vencimiento, se toma el del reporte si el mes de vencimiento va después del período y, si no, el siguiente.",
+                "Cada fecha existe, es posterior al cierre del período y está a no más de un año de él.",
+                "El mismo período dos veces en el archivo se toma una vez si trae las mismas fechas; con fechas distintas, es un error.",
+                "Las filas sin días se omiten: no borran el calendario que ya estuviera cargado.",
               ],
               fuente: { archivo: ACCIONES, funcion: "importarVencimientosIca" },
             },
@@ -235,8 +244,12 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
       respuesta: "Porque el catálogo ya tiene «Bogotá» en el mismo departamento: las tildes, las mayúsculas y la puntuación no cuentan al comparar.",
     },
     {
-      pregunta: "¿Qué pasa con los vencimientos si un municipio pasa de mensual a bimestral?",
-      respuesta: "Se conservan: cada vencimiento se guarda por el mes en que termina su período. Desde el cambio, la plantilla trae los períodos de la nueva periodicidad.",
+      pregunta: "¿Qué pasa con los vencimientos si un cliente pasa de mensual a bimestral en un municipio?",
+      respuesta: "El calendario del municipio no cambia: guarda aparte la tabla mensual y la bimestral. El cliente toma desde entonces las fechas de la tabla bimestral; si el municipio no la tiene cargada, sale «Sin calendario» y la plantilla la trae en blanco.",
+    },
+    {
+      pregunta: "¿Tengo que cargar todos los municipios de una vez?",
+      respuesta: "No. Cada archivo puede traer uno o varios municipios y se van agregando: lo que no viene en el archivo se queda como está. Para corregir un período, se vuelve a subir su fila con las fechas buenas.",
     },
   ],
   relacionadas: [
@@ -547,9 +560,9 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Detalle del período",
               queHace:
-                "Un clic en la celda abre el período: sus declaraciones (cuál cuenta, cuál reemplazó una corrección y cuáles están por confirmar, con «Revisar» o «Ver»), el vencimiento del Excel de vencimientos y la causal, si la hay. Desde un período que falta se puede «Agregar documentos» del municipio.",
+                "Un clic en la celda abre el período: sus declaraciones (cuál cuenta, cuál reemplazó una corrección y cuáles están por confirmar, con «Revisar» o «Ver»), el vencimiento (del calendario del municipio, con el último dígito del NIT del cliente) y la causal, si la hay. Desde un período que falta se puede «Agregar documentos» del municipio.",
               regla: REGLAS.verRevisionImpuestos,
-              condiciones: ["Si el período no tiene vencimiento, «Cargar vencimientos» lleva a Municipios ICA › Vencimientos con el cliente y el año del cargue; cargarlo pide el permiso para configurar Impuestos."],
+              condiciones: ["Si el período no tiene vencimiento, «Cargar vencimientos» lleva a Municipios ICA › Vencimientos con el municipio, el cliente y el año del cargue; cargarlo pide el permiso para configurar Impuestos."],
             },
             {
               nombre: "Fuera de los períodos esperados",
@@ -608,7 +621,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Valores por período",
               queHace:
-                "Los campos de dinero 1 a 8 y la ReteICA a terceros, como se guardaron al confirmar; el vencimiento (9, del Excel de vencimientos, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
+                "Los campos de dinero 1 a 8 y la ReteICA a terceros, como se guardaron al confirmar; el vencimiento (9, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
@@ -618,7 +631,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Días",
               queHace:
-                "La fecha de presentación menos el vencimiento del Excel de vencimientos: «3 días tarde» si se presentó después, «2 días antes» si antes, «El mismo día». Sin las dos fechas, vacío.",
+                "La fecha de presentación menos el vencimiento del calendario del municipio: «3 días tarde» si se presentó después, «2 días antes» si antes, «El mismo día». Sin las dos fechas, vacío.",
               regla: REGLAS.verRevisionImpuestos,
             },
             {
@@ -705,8 +718,8 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y las fechas, no.",
             "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
             "Si la clase del formulario no es la del municipio en Municipios ICA, se avisa en azul claro; no impide confirmar. Si se leyó mal, se corrige la clase; si la del municipio está mal, se cambia en Municipios ICA.",
-            "El vencimiento (campo 9) sale del Excel de vencimientos del cliente; la fecha de pago (campo 11) la escribe quien revisa.",
-            "Sin vencimiento, el campo 9 y el aviso traen el enlace a Municipios ICA › Vencimientos con el cliente y el año del cargue. Se abre en otra pestaña del navegador para no perder lo que no se ha guardado; cargado el Excel, la fecha aparece al recargar la declaración. Cargarlo pide el permiso para configurar Impuestos.",
+            "El vencimiento (campo 9) sale del calendario del municipio, con la periodicidad elegida y el último dígito del NIT del cliente (sin el de verificación); la fecha de pago (campo 11) la escribe quien revisa.",
+            "Sin vencimiento, el campo 9 y el aviso traen el enlace a Municipios ICA › Vencimientos con el municipio, el cliente y el año del cargue. Se abre en otra pestaña del navegador para no perder lo que no se ha guardado; cargado el calendario, la fecha aparece al recargar la declaración. Cargarlo pide el permiso para configurar Impuestos.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
