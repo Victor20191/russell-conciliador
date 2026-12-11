@@ -413,6 +413,30 @@ describe("la ReteICA a terceros con los 14 campos (retención y autorretención)
   });
 });
 
+describe("los otros que suman o restan en la tabla de campos", () => {
+  const CTX_APARTADO = ctx("Apartadó", "Antioquia", "Bimestral");
+
+  it("solo se muestran si algún renglón los alimenta, después de la ReteICA y antes del 8", () => {
+    const sinOtros = resumenCamposIca(estadoDe(APARTADO_B4, "Bimestral"), null).map((c) => c.clave);
+    expect(sinOtros).not.toContain("otro_suma");
+    expect(sinOtros).not.toContain("otro_resta");
+
+    // Un saldo a favor del período anterior que baja el total a pagar.
+    const campos = [
+      ...APARTADO_B4.campos.map((c) => (c.campoPropuesto === "total_a_pagar" ? { ...c, valor: "3.814.000" } : c)),
+      { renglon: "27", rotulo: "MENOS SALDO A FAVOR", columna: "VALOR", seccion: "C. LIQUIDACIÓN PRIVADA", valor: "100.000", campoPropuesto: "otro_resta" as const },
+    ];
+    const e = estadoDe({ ...APARTADO_B4, campos }, "Bimestral");
+    const resumen = resumenCamposIca(e, null);
+    const claves = resumen.map((c) => c.clave);
+    expect(claves.slice(claves.indexOf("reteica_terceros"), claves.indexOf("total_a_pagar") + 1)).toEqual(["reteica_terceros", "otro_resta", "total_a_pagar"]);
+    expect(resumen.find((c) => c.clave === "otro_resta")).toMatchObject({ estado: "encontrado", valor: "100000.00", renglones: ["27"], numero: "" });
+    expect(controlesRevisionIca(e, CTX_APARTADO).suma).toMatchObject({ esperado: 3814000, total: 3814000, cuadra: true });
+    // No es de los 14: no se pide ni se cuenta como faltante.
+    expect(camposFaltantesIca(e)).not.toContain("otro_resta");
+  });
+});
+
 describe("lo corregido a mano", () => {
   it("registra los valores, la cabecera, lo escrito y lo que no viene, frente a lo leído", () => {
     const leida = estadoDe(VALLEDUPAR_BIM4, "Bimestral");

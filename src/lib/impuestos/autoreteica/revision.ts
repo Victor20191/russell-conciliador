@@ -11,6 +11,7 @@ import {
   CAMPO_RETEICA_ICA,
   CAMPOS_DINERO_ICA,
   CLAVES_CAMPOS_REVISION_ICA,
+  CLAVES_RESUMEN_ICA,
   CAMPOS_QUE_RESTAN_ICA,
   definicionCampoIca,
   esClasificacionIca,
@@ -18,6 +19,7 @@ import {
   pideReteicaIca,
   type ClasificacionIca,
   type ClaveCampoRevisionIca,
+  type ClaveResumenIca,
 } from "./campos";
 import { controlesDeclaracionIca, sancionUnicaIca, type ContextoControlesIca, type ControlIca, type SumaIca } from "./controles";
 import { aplicarPrecedenciaIca, type HomologacionIca } from "./homologacion";
@@ -762,7 +764,7 @@ export function aplicarRelacionIca(
 export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "informativo";
 
 export type CampoResumenIca = {
-  clave: ClaveCampoRevisionIca;
+  clave: ClaveResumenIca;
   numero: string;
   nombre: string;
   estado: EstadoCampoIca;
@@ -777,16 +779,19 @@ export type CampoResumenIca = {
  * Los 14 campos con su valor y su estado: encontrado, falta o «No viene en el formulario». El 9 sale
  * del calendario de vencimientos del municipio y el 11 lo escribe el usuario: son informativos. La
  * ReteICA a terceros va antes del 8 cuando la clase es de retención y autorretención (o si algún
- * renglón la alimenta o se marcó «No viene»).
+ * renglón la alimenta o se marcó «No viene»); los otros que suman o restan, después de ella, solo si
+ * algún renglón los alimenta (no se piden).
  */
 export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendario: string | null | undefined): CampoResumenIca[] {
   const ausentes = new Set<string>(estado.ausentes);
   const propuestos = new Set<string>(estado.ausentesPropuestos);
   const valores = materializarCamposIca({ ...estado, ausentes: [] });
   const pideReteica = pideReteicaIca(estado.cabecera.clase);
-  const claves = CLAVES_CAMPOS_REVISION_ICA.filter(
-    (k) => k !== CAMPO_RETEICA_ICA || pideReteica || ausentes.has(k) || estado.renglones.some((r) => r.campo === k),
-  );
+  const alimentado = (k: string) => estado.renglones.some((r) => r.campo === k);
+  const claves = CLAVES_RESUMEN_ICA.filter((k) => {
+    if (k === "otro_suma" || k === "otro_resta") return alimentado(k);
+    return k !== CAMPO_RETEICA_ICA || pideReteica || ausentes.has(k) || alimentado(k);
+  });
   return claves.map((clave) => {
     const def = definicionCampoIca(clave);
     const filas = estado.renglones.filter((r) => r.campo === clave);

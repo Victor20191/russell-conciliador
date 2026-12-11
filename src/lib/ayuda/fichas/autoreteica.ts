@@ -763,13 +763,14 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Los 14 campos",
           queHace:
-            "Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. Si la clase es «Retención y autorretención», antes del 8 aparece también la ReteICA a terceros, porque el total a pagar la incluye: se pide como los campos de dinero.",
+            "Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. Si la clase es «Retención y autorretención», antes del 8 aparece también la ReteICA a terceros, porque el total a pagar la incluye: se pide como los campos de dinero. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, un saldo a favor del período anterior, lo pagado en la declaración que se corrige…), también aparece antes del 8, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Escribir un valor que no se leyó pide además el permiso para corregir impuestos.",
             "El 2, el 8 y la ReteICA a terceros nunca se dan por ausentes sin mirarlos: se marcan uno por uno.",
             "La ReteICA a terceros es el valor (no la base) de las retenciones que el cliente practicó: su total si el formulario lo trae solo, o la suma de su detalle (en Apartadó, los renglones 19 a 22). Un total que suma la autorretención y la retención va en «No se usa».",
             "Lo marcado «No viene» se propone en la siguiente declaración del municipio (de cualquier cliente).",
+            "Los otros que suman o restan no son de los 14: no se piden, no se escriben ni se marcan «No viene»; se cambian clasificando sus renglones en la tabla de abajo.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },

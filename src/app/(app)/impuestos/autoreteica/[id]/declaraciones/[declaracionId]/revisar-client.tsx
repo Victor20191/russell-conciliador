@@ -16,6 +16,7 @@ import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import {
   CAMPO_RETEICA_ICA,
+  esCampoRevisionIca,
   CAMPOS_AUXILIARES_ICA,
   CAMPOS_DINERO_ICA,
   CAMPOS_ICA,
@@ -704,11 +705,18 @@ function CamposResumen({
           {resumen.map((c) => {
             const escrito = estado.renglones.find((r) => r.digitado && r.campo === c.clave);
             const def = definicionCampoIca(c.clave);
+            // Los otros que suman o restan solo se muestran: no se piden, ni se escriben, ni se marcan «No viene».
+            const pedido = esCampoRevisionIca(c.clave) ? c.clave : null;
             return (
               <tr key={c.clave} className="border-b border-ink-100 align-top last:border-0">
                 <td className="px-3 py-2">
                   <span className="font-semibold text-navy-800">{c.numero}</span> <span className="text-ink-700">{c.nombre}</span>
                   {c.clave === CAMPO_RETEICA_ICA && <span className="block text-[11px] text-ink-500">En retención y autorretención, el total a pagar la incluye.</span>}
+                  {!pedido && (
+                    <span className="block text-[11px] text-ink-500">
+                      No es de los 14: {c.clave === "otro_resta" ? "se resta" : "se suma"} para llegar al total a pagar.
+                    </span>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
                 <td className="px-3 py-2"><EstadoCampo c={c} /></td>
@@ -718,27 +726,27 @@ function CamposResumen({
                 {editable && (
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      {c.estado === "falta" && dinero.has(c.clave) && puedeEditar && (
+                      {pedido && c.estado === "falta" && dinero.has(pedido) && puedeEditar && (
                         <>
                           <input
-                            value={escritos[c.clave] ?? ""}
-                            onChange={(e) => setEscritos((x) => ({ ...x, [c.clave]: e.target.value }))}
+                            value={escritos[pedido] ?? ""}
+                            onChange={(e) => setEscritos((x) => ({ ...x, [pedido]: e.target.value }))}
                             placeholder="Valor"
                             maxLength={60}
                             className={`${CLASE_CAMPO} w-32`}
                             aria-label={`Valor del campo ${c.numero}`}
                           />
-                          <button type="button" onClick={() => escribir(c.clave)} className={BOTON_SECUNDARIO}>Escribir</button>
+                          <button type="button" onClick={() => escribir(pedido)} className={BOTON_SECUNDARIO}>Escribir</button>
                         </>
                       )}
-                      {c.estado === "falta" && ausentable(c.clave) && (
-                        <button type="button" onClick={() => noViene(c.clave, true)} className={BOTON_SECUNDARIO}>No viene</button>
+                      {pedido && c.estado === "falta" && ausentable(pedido) && (
+                        <button type="button" onClick={() => noViene(pedido, true)} className={BOTON_SECUNDARIO}>No viene</button>
                       )}
-                      {(c.estado === "no_viene" || c.estado === "propuesto_no_viene") && (
-                        <button type="button" onClick={() => noViene(c.clave, false)} className={BOTON_SECUNDARIO}>Sí viene</button>
+                      {pedido && (c.estado === "no_viene" || c.estado === "propuesto_no_viene") && (
+                        <button type="button" onClick={() => noViene(pedido, false)} className={BOTON_SECUNDARIO}>Sí viene</button>
                       )}
-                      {escrito && puedeEditar && (
-                        <button type="button" onClick={() => quitarEscrito(c.clave)} className={BOTON_SECUNDARIO}>
+                      {pedido && escrito && puedeEditar && (
+                        <button type="button" onClick={() => quitarEscrito(pedido)} className={BOTON_SECUNDARIO}>
                           <Icon name="x" size={11} /> Quitar lo escrito
                         </button>
                       )}

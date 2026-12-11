@@ -87,6 +87,25 @@ export const CLAVES_CAMPOS_REVISION_ICA = [
   ...CLAVES_CAMPOS_ICA.slice(CLAVES_CAMPOS_ICA.indexOf("total_a_pagar")),
 ] as [ClaveCampoRevisionIca, ...ClaveCampoRevisionIca[]];
 
+export const esCampoRevisionIca = (k: string): k is ClaveCampoRevisionIca => (CLAVES_CAMPOS_REVISION_ICA as readonly string[]).includes(k);
+
+/**
+ * Los otros valores que suman o restan para llegar al total: no son de los 14 ni se piden, pero en
+ * «Revisar» se muestran con ellos cuando algún renglón los alimenta, porque cambian el total.
+ */
+export const CAMPOS_OTROS_ICA = ["otro_suma", "otro_resta"] as const;
+export type ClaveOtroIca = (typeof CAMPOS_OTROS_ICA)[number];
+
+/** Lo que puede mostrar la tabla de campos de «Revisar». */
+export type ClaveResumenIca = ClaveCampoRevisionIca | ClaveOtroIca;
+
+/** El orden de esa tabla: los otros van después de la ReteICA, antes del total a pagar. */
+export const CLAVES_RESUMEN_ICA: readonly ClaveResumenIca[] = [
+  ...CLAVES_CAMPOS_REVISION_ICA.slice(0, CLAVES_CAMPOS_REVISION_ICA.indexOf("total_a_pagar")),
+  ...CAMPOS_OTROS_ICA,
+  ...CLAVES_CAMPOS_REVISION_ICA.slice(CLAVES_CAMPOS_REVISION_ICA.indexOf("total_a_pagar")),
+];
+
 /** ¿La clase del formulario pide la ReteICA a terceros? Solo la de retención y autorretención. */
 export const pideReteicaIca = (clase: string | null | undefined) => clase === "rete_auto";
 
