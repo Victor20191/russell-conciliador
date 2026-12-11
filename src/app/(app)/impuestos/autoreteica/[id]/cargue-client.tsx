@@ -671,6 +671,9 @@ function AgregarDocumentosModal({
   const ocupado = preparando || trabajando;
   const puedeLeer = listoMunicipio && periodicidad !== "" && archivos.length > 0 && !ocupado && (parecidos.length === 0 || confirmaParecidos);
   const resumen = !trabajando && cola.length > 0 ? resumenCola(cola) : null;
+  // Terminada la lectura, el botón se va hasta que se elijan más archivos: no queda nada por hacer aquí
+  // y la ventana se cierra con la X.
+  const mostrarLeer = ocupado || archivos.length > 0 || !resumen;
 
   const cambiarMunicipio = (valor: string) => {
     setMunicipioId(valor);
@@ -717,9 +720,11 @@ function AgregarDocumentosModal({
 
   return (
     <Modal open onClose={onClose} title="Agregar documentos" size="xl" footer={
-      <button type="button" onClick={leerDocumentos} disabled={!puedeLeer} className={BOTON_PRIMARIO}>
-        {preparando ? <EstadoProcesando>Guardando el municipio</EstadoProcesando> : trabajando ? <EstadoProcesando>Leyendo</EstadoProcesando> : archivos.length > 1 ? `Leer ${archivos.length} documentos` : "Leer documento"}
-      </button>
+      mostrarLeer ? (
+        <button type="button" onClick={leerDocumentos} disabled={!puedeLeer} className={BOTON_PRIMARIO}>
+          {preparando ? <EstadoProcesando>Guardando el municipio</EstadoProcesando> : trabajando ? <EstadoProcesando>Leyendo</EstadoProcesando> : archivos.length > 1 ? `Leer ${archivos.length} documentos` : "Leer documento"}
+        </button>
+      ) : undefined
     }>
       <div className="flex flex-col gap-4 text-[12.5px]">
         <p className="text-ink-600">
@@ -828,13 +833,16 @@ function AgregarDocumentosModal({
             rotulo={resumen.rechazados.length > 0 ? "Revisa los rechazados" : "Leídos"}
             titulo={`${resumen.leidos === 1 ? "1 documento leído" : `${resumen.leidos} documentos leídos`}${resumen.rechazados.length ? ` · ${resumen.rechazados.length} rechazado(s)` : ""}`}
           >
-            {resumen.rechazados.length > 0 ? (
-              <ul className="list-disc pl-5">
+            {resumen.rechazados.length > 0 && (
+              <ul className="mb-1.5 list-disc pl-5">
                 {resumen.rechazados.map((c, i) => <li key={`${c.nombre}-${i}`}>{c.mensaje ?? `${c.nombre}: no se pudo leer.`}</li>)}
               </ul>
-            ) : (
-              <span>Quedan en «Por confirmar».</span>
             )}
+            <span>
+              {resumen.leidos === 0
+                ? "No se guardó ninguno. Cierra con la X de arriba, o elige otros archivos."
+                : `${resumen.rechazados.length > 0 ? "Los leídos ya quedaron guardados en «Por confirmar»; los rechazados no se guardaron." : "Ya quedaron guardados en «Por confirmar»."} No hay que hacer nada más: cierra con la X de arriba para revisarlos, o elige más archivos de este u otro municipio.`}
+            </span>
           </Alerta>
         )}
         <ProgresoCola cola={cola} trabajando={trabajando} className="" />

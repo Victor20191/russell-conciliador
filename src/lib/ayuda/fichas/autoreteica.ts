@@ -402,6 +402,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
                 "Cada archivo se revisa (tipo y tamaño), se lee con IA, se controla y queda «por confirmar» con el original guardado. Mientras tanto se ve «Leyendo N de M» y, al final, cuántos se leyeron y cuáles se rechazaron, con el motivo.",
               regla: REGLAS.cargarImpuestos,
               condiciones: [
+                "Cada declaración queda guardada en cuanto se lee: al terminar no hay que pulsar nada más. La ventana se cierra con la X; antes, se pueden elegir más archivos de ese u otro municipio y el botón para leerlos vuelve a aparecer.",
                 "Se rechaza, sin guardar nada: un soporte de pago, un documento que no es una declaración de ICA, la declaración de otro contribuyente (otro NIT) y un archivo que ya está cargado para el cliente (el aviso dice en qué municipio y período).",
                 "Un PDF con las declaraciones de dos municipios se carga en cada municipio: en cada uno se toma la suya y se avisa la otra.",
                 "Si la IA no logra leer el documento, se rechaza con «No se pudo leer» y se puede volver a intentar o subirlo como imagen.",
