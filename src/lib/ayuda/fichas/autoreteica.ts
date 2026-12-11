@@ -257,9 +257,21 @@ export const FICHA_AUTORETEICA_LISTADO: FichaAyuda = {
       titulo: "Consultar",
       acciones: [
         {
-          nombre: "Buscar · Año y corte",
-          queHace: "Filtra los cargues por cliente, NIT o año, y por año y fecha de corte. La lista muestra los municipios activos del cargue, su completitud y cuántas declaraciones del año tiene el cliente.",
+          nombre: "Buscar · Año, corte y estado",
+          queHace:
+            "Filtra los cargues por cliente, NIT o año, por año y fecha de corte, y por estado. La lista muestra los municipios activos del cargue, su completitud, cuántas declaraciones del año tiene el cliente y el estado.",
           regla: REGLAS.verRevisionImpuestos,
+          condiciones: ["El filtro de estado dice cuántos cargues hay de cada uno, contando solo los del año y el corte elegidos."],
+        },
+        {
+          nombre: "Estado",
+          queHace:
+            "Dice en qué va el cargue según su completitud: «Sin documentos» (el cliente no tiene declaraciones del año ni causales registradas), «Faltan períodos» (algún período esperado hasta el corte no tiene declaración ni causal), «Por confirmar» (todos tienen algo, pero alguno solo tiene declaraciones por confirmar) o «Completo» (todos los períodos están resueltos).",
+          regla: REGLAS.verRevisionImpuestos,
+          condiciones: [
+            "Si faltan períodos y además hay otros por confirmar, el estado es «Faltan períodos».",
+            "Los colores son los de la pestaña «Completitud»: magenta lo que falta, ámbar lo que está por confirmar y verde lo completo.",
+          ],
         },
         {
           nombre: "Completos · Por confirmar",

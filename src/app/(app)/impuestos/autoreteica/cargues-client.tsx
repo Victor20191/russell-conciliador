@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { EstadoProcesando } from "@/components/estado-procesando";
-import { Card } from "@/components/ui";
+import { Card, Chip } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { SelectBuscable } from "@/components/select-buscable";
 import { Icon } from "@/components/icons";
@@ -12,13 +12,29 @@ import { fmtDateTime } from "@/lib/format";
 import { notifyActionState } from "@/lib/client-notifications";
 import { crearCargueIca, eliminarCargueIca } from "@/app/actions/autoreteica-cargues";
 import type { ActionState } from "@/lib/definitions";
-import { BuscadorListado, FiltroAnioCorteListado } from "@/app/(app)/modulos/[codigo]/listado-compartido";
+import { BuscadorListado, FiltroAnioCorteListado, FiltroEstadoListado } from "@/app/(app)/modulos/[codigo]/listado-compartido";
 import { cambiarFiltroPeriodoModulo, SIN_FILTRO_PERIODO_MODULO, type FiltroPeriodoModulo } from "@/lib/modulos/listado";
 import { NOMBRES_MES } from "@/lib/impuestos/calendario";
 import { descripcionCorte, fechaCorteTexto, nombreCorte } from "@/lib/impuestos/impuestos-dian";
 import { filtrarRevisiones, filtrarRevisionesPorPeriodo, opcionesPeriodoRevisiones } from "@/lib/impuestos/retencion/listado";
 import type { CargueIcaResumen, ClienteOpcionIca, ResultadoCargueIca } from "@/lib/impuestos/autoreteica/pantalla";
 import { textoCompletosIca } from "@/lib/impuestos/autoreteica/completitud";
+import {
+  contarCarguesIcaPorEstado,
+  ESTADOS_CARGUE_ICA,
+  estadoCargueIca,
+  etiquetaEstadoCargueIca,
+  filtrarCarguesIcaPorEstado,
+  type EstadoCargueIca,
+} from "@/lib/impuestos/autoreteica/listado-cargues";
+
+/** Los colores de la pestaña «Completitud»: magenta lo que falta, ámbar por confirmar, verde lo resuelto. */
+const TONO_ESTADO: Record<EstadoCargueIca, "ink" | "err" | "warn" | "ok"> = {
+  sin_documentos: "ink",
+  faltan: "err",
+  por_confirmar: "warn",
+  completo: "ok",
+};
 
 const BOTON_PRIMARIO = "rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 // En ICA cada municipio tiene su periodicidad: el precierre puede ir hasta cualquier mes antes de diciembre.
@@ -40,10 +56,13 @@ export default function CarguesIcaClient({
 }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
+  const [estado, setEstado] = useState<EstadoCargueIca | null>(null);
+  // Año y corte se aplican antes que el estado: los contadores del estado los respetan (como en Retención).
   const [filtroPeriodo, setFiltroPeriodo] = useState<FiltroPeriodoModulo>(SIN_FILTRO_PERIODO_MODULO);
   const opcionesPeriodo = useMemo(() => opcionesPeriodoRevisiones(cargues, filtroPeriodo.anio), [cargues, filtroPeriodo.anio]);
   const delPeriodo = useMemo(() => filtrarRevisionesPorPeriodo(cargues, filtroPeriodo), [cargues, filtroPeriodo]);
-  const visibles = useMemo(() => filtrarRevisiones(delPeriodo, busqueda, null), [delPeriodo, busqueda]);
+  const conteo = useMemo(() => contarCarguesIcaPorEstado(delPeriodo), [delPeriodo]);
+  const visibles = useMemo(() => filtrarCarguesIcaPorEstado(filtrarRevisiones(delPeriodo, busqueda, null), estado), [delPeriodo, busqueda, estado]);
   const clientesVisibles = new Set(visibles.map((c) => c.clienteId)).size;
   const hayCargues = cargues.length > 0;
   const hayFiltroPeriodo = filtroPeriodo.anio !== null || filtroPeriodo.periodo !== null;
@@ -69,6 +88,7 @@ export default function CarguesIcaClient({
               opciones={opcionesPeriodo}
               onCambiar={(cambio) => setFiltroPeriodo((actual) => cambiarFiltroPeriodoModulo(actual, cambio))}
             />
+            <FiltroEstadoListado estado={estado} setEstado={setEstado} conteo={conteo} opciones={ESTADOS_CARGUE_ICA} />
           </div>
         </div>
       )}
@@ -77,10 +97,14 @@ export default function CarguesIcaClient({
           <p className="px-4 py-6 text-[12.5px] text-ink-500">Todavía no hay cargues de AutoReteICA{puedeCrear ? ". Crea el primero con «Nuevo cargue»." : "."}</p>
         ) : visibles.length === 0 ? (
           <p className="px-4 py-10 text-center text-[12.5px] text-ink-400">
-            {hayFiltroPeriodo ? `No hay cargues de ese año o corte${busqueda.trim() ? " con esa búsqueda" : ""}.` : "No se encontraron cargues con ese cliente, NIT o año."}
+            {estado
+              ? `No se encontraron cargues en estado «${etiquetaEstadoCargueIca(estado)}»${hayFiltroPeriodo ? " de ese año o corte" : ""}${busqueda.trim() ? " con esa búsqueda" : ""}.`
+              : hayFiltroPeriodo
+                ? `No hay cargues de ese año o corte${busqueda.trim() ? " con esa búsqueda" : ""}.`
+                : "No se encontraron cargues con ese cliente, NIT o año."}
           </p>
         ) : (
-          <table className="w-full min-w-[900px] text-[12.5px]">
+          <table className="w-full min-w-[1000px] text-[12.5px]">
             <thead>
               <tr className="border-b border-ink-150 bg-ink-50 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
                 <th className="px-3 py-2">Cliente</th>
@@ -90,6 +114,7 @@ export default function CarguesIcaClient({
                 <th className="px-3 py-2 text-right">Completos</th>
                 <th className="px-3 py-2 text-right">Por confirmar</th>
                 <th className="px-3 py-2 text-right">Declaraciones del año</th>
+                <th className="px-3 py-2">Estado</th>
                 <th className="px-3 py-2">Creado</th>
                 {puedeEliminarAlguno && <th className="w-12 px-3 py-2"><span className="sr-only">Acciones</span></th>}
               </tr>
@@ -109,6 +134,7 @@ export default function CarguesIcaClient({
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{c.periodosPorConfirmar > 0 ? <span className="font-semibold text-warn-700">{c.periodosPorConfirmar}</span> : "0"}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{c.documentos}</td>
+                  <td className="px-3 py-2"><Chip label={etiquetaEstadoCargueIca(estadoCargueIca(c))} tone={TONO_ESTADO[estadoCargueIca(c)]} /></td>
                   <td className="px-3 py-2 text-[11.5px] text-ink-500">{fmtDateTime(c.creadoEn)}{c.creadoPor ? ` · ${c.creadoPor}` : ""}</td>
                   {puedeEliminarAlguno && (
                     <td className="px-3 py-2 text-right">
