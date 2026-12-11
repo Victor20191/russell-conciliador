@@ -72,6 +72,30 @@ export function nombreClasificacionIca(clave: ClasificacionIca): string {
 export const CAMPOS_DINERO_ICA: readonly ClaveCampoIca[] = CAMPOS_ICA.filter((c) => c.tipo === "dinero").map((c) => c.clave);
 
 /**
+ * La ReteICA a terceros: en un formulario de retención y autorretención el total a pagar la incluye,
+ * así que en «Revisar» se muestra y se pide con los 14 campos (entre el 7 y el 8).
+ */
+export const CAMPO_RETEICA_ICA = "reteica_terceros" as const;
+
+/** Lo que se muestra en la tabla de campos de «Revisar»: los 14 y la ReteICA a terceros. */
+export type ClaveCampoRevisionIca = ClaveCampoIca | typeof CAMPO_RETEICA_ICA;
+
+/** Los campos de la tabla de «Revisar», en su orden: la ReteICA va antes del total a pagar. */
+export const CLAVES_CAMPOS_REVISION_ICA = [
+  ...CLAVES_CAMPOS_ICA.slice(0, CLAVES_CAMPOS_ICA.indexOf("total_a_pagar")),
+  CAMPO_RETEICA_ICA,
+  ...CLAVES_CAMPOS_ICA.slice(CLAVES_CAMPOS_ICA.indexOf("total_a_pagar")),
+] as [ClaveCampoRevisionIca, ...ClaveCampoRevisionIca[]];
+
+/** ¿La clase del formulario pide la ReteICA a terceros? Solo la de retención y autorretención. */
+export const pideReteicaIca = (clase: string | null | undefined) => clase === "rete_auto";
+
+/** Cómo se nombra un campo en una lista corta: su número («6.1») o «ReteICA» para la de terceros. */
+export function etiquetaCortaCampoIca(clave: ClasificacionIca): string {
+  return clave === CAMPO_RETEICA_ICA ? "ReteICA" : definicionCampoIca(clave).numero || definicionCampoIca(clave).nombre;
+}
+
+/**
  * Lo que suma para llegar al total a pagar (PROMPT §6.4): 2 + 6.1 + 6.2 + 6.3 + 3 + 4 + 5 + ReteICA a
  * terceros + otros que suman. Los que restan van en `CAMPOS_QUE_RESTAN_ICA`.
  */

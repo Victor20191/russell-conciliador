@@ -8,13 +8,16 @@
 // se materializan las sumas de cada campo (D7).
 
 import {
+  CAMPO_RETEICA_ICA,
   CAMPOS_DINERO_ICA,
-  CAMPOS_ICA,
+  CLAVES_CAMPOS_REVISION_ICA,
   CAMPOS_QUE_RESTAN_ICA,
   definicionCampoIca,
   esClasificacionIca,
+  etiquetaCortaCampoIca,
+  pideReteicaIca,
   type ClasificacionIca,
-  type ClaveCampoIca,
+  type ClaveCampoRevisionIca,
 } from "./campos";
 import { controlesDeclaracionIca, sancionUnicaIca, type ContextoControlesIca, type ControlIca, type SumaIca } from "./controles";
 import { aplicarPrecedenciaIca, type HomologacionIca } from "./homologacion";
@@ -86,20 +89,20 @@ export type EstadoRevisionIca = {
   cabecera: CabeceraRevisionIca;
   renglones: RenglonRevisionIca[];
   /** Campos declarados «No viene en el formulario». */
-  ausentes: ClaveCampoIca[];
+  ausentes: ClaveCampoRevisionIca[];
   /** De esos, los que se proponen por la última declaración confirmada del municipio (sin decidir). */
-  ausentesPropuestos: ClaveCampoIca[];
+  ausentesPropuestos: ClaveCampoRevisionIca[];
 };
 
-/** Los campos que se pueden declarar «No viene en el formulario»: los de dinero, el 10 y el 12. */
-export const CAMPOS_AUSENTABLES_ICA: readonly ClaveCampoIca[] = [...CAMPOS_DINERO_ICA, "fecha_presentacion", "radicado"];
+/** Los campos que se pueden declarar «No viene en el formulario»: los de dinero, la ReteICA a terceros, el 10 y el 12. */
+export const CAMPOS_AUSENTABLES_ICA: readonly ClaveCampoRevisionIca[] = [...CAMPOS_DINERO_ICA, CAMPO_RETEICA_ICA, "fecha_presentacion", "radicado"];
 const AUSENTABLES: ReadonlySet<string> = new Set(CAMPOS_AUSENTABLES_ICA);
 
-/** El 2 y el 8 no se marcan en bloque: se buscan o se marcan uno por uno. */
-const NO_SE_MARCAN_EN_BLOQUE: ReadonlySet<string> = new Set(["autorretencion_ica", "total_a_pagar"]);
+/** El 2, el 8 y la ReteICA a terceros no se marcan en bloque: se buscan o se marcan uno por uno. */
+const NO_SE_MARCAN_EN_BLOQUE: ReadonlySet<string> = new Set(["autorretencion_ica", "total_a_pagar", CAMPO_RETEICA_ICA]);
 
-const ordenCampo = (k: string) => CAMPOS_ICA.findIndex((c) => c.clave === k);
-const ordenarCampos = (ks: Iterable<ClaveCampoIca>) => [...new Set(ks)].sort((a, b) => ordenCampo(a) - ordenCampo(b));
+const ordenCampo = (k: string) => (CLAVES_CAMPOS_REVISION_ICA as readonly string[]).indexOf(k);
+const ordenarCampos = (ks: Iterable<ClaveCampoRevisionIca>) => [...new Set(ks)].sort((a, b) => ordenCampo(a) - ordenCampo(b));
 
 /** Un renglón de la revisión, como lo ve la lectura. */
 export function campoLeidoDeRenglon(r: RenglonRevisionIca): CampoLeidoIca {
@@ -182,9 +185,9 @@ const ORIGENES_CAMPO: ReadonlySet<string> = new Set<OrigenCampoIca>(["homologado
 const esPeriodicidad = (p: string | null): p is PeriodicidadIca => p === "Mensual" || p === "Bimestral";
 
 /** Las claves válidas de un `campos_ausentes` guardado; null si nunca se revisó. */
-export function leerAusentesGuardados(json: unknown): ClaveCampoIca[] | null {
+export function leerAusentesGuardados(json: unknown): ClaveCampoRevisionIca[] | null {
   if (!Array.isArray(json)) return null;
-  return ordenarCampos(json.filter((k): k is ClaveCampoIca => typeof k === "string" && AUSENTABLES.has(k)));
+  return ordenarCampos(json.filter((k): k is ClaveCampoRevisionIca => typeof k === "string" && AUSENTABLES.has(k)));
 }
 
 /**
@@ -197,7 +200,7 @@ export function estadoDesdeGuardadoIca(args: {
   periodoLeido: PeriodoIca;
   cabecera: CabeceraGuardadaIca;
   renglones: readonly RenglonGuardadoIca[];
-  ausentesGuardados: ClaveCampoIca[] | null;
+  ausentesGuardados: ClaveCampoRevisionIca[] | null;
   ausentesAnterior?: readonly string[] | null;
   /** El año que escribió el usuario (de `corregido_a_mano`). */
   anioCorregido?: number | null;
@@ -256,26 +259,31 @@ export function estadoDesdeGuardadoIca(args: {
 // ---------------------------------------------------------------------------------------------
 
 /** ¿El campo tiene algún renglón (leído o escrito)? Para el 10 y el 12, también la cabecera. */
-export function campoPresenteIca(estado: EstadoRevisionIca, campo: ClaveCampoIca): boolean {
+export function campoPresenteIca(estado: EstadoRevisionIca, campo: ClaveCampoRevisionIca): boolean {
   if (campo === "fecha_presentacion") return estado.cabecera.fechaPresentacion?.iso != null;
   if (campo === "radicado") return !!estado.cabecera.numero;
   return estado.renglones.some((r) => r.campo === campo);
 }
 
 /** Quita de los ausentes los que ya tienen valor y los que no se pueden declarar ausentes. */
-function normalizarAusentes(estado: EstadoRevisionIca, ausentes: readonly string[]): ClaveCampoIca[] {
-  return ordenarCampos(ausentes.filter((k): k is ClaveCampoIca => AUSENTABLES.has(k) && !campoPresenteIca(estado, k as ClaveCampoIca)));
+function normalizarAusentes(estado: EstadoRevisionIca, ausentes: readonly string[]): ClaveCampoRevisionIca[] {
+  return ordenarCampos(ausentes.filter((k): k is ClaveCampoRevisionIca => AUSENTABLES.has(k) && !campoPresenteIca(estado, k as ClaveCampoRevisionIca)));
 }
 
-/** Los campos de dinero (1 a 8) sin renglón y sin declarar «No viene en el formulario». */
-export function camposFaltantesIca(estado: EstadoRevisionIca): ClaveCampoIca[] {
+/** Los campos de dinero que se piden: del 1 al 8 y, en retención y autorretención, la ReteICA a terceros. */
+export function camposDineroPedidosIca(clase: string | null | undefined): ClaveCampoRevisionIca[] {
+  return pideReteicaIca(clase) ? ordenarCampos([...CAMPOS_DINERO_ICA, CAMPO_RETEICA_ICA]) : [...CAMPOS_DINERO_ICA];
+}
+
+/** Los campos de dinero que se piden, sin renglón y sin declarar «No viene en el formulario». */
+export function camposFaltantesIca(estado: EstadoRevisionIca): ClaveCampoRevisionIca[] {
   const ausentes = new Set<string>(estado.ausentes);
-  return CAMPOS_DINERO_ICA.filter((k) => !ausentes.has(k) && !campoPresenteIca(estado, k));
+  return camposDineroPedidosIca(estado.cabecera.clase).filter((k) => !ausentes.has(k) && !campoPresenteIca(estado, k));
 }
 
 /**
- * «Marcar los que faltan como No viene»: todos los campos de dinero que faltan, salvo el 2 y el 8, que
- * se buscan en la lectura o se marcan uno por uno.
+ * «Marcar los que faltan como No viene»: todos los campos de dinero que faltan, salvo el 2, el 8 y la
+ * ReteICA a terceros, que se buscan en la lectura o se marcan uno por uno.
  */
 export function marcarFaltantesComoAusentesIca(estado: EstadoRevisionIca): EstadoRevisionIca {
   const nuevos = camposFaltantesIca(estado).filter((k) => !NO_SE_MARCAN_EN_BLOQUE.has(k));
@@ -286,7 +294,7 @@ export function marcarFaltantesComoAusentesIca(estado: EstadoRevisionIca): Estad
  * Ausencias recordadas: lo que se declaró «No viene» en la última declaración confirmada del
  * municipio se propone aquí, si también falta.
  */
-export function proponerAusentesIca(estado: EstadoRevisionIca, ausentesAnterior: readonly string[]): ClaveCampoIca[] {
+export function proponerAusentesIca(estado: EstadoRevisionIca, ausentesAnterior: readonly string[]): ClaveCampoRevisionIca[] {
   return normalizarAusentes(estado, ausentesAnterior);
 }
 
@@ -429,8 +437,8 @@ export type CambiosRevisionIca = {
   /** Cada renglón leído: su campo, si lo eligió el usuario y su valor. */
   renglones: { orden: number; campo: ClasificacionIca | null; aMano: boolean; valorTexto: string }[];
   /** Valores escritos para campos de dinero que no se leyeron. */
-  digitados: { campo: ClaveCampoIca; valorTexto: string }[];
-  ausentes: ClaveCampoIca[];
+  digitados: { campo: ClaveCampoRevisionIca; valorTexto: string }[];
+  ausentes: ClaveCampoRevisionIca[];
 };
 
 /** Los cambios que representa un estado (para mandarlos al servidor). */
@@ -450,7 +458,7 @@ export function cambiosDeEstadoIca(estado: EstadoRevisionIca): CambiosRevisionIc
       fechaPago: c.fechaPago,
     },
     renglones: estado.renglones.filter((r) => !r.digitado).map((r) => ({ orden: r.orden, campo: r.campo, aMano: r.origenCampo === "usuario", valorTexto: r.valorTexto })),
-    digitados: estado.renglones.filter((r) => r.digitado && r.campo != null).map((r) => ({ campo: r.campo as ClaveCampoIca, valorTexto: r.valorTexto })),
+    digitados: estado.renglones.filter((r) => r.digitado && r.campo != null).map((r) => ({ campo: r.campo as ClaveCampoRevisionIca, valorTexto: r.valorTexto })),
     ausentes: estado.ausentes,
   };
 }
@@ -462,7 +470,7 @@ function valorDeTexto(campo: ClasificacionIca | null, valorTexto: string): numbe
 }
 
 /** Llave de un valor escrito por el usuario: no es un rótulo del formulario y no se homologa. */
-export const llaveDigitadoIca = (campo: ClaveCampoIca) => `DIGITADO|${campo}|1`;
+export const llaveDigitadoIca = (campo: ClaveCampoRevisionIca) => `DIGITADO|${campo}|1`;
 
 const limpio = (s: string | null | undefined, max: number) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -500,16 +508,19 @@ export function aplicarCambiosRevisionIca(estado: EstadoRevisionIca, cambios: Ca
   const vistos = new Set<string>();
   let siguiente = Math.max(0, ...estado.renglones.map((r) => r.orden)) + 1;
   for (const d of cambios.digitados) {
-    if (!(CAMPOS_DINERO_ICA as readonly string[]).includes(d.campo)) return { ok: false, message: "Solo se escriben a mano los campos de dinero (1 a 8)." };
-    if (vistos.has(d.campo)) return { ok: false, message: `El campo ${definicionCampoIca(d.campo).numero} viene dos veces.` };
+    if (!(CAMPOS_DINERO_ICA as readonly string[]).includes(d.campo) && d.campo !== CAMPO_RETEICA_ICA) {
+      return { ok: false, message: "Solo se escriben a mano los campos de dinero (1 a 8) y la ReteICA a terceros." };
+    }
+    if (vistos.has(d.campo)) return { ok: false, message: `El campo ${etiquetaCortaCampoIca(d.campo)} viene dos veces.` };
     vistos.add(d.campo);
     const def = definicionCampoIca(d.campo);
+    const etiqueta = etiquetaCortaCampoIca(d.campo);
     if (renglones.some((r) => r.campo === d.campo)) {
-      return { ok: false, message: `El campo ${def.numero} ya tiene un renglón leído: corrige su valor en «Campos leídos».` };
+      return { ok: false, message: `El campo ${etiqueta} ya tiene un renglón leído: corrige su valor en «Campos leídos».` };
     }
     const valorTexto = d.valorTexto.trim().slice(0, 60);
     const valor = convertirImporte(valorTexto);
-    if (valor == null) return { ok: false, message: `El valor del campo ${def.numero} («${valorTexto}») no es un importe.` };
+    if (valor == null) return { ok: false, message: `El valor del campo ${etiqueta} («${valorTexto}») no es un importe.` };
     renglones.push({
       orden: siguiente++,
       renglon: null,
@@ -577,8 +588,8 @@ export type CambioValorIca = { orden: number; renglon: string | null; rotulo: st
 export type CorreccionesIca = {
   cabecera: CambioCabeceraIca[];
   valores: CambioValorIca[];
-  digitados: { campo: ClaveCampoIca; valor: string }[];
-  ausentes: ClaveCampoIca[];
+  digitados: { campo: ClaveCampoRevisionIca; valor: string }[];
+  ausentes: ClaveCampoRevisionIca[];
 };
 
 const textoPeriodo = (mesFinal: number | null, periodicidad: PeriodicidadIca | null) =>
@@ -610,7 +621,7 @@ export function correccionesAManoIca(leida: EstadoRevisionIca, estado: EstadoRev
   const valores = estado.renglones
     .filter((r) => !r.digitado && r.valorLeido != null && r.valorTexto.trim() !== r.valorLeido.trim())
     .map((r) => ({ orden: r.orden, renglon: r.renglon, rotulo: r.rotulo, leido: r.valorLeido!, nuevo: r.valorTexto }));
-  const digitados = estado.renglones.filter((r) => r.digitado && r.campo != null).map((r) => ({ campo: r.campo as ClaveCampoIca, valor: r.valorTexto }));
+  const digitados = estado.renglones.filter((r) => r.digitado && r.campo != null).map((r) => ({ campo: r.campo as ClaveCampoRevisionIca, valor: r.valorTexto }));
   return { cabecera, valores, digitados, ausentes: [...estado.ausentes] };
 }
 
@@ -631,8 +642,8 @@ export function leerCorreccionesIca(json: unknown): CorreccionesIca | null {
   const c: CorreccionesIca = {
     cabecera: lista<CambioCabeceraIca>(j.cabecera).filter((x) => x && typeof x.dato === "string"),
     valores: lista<CambioValorIca>(j.valores).filter((x) => x && typeof x.rotulo === "string"),
-    digitados: lista<{ campo: ClaveCampoIca; valor: string }>(j.digitados).filter((x) => x && typeof x.campo === "string"),
-    ausentes: lista<ClaveCampoIca>(j.ausentes).filter((x) => typeof x === "string"),
+    digitados: lista<{ campo: ClaveCampoRevisionIca; valor: string }>(j.digitados).filter((x) => x && typeof x.campo === "string" && esClasificacionIca(x.campo)),
+    ausentes: lista<ClaveCampoRevisionIca>(j.ausentes).filter((x) => typeof x === "string" && esClasificacionIca(x)),
   };
   return hayCorreccionesIca(c) ? c : null;
 }
@@ -751,7 +762,7 @@ export function aplicarRelacionIca(
 export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "informativo";
 
 export type CampoResumenIca = {
-  clave: ClaveCampoIca;
+  clave: ClaveCampoRevisionIca;
   numero: string;
   nombre: string;
   estado: EstadoCampoIca;
@@ -764,14 +775,20 @@ export type CampoResumenIca = {
 
 /**
  * Los 14 campos con su valor y su estado: encontrado, falta o «No viene en el formulario». El 9 sale
- * del calendario de vencimientos del municipio y el 11 lo escribe el usuario: son informativos.
+ * del calendario de vencimientos del municipio y el 11 lo escribe el usuario: son informativos. La
+ * ReteICA a terceros va antes del 8 cuando la clase es de retención y autorretención (o si algún
+ * renglón la alimenta o se marcó «No viene»).
  */
 export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendario: string | null | undefined): CampoResumenIca[] {
   const ausentes = new Set<string>(estado.ausentes);
   const propuestos = new Set<string>(estado.ausentesPropuestos);
   const valores = materializarCamposIca({ ...estado, ausentes: [] });
-  return CAMPOS_ICA.map((def) => {
-    const clave = def.clave as ClaveCampoIca;
+  const pideReteica = pideReteicaIca(estado.cabecera.clase);
+  const claves = CLAVES_CAMPOS_REVISION_ICA.filter(
+    (k) => k !== CAMPO_RETEICA_ICA || pideReteica || ausentes.has(k) || estado.renglones.some((r) => r.campo === k),
+  );
+  return claves.map((clave) => {
+    const def = definicionCampoIca(clave);
     const filas = estado.renglones.filter((r) => r.campo === clave);
     const comun = { clave, numero: def.numero, nombre: def.nombre, renglones: filas.map((r) => (r.digitado ? "escrito a mano" : (r.renglon ?? r.rotulo))), origenes: filas.map((r) => r.origenCampo) };
     if (clave === "fecha_vencimiento") return { ...comun, estado: "informativo" as const, valor: vencimientoCalendario ?? null };

@@ -134,10 +134,10 @@ comprobar el total:
 
 | Clave | Nombre visible | Para qué |
 |---|---|---|
-| `reteica_terceros` | Retenciones practicadas a terceros (ReteICA) | El total de la parte de ReteICA en formularios mixtos. Un solo valor, sin detalle |
+| `reteica_terceros` | Retenciones practicadas a terceros (ReteICA) | La parte de ReteICA en formularios mixtos: su total o, si no lo hay, la suma de su detalle (Apartadó 19 a 22, columna del valor). Nunca un total que también suma la autorretención. En «Revisar» se muestra y se pide con los 14 campos cuando la clase es de retención y autorretención |
 | `otro_suma` | Otro valor que suma al total | Otras sanciones (inexactitud, no declarar), anticipos |
 | `otro_resta` | Otro valor que resta del total | Saldo a favor del período anterior, valor pagado en la declaración que se corrige, exenciones |
-| `no_se_usa` | No se usa | Subtotales, detalle por actividad, ingresos brutos, datos informativos |
+| `no_se_usa` | No se usa | Subtotales, totales que suman autorretención y retención, detalle por actividad cuyo total ya se clasificó, ingresos brutos, datos informativos |
 
 Un campo puede alimentarse de **varios renglones, y se suman** (Palmira no trae total de
 autorretención: se suman los renglones 20 y 22). Un renglón va a un solo campo.
@@ -390,12 +390,24 @@ de IA». No toques `formulario_dian`. Texto de partida:
 >   No las confundas con las retenciones que el declarante practicó a terceros.
 > - total_a_pagar: el valor final a pagar de la declaración.
 > - fecha_vencimiento, fecha_presentacion, fecha_pago, radicado.
-> - reteica_terceros: el total de retenciones de ICA practicadas a terceros (el renglón de
->   total, no su detalle).
+> - reteica_terceros: las retenciones de ICA que el declarante practicó a terceros; en un
+>   formulario de retención y autorretención, el total a pagar las incluye. Suelen venir por
+>   actividad (industrial, comercial, de servicios, financiera) o por concepto (compras,
+>   servicios, honorarios, arrendamientos, otras), con rótulos como «retenciones
+>   practicadas», «retenciones causadas», «retenciones efectuadas a terceros» o «ReteICA». Si
+>   el formulario trae un renglón con el total de solo esas retenciones, clasifica ese total y
+>   deja su detalle en no_se_usa. Si no lo trae, clasifica cada renglón del detalle, también
+>   los que estén en 0: se suman. En una tabla con base y valor (o base, tarifa y valor), solo
+>   la columna del valor: la base y la tarifa van en no_se_usa. No son reteica_terceros los
+>   renglones de autorretención (van en base o autorretencion_ica), las retenciones que le
+>   practicaron al declarante (retenciones_a_favor) ni un total que suma la autorretención con
+>   las retenciones practicadas a terceros (por ejemplo «total de retenciones practicadas a
+>   título de industria y comercio», cuando incluye la autorretención): ese va en no_se_usa.
 > - otro_suma, otro_resta: otros valores que suman o restan para llegar al total (otras
 >   sanciones, saldo a favor del período anterior, valor pagado en la declaración que se
 >   corrige, exenciones).
-> - no_se_usa: subtotales, detalle por actividad, ingresos brutos y datos informativos.
+> - no_se_usa: subtotales, totales que suman la autorretención con la retención, el detalle
+>   por actividad cuyo total ya se clasificó, ingresos brutos y datos informativos.
 >
 > No inventes valores: si algo no se lee con certeza, déjalo vacío.
 

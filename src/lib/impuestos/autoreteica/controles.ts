@@ -11,16 +11,20 @@
 
 import { dvNit, nitCoincide, nucleoNit } from "@/lib/nit";
 import {
+  CAMPO_RETEICA_ICA,
   CAMPOS_DINERO_ICA,
   CAMPOS_QUE_RESTAN_ICA,
   CAMPOS_QUE_SUMAN_ICA,
   definicionCampoIca,
+  etiquetaCortaCampoIca,
+  pideReteicaIca,
   type ClasificacionIca,
-  type ClaveCampoIca,
+  type ClaveCampoRevisionIca,
 } from "./campos";
 import { campoDeSancionMarcada, esRotuloSancion, type CampoLeidoIca, type ClaseDeclaracionIca, type ClaseMunicipioIca, type DeclaracionLeidaIca, type LecturaIca } from "./lectura";
 import { departamentoCanonico, esMesFinalValido, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio, type PeriodicidadIca } from "./municipios";
 import { formatoPesosIca } from "./numeros";
+import { normalizarRotuloIca } from "./rotulos";
 import { resolverPeriodoIca, type PeriodoIca } from "./periodo";
 
 /** Los formularios redondean a miles. */
@@ -69,7 +73,7 @@ export type ContextoControlesIca = {
   claseElegida?: ClaseMunicipioIca | null;
   nombreArchivo: string;
   /** Campos declarados «No viene en el formulario». */
-  ausentes?: readonly ClaveCampoIca[];
+  ausentes?: readonly ClaveCampoRevisionIca[];
   /** Vencimiento del Excel para el período (ISO); undefined si no se consultó, null si no hay. */
   vencimientoCalendario?: string | null;
   /** Otras declaraciones no descartadas del mismo municipio, año y período. */
@@ -232,6 +236,79 @@ export function dobleConteoIca(campos: readonly CampoLeidoIca[]): ControlIca[] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Qué explica la diferencia de la suma
+// ---------------------------------------------------------------------------------------------
+
+const igualesIca = (a: number, b: number) => Math.abs(a - b) <= TOLERANCIA_SUMA_ICA;
+
+/** «19, 20 y 21». */
+const enumerar = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}` : (xs[0] ?? ""));
+
+/** «El renglón 21 (VALOR)» o «Los renglones 19, 20, 21 y 22 (VALOR)». */
+function renglonesEnFrase(filas: readonly CampoLeidoIca[]): string {
+  if (filas.length === 1) return `El ${nombreRenglon(filas[0]!)}`;
+  const columnas = new Set(filas.map((c) => c.columna ?? ""));
+  if (filas.every((c) => c.renglon) && columnas.size === 1) {
+    const columna = [...columnas][0];
+    return `Los renglones ${enumerar(filas.map((c) => c.renglon!))}${columna ? ` (${columna})` : ""}`;
+  }
+  const texto = enumerar(filas.map(nombreRenglon));
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/**
+ * ¿Parece una retención de ICA practicada a terceros? Por el rótulo: habla de retención y no es
+ * autorretención, ni un total, ni lo que le practicaron al declarante; y no es la base ni la tarifa.
+ */
+export function pareceRetencionATercerosIca(c: Pick<CampoLeidoIca, "rotulo" | "columna">): boolean {
+  const rotulo = normalizarRotuloIca(c.rotulo);
+  const columna = normalizarTextoMunicipio(c.columna);
+  if (!/RETEN|RETE ?ICA/.test(rotulo)) return false;
+  if (/AUTO ?R?RETEN|\bTOTAL|FAVOR|LE PRACTICARON|LE HAN PRACTICADO|DESCONTAB|RETENEDOR/.test(rotulo)) return false;
+  return !/\bBASE\b|TARIFA/.test(rotulo) && !/\bBASE\b|TARIFA/.test(columna);
+}
+
+/**
+ * Cuando la suma no cuadra, una pista de por qué en los dos casos típicos de los formularios de
+ * retención y autorretención:
+ * - la diferencia es justo la autorretención: un renglón que suma (casi siempre el que quedó como
+ *   ReteICA) es un total que ya la incluye (Apartadó 23);
+ * - el total pasa al esperado en lo mismo que suman renglones de retención a terceros que quedaron en
+ *   «No se usa» o sin campo (Apartadó 19 a 22).
+ * null si la diferencia no encaja con ninguno.
+ */
+export function pistaSumaIca(campos: readonly CampoLeidoIca[], suma: SumaIca): string | null {
+  if (suma.cuadra) return null;
+  const auto = sumaFilas(filasDe(campos, "autorretencion_ica"));
+  const deMas = red(suma.esperado - suma.total);
+  if (auto > 0 && deMas > 0 && igualesIca(deMas, auto)) {
+    const sospechoso = campos
+      .filter((c) => c.campo && c.campo !== "autorretencion_ica" && (CAMPOS_QUE_SUMAN_ICA as readonly string[]).includes(c.campo) && valorDe(c) >= auto - TOLERANCIA_SUMA_ICA)
+      .sort((a, b) => valorDe(b) - valorDe(a))[0];
+    const inicio = `La diferencia es justo la autorretención (${formatoPesosIca(auto)}): parece contada dos veces.`;
+    return sospechoso
+      ? `${inicio} El ${nombreRenglon(sospechoso)}, ${formatoPesosIca(valorDe(sospechoso))}, en «${definicionCampoIca(sospechoso.campo!).nombre}», puede ser un total que ya la incluye: si es así, pásalo a «No se usa» y clasifica su detalle.`
+      : `${inicio} Revisa si algún renglón que suma es un total que ya la incluye.`;
+  }
+
+  const falta = red(suma.total - suma.esperado);
+  if (falta <= 0) return null;
+  const candidatos = campos.filter((c) => (c.campo == null || c.campo === "no_se_usa") && c.valor != null && pareceRetencionATercerosIca(c));
+  if (candidatos.length === 0) return null;
+  let elegidos: CampoLeidoIca[] | null = igualesIca(sumaFilas(candidatos), falta) ? candidatos : null;
+  const conValor = candidatos.filter((c) => valorDe(c) !== 0);
+  if (!elegidos && conValor.length <= MAX_FILAS_COMBINAR) {
+    for (let mascara = 1; mascara < 1 << conValor.length && !elegidos; mascara++) {
+      const sub = conValor.filter((_, i) => mascara & (1 << i));
+      if (igualesIca(sumaFilas(sub), falta)) elegidos = sub;
+    }
+  }
+  if (!elegidos) return null;
+  const uno = elegidos.length === 1;
+  return `${renglonesEnFrase(elegidos)} ${uno ? "es" : "suman"} la diferencia (${formatoPesosIca(falta)}): si ${uno ? "es una retención practicada" : "son retenciones practicadas"} a terceros, ${uno ? "clasifícalo" : "clasifícalos"} como «Retenciones practicadas a terceros (ReteICA)».`;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Rechazos y controles
 // ---------------------------------------------------------------------------------------------
 
@@ -341,12 +418,14 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     bloquea("campo_8_varios", MENSAJE_TOTAL_VARIOS, true);
   }
 
-  // Los demás campos de dinero: con valor o declarados «No viene en el formulario».
-  const faltan = CAMPOS_DINERO_ICA.filter(
+  // Los demás campos de dinero (y, en retención y autorretención, la ReteICA a terceros): con valor o
+  // declarados «No viene en el formulario».
+  const pedidos: ClaveCampoRevisionIca[] = pideReteicaIca(d.clase) ? [...CAMPOS_DINERO_ICA.slice(0, -1), CAMPO_RETEICA_ICA, ...CAMPOS_DINERO_ICA.slice(-1)] : [...CAMPOS_DINERO_ICA];
+  const faltan = pedidos.filter(
     (k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && !ausentes.has(k) && filasDe(d.campos, k).length === 0,
   );
   if (faltan.length > 0) {
-    const numeros = faltan.map((k) => definicionCampoIca(k).numero);
+    const numeros = faltan.map((k) => etiquetaCortaCampoIca(k));
     const lista = numeros.length > 1 ? `${numeros.slice(0, -1).join(", ")} y ${numeros.at(-1)}` : numeros[0];
     bloquea(
       "campos_faltantes",
@@ -386,7 +465,8 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
   // Suma, total en 0 y doble conteo.
   const suma = auto.length > 0 ? sumaDeclaracionIca(d.campos) : null;
   if (suma && !suma.cuadra) {
-    avisa("suma", `${MENSAJE_SUMA_NO_CUADRA} Esperado ${formatoPesosIca(suma.esperado)}; total leído ${formatoPesosIca(suma.total)}.`, true);
+    const pista = pistaSumaIca(d.campos, suma);
+    avisa("suma", `${MENSAJE_SUMA_NO_CUADRA} Esperado ${formatoPesosIca(suma.esperado)}; total leído ${formatoPesosIca(suma.total)}.${pista ? ` ${pista}` : ""}`, true);
   }
   if (total.length === 1 && valorDe(total[0]!) === 0 && sumaFilas(auto) > 0) {
     avisa("total_cero", "El total a pagar está en 0 y la autorretención no: revisa si el valor a pagar está en otro renglón.");

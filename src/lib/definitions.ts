@@ -10,7 +10,7 @@ import { motivoFechaFutura, motivoMesesCompletos } from "@/lib/fecha-cargue";
 import { esFechaDespliegueValida } from "@/lib/novedades/despliegue";
 import { CLAVES_CALENDARIO, type FormularioCalendario } from "@/lib/impuestos/calendario";
 import { MAX_NOTA_MUNICIPIO_CLIENTE, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
-import { CLAVES_CAMPOS_ICA, CLAVES_CLASIFICACION_ICA } from "@/lib/impuestos/autoreteica/campos";
+import { CLAVES_CAMPOS_REVISION_ICA, CLAVES_CLASIFICACION_ICA } from "@/lib/impuestos/autoreteica/campos";
 import { tieneCaracteresDeControl } from "@/lib/notificaciones/destinatarios";
 import {
   DIAS_PERIODO_MAXIMO,
@@ -658,9 +658,9 @@ const CambiosRevisionIcaSchema = z.object({
     )
     .max(600),
   digitados: z
-    .array(z.object({ campo: z.enum(CLAVES_CAMPOS_ICA, { error: "Campo inválido." }), valorTexto: z.string().max(60, { error: "Un valor pasa de 60 caracteres." }) }))
+    .array(z.object({ campo: z.enum(CLAVES_CAMPOS_REVISION_ICA, { error: "Campo inválido." }), valorTexto: z.string().max(60, { error: "Un valor pasa de 60 caracteres." }) }))
     .max(20),
-  ausentes: z.array(z.enum(CLAVES_CAMPOS_ICA, { error: "Campo inválido." })).max(20),
+  ausentes: z.array(z.enum(CLAVES_CAMPOS_REVISION_ICA, { error: "Campo inválido." })).max(20),
 });
 const CambiosRevisionIcaJson = z
   .string()

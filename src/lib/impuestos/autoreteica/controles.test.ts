@@ -40,6 +40,8 @@ import {
   MENSAJE_SOLO_RETEICA,
   MENSAJE_SOPORTE_PAGO,
   MENSAJE_TOTAL_VARIOS,
+  pareceRetencionATercerosIca,
+  pistaSumaIca,
   sumaDeclaracionIca,
   TOLERANCIA_SUMA_ICA,
   type ContextoControlesIca,
@@ -331,15 +333,58 @@ describe("año, período y fechas", () => {
 describe("campos que faltan y renglones sin clasificar", () => {
   it("pide los campos de dinero que no llegaron, salvo los marcados «No viene en el formulario»", () => {
     const e = evaluar(SOACHA_BM5, ctx("Soacha", "Cundinamarca", "Bimestral"));
-    expect(control(e, "campos_faltantes")!.mensaje).toBe("Faltan los campos 1, 3, 4, 5 y 6.3: escribe su valor o márcalos «No viene en el formulario».");
-    const conAusentes = evaluar(SOACHA_BM5, ctx("Soacha", "Cundinamarca", "Bimestral", { ausentes: ["base", "sancion_extemporaneidad", "sancion_correccion", "intereses", "seguridad"] }));
+    expect(control(e, "campos_faltantes")!.mensaje).toBe("Faltan los campos 1, 3, 4, 5, 6.3 y ReteICA: escribe su valor o márcalos «No viene en el formulario».");
+    const conAusentes = evaluar(
+      SOACHA_BM5,
+      ctx("Soacha", "Cundinamarca", "Bimestral", { ausentes: ["base", "sancion_extemporaneidad", "sancion_correccion", "intereses", "seguridad", "reteica_terceros"] }),
+    );
     expect(claves(conAusentes)).not.toContain("campos_faltantes");
     expect(cuantosImpidenConfirmar(conAusentes.controles)).toBe(0);
+  });
+
+  it("la ReteICA a terceros solo se pide en los formularios de retención y autorretención", () => {
+    const soloAuto = evaluar({ ...SOACHA_BM5, clase: "auto" }, ctx("Soacha", "Cundinamarca", "Bimestral"));
+    expect(control(soloAuto, "campos_faltantes")!.mensaje).toBe("Faltan los campos 1, 3, 4, 5 y 6.3: escribe su valor o márcalos «No viene en el formulario».");
   });
 
   it("un renglón con valor sin clasificar no deja confirmar; uno en 0, sí", () => {
     const e = evaluar(reclasificar(SOACHA_BM5, { "19": "" }), ctx("Soacha", "Cundinamarca", "Bimestral"));
     expect(control(e, "sin_clasificar")!.mensaje).toContain("renglón 19");
+  });
+});
+
+describe("la pista cuando la suma no cuadra (Apartadó)", () => {
+  const APARTADO = ctx("Apartadó", "Antioquia", "Bimestral");
+
+  it("el 23 como ReteICA cuenta dos veces la autorretención: lo dice y nombra el renglón", () => {
+    const e = evaluar(reclasificar(APARTADO_B4, { "19": "no_se_usa", "21": "no_se_usa", "23": "reteica_terceros" }), APARTADO);
+    expect(control(e, "suma")!.mensaje).toContain(
+      "La diferencia es justo la autorretención (3.659.000): parece contada dos veces. El renglón 23, 3.914.000, en «Retenciones practicadas a terceros (ReteICA)», puede ser un total que ya la incluye: si es así, pásalo a «No se usa» y clasifica su detalle.",
+    );
+  });
+
+  it("el detalle de retención que quedó en «No se usa» suma la diferencia: lo nombra", () => {
+    const e = evaluar(reclasificar(APARTADO_B4, { "19": "no_se_usa", "21": "no_se_usa" }), APARTADO);
+    expect(control(e, "suma")!.mensaje).toContain(
+      "Los renglones 19 y 21 suman la diferencia (255.000): si son retenciones practicadas a terceros, clasifícalos como «Retenciones practicadas a terceros (ReteICA)».",
+    );
+  });
+
+  it("sin pista si la diferencia no encaja con ninguno de los dos casos", () => {
+    expect(pistaSumaIca(camposDe(APARTADO_B4), { esperado: 3914000, total: 3964000, diferencia: 50000, cuadra: false })).toBeNull();
+    expect(pistaSumaIca(camposDe(APARTADO_B4), { esperado: 3964000, total: 3914000, diferencia: -50000, cuadra: false })).toBeNull();
+  });
+
+  it("reconoce la retención a terceros por el rótulo: no la autorretención, los totales, lo que le practicaron ni la base", () => {
+    const si = (rotulo: string, columna = "") => pareceRetencionATercerosIca({ rotulo, columna });
+    expect(si("21.RETENCIONES CAUSADAS POR ACTIVIDAD DE SERVICIOS", "VALOR")).toBe(true);
+    expect(si("Retención por compras")).toBe(true);
+    expect(si("ReteICA practicada a terceros")).toBe(true);
+    expect(si("21.RETENCIONES CAUSADAS POR ACTIVIDAD DE SERVICIOS", "BASE GRAVABLE")).toBe(false);
+    expect(si("15.AUTORETENCION POR ACTIVIDAD COMERCIAL", "VALOR")).toBe(false);
+    expect(si("Autorretención de industria y comercio")).toBe(false);
+    expect(si("23.TOTAL DE RETENCIONES PRACTICADAS A TITULO DE IMPUESTO DE INDUSTRIA Y COMERCIO", "VALOR")).toBe(false);
+    expect(si("Menos retenciones que le practicaron")).toBe(false);
   });
 });
 

@@ -762,18 +762,19 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Los 14 campos",
           queHace:
-            "Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace.",
+            "Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. Si la clase es «Retención y autorretención», antes del 8 aparece también la ReteICA a terceros, porque el total a pagar la incluye: se pide como los campos de dinero.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Escribir un valor que no se leyó pide además el permiso para corregir impuestos.",
-            "El 2 y el 8 nunca se dan por ausentes sin mirarlos: se marcan uno por uno.",
+            "El 2, el 8 y la ReteICA a terceros nunca se dan por ausentes sin mirarlos: se marcan uno por uno.",
+            "La ReteICA a terceros es el valor (no la base) de las retenciones que el cliente practicó: su total si el formulario lo trae solo, o la suma de su detalle (en Apartadó, los renglones 19 a 22). Un total que suma la autorretención y la retención va en «No se usa».",
             "Lo marcado «No viene» se propone en la siguiente declaración del municipio (de cualquier cliente).",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
         {
           nombre: "Marcar los que faltan como «No viene»",
-          queHace: "De una vez, marca «No viene en el formulario» todos los campos de dinero que faltan, salvo el 2 y el 8.",
+          queHace: "De una vez, marca «No viene en el formulario» todos los campos de dinero que faltan, salvo el 2, el 8 y la ReteICA a terceros.",
           regla: REGLAS.cargarImpuestos,
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
@@ -801,7 +802,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
-            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 2 y 8 con valor o marcados, un solo renglón en el 8, los demás campos de dinero con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe y, con una sola sanción, su tipo elegido.",
+            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 2 y 8 con valor o marcados, un solo renglón en el 8, los demás campos de dinero (y, en retención y autorretención, la ReteICA a terceros) con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe y, con una sola sanción, su tipo elegido.",
             "Si un rótulo ya estaba homologado a otro campo en el municipio, pregunta: «Actualizar la homologación» (las próximas usan el campo nuevo) o «Solo este documento» (la homologación queda como estaba). En los dos casos la declaración se confirma con lo que se ve.",
             "Si ya hay una confirmada del mismo municipio y período, pregunta si esta es una corrección o de otro establecimiento (y cuál). No pregunta si el tipo ya es «Corrección» o si las dos traen establecimientos distintos.",
             "Corregir valores, el año o el período pide además el permiso para corregir impuestos, también al confirmar.",
@@ -830,6 +831,10 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
     {
       pregunta: "¿Qué significa «Como en Neiva»?",
       respuesta: "Que el municipio todavía no tiene ese rótulo homologado, pero otros municipios sí, y todos al mismo campo. Si no coinciden, se propone lo que dice la IA.",
+    },
+    {
+      pregunta: "¿Cómo se reconoce la ReteICA a terceros en un formato nuevo?",
+      respuesta: "La primera vez la propone la IA: toma el valor (no la base) de las retenciones que el cliente practicó, por actividad (industrial, comercial, servicios, financiera) o por concepto (compras, servicios…), o su total si el formulario lo trae solo. Al confirmar, esos rótulos quedan homologados para el municipio. Si la suma no cuadra, el aviso explica la diferencia cuando es justo la autorretención contada dos veces (un total que ya la incluye) o cuando la suman renglones de retención que quedaron en «No se usa», y los nombra.",
     },
     {
       pregunta: "¿Se puede reabrir una declaración confirmada?",

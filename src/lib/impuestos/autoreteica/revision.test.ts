@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  APARTADO_B4,
   ARMENIA_BM1,
   BARRANQUILLA_BM1_DECLARACION,
   BUCARAMANGA_JULIO,
@@ -95,6 +96,12 @@ function cambiar(e: EstadoRevisionIca, f: (c: ReturnType<typeof cambiosDeEstadoI
   return r.estado;
 }
 
+/** El usuario marca la ReteICA a terceros «No viene en el formulario» (no se marca en bloque). */
+const sinReteica = (e: EstadoRevisionIca) =>
+  cambiar(e, (c) => {
+    c.ausentes = [...c.ausentes, "reteica_terceros"];
+  });
+
 const claves = (e: EstadoRevisionIca, c: ContextoRevisionIca) => controlesRevisionIca(e, c).controles.map((k) => k.clave);
 const bloqueos = (e: EstadoRevisionIca, c: ContextoRevisionIca) => impidenConfirmarIca(controlesRevisionIca(e, c).controles).map((k) => k.clave);
 
@@ -186,7 +193,7 @@ describe("Fecha de presentación de una declaración por confirmar", () => {
 describe("Valledupar: la homologación resiste el cambio de numeración (§8)", () => {
   it("lo confirmado en el BIM 1 deja el BIM 4 con un solo total, aunque los renglones cambiaron", () => {
     const bim1 = clasificar(estadoDe(VALLEDUPAR_BIM1, "Bimestral", VALLEDUPAR), { "30": "no_se_usa", "33": "no_se_usa" });
-    expect(bloqueos(marcarFaltantesComoAusentesIca(bim1), CTX_VALLEDUPAR)).toEqual([]);
+    expect(bloqueos(sinReteica(marcarFaltantesComoAusentesIca(bim1)), CTX_VALLEDUPAR)).toEqual([]);
     const homologaciones = homologar(bim1, VALLEDUPAR, "Valledupar");
 
     // Sin homologación, el BIM 4 trae el total en tres renglones.
@@ -275,7 +282,7 @@ describe("el color de cada control en «Revisar» (docs/alertas-niveles.md)", ()
 describe("sanción única (Neiva septiembre)", () => {
   it("el usuario elige extemporaneidad o corrección; elegida, cuadra", () => {
     const e = estadoDe(NEIVA_SEPTIEMBRE, "Mensual");
-    const elegida = marcarFaltantesComoAusentesIca(clasificar(e, { "18": "sancion_correccion" }));
+    const elegida = sinReteica(marcarFaltantesComoAusentesIca(clasificar(e, { "18": "sancion_correccion" })));
     expect(bloqueos(elegida, CTX_NEIVA)).toEqual([]);
     expect(controlesRevisionIca(elegida, CTX_NEIVA).suma).toMatchObject({ esperado: 627000, cuadra: true });
     expect(materializarCamposIca(elegida)).toMatchObject({ sancionCorreccion: "262000.00", sancionExtemporaneidad: null });
@@ -348,7 +355,48 @@ describe("materializar los 14 campos (D7)", () => {
     expect(de("avisos_tableros").estado).toBe("falta");
     expect(de("fecha_vencimiento")).toMatchObject({ estado: "informativo", valor: "2026-02-20" });
     expect(de("radicado")).toMatchObject({ estado: "encontrado", valor: "260100012345" });
-    expect(resumen).toHaveLength(14);
+    // Neiva es de retención y autorretención: la ReteICA a terceros se muestra antes del 8.
+    expect(de("reteica_terceros").estado).toBe("encontrado");
+    expect(resumen.map((c) => c.clave).slice(8, 11)).toEqual(["retenciones_a_favor", "reteica_terceros", "total_a_pagar"]);
+    expect(resumen).toHaveLength(15);
+  });
+});
+
+describe("la ReteICA a terceros con los 14 campos (retención y autorretención)", () => {
+  const CTX_APARTADO = ctx("Apartadó", "Antioquia", "Bimestral");
+  const de = (e: EstadoRevisionIca, k: string) => resumenCamposIca(e, null).find((c) => c.clave === k);
+
+  it("Apartadó: el valor de los renglones 19 a 22 se muestra y suma al total", () => {
+    const e = estadoDe(APARTADO_B4, "Bimestral");
+    expect(de(e, "reteica_terceros")).toMatchObject({ estado: "encontrado", valor: "255000.00", renglones: ["19", "21"] });
+    expect(controlesRevisionIca(e, CTX_APARTADO).suma).toMatchObject({ esperado: 3914000, total: 3914000, cuadra: true });
+    expect(materializarCamposIca(e).reteicaTerceros).toBe("255000.00");
+  });
+
+  it("sin renglón falta: no se marca en bloque; se escribe o se marca «No viene» uno por uno", () => {
+    const e = marcarFaltantesComoAusentesIca(clasificar(estadoDe(APARTADO_B4, "Bimestral"), { "19": "no_se_usa", "21": "no_se_usa" }));
+    expect(camposFaltantesIca(e)).toEqual(["reteica_terceros"]);
+    expect(de(e, "reteica_terceros")!.estado).toBe("falta");
+    expect(bloqueos(e, CTX_APARTADO)).toContain("campos_faltantes");
+
+    const noViene = sinReteica(e);
+    expect(de(noViene, "reteica_terceros")!.estado).toBe("no_viene");
+    expect(bloqueos(noViene, CTX_APARTADO)).not.toContain("campos_faltantes");
+
+    const escrita = cambiar(e, (c) => {
+      c.digitados = [{ campo: "reteica_terceros", valorTexto: "255.000" }];
+    });
+    expect(de(escrita, "reteica_terceros")).toMatchObject({ estado: "encontrado", valor: "255000.00", renglones: ["escrito a mano"] });
+    expect(controlesRevisionIca(escrita, CTX_APARTADO).suma).toMatchObject({ esperado: 3914000, cuadra: true });
+  });
+
+  it("en un formulario de solo autorretención no se muestra ni se pide", () => {
+    const e = cambiar(clasificar(estadoDe(APARTADO_B4, "Bimestral"), { "19": "no_se_usa", "21": "no_se_usa" }), (c) => {
+      c.cabecera.clase = "auto";
+    });
+    expect(de(e, "reteica_terceros")).toBeUndefined();
+    expect(camposFaltantesIca(e)).not.toContain("reteica_terceros");
+    expect(resumenCamposIca(e, null)).toHaveLength(14);
   });
 });
 

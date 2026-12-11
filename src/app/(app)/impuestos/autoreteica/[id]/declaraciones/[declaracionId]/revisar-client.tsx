@@ -14,7 +14,18 @@ import { confirmarDeclaracionIca, descartarDeclaracionIca, guardarRevisionDeclar
 import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { NivelAlerta } from "@/lib/alertas/nivel";
-import { CAMPOS_AUXILIARES_ICA, CAMPOS_DINERO_ICA, CAMPOS_ICA, definicionCampoIca, esClasificacionIca, nombreClasificacionIca, type ClasificacionIca, type ClaveCampoIca } from "@/lib/impuestos/autoreteica/campos";
+import {
+  CAMPO_RETEICA_ICA,
+  CAMPOS_AUXILIARES_ICA,
+  CAMPOS_DINERO_ICA,
+  CAMPOS_ICA,
+  definicionCampoIca,
+  esClasificacionIca,
+  etiquetaCortaCampoIca,
+  nombreClasificacionIca,
+  type ClasificacionIca,
+  type ClaveCampoRevisionIca,
+} from "@/lib/impuestos/autoreteica/campos";
 import { sancionUnicaIca, sancionUnicaResuelta } from "@/lib/impuestos/autoreteica/controles";
 import { etiquetaOrigenCampoIca } from "@/lib/impuestos/autoreteica/homologacion";
 import type { OrigenCampoIca } from "@/lib/impuestos/autoreteica/lectura";
@@ -650,22 +661,22 @@ function CamposResumen({
 }) {
   const [escritos, setEscritos] = useState<Record<string, string>>({});
   const faltantes = camposFaltantesIca(estado);
-  const enBloque = faltantes.filter((k) => k !== "autorretencion_ica" && k !== "total_a_pagar");
-  const dinero = new Set<string>(CAMPOS_DINERO_ICA);
-  const ausentable = (k: ClaveCampoIca) => dinero.has(k) || k === "fecha_presentacion" || k === "radicado";
+  const enBloque = faltantes.filter((k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && k !== CAMPO_RETEICA_ICA);
+  const dinero = new Set<string>([...CAMPOS_DINERO_ICA, CAMPO_RETEICA_ICA]);
+  const ausentable = (k: ClaveCampoRevisionIca) => dinero.has(k) || k === "fecha_presentacion" || k === "radicado";
 
-  const noViene = (k: ClaveCampoIca, si: boolean) => cambiar((c) => ({ ...c, ausentes: si ? [...c.ausentes.filter((a) => a !== k), k] : c.ausentes.filter((a) => a !== k) }));
-  const escribir = (k: ClaveCampoIca) => {
+  const noViene = (k: ClaveCampoRevisionIca, si: boolean) => cambiar((c) => ({ ...c, ausentes: si ? [...c.ausentes.filter((a) => a !== k), k] : c.ausentes.filter((a) => a !== k) }));
+  const escribir = (k: ClaveCampoRevisionIca) => {
     const texto = (escritos[k] ?? "").trim();
     if (convertirImporte(texto) == null) {
-      notifyError(`Escribe el valor del campo ${definicionCampoIca(k).numero} como un importe (por ejemplo 1.250.000).`);
+      notifyError(`Escribe el valor del campo ${etiquetaCortaCampoIca(k)} como un importe (por ejemplo 1.250.000).`);
       return;
     }
     if (cambiar((c) => ({ ...c, digitados: [...c.digitados.filter((d) => d.campo !== k), { campo: k, valorTexto: texto }], ausentes: c.ausentes.filter((a) => a !== k) }))) {
       setEscritos((e) => ({ ...e, [k]: "" }));
     }
   };
-  const quitarEscrito = (k: ClaveCampoIca) => cambiar((c) => ({ ...c, digitados: c.digitados.filter((d) => d.campo !== k) }));
+  const quitarEscrito = (k: ClaveCampoRevisionIca) => cambiar((c) => ({ ...c, digitados: c.digitados.filter((d) => d.campo !== k) }));
 
   return (
     <Card className="overflow-x-auto p-0">
@@ -697,6 +708,7 @@ function CamposResumen({
               <tr key={c.clave} className="border-b border-ink-100 align-top last:border-0">
                 <td className="px-3 py-2">
                   <span className="font-semibold text-navy-800">{c.numero}</span> <span className="text-ink-700">{c.nombre}</span>
+                  {c.clave === CAMPO_RETEICA_ICA && <span className="block text-[11px] text-ink-500">En retención y autorretención, el total a pagar la incluye.</span>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
                 <td className="px-3 py-2"><EstadoCampo c={c} /></td>
@@ -740,7 +752,7 @@ function CamposResumen({
       </table>
       {editable && (
         <p className="border-t border-ink-100 px-4 py-2 text-[11.5px] text-ink-500">
-          Un campo de dinero que no está en el formulario se marca «No viene» (el 2 y el 8, uno por uno); el que sí está se clasifica en la tabla de abajo
+          Un campo de dinero que no está en el formulario se marca «No viene» (el 2, el 8 y la ReteICA, uno por uno); el que sí está se clasifica en la tabla de abajo
           {puedeEditar ? " o se escribe aquí" : ""}. Lo marcado «No viene» se propone en la siguiente declaración del municipio.
         </p>
       )}
@@ -899,8 +911,8 @@ function CorreccionesGuardadas({ revision }: { revision: RevisionIcaVista }) {
       <ul className="list-disc pl-5">
         {c.cabecera.map((x) => <li key={x.clave}>{x.dato}: {x.leido ?? "—"} → {x.nuevo ?? "—"}</li>)}
         {c.valores.map((x) => <li key={x.orden}>{x.renglon ? `Renglón ${x.renglon}` : x.rotulo}: {x.leido} → {x.nuevo}</li>)}
-        {c.digitados.map((x) => <li key={x.campo}>Campo {definicionCampoIca(x.campo).numero} escrito a mano: {x.valor}</li>)}
-        {c.ausentes.length > 0 && <li>«No viene en el formulario»: {c.ausentes.map((k) => definicionCampoIca(k).numero).join(", ")}</li>}
+        {c.digitados.map((x) => <li key={x.campo}>Campo {etiquetaCortaCampoIca(x.campo)} escrito a mano: {x.valor}</li>)}
+        {c.ausentes.length > 0 && <li>«No viene en el formulario»: {c.ausentes.map((k) => etiquetaCortaCampoIca(k)).join(", ")}</li>}
       </ul>
     </Alerta>
   );
