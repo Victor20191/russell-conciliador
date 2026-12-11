@@ -412,7 +412,11 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
   // Los controles como los muestra «Revisar» hoy, no los que se guardaron al leer el archivo.
   const pendientes = declaraciones.filter((d) => d.estado === "por_confirmar");
   const controlesDeHoy = await controlesPorConfirmarIca(prisma, cargue, pendientes.map((d) => d.id));
-  const porConfirmar: DeclaracionPorConfirmarIca[] = pendientes
+  // Las dos listas salen por municipio y período (del bimestre 01 en adelante); a igual período, en el orden en que se cargaron.
+  const porMunicipioYPeriodo = (a: (typeof declaraciones)[number], b: (typeof declaraciones)[number]) =>
+    a.municipio.nombre.localeCompare(b.municipio.nombre, "es") || (a.mesFinal ?? 0) - (b.mesFinal ?? 0) || a.id - b.id;
+  const porConfirmar: DeclaracionPorConfirmarIca[] = [...pendientes]
+    .sort(porMunicipioYPeriodo)
     .map((d) => ({
       id: d.id,
       municipioId: d.municipioId,
@@ -431,7 +435,7 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
 
   const confirmadas: DeclaracionConfirmadaIca[] = declaraciones
     .filter((d) => d.estado === "confirmado")
-    .sort((a, b) => a.municipio.nombre.localeCompare(b.municipio.nombre, "es") || (a.mesFinal ?? 0) - (b.mesFinal ?? 0) || a.id - b.id)
+    .sort(porMunicipioYPeriodo)
     .map((d) => ({
       id: d.id,
       municipioId: d.municipioId,

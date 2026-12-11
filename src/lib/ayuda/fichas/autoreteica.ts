@@ -455,10 +455,10 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Filtrar y ordenar",
               queHace:
-                "Arriba de la lista: buscar (por municipio, período, número o archivo, sin importar tildes ni mayúsculas; con varias palabras, cada una debe estar en alguno de ellos) y filtrar por municipio, período, tipo, clase y controles (con algo por resolver, nada impide confirmar, con avisos o sin observaciones). Un clic en el título de una columna la ordena; otro la invierte y el tercero quita el orden. El título dice cuántas se ven de cuántas hay.",
+                "Arriba de la lista: buscar (por municipio, período, número o archivo, sin importar tildes ni mayúsculas; con varias palabras, cada una debe estar en alguno de ellos) y filtrar por municipio, período, tipo, clase y controles (con algo por resolver, nada impide confirmar, con avisos o sin observaciones). Al abrir, la lista va por municipio y, dentro de cada uno, por período (del bimestre 01 o el mes 01 en adelante). Un clic en el título de una columna la ordena; otro la invierte y el tercero vuelve al orden por municipio y período. El título dice cuántas se ven de cuántas hay.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
-                "El período se ordena por el mes en que termina y los controles por lo que impide confirmar y luego por los avisos. Las que no tienen el dato quedan al final.",
+                "El período se ordena por el mes en que termina y los controles por lo que impide confirmar y luego por los avisos. Las que no tienen el dato quedan al final. A igual valor, se conserva el orden por municipio y período.",
                 "Los filtros y el orden solo cambian lo que se ve, y se pierden al salir de la pantalla. «Confirmar las listas» toma todas las por confirmar, también las que el filtro oculta.",
                 "Las listas de municipio, tipo y clase aparecen cuando hay más de una opción.",
               ],
@@ -513,7 +513,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               queHace: "Cada declaración confirmada del cliente y el año, con su período, tipo, número, establecimiento, total a pagar (campo 8) y quién la confirmó y cuándo.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
-                "Se busca y se filtra igual que en «Por confirmar» (por municipio, período y tipo; la búsqueda incluye el establecimiento) y se ordena con un clic en el título de cada columna. El total a pagar y la fecha de confirmación empiezan de mayor a menor.",
+                "Se busca y se filtra igual que en «Por confirmar» (por municipio, período y tipo; la búsqueda incluye el establecimiento) y, como allá, al abrir va por municipio y período; se ordena con un clic en el título de cada columna. El total a pagar y la fecha de confirmación empiezan de mayor a menor.",
               ],
             },
             {
