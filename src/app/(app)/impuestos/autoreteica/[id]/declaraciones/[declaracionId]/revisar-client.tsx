@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Alerta, RotuloNivel } from "@/components/alerta";
@@ -10,6 +11,7 @@ import { Modal } from "@/components/modal";
 import { SelectBuscable } from "@/components/select-buscable";
 import { Card, CardHeader, Chip } from "@/components/ui";
 import { confirmarDeclaracionIca, descartarDeclaracionIca, guardarRevisionDeclaracionIca, pasarDeclaracionIcaAMunicipio } from "@/app/actions/autoreteica-cargues";
+import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import { CAMPOS_AUXILIARES_ICA, CAMPOS_DINERO_ICA, CAMPOS_ICA, definicionCampoIca, esClasificacionIca, nombreClasificacionIca, type ClasificacionIca, type ClaveCampoIca } from "@/lib/impuestos/autoreteica/campos";
@@ -204,7 +206,7 @@ export default function RevisarDeclaracionIcaClient({
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <Controles controles={controles} sumaTexto={textoSumaIca(suma)} porConfirmar={porConfirmar} />
+          <Controles controles={controles} sumaTexto={textoSumaIca(suma)} porConfirmar={porConfirmar} revision={revision} />
           {editable && municipioErrado && revision.municipiosParaPasar.length > 0 && (
             <Alerta
               nivel="bloquea"
@@ -326,9 +328,32 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
 
 const irASeccion = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
+const CLASE_ENLACE_CONTROL = "shrink-0 text-[11.5px] font-semibold text-blue-600 hover:underline";
+
+/** Municipios ICA › Vencimientos con el cliente y el año del cargue (de ahí sale el campo 9). */
+const hrefVencimientosIca = (revision: RevisionIcaVista) => hrefMunicipiosIca({ pestana: "vencimientos", clienteId: revision.clienteId, anio: revision.anioCargue });
+
+/**
+ * Enlace a la pestaña de vencimientos. Se abre en otra pestaña del navegador para no perder lo que no
+ * se ha guardado aquí; al volver, la fecha aparece al recargar la declaración.
+ */
+function EnlaceVencimientos({ revision, texto }: { revision: RevisionIcaVista; texto: string }) {
+  return (
+    <Link
+      href={hrefVencimientosIca(revision)}
+      target="_blank"
+      rel="noopener"
+      title="Se abre en otra pestaña: al volver, recarga esta para ver la fecha"
+      className={`inline-flex items-center gap-1 ${CLASE_ENLACE_CONTROL}`}
+    >
+      <Icon name="calendar" size={11} /> {texto}
+    </Link>
+  );
+}
+
 type ControlRevision = ReturnType<typeof controlesRevisionIca>["controles"][number];
 
-function FilaControl({ c, conDestino }: { c: ControlRevision; conDestino: boolean }) {
+function FilaControl({ c, conDestino, revision }: { c: ControlRevision; conDestino: boolean; revision: RevisionIcaVista }) {
   const n = nivelAlertaControlIca(c);
   const destino = conDestino ? DESTINO_CONTROL[c.clave] : undefined;
   return (
@@ -336,10 +361,12 @@ function FilaControl({ c, conDestino }: { c: ControlRevision; conDestino: boolea
       <RotuloNivel nivel={n} rotulo={ROTULO_CONTROL[n]} className="mt-0.5 shrink-0" />
       <span className="min-w-0 flex-1">{c.mensaje}</span>
       {destino && (
-        <button type="button" onClick={() => irASeccion(destino.id)} className="shrink-0 text-[11.5px] font-semibold text-blue-600 hover:underline">
+        <button type="button" onClick={() => irASeccion(destino.id)} className={CLASE_ENLACE_CONTROL}>
           {destino.texto}
         </button>
       )}
+      {/* El vencimiento no se resuelve en esta pantalla: se carga en Municipios ICA. */}
+      {c.clave === "sin_vencimiento" && <EnlaceVencimientos revision={revision} texto="Ir a Vencimientos" />}
     </li>
   );
 }
@@ -350,7 +377,17 @@ const SUBTITULO_CONTROLES = "mb-1.5 text-[11px] font-semibold uppercase tracking
  * Los controles de la declaración. Por confirmar, en dos grupos: lo que impide confirmar (cada punto
  * con un enlace a la sección donde se resuelve) y los avisos, que no lo impiden.
  */
-function Controles({ controles, sumaTexto, porConfirmar }: { controles: ReturnType<typeof controlesRevisionIca>["controles"]; sumaTexto: string | null; porConfirmar: boolean }) {
+function Controles({
+  controles,
+  sumaTexto,
+  porConfirmar,
+  revision,
+}: {
+  controles: ReturnType<typeof controlesRevisionIca>["controles"];
+  sumaTexto: string | null;
+  porConfirmar: boolean;
+  revision: RevisionIcaVista;
+}) {
   const lista = porConfirmar ? impidenConfirmarIca(controles) : [];
   const impiden = lista.length;
   const avisos = porConfirmar ? controles.filter((c) => c.nivel !== "bloquea") : controles;
@@ -380,7 +417,7 @@ function Controles({ controles, sumaTexto, porConfirmar }: { controles: ReturnTy
             <div>
               <div className={SUBTITULO_CONTROLES}>{impiden === 1 ? "Impide confirmar" : "Impiden confirmar"}</div>
               <ul className="flex flex-col gap-1.5">
-                {lista.map((c, i) => <FilaControl key={`${c.clave}-${i}`} c={c} conDestino />)}
+                {lista.map((c, i) => <FilaControl key={`${c.clave}-${i}`} c={c} conDestino revision={revision} />)}
               </ul>
             </div>
           )}
@@ -388,7 +425,7 @@ function Controles({ controles, sumaTexto, porConfirmar }: { controles: ReturnTy
             <div className={impiden > 0 ? "border-t border-ink-150 pt-3" : ""}>
               {porConfirmar && <div className={SUBTITULO_CONTROLES}>Avisos: no impiden confirmar</div>}
               <ul className="flex flex-col gap-1.5">
-                {avisos.map((c, i) => <FilaControl key={`${c.clave}-${i}`} c={c} conDestino={false} />)}
+                {avisos.map((c, i) => <FilaControl key={`${c.clave}-${i}`} c={c} conDestino={false} revision={revision} />)}
               </ul>
             </div>
           )}
@@ -515,7 +552,16 @@ function CabeceraRevision({
           <input type="date" value={k.fechaPresentacion ?? ""} onChange={(e) => setCabecera("fechaPresentacion", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px]`} aria-label="Fecha de presentación" />
         </Fila>
         <Fila etiqueta="Vencimiento (9)" nota={c.fechaLimite ? `El formulario dice: ${c.fechaLimite.iso ?? c.fechaLimite.texto}` : undefined}>
-          <span className="pt-1.5 text-ink-800">{c.mesFinal == null ? "—" : (revision.contexto.vencimientos[c.mesFinal] ?? "Sin vencimiento en el Excel del cliente")}</span>
+          {c.mesFinal == null ? (
+            <span className="pt-1.5 text-ink-800">—</span>
+          ) : revision.contexto.vencimientos[c.mesFinal] ? (
+            <span className="pt-1.5 text-ink-800">{revision.contexto.vencimientos[c.mesFinal]}</span>
+          ) : (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 text-ink-800">
+              Sin vencimiento en el Excel del cliente
+              <EnlaceVencimientos revision={revision} texto="Cargar vencimientos" />
+            </span>
+          )}
         </Fila>
         <Fila etiqueta="Pago (11)" nota="La escribe quien revisa: el soporte de pago llega más adelante.">
           <input type="date" value={k.fechaPago ?? ""} onChange={(e) => setCabecera("fechaPago", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px]`} aria-label="Fecha de pago" />

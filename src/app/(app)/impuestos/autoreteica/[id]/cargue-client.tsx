@@ -29,6 +29,7 @@ import { ACEPTA_ARCHIVO_FORMULARIO } from "@/lib/impuestos/retencion/archivo-for
 import { DEPARTAMENTOS, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
 import { textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
 import { nivelAlertaControlIca } from "@/lib/impuestos/autoreteica/revision";
+import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import type {
   CargueIcaVista,
   DeclaracionConfirmadaIca,
@@ -114,6 +115,7 @@ export default function CargueIcaClient({
         <PestanaCompletitud
           cargueId={cargue.id}
           completitud={cargue.completitud}
+          hrefVencimientos={hrefMunicipiosIca({ pestana: "vencimientos", clienteId: cargue.clienteId, anio: cargue.anio })}
           puedeCargar={puedeCargar}
           onAgregar={(municipioId) => setAgregando({ municipioId })}
           onRetirar={setRetirando}

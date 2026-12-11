@@ -511,6 +511,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               queHace:
                 "Un clic en la celda abre el período: sus declaraciones (cuál cuenta, cuál reemplazó una corrección y cuáles están por confirmar, con «Revisar» o «Ver»), el vencimiento del Excel de vencimientos y la causal, si la hay. Desde un período que falta se puede «Agregar documentos» del municipio.",
               regla: REGLAS.verRevisionImpuestos,
+              condiciones: ["Si el período no tiene vencimiento, «Cargar vencimientos» lleva a Municipios ICA › Vencimientos con el cliente y el año del cargue; cargarlo pide el permiso para configurar Impuestos."],
             },
             {
               nombre: "Fuera de los períodos esperados",
@@ -666,6 +667,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y las fechas, no.",
             "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
             "El vencimiento (campo 9) sale del Excel de vencimientos del cliente; la fecha de pago (campo 11) la escribe quien revisa.",
+            "Sin vencimiento, el campo 9 y el aviso traen el enlace a Municipios ICA › Vencimientos con el cliente y el año del cargue. Se abre en otra pestaña del navegador para no perder lo que no se ha guardado; cargado el Excel, la fecha aparece al recargar la declaración. Cargarlo pide el permiso para configurar Impuestos.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },

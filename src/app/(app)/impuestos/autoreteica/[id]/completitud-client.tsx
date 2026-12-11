@@ -95,12 +95,15 @@ function marcasCelda(c: CeldaCompletitudIca): string {
 export function PestanaCompletitud({
   cargueId,
   completitud,
+  hrefVencimientos,
   puedeCargar,
   onAgregar,
   onRetirar,
 }: {
   cargueId: number;
   completitud: CompletitudIca;
+  /** Municipios ICA › Vencimientos con el cliente y el año del cargue. */
+  hrefVencimientos: string;
   puedeCargar: boolean;
   onAgregar: (municipioId: number) => void;
   onRetirar: (m: MunicipioParaRetirar) => void;
@@ -210,6 +213,7 @@ export function PestanaCompletitud({
           cargueId={cargueId}
           fila={filaAbierta}
           celda={celdaAbierta}
+          hrefVencimientos={hrefVencimientos}
           puedeCargar={puedeCargar}
           onClose={() => setAbierta(null)}
           onAgregar={() => {
@@ -264,6 +268,7 @@ function PeriodoModal({
   cargueId,
   fila,
   celda,
+  hrefVencimientos,
   puedeCargar,
   onClose,
   onAgregar,
@@ -271,6 +276,7 @@ function PeriodoModal({
   cargueId: number;
   fila: FilaCompletitudIca;
   celda: CeldaCompletitudIca;
+  hrefVencimientos: string;
   puedeCargar: boolean;
   onClose: () => void;
   onAgregar: () => void;
@@ -305,9 +311,17 @@ function PeriodoModal({
           <RotuloNivel nivel={celda.nivel} rotulo={ROTULO_ESTADO_PERIODO_ICA[celda.estado]} className="mt-0.5 shrink-0" />
           <span>{explicacionCelda(celda)}</span>
         </div>
-        <div className="text-[12px]">
-          <span className="text-ink-500">Vencimiento (Excel de vencimientos): </span>
-          <span className="font-semibold text-ink-800">{fechaCorta(celda.vencimiento) ?? "sin cargar"}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+          <span>
+            <span className="text-ink-500">Vencimiento (Excel de vencimientos): </span>
+            <span className="font-semibold text-ink-800">{fechaCorta(celda.vencimiento) ?? "sin cargar"}</span>
+          </span>
+          {/* Se carga en Municipios ICA, con el cliente y el año del cargue ya escogidos. */}
+          {!celda.vencimiento && (
+            <Link href={hrefVencimientos} className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 hover:underline">
+              <Icon name="calendar" size={11} /> Cargar vencimientos
+            </Link>
+          )}
         </div>
 
         {celda.declaraciones.length > 0 ? (
