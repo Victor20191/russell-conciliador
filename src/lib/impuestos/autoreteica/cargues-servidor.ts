@@ -13,6 +13,7 @@ import {
 } from "./completitud";
 import { leerControlesGuardados } from "./controles";
 import { COLUMNA_DE_CAMPO_ICA, type ColumnaValorIca, type ValoresConfirmadosIca } from "./revision";
+import { controlesPorConfirmarIca } from "./revision-servidor";
 import { esPeriodicidadIca, etiquetaMesFinal, nombreMes, type PeriodicidadIca } from "./municipios";
 import {
   ETIQUETA_CLASE_ICA,
@@ -397,8 +398,10 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
     .map((c) => ({ municipioId: c.municipioId, nombre: c.municipio.nombre, departamento: c.municipio.departamento, periodicidad: c.periodicidad }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
-  const porConfirmar: DeclaracionPorConfirmarIca[] = declaraciones
-    .filter((d) => d.estado === "por_confirmar")
+  // Los controles como los muestra «Revisar» hoy, no los que se guardaron al leer el archivo.
+  const pendientes = declaraciones.filter((d) => d.estado === "por_confirmar");
+  const controlesDeHoy = await controlesPorConfirmarIca(prisma, cargue, pendientes.map((d) => d.id));
+  const porConfirmar: DeclaracionPorConfirmarIca[] = pendientes
     .map((d) => ({
       id: d.id,
       municipioId: d.municipioId,
@@ -409,7 +412,7 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
       numero: d.numero,
       nombreArchivo: d.nombreArchivo,
       tieneOriginal: d.claveObjeto != null,
-      controles: leerControlesGuardados(d.controlesJson),
+      controles: (controlesDeHoy.get(d.id) ?? leerControlesGuardados(d.controlesJson)).map((c) => ({ clave: c.clave, nivel: c.nivel, mensaje: c.mensaje })),
       cargadoPor: d.cargadoPor,
       creadoEn: d.creadoEn.toISOString(),
     }));

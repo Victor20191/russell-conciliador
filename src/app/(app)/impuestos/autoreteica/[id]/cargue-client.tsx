@@ -28,6 +28,7 @@ import { fechaCorteTexto, tipoCorte } from "@/lib/impuestos/impuestos-dian";
 import { ACEPTA_ARCHIVO_FORMULARIO } from "@/lib/impuestos/retencion/archivo-formulario";
 import { DEPARTAMENTOS, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
 import { textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import { nivelAlertaControlIca } from "@/lib/impuestos/autoreteica/revision";
 import type {
   CargueIcaVista,
   DeclaracionConfirmadaIca,
@@ -300,9 +301,14 @@ function SinIncluir({ cargue, puedeCargar }: { cargue: CargueIcaVista; puedeCarg
 // Por confirmar
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Los controles son los de «Revisar» al abrirla, con sus colores: magenta si hay que corregir un dato,
+ * ámbar si se resuelve eligiendo (clasificar, «No viene», el tipo de la sanción), azul claro el aviso.
+ */
 function ResumenControles({ d }: { d: DeclaracionPorConfirmarIca }) {
-  const bloquean = d.controles.filter((c) => c.nivel === "bloquea").length;
-  const avisos = d.controles.length - bloquean;
+  const bloquean = d.controles.filter((c) => c.nivel === "bloquea");
+  const avisos = d.controles.length - bloquean.length;
+  const nivelBloqueo = bloquean.some((c) => nivelAlertaControlIca(c) === "bloquea") ? "bloquea" : "accion";
   if (d.controles.length === 0) {
     return (
       <span className="inline-flex items-center gap-1 font-semibold text-ok-700">
@@ -312,7 +318,7 @@ function ResumenControles({ d }: { d: DeclaracionPorConfirmarIca }) {
   }
   return (
     <span className="inline-flex flex-wrap gap-1">
-      {bloquean > 0 && <RotuloNivel nivel="bloquea" rotulo={bloquean === 1 ? "1 por resolver" : `${bloquean} por resolver`} />}
+      {bloquean.length > 0 && <RotuloNivel nivel={nivelBloqueo} rotulo={bloquean.length === 1 ? "1 por resolver" : `${bloquean.length} por resolver`} />}
       {avisos > 0 && <RotuloNivel nivel="informativa" rotulo={avisos === 1 ? "1 aviso" : `${avisos} avisos`} />}
     </span>
   );
@@ -426,9 +432,10 @@ function FilaPorConfirmar({
         <tr className="border-b border-ink-100 bg-ink-50/60">
           <td colSpan={8} className="px-3 py-2">
             <ul className="flex flex-col gap-1.5">
-              {d.controles.map((c, i) => (
+              {/* Primero lo que impide confirmar, como en «Revisar». */}
+              {[...d.controles.filter((c) => c.nivel === "bloquea"), ...d.controles.filter((c) => c.nivel !== "bloquea")].map((c, i) => (
                 <li key={`${c.clave}-${i}`} className="flex items-start gap-2 text-[12px] text-ink-700">
-                  <RotuloNivel nivel={c.nivel} rotulo={c.nivel === "bloquea" ? "Por resolver" : "Aviso"} className="mt-0.5 shrink-0" />
+                  <RotuloNivel nivel={nivelAlertaControlIca(c)} rotulo={c.nivel === "bloquea" ? "Por resolver" : "Aviso"} className="mt-0.5 shrink-0" />
                   <span>{c.mensaje}</span>
                 </li>
               ))}
@@ -571,8 +578,9 @@ function ConfirmarListasModal({ cargue, onClose }: { cargue: CargueIcaVista; onC
               control que impida confirmar, ningún rótulo homologado a otro campo y ninguna confirmada del mismo período por la que haya que preguntar.
             </p>
             <p className="text-ink-500">
-              Según los últimos controles guardados hay {listas === 1 ? "1 lista" : `${listas} listas`}; al confirmar se recalculan con la homologación de hoy, así que pueden ser más.
-              Cada una guarda su homologación y queda en la bitácora; las demás se revisan en «Revisar».
+
+              Con los controles de hoy, {listas === 1 ? "1 no tiene" : `${listas} no tienen`} nada que impida confirmar. Al confirmar se vuelven a calcular una por una, porque cada confirmación
+              agrega homologación para las siguientes. Cada una guarda su homologación y queda en la bitácora; las demás se revisan en «Revisar».
             </p>
           </>
         ) : (

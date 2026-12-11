@@ -6,13 +6,14 @@ import { fechaCalendarioISO } from "@/lib/fecha-hora";
 import { esClasificacionIca } from "./campos";
 import type { HomologacionIca } from "./homologacion";
 import { LecturaDeclaracionIcaSchema, normalizarLecturaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
-import { entidadCoincide } from "./controles";
+import { entidadCoincide, type ControlIca } from "./controles";
 import { esPeriodicidadIca, type PeriodicidadIca } from "./municipios";
 import type { PeriodoIca } from "./periodo";
 import type { RevisionIcaVista } from "./pantalla";
 import {
   anioCorregidoIca,
   COLUMNA_DE_CAMPO_ICA,
+  controlesRevisionIca,
   leerCorreccionesIca,
   estadoDesdeGuardadoIca,
   estadoDesdeLecturaIca,
@@ -171,15 +172,31 @@ export async function ausentesUltimaConfirmadaIca(db: Db, municipioId: number, e
   return leerAusentesGuardados(ultima?.camposAusentes) ?? [];
 }
 
+/** La primera periodicidad válida: la del cargue, la del cliente o la del formulario. */
+function elegirPeriodicidad(...candidatas: (string | null | undefined)[]): PeriodicidadIca {
+  for (const p of candidatas) if (esPeriodicidadIca(p)) return p;
+  return "Mensual";
+}
+
 /** Periodicidad elegida para el municipio: la del cargue, la del cliente o la del formulario. */
 async function periodicidadElegida(db: Db, cargue: CargueParaRevisarIca, municipioId: number, delFormulario: string | null): Promise<PeriodicidadIca> {
   const [delCargue, delCliente] = await Promise.all([
     db.cargueIcaMunicipio.findUnique({ where: { cargueId_municipioId: { cargueId: cargue.id, municipioId } }, select: { periodicidad: true } }),
     db.clienteMunicipioIca.findUnique({ where: { clienteId_municipioId: { clienteId: cargue.clienteId, municipioId } }, select: { periodicidad: true } }),
   ]);
-  for (const p of [delCargue?.periodicidad, delCliente?.periodicidad, delFormulario]) if (esPeriodicidadIca(p)) return p;
-  return "Mensual";
+  return elegirPeriodicidad(delCargue?.periodicidad, delCliente?.periodicidad, delFormulario);
 }
+
+/** Lo que, además de la declaración, decide su revisión. Se consulta para una o para varias a la vez. */
+type DatosRevisionIca = {
+  /** «No viene» de la última confirmada del municipio (solo si la declaración no tiene los suyos guardados). */
+  ausentesAnterior: readonly string[];
+  /** Las del municipio y las de otros municipios con las llaves de la declaración. */
+  homologaciones: HomologacionIca[];
+  periodicidad: PeriodicidadIca;
+  vencimientos: readonly { mesFinal: number; fecha: Date }[];
+  otras: OtraDeclaracionIca[];
+};
 
 export type RevisionServidorIca = {
   declaracion: DeclaracionGuardadaIca;
@@ -204,9 +221,6 @@ export async function revisionServidorIca(db: Db, cargue: CargueParaRevisarIca, 
 
 /** Igual que `revisionServidorIca`, con la declaración ya leída. */
 export async function revisionDeDeclaracionIca(db: Db, cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIca): Promise<RevisionServidorIca> {
-  const { indice, periodoLeido } = leerControlesJsonIca(d.controlesJson);
-  const leidaDecl = leidaDeGuardado(d, indice);
-  const leida = estadoDesdeLecturaIca(leidaDecl, periodoLeido);
   const ausentesGuardados = leerAusentesGuardados(d.camposAusentes);
   const porConfirmar = d.estado === "por_confirmar";
 
@@ -220,6 +234,81 @@ export async function revisionDeDeclaracionIca(db: Db, cargue: CargueParaRevisar
       select: { id: true, mesFinal: true, numero: true, establecimiento: true, tipo: true, estado: true },
     }),
   ]);
+  return armarRevisionIca(cargue, d, { ausentesAnterior, homologaciones, periodicidad, vencimientos, otras });
+}
+
+/**
+ * Los controles de las declaraciones por confirmar tal como los muestra «Revisar» al abrirlas (con la
+ * homologación vigente y lo guardado), consultando en bloque: la lista del cargue no usa los que se
+ * guardaron al leer el archivo, que pueden haber quedado atrás. Las que no están por confirmar o no
+ * son del cliente y el año del cargue no aparecen.
+ */
+export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisarIca, ids: readonly number[]): Promise<Map<number, ControlIca[]>> {
+  const resultado = new Map<number, ControlIca[]>();
+  if (ids.length === 0) return resultado;
+  const declaraciones = (await db.declaracionIcaCargada.findMany({ where: { id: { in: [...ids] }, estado: "por_confirmar" }, select: SELECT_DECLARACION })).filter(
+    (d) => d.clienteId === cargue.clienteId && d.anio === cargue.anio,
+  );
+  if (declaraciones.length === 0) return resultado;
+  const municipioIds = [...new Set(declaraciones.map((d) => d.municipioId))];
+  const llavesDe = new Map(declaraciones.map((d) => [d.id, new Set(d.campos.filter((c) => !c.digitado).map((c) => c.llave))]));
+  const todasLasLlaves = [...new Set([...llavesDe.values()].flatMap((s) => [...s]))];
+  const sinAusentesGuardados = [...new Set(declaraciones.filter((d) => leerAusentesGuardados(d.camposAusentes) == null).map((d) => d.municipioId))];
+
+  const [homologaciones, ultimasConfirmadas, delCargue, delCliente, vencimientos, otras] = await Promise.all([
+    db.homologacionCampoIca.findMany({
+      where: { OR: [{ municipioId: { in: municipioIds } }, ...(todasLasLlaves.length > 0 ? [{ llave: { in: todasLasLlaves } }] : [])] },
+      select: { municipioId: true, llave: true, campo: true, usos: true, municipio: { select: { nombre: true } } },
+    }),
+    // La última confirmada de cada municipio (`distinct` se queda con la primera según el orden).
+    sinAusentesGuardados.length > 0
+      ? db.declaracionIcaCargada.findMany({
+          where: { municipioId: { in: sinAusentesGuardados }, estado: "confirmado" },
+          orderBy: [{ confirmadoEn: "desc" }, { id: "desc" }],
+          distinct: ["municipioId"],
+          select: { municipioId: true, camposAusentes: true },
+        })
+      : Promise.resolve([]),
+    db.cargueIcaMunicipio.findMany({ where: { cargueId: cargue.id, municipioId: { in: municipioIds } }, select: { municipioId: true, periodicidad: true } }),
+    db.clienteMunicipioIca.findMany({ where: { clienteId: cargue.clienteId, municipioId: { in: municipioIds } }, select: { municipioId: true, periodicidad: true } }),
+    db.vencimientoIca.findMany({ where: { clienteId: cargue.clienteId, municipioId: { in: municipioIds }, anio: cargue.anio }, select: { municipioId: true, mesFinal: true, fecha: true } }),
+    db.declaracionIcaCargada.findMany({
+      where: { clienteId: cargue.clienteId, municipioId: { in: municipioIds }, anio: cargue.anio, estado: { not: "descartado" } },
+      select: { id: true, municipioId: true, mesFinal: true, numero: true, establecimiento: true, tipo: true, estado: true },
+    }),
+  ]);
+
+  const homologacionesIca: HomologacionIca[] = homologaciones.flatMap((h) =>
+    esClasificacionIca(h.campo) ? [{ municipioId: h.municipioId, municipio: h.municipio.nombre, llave: h.llave, campo: h.campo, usos: h.usos }] : [],
+  );
+  const ausentesPorMunicipio = new Map(ultimasConfirmadas.map((u) => [u.municipioId, leerAusentesGuardados(u.camposAusentes) ?? []]));
+  const periodicidadDe = (lista: readonly { municipioId: number; periodicidad: string }[], municipioId: number) => lista.find((p) => p.municipioId === municipioId)?.periodicidad;
+
+  for (const d of declaraciones) {
+    const llaves = llavesDe.get(d.id)!;
+    const r = armarRevisionIca(cargue, d, {
+      ausentesAnterior: ausentesPorMunicipio.get(d.municipioId) ?? [],
+      // Lo mismo que `homologacionesParaLlavesIca`: todas las del municipio y las de otros con sus llaves.
+      homologaciones: homologacionesIca.filter((h) => h.municipioId === d.municipioId || llaves.has(h.llave)),
+      periodicidad: elegirPeriodicidad(periodicidadDe(delCargue, d.municipioId), periodicidadDe(delCliente, d.municipioId), d.periodicidad),
+      vencimientos: vencimientos.filter((v) => v.municipioId === d.municipioId),
+      otras: otras
+        .filter((o) => o.municipioId === d.municipioId && o.id !== d.id)
+        .map((o) => ({ id: o.id, mesFinal: o.mesFinal, numero: o.numero, establecimiento: o.establecimiento, tipo: o.tipo, estado: o.estado })),
+    });
+    resultado.set(d.id, controlesRevisionIca(r.estado, r.contexto).controles);
+  }
+  return resultado;
+}
+
+/** Arma la revisión con lo consultado (sin tocar la base): la misma para una declaración o para varias. */
+function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIca, datos: DatosRevisionIca): RevisionServidorIca {
+  const { indice, periodoLeido } = leerControlesJsonIca(d.controlesJson);
+  const leidaDecl = leidaDeGuardado(d, indice);
+  const leida = estadoDesdeLecturaIca(leidaDecl, periodoLeido);
+  const ausentesGuardados = leerAusentesGuardados(d.camposAusentes);
+  const porConfirmar = d.estado === "por_confirmar";
+  const { ausentesAnterior, homologaciones, periodicidad, vencimientos, otras } = datos;
 
   const guardado = estadoDesdeGuardadoIca({
     leida: leidaDecl,

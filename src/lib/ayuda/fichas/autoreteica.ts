@@ -418,8 +418,12 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Controles",
               queHace:
-                "Cada declaración muestra cuántos puntos quedan por resolver (magenta) y cuántos avisos tiene (azul); con un clic se ven los mensajes. Se controlan, entre otros, el municipio, el NIT y su dígito de verificación, el año, el período, el total a pagar y la suma de los renglones (con una tolerancia de $1.000).",
+                "Cada declaración muestra cuántos puntos quedan por resolver y cuántos avisos tiene; con un clic se ven los mensajes, primero los que impiden confirmar. Son los mismos que muestra «Revisar» al abrirla: se calculan cada vez con lo guardado y la homologación de hoy. Se controlan, entre otros, el municipio, el NIT y su dígito de verificación, el año, el período, el total a pagar y la suma de los renglones (con una tolerancia de $1.000).",
               regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Los colores son los de «Revisar»: magenta si hay que corregir un dato (municipio, año, período o un valor que no es un importe), ámbar si se resuelve eligiendo (clasificar un renglón, marcar «No viene», el tipo de la sanción) y azul claro el aviso.",
+                "Lo que se cambia en «Revisar» y no se guarda no cuenta aquí.",
+              ],
             },
             {
               nombre: "Revisar",
