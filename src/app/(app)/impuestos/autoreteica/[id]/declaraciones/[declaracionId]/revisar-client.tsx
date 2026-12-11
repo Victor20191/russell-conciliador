@@ -1,0 +1,1047 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { Alerta, RotuloNivel } from "@/components/alerta";
+import { EstadoProcesando } from "@/components/estado-procesando";
+import { Icon } from "@/components/icons";
+import { LeyendaAlertas } from "@/components/leyenda-alertas";
+import { Modal } from "@/components/modal";
+import { SelectBuscable } from "@/components/select-buscable";
+import { Card, CardHeader, Chip } from "@/components/ui";
+import { confirmarDeclaracionIca, descartarDeclaracionIca, guardarRevisionDeclaracionIca, pasarDeclaracionIcaAMunicipio } from "@/app/actions/autoreteica-cargues";
+import { notifyError, notifySuccess } from "@/lib/client-notifications";
+import type { NivelAlerta } from "@/lib/alertas/nivel";
+import { CAMPOS_AUXILIARES_ICA, CAMPOS_DINERO_ICA, CAMPOS_ICA, definicionCampoIca, esClasificacionIca, nombreClasificacionIca, type ClasificacionIca, type ClaveCampoIca } from "@/lib/impuestos/autoreteica/campos";
+import { sancionUnicaIca, sancionUnicaResuelta } from "@/lib/impuestos/autoreteica/controles";
+import { etiquetaOrigenCampoIca } from "@/lib/impuestos/autoreteica/homologacion";
+import type { OrigenCampoIca } from "@/lib/impuestos/autoreteica/lectura";
+import { etiquetaMesFinal, mesesFinalesValidos, nombreMes, PERIODICIDADES_ICA, type PeriodicidadIca } from "@/lib/impuestos/autoreteica/municipios";
+import { convertirImporte, formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
+import { ETIQUETA_CLASE_ICA, type ResultadoConfirmacionIca, type RevisionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
+import {
+  aplicarCambiosRevisionIca,
+  cambiosDeEstadoIca,
+  camposFaltantesIca,
+  controlesRevisionIca,
+  impidenConfirmarIca,
+  marcarFaltantesComoAusentesIca,
+  nivelAlertaControlIca,
+  resumenCamposIca,
+  textoSumaIca,
+  type CambiosRevisionIca,
+  type CampoResumenIca,
+  type EstadoRevisionIca,
+  type RenglonRevisionIca,
+} from "@/lib/impuestos/autoreteica/revision";
+
+const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
+const BOTON_SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
+const BOTON_PELIGRO = "inline-flex items-center gap-1.5 rounded-md bg-err-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-err-400 disabled:opacity-60";
+const CLASE_CAMPO = "h-8 w-full rounded-md border border-ink-200 bg-white px-2 text-[12.5px] text-ink-700 outline-none focus:border-blue-400 disabled:bg-ink-50 disabled:text-ink-500";
+const TH = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500";
+
+type Cabecera = CambiosRevisionIca["cabecera"];
+/** Lo que el usuario ya contestó a las preguntas de la confirmación. */
+type Respuestas = { conflictos?: "actualizar" | "solo_documento"; relacion?: "correccion" | "establecimiento"; establecimiento?: string };
+
+const pesos = (v: string | number | null) => (v == null ? "—" : `$ ${formatoPesosIca(Number(v))}`);
+const fechaHora = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+
+export default function RevisarDeclaracionIcaClient({
+  revision,
+  puedeCargar,
+  puedeEditar,
+  puedeEliminar,
+}: {
+  revision: RevisionIcaVista;
+  puedeCargar: boolean;
+  puedeEditar: boolean;
+  puedeEliminar: boolean;
+}) {
+  const router = useRouter();
+  const porConfirmar = revision.estadoDeclaracion === "por_confirmar";
+  const editable = porConfirmar && puedeCargar;
+  const base = revision.estado;
+  const inicial = useMemo(() => cambiosDeEstadoIca(base), [base]);
+  const [cambios, setCambios] = useState<CambiosRevisionIca>(inicial);
+  const aplicado = useMemo(() => aplicarCambiosRevisionIca(base, cambios), [base, cambios]);
+  const estado: EstadoRevisionIca = aplicado.ok ? aplicado.estado : base;
+  const { controles, suma } = useMemo(() => controlesRevisionIca(estado, revision.contexto), [estado, revision.contexto]);
+  const bloqueos = impidenConfirmarIca(controles);
+  const vencimiento = estado.cabecera.mesFinal != null ? (revision.contexto.vencimientos[estado.cabecera.mesFinal] ?? null) : null;
+  const resumen = useMemo(() => resumenCamposIca(estado, vencimiento), [estado, vencimiento]);
+  const sucio = JSON.stringify(cambios) !== JSON.stringify(inicial);
+
+  const [enviando, setEnviando] = useState<null | "guardar" | "confirmar">(null);
+  const [pregunta, setPregunta] = useState<{ r: ResultadoConfirmacionIca; respuestas: Respuestas } | null>(null);
+  const [pasando, setPasando] = useState(false);
+  const [descartando, setDescartando] = useState(false);
+
+  /** Aplica un cambio solo si es válido (lo que no lo es, se dice y no se aplica). */
+  const cambiar = (f: (c: CambiosRevisionIca) => CambiosRevisionIca): boolean => {
+    const nuevos = f(cambios);
+    const r = aplicarCambiosRevisionIca(base, nuevos);
+    if (!r.ok) {
+      notifyError(r.message);
+      return false;
+    }
+    // Un «No viene» de un campo que ya tiene valor deja de contar.
+    setCambios({ ...nuevos, ausentes: r.estado.ausentes });
+    return true;
+  };
+  const setCabecera = <K extends keyof Cabecera>(k: K, v: Cabecera[K]) => cambiar((c) => ({ ...c, cabecera: { ...c.cabecera, [k]: v } }));
+
+  const datos = (extra: Record<string, string> = {}) => {
+    const fd = new FormData();
+    fd.set("cargueId", String(revision.cargueId));
+    fd.set("id", String(revision.id));
+    fd.set("cambios", JSON.stringify(cambios));
+    for (const [k, v] of Object.entries(extra)) fd.set(k, v);
+    return fd;
+  };
+
+  async function guardar() {
+    setEnviando("guardar");
+    try {
+      const r = await guardarRevisionDeclaracionIca({}, datos());
+      if (r.ok) {
+        notifySuccess(r.message ?? "Revisión guardada.");
+        router.refresh();
+      } else notifyError(r.message ?? "No se pudo guardar la revisión.");
+    } catch {
+      notifyError("No se pudo guardar la revisión. Vuelve a intentarlo.");
+    } finally {
+      setEnviando(null);
+    }
+  }
+
+  async function confirmar(respuestas: Respuestas) {
+    setEnviando("confirmar");
+    let r: ResultadoConfirmacionIca;
+    try {
+      r = await confirmarDeclaracionIca({}, datos({ conflictos: respuestas.conflictos ?? "", relacion: respuestas.relacion ?? "", establecimiento: respuestas.establecimiento ?? "" }));
+    } catch {
+      r = { ok: false, message: "No se pudo confirmar. Vuelve a intentarlo." };
+    }
+    setEnviando(null);
+    if (r.ok) {
+      setPregunta(null);
+      notifySuccess(r.message ?? "Declaración confirmada.");
+      router.push(`/impuestos/autoreteica/${revision.cargueId}`);
+      router.refresh();
+      return;
+    }
+    if (r.pideRelacion?.length || r.conflictos?.length) {
+      setPregunta({ r, respuestas });
+      return;
+    }
+    notifyError(r.message ?? "No se pudo confirmar.");
+  }
+
+  const nBloqueos = bloqueos.length;
+  const puedeDescartar = (porConfirmar && puedeCargar) || (revision.estadoDeclaracion === "confirmado" && puedeEliminar);
+  const municipioErrado = controles.some((c) => c.clave === "municipio");
+  const conVistaPrevia = revision.tieneOriginal && revision.tipoArchivo === "imagen";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 text-[12.5px]">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <EstadoDeclaracion revision={revision} />
+              <span className="text-ink-600">
+                {revision.municipio} <span className="text-ink-400">({revision.departamento})</span>
+              </span>
+              {editable && sucio && <RotuloNivel nivel="accion" rotulo="Cambios sin guardar" />}
+            </div>
+            <span className="text-[11.5px] text-ink-500">
+              Leída por {revision.cargadoPor ?? "—"} el {fechaHora(revision.creadoEn)} con {revision.modeloLectura}
+              {revision.confirmadoEn ? ` · confirmada por ${revision.confirmadoPor ?? "—"} el ${fechaHora(revision.confirmadoEn)}` : ""}
+              {revision.descartadoEn ? ` · descartada por ${revision.descartadoPor ?? "—"} el ${fechaHora(revision.descartadoEn)}` : ""}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {editable && revision.municipiosParaPasar.length > 0 && (
+              <button type="button" onClick={() => setPasando(true)} disabled={enviando != null} className={BOTON_SECUNDARIO}>
+                <Icon name="building" size={12} /> Pasar a otro municipio
+              </button>
+            )}
+            {puedeDescartar && (
+              <button type="button" onClick={() => setDescartando(true)} disabled={enviando != null} className={BOTON_SECUNDARIO}>
+                <Icon name="trash" size={12} /> Descartar
+              </button>
+            )}
+            {editable && (
+              <button type="button" onClick={guardar} disabled={enviando != null || !sucio} className={BOTON_SECUNDARIO} title={sucio ? undefined : "No hay cambios por guardar"}>
+                {enviando === "guardar" ? <EstadoProcesando>Guardando</EstadoProcesando> : <><Icon name="check" size={12} /> Guardar sin confirmar</>}
+              </button>
+            )}
+            {editable && (
+              <button
+                type="button"
+                onClick={() => confirmar({})}
+                disabled={enviando != null || nBloqueos > 0}
+                className={BOTON_PRIMARIO}
+                title={nBloqueos > 0 ? "Resuelve primero lo que impide confirmar" : undefined}
+              >
+                {enviando === "confirmar" ? <EstadoProcesando>Confirmando</EstadoProcesando> : <><Icon name="file-check" size={13} /> Confirmar</>}
+              </button>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      <LeyendaAlertas />
+
+      {/* Solo la imagen se ve dentro de la página: con ella, el original va a la izquierda y fijo. Un PDF
+          se abre en una ventana aparte, así que su tarjeta va arriba y lo demás usa todo el ancho. */}
+      <div className={`grid gap-4 ${conVistaPrevia ? "xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" : ""}`}>
+        <div className={conVistaPrevia ? "xl:sticky xl:top-4 xl:self-start" : ""}>
+          <PanelOriginal revision={revision} />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <Controles controles={controles} sumaTexto={textoSumaIca(suma)} porConfirmar={porConfirmar} />
+          {editable && municipioErrado && revision.municipiosParaPasar.length > 0 && (
+            <Alerta
+              nivel="bloquea"
+              rotulo="Corrige el municipio"
+              titulo={`El documento no parece de ${revision.municipio}`}
+              accion={<button type="button" onClick={() => setPasando(true)} className={BOTON_SECUNDARIO}>Pasar al municipio correcto</button>}
+            >
+              Pásalo al municipio que lo expide: si no está en el cargue ni en la configuración del cliente, se agrega a los dos.
+            </Alerta>
+          )}
+          {/* Los id son los destinos de «Ir a …» en los controles. */}
+          <div id="ica-cabecera" className="scroll-mt-20">
+            <CabeceraRevision revision={revision} estado={estado} cambios={cambios} editable={editable} puedeEditar={puedeEditar} setCabecera={setCabecera} cambiar={cambiar} />
+          </div>
+          <SancionUnica estado={estado} editable={editable} cambiar={cambiar} />
+          <div id="ica-campos" className="scroll-mt-20">
+            <CamposResumen resumen={resumen} estado={estado} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={revision.estadoDeclaracion === "confirmado"} />
+          </div>
+          <div id="ica-renglones" className="scroll-mt-20">
+            <TablaRenglones estado={estado} base={base} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} />
+          </div>
+          {revision.corregidoAMano && !porConfirmar && <CorreccionesGuardadas revision={revision} />}
+        </div>
+      </div>
+
+      {pregunta && (
+        <PreguntaConfirmacionModal
+          pregunta={pregunta}
+          establecimiento={estado.cabecera.establecimiento ?? ""}
+          enviando={enviando === "confirmar"}
+          onResponder={(respuestas) => confirmar(respuestas)}
+          onClose={() => setPregunta(null)}
+        />
+      )}
+      {pasando && <PasarMunicipioModal revision={revision} sucio={sucio} onClose={() => setPasando(false)} />}
+      {descartando && <DescartarModal revision={revision} onClose={() => setDescartando(false)} />}
+    </div>
+  );
+}
+
+function EstadoDeclaracion({ revision }: { revision: RevisionIcaVista }) {
+  if (revision.estadoDeclaracion === "confirmado") return <Chip label="Confirmada" tone="ok" />;
+  if (revision.estadoDeclaracion === "descartado") return <Chip label="Descartada" tone="ink" />;
+  return <Chip label="Por confirmar" tone="warn" />;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Original
+// ---------------------------------------------------------------------------------------------
+
+function PanelOriginal({ revision }: { revision: RevisionIcaVista }) {
+  const [ampliada, setAmpliada] = useState(false);
+  const url = `/api/impuestos/autoreteica/declaraciones/${revision.id}`;
+  const abrirAUnLado = () => {
+    const ancho = Math.round(window.screen.availWidth / 2);
+    window.open(`${url}?ver=1`, `original-ica-${revision.id}`, `popup,left=0,top=0,width=${ancho},height=${window.screen.availHeight}`);
+  };
+  return (
+    <Card className="overflow-hidden p-0">
+      <CardHeader
+        title="Original"
+        right={
+          revision.tieneOriginal ? (
+            <span className="flex flex-wrap gap-1.5">
+              {revision.tipoArchivo === "imagen" && (
+                <button type="button" onClick={() => setAmpliada((a) => !a)} className={BOTON_SECUNDARIO}>
+                  <Icon name={ampliada ? "minimize" : "maximize"} size={12} /> {ampliada ? "Ajustar" : "Ampliar"}
+                </button>
+              )}
+              <button type="button" onClick={abrirAUnLado} className={BOTON_SECUNDARIO}>
+                <Icon name="eye" size={12} /> Abrir a un lado
+              </button>
+              <a href={url} className={BOTON_SECUNDARIO}>
+                <Icon name="download" size={12} /> Descargar
+              </a>
+            </span>
+          ) : undefined
+        }
+      />
+      <div className="px-4 py-3 text-[12px] text-ink-600">
+        <div className="mb-2 truncate text-[11.5px] text-ink-500" title={revision.nombreArchivo}>{revision.nombreArchivo}</div>
+        {!revision.tieneOriginal ? (
+          <p>El original no se guardó.</p>
+        ) : revision.tipoArchivo === "imagen" ? (
+          <div className="max-h-[78vh] overflow-auto rounded-md border border-ink-150 bg-ink-50">
+            {/* eslint-disable-next-line @next/next/no-img-element -- endpoint autenticado; el original no pasa por el optimizador */}
+            <img src={`${url}?ver=1`} alt={`Original de la declaración de ${revision.municipio}`} className={ampliada ? "max-w-none" : "w-full"} style={ampliada ? { width: "200%" } : undefined} />
+          </div>
+        ) : (
+          <p>
+            El original es un PDF: con «Abrir a un lado» se abre en una ventana aparte, para tenerlo junto a esta mientras revisas. Si el navegador lo descarga en lugar de
+            mostrarlo, ábrelo desde la descarga.
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Controles
+// ---------------------------------------------------------------------------------------------
+
+const ROTULO_CONTROL: Record<NivelAlerta, string> = { bloquea: "Corrígelo", accion: "Resuélvelo aquí", informativa: "Aviso", resuelta: "Listo" };
+
+/** Dónde se resuelve cada punto que impide confirmar (los `id` de las secciones de esta pantalla). */
+const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
+  municipio: { id: "ica-cabecera", texto: "Ir a la cabecera" },
+  anio: { id: "ica-cabecera", texto: "Ir a la cabecera" },
+  periodo: { id: "ica-cabecera", texto: "Ir a la cabecera" },
+  campo_2: { id: "ica-campos", texto: "Ir a los 14 campos" },
+  campo_8: { id: "ica-campos", texto: "Ir a los 14 campos" },
+  campos_faltantes: { id: "ica-campos", texto: "Ir a los 14 campos" },
+  campo_8_varios: { id: "ica-renglones", texto: "Ir a los campos leídos" },
+  sin_clasificar: { id: "ica-renglones", texto: "Ir a los campos leídos" },
+  valor_ilegible: { id: "ica-renglones", texto: "Ir a los campos leídos" },
+  sancion_tipo: { id: "ica-sancion", texto: "Ir a la sanción" },
+};
+
+const irASeccion = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+type ControlRevision = ReturnType<typeof controlesRevisionIca>["controles"][number];
+
+function FilaControl({ c, conDestino }: { c: ControlRevision; conDestino: boolean }) {
+  const n = nivelAlertaControlIca(c);
+  const destino = conDestino ? DESTINO_CONTROL[c.clave] : undefined;
+  return (
+    <li className="flex items-start gap-2 text-[12px] text-ink-700">
+      <RotuloNivel nivel={n} rotulo={ROTULO_CONTROL[n]} className="mt-0.5 shrink-0" />
+      <span className="min-w-0 flex-1">{c.mensaje}</span>
+      {destino && (
+        <button type="button" onClick={() => irASeccion(destino.id)} className="shrink-0 text-[11.5px] font-semibold text-blue-600 hover:underline">
+          {destino.texto}
+        </button>
+      )}
+    </li>
+  );
+}
+
+const SUBTITULO_CONTROLES = "mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-600";
+
+/**
+ * Los controles de la declaración. Por confirmar, en dos grupos: lo que impide confirmar (cada punto
+ * con un enlace a la sección donde se resuelve) y los avisos, que no lo impiden.
+ */
+function Controles({ controles, sumaTexto, porConfirmar }: { controles: ReturnType<typeof controlesRevisionIca>["controles"]; sumaTexto: string | null; porConfirmar: boolean }) {
+  const lista = porConfirmar ? impidenConfirmarIca(controles) : [];
+  const impiden = lista.length;
+  const avisos = porConfirmar ? controles.filter((c) => c.nivel !== "bloquea") : controles;
+  const titulo = !porConfirmar
+    ? "Controles"
+    : impiden === 0
+      ? "Nada impide confirmar"
+      : impiden === 1
+        ? "1 punto impide confirmar"
+        : `${impiden} puntos impiden confirmar`;
+  const nivel: NivelAlerta = !porConfirmar
+    ? controles.length === 0
+      ? "resuelta"
+      : "informativa"
+    : impiden === 0
+      ? "resuelta"
+      : controles.some((c) => nivelAlertaControlIca(c) === "bloquea")
+        ? "bloquea"
+        : "accion";
+  return (
+    <Alerta nivel={nivel} rotulo={porConfirmar ? (impiden === 0 ? "Lista para confirmar" : "Por resolver") : undefined} titulo={titulo}>
+      {controles.length === 0 ? (
+        <span>{sumaTexto ?? "Sin observaciones."}</span>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {impiden > 0 && (
+            <div>
+              <div className={SUBTITULO_CONTROLES}>{impiden === 1 ? "Impide confirmar" : "Impiden confirmar"}</div>
+              <ul className="flex flex-col gap-1.5">
+                {lista.map((c, i) => <FilaControl key={`${c.clave}-${i}`} c={c} conDestino />)}
+              </ul>
+            </div>
+          )}
+          {avisos.length > 0 && (
+            <div className={impiden > 0 ? "border-t border-ink-150 pt-3" : ""}>
+              {porConfirmar && <div className={SUBTITULO_CONTROLES}>Avisos: no impiden confirmar</div>}
+              <ul className="flex flex-col gap-1.5">
+                {avisos.map((c, i) => <FilaControl key={`${c.clave}-${i}`} c={c} conDestino={false} />)}
+              </ul>
+            </div>
+          )}
+          {sumaTexto && !controles.some((c) => c.clave === "suma") && <div className="text-[12px] text-ink-500">{sumaTexto}</div>}
+        </div>
+      )}
+    </Alerta>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cabecera
+// ---------------------------------------------------------------------------------------------
+
+function Fila({ etiqueta, children, leido, nota }: { etiqueta: string; children: React.ReactNode; leido?: string | null; nota?: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[150px_minmax(0,1fr)] items-start gap-2 border-b border-ink-100 py-2 last:border-0">
+      <span className="pt-1.5 text-[12px] font-medium text-ink-600">{etiqueta}</span>
+      <div className="flex min-w-0 flex-col gap-1">
+        {children}
+        {leido !== undefined && <span className="text-[11px] text-ink-500">Leído: {leido ?? "—"} · <span className="font-semibold text-blue-600">corregido a mano</span></span>}
+        {nota && <span className="text-[11px] text-ink-500">{nota}</span>}
+      </div>
+    </div>
+  );
+}
+
+function CabeceraRevision({
+  revision,
+  estado,
+  cambios,
+  editable,
+  puedeEditar,
+  setCabecera,
+  cambiar,
+}: {
+  revision: RevisionIcaVista;
+  estado: EstadoRevisionIca;
+  cambios: CambiosRevisionIca;
+  editable: boolean;
+  puedeEditar: boolean;
+  setCabecera: <K extends keyof Cabecera>(k: K, v: Cabecera[K]) => boolean;
+  cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean;
+}) {
+  const c = estado.cabecera;
+  const leida = revision.cabeceraLeida;
+  const k = cambios.cabecera;
+  const anioCargue = revision.anioCargue;
+  const anios = [...new Set([anioCargue - 3, anioCargue - 2, anioCargue - 1, anioCargue, anioCargue + 1, ...(k.anio != null ? [k.anio] : [])])].sort((a, b) => a - b);
+  const meses = k.periodicidad ? mesesFinalesValidos(k.periodicidad) : Array.from({ length: 12 }, (_, i) => i + 1);
+  const textoPeriodo = (mes: number | null, p: PeriodicidadIca | null) => (mes == null ? null : p ? etiquetaMesFinal(p, mes) : nombreMes(mes));
+  const distinto = (a: unknown, b: unknown) => (a ?? null) !== (b ?? null);
+  const editaPeriodo = editable && puedeEditar;
+  const nitLeido = c.nit ? `${c.nit}${c.dv ? `-${c.dv}` : ""}` : "No se leyó";
+
+  return (
+    <Card className="p-0">
+      <CardHeader title="Cabecera" right={!puedeEditar && editable ? <span className="text-[11px] text-ink-500">Año y período: los corrige quien tiene permiso para corregir impuestos.</span> : undefined} />
+      <div className="px-4 py-1 text-[12.5px]">
+        <Fila etiqueta="NIT y DV" nota={`Del cliente: ${revision.contexto.nitCliente}${c.razonSocial ? ` · ${c.razonSocial}` : ""}`}>
+          <span className="pt-1.5 font-semibold tabular-nums text-ink-800">{nitLeido}</span>
+        </Fila>
+        <Fila etiqueta="Municipio" nota={`Elegido: ${revision.municipio} (${revision.departamento})`}>
+          <span className="pt-1.5 font-semibold text-ink-800">
+            {c.entidad ?? "No se leyó la entidad"}
+            {c.departamento ? <span className="font-normal text-ink-500"> · {c.departamento}</span> : null}
+          </span>
+        </Fila>
+        <Fila etiqueta="Año gravable" leido={distinto(leida.anio, c.anio) ? (leida.anio == null ? null : String(leida.anio)) : undefined}>
+          <select value={k.anio ?? ""} onChange={(e) => setCabecera("anio", e.target.value ? Number(e.target.value) : null)} disabled={!editaPeriodo} className={`${CLASE_CAMPO} max-w-[140px]`} aria-label="Año gravable">
+            <option value="">Sin año</option>
+            {anios.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </Fila>
+        <Fila etiqueta="Período" leido={distinto(textoPeriodo(leida.mesFinal, leida.periodicidad), textoPeriodo(c.mesFinal, c.periodicidad)) ? textoPeriodo(leida.mesFinal, leida.periodicidad) : undefined}
+          nota={c.periodoImpreso ? `Impreso: «${c.periodoImpreso}»` : undefined}>
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={k.periodicidad ?? ""}
+              onChange={(e) => {
+                const p = (e.target.value || null) as PeriodicidadIca | null;
+                // Un mes que no cierra un período de la periodicidad nueva se borra: hay que elegirlo de nuevo.
+                const mesFinal = p && k.mesFinal != null && !mesesFinalesValidos(p).includes(k.mesFinal) ? null : k.mesFinal;
+                cambiar((x) => ({ ...x, cabecera: { ...x.cabecera, periodicidad: p, mesFinal } }));
+              }}
+              disabled={!editaPeriodo}
+              className={`${CLASE_CAMPO} max-w-[140px]`}
+              aria-label="Periodicidad"
+            >
+              <option value="">Sin periodicidad</option>
+              {PERIODICIDADES_ICA.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <select value={k.mesFinal ?? ""} onChange={(e) => setCabecera("mesFinal", e.target.value ? Number(e.target.value) : null)} disabled={!editaPeriodo} className={`${CLASE_CAMPO} max-w-[220px]`} aria-label="Período">
+              <option value="">Sin período</option>
+              {meses.map((m) => <option key={m} value={m}>{k.periodicidad ? etiquetaMesFinal(k.periodicidad, m) : nombreMes(m)}</option>)}
+            </select>
+          </div>
+        </Fila>
+        <Fila etiqueta="Clase" leido={distinto(leida.clase, c.clase) ? (leida.clase ? ETIQUETA_CLASE_ICA[leida.clase] : null) : undefined}>
+          <select value={k.clase ?? ""} onChange={(e) => setCabecera("clase", (e.target.value || null) as Cabecera["clase"])} disabled={!editable} className={`${CLASE_CAMPO} max-w-[260px]`} aria-label="Clase">
+            <option value="">Sin definir</option>
+            {Object.entries(ETIQUETA_CLASE_ICA).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+        </Fila>
+        <Fila etiqueta="Tipo" leido={distinto(leida.tipo, c.tipo) ? (leida.tipo === "correccion" ? "Corrección" : "Inicial") : undefined}>
+          <div className="flex flex-wrap gap-2">
+            <select value={k.tipo} onChange={(e) => setCabecera("tipo", e.target.value === "correccion" ? "correccion" : "inicial")} disabled={!editable} className={`${CLASE_CAMPO} max-w-[140px]`} aria-label="Tipo">
+              <option value="inicial">Inicial</option>
+              <option value="correccion">Corrección</option>
+            </select>
+            {k.tipo === "correccion" && (
+              <input value={k.numeroCorregido ?? ""} onChange={(e) => setCabecera("numeroCorregido", e.target.value || null)} disabled={!editable} maxLength={60} placeholder="Número que corrige" className={`${CLASE_CAMPO} max-w-[200px]`} aria-label="Número que corrige" />
+            )}
+          </div>
+        </Fila>
+        <Fila etiqueta="Número (12)" leido={distinto(leida.numero, c.numero) ? leida.numero : undefined}>
+          <input value={k.numero ?? ""} onChange={(e) => setCabecera("numero", e.target.value || null)} disabled={!editable} maxLength={60} className={`${CLASE_CAMPO} max-w-[240px]`} aria-label="Número o radicado" />
+        </Fila>
+        <Fila etiqueta="Establecimiento" leido={distinto(leida.establecimiento, c.establecimiento) ? leida.establecimiento : undefined}>
+          <input value={k.establecimiento ?? ""} onChange={(e) => setCabecera("establecimiento", e.target.value || null)} disabled={!editable} maxLength={120} placeholder="Solo si el cliente declara por establecimiento" className={`${CLASE_CAMPO} max-w-[320px]`} aria-label="Establecimiento" />
+        </Fila>
+        <Fila etiqueta="Presentación (10)" leido={distinto(leida.fechaPresentacion?.iso, c.fechaPresentacion?.iso) ? (leida.fechaPresentacion?.iso ?? leida.fechaPresentacion?.texto ?? null) : undefined}
+          nota={c.fechaPresentacion && !c.fechaPresentacion.iso ? `Impresa: «${c.fechaPresentacion.texto}» (no es una fecha válida)` : undefined}>
+          <input type="date" value={k.fechaPresentacion ?? ""} onChange={(e) => setCabecera("fechaPresentacion", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px]`} aria-label="Fecha de presentación" />
+        </Fila>
+        <Fila etiqueta="Vencimiento (9)" nota={c.fechaLimite ? `El formulario dice: ${c.fechaLimite.iso ?? c.fechaLimite.texto}` : undefined}>
+          <span className="pt-1.5 text-ink-800">{c.mesFinal == null ? "—" : (revision.contexto.vencimientos[c.mesFinal] ?? "Sin vencimiento en el Excel del cliente")}</span>
+        </Fila>
+        <Fila etiqueta="Pago (11)" nota="La escribe quien revisa: el soporte de pago llega más adelante.">
+          <input type="date" value={k.fechaPago ?? ""} onChange={(e) => setCabecera("fechaPago", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px]`} aria-label="Fecha de pago" />
+        </Fila>
+        <Fila etiqueta="Documento">
+          <span className="flex flex-wrap gap-1.5 pt-1">
+            {c.borrador ? <Chip label="Parece borrador" tone="warn" /> : null}
+            {c.presentada === true ? <Chip label="Presentada" tone="ok" /> : c.presentada === false ? <Chip label="Sin constancia de presentación" tone="warn" /> : null}
+            {c.constancia ? <Chip label={`Constancia: ${c.constancia}`} tone="ink" /> : null}
+            {c.tituloFormulario ? <span className="text-[11.5px] text-ink-500">{c.tituloFormulario}</span> : null}
+          </span>
+        </Fila>
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sanción única
+// ---------------------------------------------------------------------------------------------
+
+function SancionUnica({ estado, editable, cambiar }: { estado: EstadoRevisionIca; editable: boolean; cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean }) {
+  const s = sancionUnicaIca(estado.renglones) as RenglonRevisionIca | null;
+  if (!s) return null;
+  const marcado = estado.cabecera.tipoSancionMarcado;
+  const elegir = (campo: ClasificacionIca) =>
+    cambiar((c) => ({ ...c, renglones: c.renglones.map((r) => (r.orden === s.orden ? { ...r, campo, aMano: true } : r)) }));
+  const resuelta = sancionUnicaResuelta(s, marcado);
+  return (
+    <div id="ica-sancion" className="scroll-mt-20">
+      <Alerta
+        nivel={resuelta ? "resuelta" : "accion"}
+        rotulo={resuelta ? "Elegida" : "Elige el tipo"}
+        titulo={`Una sola sanción: ${pesos(s.valor)} (${s.renglon ? `renglón ${s.renglon}` : s.rotulo})`}
+      >
+        <div className="flex flex-col gap-2">
+          {marcado && <span>El formulario la marca como «{marcado === "correccion" ? "corrección" : marcado.replace("_", " ")}».</span>}
+          <div className="flex flex-wrap gap-4">
+            {(["sancion_extemporaneidad", "sancion_correccion"] as const).map((campo) => (
+              <label key={campo} className="flex items-center gap-2 text-ink-800">
+                <input type="radio" name="sancion-unica" checked={s.campo === campo} onChange={() => elegir(campo)} disabled={!editable} />
+                {nombreClasificacionIca(campo)}
+              </label>
+            ))}
+          </div>
+        </div>
+      </Alerta>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Los 14 campos
+// ---------------------------------------------------------------------------------------------
+
+function EstadoCampo({ c }: { c: CampoResumenIca }) {
+  switch (c.estado) {
+    case "encontrado":
+      return <Chip label="Encontrado" tone="ok" />;
+    case "falta":
+      return <RotuloNivel nivel="accion" rotulo="Falta" />;
+    case "no_viene":
+      return <Chip label="No viene en el formulario" tone="ink" />;
+    case "propuesto_no_viene":
+      return <Chip label="No viene (como la anterior del municipio)" tone="info" />;
+    default:
+      return <Chip label="Informativo" tone="info" />;
+  }
+}
+
+function CamposResumen({
+  resumen,
+  estado,
+  editable,
+  puedeEditar,
+  cambiar,
+  confirmada,
+}: {
+  resumen: CampoResumenIca[];
+  estado: EstadoRevisionIca;
+  editable: boolean;
+  puedeEditar: boolean;
+  cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean;
+  confirmada: boolean;
+}) {
+  const [escritos, setEscritos] = useState<Record<string, string>>({});
+  const faltantes = camposFaltantesIca(estado);
+  const enBloque = faltantes.filter((k) => k !== "autorretencion_ica" && k !== "total_a_pagar");
+  const dinero = new Set<string>(CAMPOS_DINERO_ICA);
+  const ausentable = (k: ClaveCampoIca) => dinero.has(k) || k === "fecha_presentacion" || k === "radicado";
+
+  const noViene = (k: ClaveCampoIca, si: boolean) => cambiar((c) => ({ ...c, ausentes: si ? [...c.ausentes.filter((a) => a !== k), k] : c.ausentes.filter((a) => a !== k) }));
+  const escribir = (k: ClaveCampoIca) => {
+    const texto = (escritos[k] ?? "").trim();
+    if (convertirImporte(texto) == null) {
+      notifyError(`Escribe el valor del campo ${definicionCampoIca(k).numero} como un importe (por ejemplo 1.250.000).`);
+      return;
+    }
+    if (cambiar((c) => ({ ...c, digitados: [...c.digitados.filter((d) => d.campo !== k), { campo: k, valorTexto: texto }], ausentes: c.ausentes.filter((a) => a !== k) }))) {
+      setEscritos((e) => ({ ...e, [k]: "" }));
+    }
+  };
+  const quitarEscrito = (k: ClaveCampoIca) => cambiar((c) => ({ ...c, digitados: c.digitados.filter((d) => d.campo !== k) }));
+
+  return (
+    <Card className="overflow-x-auto p-0">
+      <CardHeader
+        title={confirmada ? "Los 14 campos (guardados al confirmar)" : "Los 14 campos"}
+        right={
+          editable && enBloque.length > 0 ? (
+            <button type="button" onClick={() => cambiar((c) => ({ ...c, ausentes: marcarFaltantesComoAusentesIca(estado).ausentes }))} className={BOTON_SECUNDARIO}>
+              Marcar los que faltan como «No viene»{enBloque.length > 1 ? ` (${enBloque.length})` : ""}
+            </button>
+          ) : undefined
+        }
+      />
+      <table className="w-full min-w-[720px] text-[12.5px]">
+        <thead>
+          <tr className="border-b border-ink-150 bg-ink-50">
+            <th className={TH}>Campo</th>
+            <th className={`${TH} text-right`}>Valor</th>
+            <th className={TH}>Estado</th>
+            <th className={TH}>De dónde sale</th>
+            {editable && <th className={TH}><span className="sr-only">Acciones</span></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {resumen.map((c) => {
+            const escrito = estado.renglones.find((r) => r.digitado && r.campo === c.clave);
+            const def = definicionCampoIca(c.clave);
+            return (
+              <tr key={c.clave} className="border-b border-ink-100 align-top last:border-0">
+                <td className="px-3 py-2">
+                  <span className="font-semibold text-navy-800">{c.numero}</span> <span className="text-ink-700">{c.nombre}</span>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
+                <td className="px-3 py-2"><EstadoCampo c={c} /></td>
+                <td className="px-3 py-2 text-[11.5px] text-ink-500">
+                  {c.clave === "fecha_vencimiento" ? "Excel de vencimientos del cliente" : c.clave === "fecha_pago" ? "La escribe quien revisa" : c.renglones.length ? c.renglones.join(", ") : "—"}
+                </td>
+                {editable && (
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {c.estado === "falta" && dinero.has(c.clave) && puedeEditar && (
+                        <>
+                          <input
+                            value={escritos[c.clave] ?? ""}
+                            onChange={(e) => setEscritos((x) => ({ ...x, [c.clave]: e.target.value }))}
+                            placeholder="Valor"
+                            maxLength={60}
+                            className={`${CLASE_CAMPO} w-32`}
+                            aria-label={`Valor del campo ${c.numero}`}
+                          />
+                          <button type="button" onClick={() => escribir(c.clave)} className={BOTON_SECUNDARIO}>Escribir</button>
+                        </>
+                      )}
+                      {c.estado === "falta" && ausentable(c.clave) && (
+                        <button type="button" onClick={() => noViene(c.clave, true)} className={BOTON_SECUNDARIO}>No viene</button>
+                      )}
+                      {(c.estado === "no_viene" || c.estado === "propuesto_no_viene") && (
+                        <button type="button" onClick={() => noViene(c.clave, false)} className={BOTON_SECUNDARIO}>Sí viene</button>
+                      )}
+                      {escrito && puedeEditar && (
+                        <button type="button" onClick={() => quitarEscrito(c.clave)} className={BOTON_SECUNDARIO}>
+                          <Icon name="x" size={11} /> Quitar lo escrito
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {editable && (
+        <p className="border-t border-ink-100 px-4 py-2 text-[11.5px] text-ink-500">
+          Un campo de dinero que no está en el formulario se marca «No viene» (el 2 y el 8, uno por uno); el que sí está se clasifica en la tabla de abajo
+          {puedeEditar ? " o se escribe aquí" : ""}. Lo marcado «No viene» se propone en la siguiente declaración del municipio.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Campos leídos
+// ---------------------------------------------------------------------------------------------
+
+const TONO_ORIGEN: Record<OrigenCampoIca, "ok" | "warn" | "info" | "ai" | "blue"> = { homologado: "ok", parecido: "warn", otro_municipio: "info", ia: "ai", usuario: "blue" };
+type Filtro = "todos" | "con_valor" | "sin_clasificar";
+
+function TablaRenglones({
+  estado,
+  base,
+  cambios,
+  editable,
+  puedeEditar,
+  cambiar,
+}: {
+  estado: EstadoRevisionIca;
+  base: EstadoRevisionIca;
+  cambios: CambiosRevisionIca;
+  editable: boolean;
+  puedeEditar: boolean;
+  cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean;
+}) {
+  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const propuestos = new Map(base.renglones.map((r) => [r.orden, r]));
+  const textoDe = new Map(cambios.renglones.map((r) => [r.orden, r.valorTexto]));
+  const leidos = estado.renglones.filter((r) => !r.digitado);
+  const visibles = leidos.filter((r) => (filtro === "con_valor" ? r.valor != null && r.valor !== 0 : filtro === "sin_clasificar" ? r.campo == null && r.valor != null && r.valor !== 0 : true));
+  const setRenglon = (orden: number, f: (r: CambiosRevisionIca["renglones"][number]) => CambiosRevisionIca["renglones"][number]) =>
+    cambiar((c) => ({ ...c, renglones: c.renglones.map((r) => (r.orden === orden ? f(r) : r)) }));
+
+  return (
+    <Card className="overflow-x-auto p-0">
+      <CardHeader
+        title={`Campos leídos (${leidos.length})`}
+        right={
+          <select value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)} className={`${CLASE_CAMPO} w-auto`} aria-label="Filtrar renglones">
+            <option value="todos">Todos los renglones</option>
+            <option value="con_valor">Solo con valor</option>
+            <option value="sin_clasificar">Con valor y sin campo</option>
+          </select>
+        }
+      />
+      {/* Anchos fijos: el valor es lo que más se revisa y no debe quedar aplastado; el rótulo toma
+          lo que sobra y parte su texto en varias líneas. */}
+      <table className="w-full min-w-[1380px] table-fixed text-[12.5px]">
+        <colgroup>
+          <col className="w-[76px]" />
+          <col />
+          <col className="w-[110px]" />
+          <col className="w-[120px]" />
+          <col className="w-[360px]" />
+          <col className="w-[300px]" />
+          <col className="w-[200px]" />
+        </colgroup>
+        <thead>
+          <tr className="border-b border-ink-150 bg-ink-50">
+            <th className={TH}>Renglón</th>
+            <th className={TH}>Rótulo</th>
+            <th className={TH}>Columna</th>
+            <th className={TH}>Sección</th>
+            <th className={`${TH} text-right`}>Valor</th>
+            <th className={TH}>Campo</th>
+            <th className={TH}>Origen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibles.length === 0 && (
+            <tr>
+              <td colSpan={7} className="px-3 py-4 text-center text-ink-500">No hay renglones con ese filtro.</td>
+            </tr>
+          )}
+          {visibles.map((r) => {
+            const propuesto = propuestos.get(r.orden);
+            const aMano = r.origenCampo === "usuario";
+            const puedeVolver = aMano && propuesto != null && propuesto.origenCampo !== "usuario";
+            const sinCampoConValor = r.campo == null && r.valor != null && r.valor !== 0;
+            // Como el control «valor_ilegible»: «No se usa» puede llevar texto (razón social, ciudad).
+            const ilegible = r.campo != null && r.campo !== "no_se_usa" && definicionCampoIca(r.campo).tipo === "dinero" && r.valor == null && r.valorTexto.trim() !== "";
+            return (
+              <tr key={r.orden} className={`border-b border-ink-100 align-top last:border-0 ${sinCampoConValor ? "bg-warn-100" : ""}`}>
+                <td className="break-words px-3 py-2 tabular-nums text-ink-600">{r.renglon ?? "—"}</td>
+                <td className="break-words px-3 py-2 text-ink-800">{r.rotulo}</td>
+                <td className="break-words px-3 py-2 text-ink-600">{r.columna ?? ""}</td>
+                <td className="break-words px-3 py-2 text-[11.5px] text-ink-500">{r.seccion ?? ""}</td>
+                <td className="px-3 py-2 text-right">
+                  {editable && puedeEditar ? (
+                    <input
+                      value={textoDe.get(r.orden) ?? r.valorTexto}
+                      onChange={(e) => setRenglon(r.orden, (x) => ({ ...x, valorTexto: e.target.value }))}
+                      maxLength={60}
+                      title={textoDe.get(r.orden) ?? r.valorTexto}
+                      className={`${CLASE_CAMPO} text-right tabular-nums ${ilegible ? "border-err-700" : ""}`}
+                      aria-label={`Valor del renglón ${r.renglon ?? r.rotulo}`}
+                    />
+                  ) : (
+                    <span className="break-words tabular-nums text-ink-800">{r.valorTexto || "—"}</span>
+                  )}
+                  {r.corregido && <div className="mt-0.5 text-[11px] text-ink-500">Leído: {r.valorLeido ?? "—"}</div>}
+                  {ilegible && <div className="mt-0.5 text-[11px] text-err-700">No es un importe</div>}
+                </td>
+                <td className="px-3 py-2">
+                  <select
+                    value={r.campo ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setRenglon(r.orden, (x) => ({ ...x, campo: esClasificacionIca(v) ? v : null, aMano: true }));
+                    }}
+                    disabled={!editable}
+                    className={CLASE_CAMPO}
+                    aria-label={`Campo del renglón ${r.renglon ?? r.rotulo}`}
+                  >
+                    <option value="">Sin clasificar</option>
+                    <optgroup label="Los 14 campos">
+                      {CAMPOS_ICA.map((c) => <option key={c.clave} value={c.clave}>{c.numero} · {c.nombre}</option>)}
+                    </optgroup>
+                    <optgroup label="Otras clasificaciones">
+                      {CAMPOS_AUXILIARES_ICA.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}
+                    </optgroup>
+                  </select>
+                  {puedeVolver && editable && (
+                    <button type="button" onClick={() => setRenglon(r.orden, (x) => ({ ...x, aMano: false }))} className="mt-1 text-[11px] font-semibold text-blue-600 hover:underline">
+                      Volver a lo propuesto ({propuesto.campo ? nombreClasificacionIca(propuesto.campo) : "sin clasificar"})
+                    </button>
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  {r.origenCampo ? <Chip label={etiquetaOrigenCampoIca(r.origenCampo, r.comoEn)} tone={TONO_ORIGEN[r.origenCampo]} /> : <span className="text-[11.5px] text-ink-400">Sin identificar</span>}
+                  {r.campoIa && r.campoIa !== r.campo && r.origenCampo !== "ia" && (
+                    <div className="mt-0.5 text-[11px] text-ink-500">La IA propuso: {nombreClasificacionIca(r.campoIa)}</div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lo corregido a mano (confirmadas y descartadas)
+// ---------------------------------------------------------------------------------------------
+
+function CorreccionesGuardadas({ revision }: { revision: RevisionIcaVista }) {
+  const c = revision.corregidoAMano!;
+  return (
+    <Alerta nivel="informativa" titulo="Corregido a mano frente a lo leído">
+      <ul className="list-disc pl-5">
+        {c.cabecera.map((x) => <li key={x.clave}>{x.dato}: {x.leido ?? "—"} → {x.nuevo ?? "—"}</li>)}
+        {c.valores.map((x) => <li key={x.orden}>{x.renglon ? `Renglón ${x.renglon}` : x.rotulo}: {x.leido} → {x.nuevo}</li>)}
+        {c.digitados.map((x) => <li key={x.campo}>Campo {definicionCampoIca(x.campo).numero} escrito a mano: {x.valor}</li>)}
+        {c.ausentes.length > 0 && <li>«No viene en el formulario»: {c.ausentes.map((k) => definicionCampoIca(k).numero).join(", ")}</li>}
+      </ul>
+    </Alerta>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Modales
+// ---------------------------------------------------------------------------------------------
+
+function PreguntaConfirmacionModal({
+  pregunta,
+  establecimiento: establecimientoInicial,
+  enviando,
+  onResponder,
+  onClose,
+}: {
+  pregunta: { r: ResultadoConfirmacionIca; respuestas: Respuestas };
+  establecimiento: string;
+  enviando: boolean;
+  onResponder: (r: Respuestas) => void;
+  onClose: () => void;
+}) {
+  const { r, respuestas } = pregunta;
+  const [relacion, setRelacion] = useState<Respuestas["relacion"]>(respuestas.relacion);
+  const [establecimiento, setEstablecimiento] = useState(respuestas.establecimiento ?? establecimientoInicial);
+
+  if (r.pideRelacion?.length) {
+    const listo = relacion === "correccion" || (relacion === "establecimiento" && establecimiento.trim() !== "");
+    return (
+      <Modal open onClose={onClose} title="Ya hay una confirmada de este período" size="lg" footer={
+        <button type="button" disabled={!listo || enviando} onClick={() => onResponder({ ...respuestas, relacion, establecimiento })} className={BOTON_PRIMARIO}>
+          {enviando ? <EstadoProcesando>Confirmando</EstadoProcesando> : "Seguir con la confirmación"}
+        </button>
+      }>
+        <div className="flex flex-col gap-3 text-[12.5px] text-ink-700">
+          <p>Del mismo municipio y período ya está confirmada:</p>
+          <ul className="list-disc pl-5">
+            {r.pideRelacion.map((o, i) => <li key={i}>Número {o.numero ?? "sin leer"}{o.establecimiento ? ` · establecimiento ${o.establecimiento}` : ""}</li>)}
+          </ul>
+          <p>¿Qué es esta declaración?</p>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="relacion" checked={relacion === "correccion"} onChange={() => setRelacion("correccion")} className="mt-0.5" />
+            <span><span className="font-semibold">Una corrección</span> de la ya confirmada: queda como tipo «Corrección».</span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="relacion" checked={relacion === "establecimiento"} onChange={() => setRelacion("establecimiento")} className="mt-0.5" />
+            <span><span className="font-semibold">De otro establecimiento</span> del cliente en el mismo municipio.</span>
+          </label>
+          {relacion === "establecimiento" && (
+            <input value={establecimiento} onChange={(e) => setEstablecimiento(e.target.value)} maxLength={120} placeholder="Nombre, placa o matrícula del establecimiento" className={CLASE_CAMPO} aria-label="Establecimiento" />
+          )}
+        </div>
+      </Modal>
+    );
+  }
+
+  const conflictos = r.conflictos ?? [];
+  const nombre = (k: string) => (esClasificacionIca(k) ? nombreClasificacionIca(k) : k);
+  return (
+    <Modal open onClose={onClose} title="Rótulos homologados a otro campo" size="xl" footer={
+      <span className="flex flex-wrap gap-2">
+        <button type="button" disabled={enviando} onClick={() => onResponder({ ...respuestas, conflictos: "solo_documento" })} className={BOTON_SECUNDARIO}>
+          Solo este documento
+        </button>
+        <button type="button" disabled={enviando} onClick={() => onResponder({ ...respuestas, conflictos: "actualizar" })} className={BOTON_PRIMARIO}>
+          {enviando ? <EstadoProcesando>Confirmando</EstadoProcesando> : "Actualizar la homologación"}
+        </button>
+      </span>
+    }>
+      <div className="flex flex-col gap-3 text-[12.5px] text-ink-700">
+        <p>En este municipio {conflictos.length === 1 ? "este rótulo ya estaba homologado" : "estos rótulos ya estaban homologados"} a otro campo:</p>
+        <table className="w-full text-[12px]">
+          <thead>
+            <tr className="border-b border-ink-150 bg-ink-50">
+              <th className={TH}>Rótulo</th>
+              <th className={TH}>Homologado a</th>
+              <th className={TH}>En este documento</th>
+            </tr>
+          </thead>
+          <tbody>
+            {conflictos.map((c) => (
+              <tr key={c.llave} className="border-b border-ink-100 last:border-0">
+                <td className="px-3 py-2">{c.renglon ? <span className="tabular-nums text-ink-500">{c.renglon} · </span> : null}{c.rotulo}{c.columna ? <span className="text-ink-500"> ({c.columna})</span> : null}</td>
+                <td className="px-3 py-2">{nombre(c.campoHomologado)}</td>
+                <td className="px-3 py-2 font-semibold text-ink-800">{nombre(c.campoDocumento)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-ink-500">
+          «Actualizar la homologación» deja el campo de este documento para las próximas declaraciones del municipio. «Solo este documento» confirma esta así y deja la
+          homologación como estaba. En los dos casos esta declaración se guarda con lo que ves.
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
+function PasarMunicipioModal({ revision, sucio, onClose }: { revision: RevisionIcaVista; sucio: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const sugerido = revision.municipiosParaPasar.find((m) => m.sugerido);
+  const [municipioId, setMunicipioId] = useState(sugerido ? String(sugerido.id) : "");
+  const [enviando, setEnviando] = useState(false);
+  const opciones = revision.municipiosParaPasar.map((m) => ({ value: String(m.id), label: m.nombre, sublabel: `${m.departamento}${m.sugerido ? " · coincide con lo leído" : ""}` }));
+
+  async function pasar() {
+    setEnviando(true);
+    const fd = new FormData();
+    fd.set("cargueId", String(revision.cargueId));
+    fd.set("id", String(revision.id));
+    fd.set("municipioId", municipioId);
+    try {
+      const r = await pasarDeclaracionIcaAMunicipio({}, fd);
+      if (r.ok) {
+        notifySuccess(r.message ?? "Declaración pasada.");
+        onClose();
+        router.refresh();
+      } else notifyError(r.message ?? "No se pudo pasar la declaración.");
+    } catch {
+      notifyError("No se pudo pasar la declaración. Vuelve a intentarlo.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Pasar a otro municipio" size="lg" footer={
+      <button type="button" disabled={!municipioId || enviando} onClick={pasar} className={BOTON_PRIMARIO}>
+        {enviando ? <EstadoProcesando>Pasando</EstadoProcesando> : "Pasar la declaración"}
+      </button>
+    }>
+      <div className="flex flex-col gap-3 text-[12.5px] text-ink-700">
+        <p>
+          Hoy está en <span className="font-semibold">{revision.municipio}</span>. El documento dice: <span className="font-semibold">{revision.cabeceraLeida.entidad ?? "no se leyó la entidad"}</span>.
+        </p>
+        <SelectBuscable opciones={opciones} value={municipioId} onChange={setMunicipioId} placeholder="Busca el municipio" ariaLabel="Municipio" />
+        <p className="text-ink-500">
+          Si el municipio no está en el cargue ni en la configuración del cliente, se agrega a los dos. Los renglones se vuelven a proponer con la homologación del municipio nuevo.
+        </p>
+        {sucio && <Alerta nivel="accion" rotulo="Cambios sin guardar" titulo="Lo que cambiaste y no guardaste se pierde al pasarla" />}
+      </div>
+    </Modal>
+  );
+}
+
+function DescartarModal({ revision, onClose }: { revision: RevisionIcaVista; onClose: () => void }) {
+  const router = useRouter();
+  const [motivo, setMotivo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const confirmada = revision.estadoDeclaracion === "confirmado";
+
+  async function descartar() {
+    setEnviando(true);
+    const fd = new FormData();
+    fd.set("id", String(revision.id));
+    fd.set("motivo", motivo);
+    try {
+      const r = await descartarDeclaracionIca({}, fd);
+      if (r.ok) {
+        notifySuccess(r.message ?? "Declaración descartada.");
+        router.push(`/impuestos/autoreteica/${revision.cargueId}`);
+        router.refresh();
+      } else notifyError(r.message ?? "No se pudo descartar la declaración.");
+    } catch {
+      notifyError("No se pudo descartar la declaración. Vuelve a intentarlo.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Descartar declaración" size="md" footer={
+      <button type="button" disabled={enviando} onClick={descartar} className={BOTON_PELIGRO}>
+        {enviando ? <EstadoProcesando>Descartando</EstadoProcesando> : <><Icon name="trash" size={14} /> Sí, descartar</>}
+      </button>
+    }>
+      <div className="flex flex-col gap-2 text-[12.5px] text-ink-700">
+        <p>
+          Se descarta la declaración de <span className="font-semibold text-ink-900">{revision.municipio}</span> ({revision.nombreArchivo}){confirmada ? ", que está confirmada" : ""}.
+        </p>
+        <p className="text-ink-500">
+          Deja de contar y el archivo se puede volver a cargar. {confirmada ? "Sus valores confirmados dejan de usarse; la homologación aprendida se conserva. " : ""}El descarte queda en la bitácora.
+        </p>
+        <label className="flex flex-col gap-1">
+          <span className="text-[11.5px] font-medium text-ink-600">Motivo (opcional)</span>
+          <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} rows={2} className="rounded-md border border-ink-200 px-2 py-1.5 text-[12.5px] outline-none focus:border-blue-400" />
+        </label>
+      </div>
+    </Modal>
+  );
+}

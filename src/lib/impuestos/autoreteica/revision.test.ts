@@ -1,0 +1,463 @@
+import { describe, expect, it } from "vitest";
+import {
+  ARMENIA_BM1,
+  BARRANQUILLA_BM1_DECLARACION,
+  BUCARAMANGA_JULIO,
+  NEIVA_ENERO,
+  NEIVA_FEBRERO,
+  NEIVA_SEPTIEMBRE,
+  NIT_FICTICIO_ICA,
+  PALMIRA_AGOSTO,
+  reclasificar,
+  SINCELEJO_Y_DOSQUEBRADAS,
+  SOACHA_BM5,
+  VALLEDUPAR_BIM1,
+  VALLEDUPAR_BIM4,
+  VILLAVICENCIO_BIM3,
+} from "./__fixtures__/declaraciones-ica";
+import type { ClasificacionIca } from "./campos";
+import { MENSAJE_SUMA_NO_CUADRA } from "./controles";
+import { planHomologacionIca, type HomologacionIca } from "./homologacion";
+import { convertirFechaIca, normalizarDeclaracionIca, normalizarLecturaIca, type DeclaracionCrudaIca } from "./lectura";
+import type { PeriodicidadIca } from "./municipios";
+import { resolverPeriodoIca } from "./periodo";
+import {
+  anioCorregidoIca,
+  aplicarCambiosRevisionIca,
+  aplicarRelacionIca,
+  cambiosDeEstadoIca,
+  cambiosQueExigenEditarIca,
+  camposFaltantesIca,
+  controlesRevisionIca,
+  correccionesAManoIca,
+  estadoDesdeGuardadoIca,
+  estadoDesdeLecturaIca,
+  homologarLecturaIca,
+  impidenConfirmarIca,
+  leerControlesJsonIca,
+  leerAusentesGuardados,
+  leerCorreccionesIca,
+  nivelAlertaControlIca,
+  marcarFaltantesComoAusentesIca,
+  materializarCamposIca,
+  prepararEstadoIca,
+  relacionConConfirmadasIca,
+  resumenCamposIca,
+  type ContextoRevisionIca,
+  type EstadoRevisionIca,
+} from "./revision";
+
+const NEIVA = 1;
+const VILLAVICENCIO = 2;
+const VALLEDUPAR = 3;
+
+function ctx(nombre: string, departamento: string, periodicidad: PeriodicidadIca, extra: Partial<ContextoRevisionIca> = {}): ContextoRevisionIca {
+  return {
+    nitCliente: NIT_FICTICIO_ICA,
+    municipio: { nombre, departamento },
+    anio: 2026,
+    mesCorte: 12,
+    periodicidadElegida: periodicidad,
+    nombreArchivo: "declaracion.pdf",
+    vencimientos: {},
+    otras: [],
+    ...extra,
+  };
+}
+const CTX_NEIVA = ctx("Neiva", "Huila", "Mensual");
+const CTX_VILLAVICENCIO = ctx("Villavicencio", "Meta", "Bimestral");
+const CTX_VALLEDUPAR = ctx("Valledupar", "Cesar", "Bimestral");
+
+/** El estado de una lectura recién hecha, con la precedencia aplicada. */
+function estadoDe(d: DeclaracionCrudaIca, periodicidad: PeriodicidadIca, municipioId = 0, homologaciones: HomologacionIca[] = []): EstadoRevisionIca {
+  const leida = normalizarDeclaracionIca(d);
+  const periodo = resolverPeriodoIca({ texto: leida.periodoImpreso, numeroPropuesto: leida.periodoNumero, periodicidadLeida: leida.periodicidadLeida, periodicidadElegida: periodicidad, nombreArchivo: "x.pdf" });
+  return prepararEstadoIca(estadoDesdeLecturaIca(leida, periodo), municipioId, homologaciones);
+}
+
+/** El usuario elige el campo de los renglones indicados (por número de renglón). */
+function clasificar(e: EstadoRevisionIca, cambios: Record<string, ClasificacionIca | null>): EstadoRevisionIca {
+  const c = cambiosDeEstadoIca(e);
+  c.renglones = c.renglones.map((r) => {
+    const fila = e.renglones.find((x) => x.orden === r.orden)!;
+    return fila.renglon != null && fila.renglon in cambios ? { ...r, campo: cambios[fila.renglon]!, aMano: true } : r;
+  });
+  const r = aplicarCambiosRevisionIca(e, c);
+  if (!r.ok) throw new Error(r.message);
+  return r.estado;
+}
+
+function cambiar(e: EstadoRevisionIca, f: (c: ReturnType<typeof cambiosDeEstadoIca>) => void): EstadoRevisionIca {
+  const c = cambiosDeEstadoIca(e);
+  f(c);
+  const r = aplicarCambiosRevisionIca(e, c);
+  if (!r.ok) throw new Error(r.message);
+  return r.estado;
+}
+
+const claves = (e: EstadoRevisionIca, c: ContextoRevisionIca) => controlesRevisionIca(e, c).controles.map((k) => k.clave);
+const bloqueos = (e: EstadoRevisionIca, c: ContextoRevisionIca) => impidenConfirmarIca(controlesRevisionIca(e, c).controles).map((k) => k.clave);
+
+/** Lo que guarda la confirmación en la homologación del municipio, como lo lee la precedencia. */
+function homologar(e: EstadoRevisionIca, municipioId: number, municipio: string, previas: HomologacionIca[] = []): HomologacionIca[] {
+  const plan = planHomologacionIca(e.renglones, previas.filter((p) => p.municipioId === municipioId).map((p, i) => ({ id: i, llave: p.llave, campo: p.campo })));
+  return [...previas, ...plan.nuevas.map((r) => ({ municipioId, municipio, llave: r.llave, campo: r.campo!, usos: 1 }))];
+}
+
+describe("Neiva: el campo 8 pasa al 19 y el mes siguiente llega homologado (§8)", () => {
+  it("enero: la IA propone el 22 (0) y no cuadra; con el 19 cuadra; lo que falta se marca de una vez", () => {
+    const leida = estadoDe(NEIVA_ENERO, "Mensual", NEIVA);
+    const antes = controlesRevisionIca(leida, CTX_NEIVA);
+    expect(antes.controles.find((k) => k.clave === "suma")!.mensaje).toContain(MENSAJE_SUMA_NO_CUADRA);
+    expect(antes.controles.map((k) => k.clave)).toContain("total_cero");
+
+    const clasificada = clasificar(leida, { "19": "total_a_pagar", "22": "no_se_usa" });
+    const despues = controlesRevisionIca(clasificada, CTX_NEIVA);
+    expect(despues.suma).toMatchObject({ esperado: 848000, total: 848000, cuadra: true });
+    expect(despues.controles.map((k) => k.clave)).not.toContain("total_cero");
+    expect(impidenConfirmarIca(despues.controles).map((k) => k.clave)).toEqual(["campos_faltantes"]);
+
+    const lista = marcarFaltantesComoAusentesIca(clasificada);
+    expect(lista.ausentes).toEqual(["sancion_correccion", "bomberil", "avisos_tableros", "seguridad", "retenciones_a_favor"]);
+    expect(bloqueos(lista, CTX_NEIVA)).toEqual([]);
+  });
+
+  it("febrero llega homologado (sin tocar nada) y Villavicencio, «como en Neiva»", () => {
+    const enero = marcarFaltantesComoAusentesIca(clasificar(estadoDe(NEIVA_ENERO, "Mensual", NEIVA), { "19": "total_a_pagar", "22": "no_se_usa" }));
+    const homologaciones = homologar(enero, NEIVA, "Neiva");
+
+    const febrero = estadoDe(NEIVA_FEBRERO, "Mensual", NEIVA, homologaciones);
+    expect(febrero.renglones.find((r) => r.renglon === "19")).toMatchObject({ campo: "total_a_pagar", origenCampo: "homologado" });
+    expect(febrero.renglones.find((r) => r.renglon === "22")).toMatchObject({ campo: "no_se_usa", origenCampo: "homologado" });
+    expect(controlesRevisionIca(febrero, CTX_NEIVA).suma).toMatchObject({ esperado: 850000, cuadra: true });
+
+    const villavicencio = estadoDe(VILLAVICENCIO_BIM3, "Bimestral", VILLAVICENCIO, homologaciones);
+    expect(villavicencio.renglones.find((r) => r.renglon === "20")).toMatchObject({ campo: "total_a_pagar", origenCampo: "otro_municipio", comoEn: ["Neiva"] });
+    const r = controlesRevisionIca(villavicencio, CTX_VILLAVICENCIO);
+    expect(r.suma).toMatchObject({ esperado: 5563000, total: 5563000, cuadra: true });
+    expect(materializarCamposIca(villavicencio)).toMatchObject({ base: "927235000.00", autorretencionIca: "5563000.00", totalAPagar: "5563000.00" });
+  });
+
+  it("«No viene» de enero se propone en febrero, sin decidir todavía", () => {
+    const enero = marcarFaltantesComoAusentesIca(clasificar(estadoDe(NEIVA_ENERO, "Mensual", NEIVA), { "19": "total_a_pagar", "22": "no_se_usa" }));
+    const leida = normalizarDeclaracionIca(NEIVA_FEBRERO);
+    const periodo = { mesFinal: 2, periodicidad: "Mensual" as const, origen: "texto" as const };
+    const febrero = estadoDesdeGuardadoIca({
+      leida,
+      periodoLeido: periodo,
+      cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: "rete_auto", tipo: "inicial", numero: leida.numero, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null },
+      renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })),
+      ausentesGuardados: null,
+      ausentesAnterior: enero.ausentes,
+    });
+    expect(febrero.ausentes).toEqual(enero.ausentes);
+    expect(febrero.ausentesPropuestos).toEqual(enero.ausentes);
+    expect(resumenCamposIca(febrero, "2026-03-20").find((c) => c.clave === "bomberil")!.estado).toBe("propuesto_no_viene");
+    // Con lo guardado (aunque sea vacío) ya no se propone.
+    expect(estadoDesdeGuardadoIca({ leida, periodoLeido: periodo, cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null }, renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })), ausentesGuardados: [], ausentesAnterior: enero.ausentes }).ausentes).toEqual([]);
+    expect(leerAusentesGuardados(null)).toBeNull();
+    expect(leerAusentesGuardados(["bomberil", "inventado", "fecha_vencimiento"])).toEqual(["bomberil"]);
+  });
+});
+
+describe("Fecha de presentación de una declaración por confirmar", () => {
+  const base = normalizarDeclaracionIca(NEIVA_FEBRERO);
+  const periodo = { mesFinal: 2, periodicidad: "Mensual" as const, origen: "texto" as const };
+  /** La fecha de la cabecera con la leída (texto) y la guardada en la declaración. */
+  const fecha = (texto: string, guardada: string | null = null) =>
+    estadoDesdeGuardadoIca({
+      leida: { ...base, fechaPresentacion: { texto, iso: convertirFechaIca(texto) } },
+      periodoLeido: periodo,
+      cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: guardada, fechaPago: null },
+      renglones: base.campos.map((c) => ({ ...c, digitado: false, corregido: false })),
+      ausentesGuardados: [],
+    }).cabecera.fechaPresentacion;
+
+  it("sin fecha guardada, la leída que se convierte llega puesta (también en una leída antes de saber convertirla)", () => {
+    expect(fecha("11/05/26 4:04:31 p. m.")).toEqual({ texto: "11/05/26 4:04:31 p. m.", iso: "2026-05-11" });
+  });
+
+  it("la que no se convierte sigue avisando; la guardada manda", () => {
+    expect(fecha("23/09/026")).toEqual({ texto: "23/09/026", iso: null });
+    expect(fecha("11/05/26 4:04:31 p. m.", "2026-05-12")).toEqual({ texto: "2026-05-12", iso: "2026-05-12" });
+  });
+});
+
+describe("Valledupar: la homologación resiste el cambio de numeración (§8)", () => {
+  it("lo confirmado en el BIM 1 deja el BIM 4 con un solo total, aunque los renglones cambiaron", () => {
+    const bim1 = clasificar(estadoDe(VALLEDUPAR_BIM1, "Bimestral", VALLEDUPAR), { "30": "no_se_usa", "33": "no_se_usa" });
+    expect(bloqueos(marcarFaltantesComoAusentesIca(bim1), CTX_VALLEDUPAR)).toEqual([]);
+    const homologaciones = homologar(bim1, VALLEDUPAR, "Valledupar");
+
+    // Sin homologación, el BIM 4 trae el total en tres renglones.
+    expect(bloqueos(estadoDe(VALLEDUPAR_BIM4, "Bimestral", VALLEDUPAR), CTX_VALLEDUPAR)).toContain("campo_8_varios");
+    const bim4 = estadoDe(VALLEDUPAR_BIM4, "Bimestral", VALLEDUPAR, homologaciones);
+    const totales = bim4.renglones.filter((r) => r.campo === "total_a_pagar");
+    expect(totales.map((r) => [r.renglon, r.origenCampo])).toEqual([["30", "homologado"]]);
+    expect(bim4.renglones.find((r) => r.renglon === "35")).toMatchObject({ campo: "no_se_usa", origenCampo: "homologado" });
+    const r = controlesRevisionIca(bim4, CTX_VALLEDUPAR);
+    expect(r.suma).toMatchObject({ esperado: 1802000, cuadra: true });
+    expect(materializarCamposIca(bim4)).toMatchObject({ autorretencionIca: "1999000.00", avisosTableros: "300000.00", retencionesAFavor: "497000.00", otroResta: "0.00", totalAPagar: "1802000.00" });
+  });
+});
+
+describe("recalcular los controles tras clasificar", () => {
+  it("un renglón con valor sin campo bloquea; al clasificarlo, deja de bloquear", () => {
+    const soacha = ctx("Soacha", "Cundinamarca", "Bimestral");
+    const e = estadoDe(reclasificar(SOACHA_BM5, { "19": "" }), "Bimestral");
+    expect(bloqueos(e, soacha)).toContain("sin_clasificar");
+    const despues = clasificar(e, { "19": "bomberil" });
+    expect(bloqueos(despues, soacha)).not.toContain("sin_clasificar");
+    expect(despues.renglones.find((r) => r.renglon === "19")).toMatchObject({ origenCampo: "usuario" });
+  });
+
+  it("el campo 8 en dos renglones bloquea; pasar uno a «No se usa» lo resuelve", () => {
+    const e = estadoDe(VALLEDUPAR_BIM4, "Bimestral");
+    expect(bloqueos(e, CTX_VALLEDUPAR)).toContain("campo_8_varios");
+    expect(bloqueos(clasificar(e, { "32": "no_se_usa", "35": "no_se_usa" }), CTX_VALLEDUPAR)).not.toContain("campo_8_varios");
+  });
+});
+
+describe("qué impide confirmar y qué solo avisa", () => {
+  it("impiden: municipio, año, período, campos 2 y 8, faltantes, sin clasificar, sanción única y valores que no son importe", () => {
+    const base = estadoDe(NEIVA_ENERO, "Mensual");
+    const conCabecera = (k: Partial<EstadoRevisionIca["cabecera"]>) => ({ ...base, cabecera: { ...base.cabecera, ...k } });
+    expect(bloqueos(base, ctx("Pitalito", "Huila", "Mensual"))).toContain("municipio");
+    expect(bloqueos(conCabecera({ anio: 2025 }), CTX_NEIVA)).toContain("anio");
+    expect(bloqueos(conCabecera({ mesFinal: null }), CTX_NEIVA)).toContain("periodo");
+    expect(bloqueos(clasificar(base, { "17": null }), CTX_NEIVA)).toEqual(expect.arrayContaining(["campo_2", "sin_clasificar"]));
+    expect(bloqueos(clasificar(base, { "22": "no_se_usa" }), CTX_NEIVA)).toContain("campo_8");
+    expect(bloqueos(base, CTX_NEIVA)).toContain("campos_faltantes");
+    expect(bloqueos(estadoDe(NEIVA_SEPTIEMBRE, "Mensual"), CTX_NEIVA)).toContain("sancion_tipo");
+    const ilegible = cambiar(base, (c) => {
+      c.renglones = c.renglones.map((r) => (r.orden === 3 ? { ...r, valorTexto: "833.OOO" } : r));
+    });
+    expect(bloqueos(ilegible, CTX_NEIVA)).toContain("valor_ilegible");
+  });
+
+  it("solo avisan: la suma, el total en 0, el doble conteo, la DV, el período posterior, la constancia y el vencimiento", () => {
+    const e = marcarFaltantesComoAusentesIca(estadoDe(NEIVA_ENERO, "Mensual"));
+    const c = { ...CTX_NEIVA, mesCorte: 1, vencimientos: { 1: "2026-02-18" } };
+    const conAvisos = { ...e, cabecera: { ...e.cabecera, dv: "0", presentada: null, mesFinal: 2 } };
+    const r = controlesRevisionIca(conAvisos, c);
+    expect(r.controles.map((k) => k.clave)).toEqual(expect.arrayContaining(["suma", "total_cero", "dv", "periodo_posterior", "sin_constancia", "sin_vencimiento"]));
+    expect(impidenConfirmarIca(r.controles)).toEqual([]);
+    expect(claves(marcarFaltantesComoAusentesIca(estadoDe(BARRANQUILLA_BM1_DECLARACION, "Bimestral")), ctx("Barranquilla", "Atlántico", "Bimestral"))).not.toContain("doble_conteo_5");
+  });
+
+  it("otra del mismo período avisa; si ya está confirmada, el aviso dice que se preguntará", () => {
+    const e = marcarFaltantesComoAusentesIca(clasificar(estadoDe(NEIVA_ENERO, "Mensual"), { "19": "total_a_pagar", "22": "no_se_usa" }));
+    const otras = [{ id: 9, mesFinal: 1, numero: "999", establecimiento: null, tipo: "inicial", estado: "confirmado" }];
+    const k = controlesRevisionIca(e, { ...CTX_NEIVA, otras }).controles.find((x) => x.clave === "periodo_repetido")!;
+    expect(k.nivel).toBe("informativa");
+    expect(k.mensaje).toContain("al confirmar se pregunta");
+    expect(claves(e, { ...CTX_NEIVA, otras: [{ ...otras[0]!, mesFinal: 2 }] })).not.toContain("periodo_repetido");
+  });
+});
+
+describe("el color de cada control en «Revisar» (docs/alertas-niveles.md)", () => {
+  it("lo que se contesta eligiendo es ámbar; lo que exige corregir un dato, magenta; los avisos, azul", () => {
+    for (const clave of ["campo_2", "campo_8", "campo_8_varios", "campos_faltantes", "sin_clasificar", "sancion_tipo"]) {
+      expect(nivelAlertaControlIca({ clave, nivel: "bloquea" }), clave).toBe("accion");
+    }
+    for (const clave of ["municipio", "anio", "periodo", "valor_ilegible"]) expect(nivelAlertaControlIca({ clave, nivel: "bloquea" }), clave).toBe("bloquea");
+    for (const clave of ["suma", "dv", "periodo_repetido"]) expect(nivelAlertaControlIca({ clave, nivel: "informativa" }), clave).toBe("informativa");
+  });
+
+  it("Neiva enero recién leída: el campo 2 y el sin clasificar piden elegir; nada exige corregir un dato", () => {
+    const e = estadoDe(NEIVA_ENERO, "Mensual");
+    const niveles = impidenConfirmarIca(controlesRevisionIca(e, CTX_NEIVA).controles).map(nivelAlertaControlIca);
+    expect(niveles.length).toBeGreaterThan(0);
+    expect(niveles.every((n) => n === "accion")).toBe(true);
+  });
+});
+
+describe("sanción única (Neiva septiembre)", () => {
+  it("el usuario elige extemporaneidad o corrección; elegida, cuadra", () => {
+    const e = estadoDe(NEIVA_SEPTIEMBRE, "Mensual");
+    const elegida = marcarFaltantesComoAusentesIca(clasificar(e, { "18": "sancion_correccion" }));
+    expect(bloqueos(elegida, CTX_NEIVA)).toEqual([]);
+    expect(controlesRevisionIca(elegida, CTX_NEIVA).suma).toMatchObject({ esperado: 627000, cuadra: true });
+    expect(materializarCamposIca(elegida)).toMatchObject({ sancionCorreccion: "262000.00", sancionExtemporaneidad: null });
+  });
+
+  it("homologada sin el tipo marcado, igual hay que elegirla; con el tipo marcado ya llega elegida", () => {
+    const leida = normalizarDeclaracionIca(NEIVA_SEPTIEMBRE);
+    const sancion = leida.campos.find((c) => c.renglon === "18")!;
+    const homologada: HomologacionIca[] = [{ municipioId: NEIVA, municipio: "Neiva", llave: sancion.llave, campo: "sancion_extemporaneidad", usos: 2 }];
+    expect(bloqueos(estadoDe(NEIVA_SEPTIEMBRE, "Mensual", NEIVA, homologada), CTX_NEIVA)).toContain("sancion_tipo");
+    const marcada = estadoDe({ ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: "correccion" }, "Mensual", NEIVA, homologada);
+    expect(marcada.renglones.find((r) => r.renglon === "18")).toMatchObject({ campo: "sancion_correccion", origenCampo: "ia" });
+    expect(bloqueos(marcada, CTX_NEIVA)).not.toContain("sancion_tipo");
+  });
+
+  it("Armenia: dos renglones de sanción, no se pregunta el tipo", () => {
+    expect(claves(estadoDe(ARMENIA_BM1, "Bimestral"), ctx("Armenia", "Quindío", "Bimestral"))).not.toContain("sancion_tipo");
+  });
+});
+
+describe("materializar los 14 campos (D7)", () => {
+  it("Palmira: el campo 2 suma los renglones 20 y 22", () => {
+    const e = estadoDe(PALMIRA_AGOSTO, "Mensual");
+    expect(materializarCamposIca(e)).toMatchObject({ autorretencionIca: "337000.00", reteicaTerceros: "61000.00", totalAPagar: "398000.00", base: null });
+  });
+
+  it("Bucaramanga: una fila de la matriz alimenta los campos 2, 6.1 y 6.2; lo que no viene queda en null", () => {
+    const e = marcarFaltantesComoAusentesIca(estadoDe(BUCARAMANGA_JULIO, "Mensual"));
+    expect(e.ausentes).toEqual(["base", "intereses", "seguridad"]);
+    expect(bloqueos(e, ctx("Bucaramanga", "Santander", "Mensual"))).toEqual([]);
+    expect(controlesRevisionIca(e, ctx("Bucaramanga", "Santander", "Mensual")).suma).toMatchObject({ esperado: 1577239, total: 1577000, cuadra: true });
+    expect(materializarCamposIca(e)).toEqual({
+      base: null,
+      autorretencionIca: "1234567.00",
+      sancionExtemporaneidad: "0.00",
+      sancionCorreccion: "0.00",
+      intereses: null,
+      bomberil: "37037.00",
+      avisosTableros: "185185.00",
+      seguridad: null,
+      retencionesAFavor: "0.00",
+      totalAPagar: "1577000.00",
+      reteicaTerceros: "120450.00",
+      otroSuma: null,
+      otroResta: null,
+    });
+  });
+
+  it("lo que resta va en valor absoluto; un valor escrito a mano cuenta", () => {
+    const armenia = estadoDe(ARMENIA_BM1, "Bimestral");
+    expect(materializarCamposIca(armenia)).toMatchObject({ otroResta: "70000.00", totalAPagar: "1713000.00" });
+    const negativo = cambiar(armenia, (c) => {
+      c.renglones = c.renglones.map((r) => (r.campo === "otro_resta" ? { ...r, valorTexto: "-70.000" } : r));
+    });
+    expect(materializarCamposIca(negativo).otroResta).toBe("70000.00");
+    const conBomberil = cambiar(armenia, (c) => {
+      c.digitados = [{ campo: "bomberil", valorTexto: "12.500" }];
+    });
+    expect(materializarCamposIca(conBomberil).bomberil).toBe("12500.00");
+    expect(camposFaltantesIca(conBomberil)).not.toContain("bomberil");
+  });
+
+  it("el resumen de los 14 campos dice qué se encontró, qué falta y qué no viene", () => {
+    const e = clasificar(estadoDe(NEIVA_ENERO, "Mensual"), { "19": "total_a_pagar", "22": "no_se_usa" });
+    const conAusente = { ...e, ausentes: ["bomberil" as const] };
+    const resumen = resumenCamposIca(conAusente, "2026-02-20");
+    const de = (k: string) => resumen.find((c) => c.clave === k)!;
+    expect(de("total_a_pagar")).toMatchObject({ estado: "encontrado", valor: "848000.00", renglones: ["19"] });
+    expect(de("bomberil").estado).toBe("no_viene");
+    expect(de("avisos_tableros").estado).toBe("falta");
+    expect(de("fecha_vencimiento")).toMatchObject({ estado: "informativo", valor: "2026-02-20" });
+    expect(de("radicado")).toMatchObject({ estado: "encontrado", valor: "260100012345" });
+    expect(resumen).toHaveLength(14);
+  });
+});
+
+describe("lo corregido a mano", () => {
+  it("registra los valores, la cabecera, lo escrito y lo que no viene, frente a lo leído", () => {
+    const leida = estadoDe(VALLEDUPAR_BIM4, "Bimestral");
+    const e = cambiar(leida, (c) => {
+      c.cabecera.fechaPresentacion = "2026-09-23";
+      c.cabecera.mesFinal = 6;
+      c.renglones = c.renglones.map((r) => (r.orden === 2 ? { ...r, valorTexto: "1.998.000" } : r));
+      c.digitados = [{ campo: "bomberil", valorTexto: "10.000" }];
+      c.ausentes = ["intereses"];
+    });
+    const correcciones = correccionesAManoIca(leida, e);
+    expect(correcciones.cabecera).toEqual([
+      { clave: "periodo", dato: "Período", leido: "Bimestre 04 · Julio-Agosto", nuevo: "Bimestre 03 · Mayo-Junio" },
+      { clave: "fechaPresentacion", dato: "Fecha de presentación", leido: null, nuevo: "2026-09-23" },
+    ]);
+    expect(correcciones.valores).toEqual([{ orden: 2, renglon: "23", rotulo: "AUTORRETENCIÓN", leido: "1.999.000", nuevo: "1.998.000" }]);
+    expect(correcciones.digitados).toEqual([{ campo: "bomberil", valor: "10.000" }]);
+    expect(correcciones.ausentes).toEqual(["intereses"]);
+    expect(e.renglones.find((r) => r.orden === 2)).toMatchObject({ corregido: true, valor: 1998000 });
+    expect(e.cabecera.origenPeriodo).toBe("usuario");
+  });
+
+  it("lo guardado en corregido_a_mano se vuelve a leer para mostrarlo; vacío o ilegible, null", () => {
+    const leida = estadoDe(VALLEDUPAR_BIM4, "Bimestral");
+    const e = cambiar(leida, (c) => {
+      c.renglones = c.renglones.map((r) => (r.orden === 2 ? { ...r, valorTexto: "1.998.000" } : r));
+      c.ausentes = ["intereses"];
+    });
+    const guardado = JSON.parse(JSON.stringify(correccionesAManoIca(leida, e)));
+    expect(leerCorreccionesIca(guardado)).toEqual(correccionesAManoIca(leida, e));
+    expect(leerCorreccionesIca(null)).toBeNull();
+    expect(leerCorreccionesIca({ cabecera: [], valores: [], digitados: [], ausentes: [] })).toBeNull();
+    expect(leerCorreccionesIca({ valores: "x", ausentes: [3] })).toBeNull();
+  });
+
+  it("exigen «editar» los valores, lo escrito, el año y el período; clasificar y marcar «No viene», no", () => {
+    const e = estadoDe(NEIVA_ENERO, "Mensual");
+    expect(cambiosQueExigenEditarIca(e, marcarFaltantesComoAusentesIca(clasificar(e, { "19": "total_a_pagar" })))).toEqual([]);
+    const corregido = cambiar(e, (c) => {
+      c.renglones = c.renglones.map((r) => (r.orden === 3 ? { ...r, valorTexto: "834.000" } : r));
+      c.digitados = [{ campo: "bomberil", valorTexto: "1.000" }];
+      c.cabecera.mesFinal = 2;
+    });
+    expect(cambiosQueExigenEditarIca(e, corregido)).toEqual(["el valor del renglón 17", "el valor escrito del campo 6.1", "el período"]);
+    // Volver a guardar lo mismo no exige nada.
+    expect(cambiosQueExigenEditarIca(corregido, corregido)).toEqual([]);
+  });
+
+  it("rechaza un valor escrito para un campo que ya tiene renglón, o que no es un importe", () => {
+    const e = estadoDe(NEIVA_ENERO, "Mensual");
+    const c = cambiosDeEstadoIca(e);
+    expect(aplicarCambiosRevisionIca(e, { ...c, digitados: [{ campo: "base", valorTexto: "1" }] })).toMatchObject({ ok: false });
+    expect(aplicarCambiosRevisionIca(e, { ...c, digitados: [{ campo: "bomberil", valorTexto: "mil" }] })).toMatchObject({ ok: false });
+    expect(aplicarCambiosRevisionIca(e, { ...c, renglones: [{ orden: 99, campo: null, aMano: true, valorTexto: "" }] })).toMatchObject({ ok: false });
+    expect(aplicarCambiosRevisionIca(e, { ...c, cabecera: { ...c.cabecera, periodicidad: "Bimestral", mesFinal: 3 } })).toMatchObject({ ok: false });
+  });
+
+  it("lo que no tocó el usuario lo decide el servidor", () => {
+    const e = estadoDe(NEIVA_ENERO, "Mensual");
+    const c = cambiosDeEstadoIca(e);
+    c.renglones = c.renglones.map((r) => (r.orden === 5 ? { ...r, campo: "otro_suma", aMano: false } : r));
+    const r = aplicarCambiosRevisionIca(e, c);
+    expect(r.ok && r.estado.renglones.find((x) => x.orden === 5)!.campo).toBe("no_se_usa");
+  });
+});
+
+describe("ya hay una confirmada del mismo municipio y período", () => {
+  it("una corrección o un establecimiento distinto no preguntan; lo demás, sí", () => {
+    expect(relacionConConfirmadasIca({ tipo: "inicial", establecimiento: null }, [])).toBe("ninguna");
+    expect(relacionConConfirmadasIca({ tipo: "correccion", establecimiento: null }, [{ establecimiento: null }])).toBe("correccion");
+    expect(relacionConConfirmadasIca({ tipo: "inicial", establecimiento: "Sede Norte" }, [{ establecimiento: "Sede Centro" }])).toBe("establecimiento");
+    expect(relacionConConfirmadasIca({ tipo: "inicial", establecimiento: "Sede Norte" }, [{ establecimiento: "SEDE NORTE" }])).toBe("preguntar");
+    expect(relacionConConfirmadasIca({ tipo: "inicial", establecimiento: "Sede Norte" }, [{ establecimiento: null }])).toBe("preguntar");
+  });
+
+  it("la respuesta: corrección toma el número de la confirmada; otro establecimiento pide su nombre", () => {
+    const e = estadoDe(NEIVA_ENERO, "Mensual");
+    const correccion = aplicarRelacionIca(e, "correccion", [{ numero: "2601000999" }]);
+    expect(correccion.ok && correccion.estado.cabecera).toMatchObject({ tipo: "correccion", numeroCorregido: "2601000999" });
+    expect(aplicarRelacionIca(e, "establecimiento", [], "")).toMatchObject({ ok: false });
+    const otro = aplicarRelacionIca(e, "establecimiento", [], "  Sede   Norte ");
+    expect(otro.ok && otro.estado.cabecera.establecimiento).toBe("Sede Norte");
+  });
+});
+
+describe("lo guardado y la lectura al importar", () => {
+  it("el año corregido sale de corregido_a_mano; el período leído, de controles_json", () => {
+    const leida = estadoDe(NEIVA_ENERO, "Mensual");
+    const e = { ...leida, cabecera: { ...leida.cabecera, anio: 2026 } };
+    const conAnio = correccionesAManoIca({ ...leida, cabecera: { ...leida.cabecera, anio: null } }, e);
+    expect(conAnio.cabecera).toEqual([{ clave: "anio", dato: "Año", leido: null, nuevo: "2026" }]);
+    expect(anioCorregidoIca(conAnio)).toBe(2026);
+    expect(anioCorregidoIca(null)).toBeNull();
+    const periodo = { mesFinal: 8, periodicidad: "Bimestral", origen: "texto" };
+    expect(leerControlesJsonIca({ indice: 1, periodo })).toEqual({ indice: 1, periodoLeido: periodo });
+    expect(leerControlesJsonIca({ indice: 0, periodo: { ...periodo, mesFinal: 6, origen: "usuario" }, periodoLeido: periodo }).periodoLeido).toEqual(periodo);
+    expect(leerControlesJsonIca("basura")).toEqual({ indice: 0, periodoLeido: { mesFinal: null, periodicidad: null, origen: null } });
+  });
+
+  it("en un PDF con dos municipios, la homologación toca solo la declaración elegida", () => {
+    const lectura = normalizarLecturaIca(SINCELEJO_Y_DOSQUEBRADAS);
+    const dosquebradas = lectura.declaraciones[1]!;
+    const total = dosquebradas.campos.find((c) => c.renglon === "20")!;
+    const homologadas: HomologacionIca[] = [{ municipioId: 7, municipio: "Dosquebradas", llave: total.llave, campo: "no_se_usa", usos: 1 }];
+    const [sincelejo, dosq] = homologarLecturaIca(lectura, 1, 7, homologadas);
+    expect(dosq!.campos.find((c) => c.renglon === "20")).toMatchObject({ campo: "no_se_usa", origenCampo: "homologado" });
+    expect(sincelejo).toBe(lectura.declaraciones[0]);
+  });
+});

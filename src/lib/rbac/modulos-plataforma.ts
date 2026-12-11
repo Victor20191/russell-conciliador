@@ -7,6 +7,7 @@ export type PlatformModuleKey =
   | "conciliaciones"
   | "modulos_datos"
   | "impuestos"
+  | "impuestos_municipales"
   | "auditoria"
   | "clientes"
   | "maestros"
@@ -112,6 +113,20 @@ export const MODULOS_PLATAFORMA: PlatformModuleDefinition[] = [
     group: "Trabajo",
     icon: "tax",
     order: 60,
+    enabledForNonAdmins: false,
+    configurableForNonAdmins: true,
+  },
+  {
+    // AutoReteICA (D4, 10/Dic/2026): ICA municipal, separado de «Impuestos DIAN» para publicarlo por su
+    // cuenta. Nace EN DESARROLLO: sin fila en la BD rige este valor, así que solo lo ve el
+    // Superadministrador hasta que lo publique. Usa los permisos impuestos:*; la página y las acciones
+    // revisan además esta publicación (`src/lib/impuestos/autoreteica/acceso-servidor.ts`).
+    key: "impuestos_municipales",
+    label: "Impuestos municipales",
+    description: "AutoReteICA: municipios donde declara cada cliente, su periodicidad y los vencimientos; luego, el cargue de las declaraciones de autorretención de ICA y su completitud al corte.",
+    group: "Trabajo",
+    icon: "building",
+    order: 61,
     enabledForNonAdmins: false,
     configurableForNonAdmins: true,
   },

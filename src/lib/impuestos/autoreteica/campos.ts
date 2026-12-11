@@ -1,0 +1,90 @@
+// Los 14 campos de AutoReteICA y las 4 clasificaciones auxiliares (PROMPT §3) — puro, sin BD.
+//
+// La lista desplegable de cada renglón leído los muestra en este orden y con su número. Un campo
+// puede alimentarse de varios renglones (se suman); un renglón va a un solo campo.
+
+export type TipoCampoIca = "dinero" | "fecha" | "texto";
+
+export type DefinicionCampoIca = {
+  clave: string;
+  /** Número visible: «1», «6.1», «12». Vacío en las auxiliares. */
+  numero: string;
+  nombre: string;
+  tipo: TipoCampoIca;
+  /** Resta para llegar al total (campo 7 y «Otro valor que resta»). */
+  resta?: boolean;
+};
+
+export const CAMPOS_ICA = [
+  { clave: "base", numero: "1", nombre: "Total base de las autorretenciones / Total ingresos netos gravables del período", tipo: "dinero" },
+  { clave: "autorretencion_ica", numero: "2", nombre: "Valor de autorretención de industria y comercio", tipo: "dinero" },
+  { clave: "sancion_extemporaneidad", numero: "3", nombre: "Sanciones extemporaneidad", tipo: "dinero" },
+  { clave: "sancion_correccion", numero: "4", nombre: "Sanciones por corrección", tipo: "dinero" },
+  { clave: "intereses", numero: "5", nombre: "Intereses", tipo: "dinero" },
+  { clave: "bomberil", numero: "6.1", nombre: "Autorretención sobretasa bomberil", tipo: "dinero" },
+  { clave: "avisos_tableros", numero: "6.2", nombre: "Impuesto de avisos y tableros", tipo: "dinero" },
+  { clave: "seguridad", numero: "6.3", nombre: "Autorretención sobretasa de seguridad", tipo: "dinero" },
+  { clave: "retenciones_a_favor", numero: "7", nombre: "Menos retenciones que le practicaron a favor", tipo: "dinero", resta: true },
+  { clave: "total_a_pagar", numero: "8", nombre: "Saldo a pagar. Total a pagar", tipo: "dinero" },
+  { clave: "fecha_vencimiento", numero: "9", nombre: "Fecha de vencimiento", tipo: "fecha" },
+  { clave: "fecha_presentacion", numero: "10", nombre: "Fecha de presentación", tipo: "fecha" },
+  { clave: "fecha_pago", numero: "11", nombre: "Fecha de pago", tipo: "fecha" },
+  { clave: "radicado", numero: "12", nombre: "Radicado", tipo: "texto" },
+] as const satisfies readonly DefinicionCampoIca[];
+
+export const CAMPOS_AUXILIARES_ICA = [
+  { clave: "reteica_terceros", numero: "", nombre: "Retenciones practicadas a terceros (ReteICA)", tipo: "dinero" },
+  { clave: "otro_suma", numero: "", nombre: "Otro valor que suma al total", tipo: "dinero" },
+  { clave: "otro_resta", numero: "", nombre: "Otro valor que resta del total", tipo: "dinero", resta: true },
+  { clave: "no_se_usa", numero: "", nombre: "No se usa", tipo: "dinero" },
+] as const satisfies readonly DefinicionCampoIca[];
+
+export type ClaveCampoIca = (typeof CAMPOS_ICA)[number]["clave"];
+export type ClaveAuxiliarIca = (typeof CAMPOS_AUXILIARES_ICA)[number]["clave"];
+/** Una de las 14 claves o de las 4 auxiliares: lo que puede llevar un renglón. */
+export type ClasificacionIca = ClaveCampoIca | ClaveAuxiliarIca;
+
+/** Las 18 clasificaciones, en el orden de la lista desplegable. */
+export const CLASIFICACIONES_ICA: readonly DefinicionCampoIca[] = [...CAMPOS_ICA, ...CAMPOS_AUXILIARES_ICA];
+
+export const CLAVES_CLASIFICACION_ICA = CLASIFICACIONES_ICA.map((c) => c.clave) as [ClasificacionIca, ...ClasificacionIca[]];
+
+/** Las 14 claves, en orden. */
+export const CLAVES_CAMPOS_ICA = CAMPOS_ICA.map((c) => c.clave) as [ClaveCampoIca, ...ClaveCampoIca[]];
+
+const POR_CLAVE: ReadonlyMap<string, DefinicionCampoIca> = new Map(CLASIFICACIONES_ICA.map((c) => [c.clave, c]));
+
+export function esClasificacionIca(valor: unknown): valor is ClasificacionIca {
+  return typeof valor === "string" && POR_CLAVE.has(valor);
+}
+
+export function definicionCampoIca(clave: ClasificacionIca): DefinicionCampoIca {
+  return POR_CLAVE.get(clave)!;
+}
+
+/** «2 · Valor de autorretención de industria y comercio»; las auxiliares, solo el nombre. */
+export function nombreClasificacionIca(clave: ClasificacionIca): string {
+  const c = definicionCampoIca(clave);
+  return c.numero ? `${c.numero} · ${c.nombre}` : c.nombre;
+}
+
+/** Los campos de dinero de los 14 (1 a 8): los que se suman y se piden al confirmar. */
+export const CAMPOS_DINERO_ICA: readonly ClaveCampoIca[] = CAMPOS_ICA.filter((c) => c.tipo === "dinero").map((c) => c.clave);
+
+/**
+ * Lo que suma para llegar al total a pagar (PROMPT §6.4): 2 + 6.1 + 6.2 + 6.3 + 3 + 4 + 5 + ReteICA a
+ * terceros + otros que suman. Los que restan van en `CAMPOS_QUE_RESTAN_ICA`.
+ */
+export const CAMPOS_QUE_SUMAN_ICA: readonly ClasificacionIca[] = [
+  "autorretencion_ica",
+  "bomberil",
+  "avisos_tableros",
+  "seguridad",
+  "sancion_extemporaneidad",
+  "sancion_correccion",
+  "intereses",
+  "reteica_terceros",
+  "otro_suma",
+];
+
+export const CAMPOS_QUE_RESTAN_ICA: readonly ClasificacionIca[] = ["retenciones_a_favor", "otro_resta"];

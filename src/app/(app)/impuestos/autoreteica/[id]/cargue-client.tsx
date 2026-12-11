@@ -1,0 +1,834 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Alerta, RotuloNivel } from "@/components/alerta";
+import { useAnunciarPestanaAyuda } from "@/components/ayuda/contexto";
+import { ProgresoCola, useColaLectura } from "@/components/cola-lectura";
+import { EstadoProcesando } from "@/components/estado-procesando";
+import { Icon } from "@/components/icons";
+import { LeyendaAlertas } from "@/components/leyenda-alertas";
+import { Modal } from "@/components/modal";
+import { Pestana } from "@/components/pestanas";
+import { SelectBuscable } from "@/components/select-buscable";
+import { Card, Chip } from "@/components/ui";
+import {
+  confirmarDeclaracionesIca,
+  descartarDeclaracionIca,
+  importarDeclaracionIca,
+  incluirMunicipiosCargueIca,
+  prepararMunicipioCargueIca,
+} from "@/app/actions/autoreteica-cargues";
+import { notifyActionState, notifyError, notifySuccess } from "@/lib/client-notifications";
+import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
+import { resumenCola } from "@/lib/cola-lectura";
+import type { ActionState } from "@/lib/definitions";
+import { fechaCorteTexto, tipoCorte } from "@/lib/impuestos/impuestos-dian";
+import { ACEPTA_ARCHIVO_FORMULARIO } from "@/lib/impuestos/retencion/archivo-formulario";
+import { DEPARTAMENTOS, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
+import { textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import type {
+  CargueIcaVista,
+  DeclaracionConfirmadaIca,
+  DeclaracionPorConfirmarIca,
+  MunicipioCargueIcaVista,
+  MunicipioOpcionIca,
+  ResultadoConfirmacionBloqueIca,
+  ResultadoMunicipioDocumentosIca,
+} from "@/lib/impuestos/autoreteica/pantalla";
+import type { TabCargueIca } from "./tabs";
+import { PestanaCompletitud, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar } from "./completitud-client";
+
+const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
+const BOTON_SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
+const CLASE_CAMPO = "h-9 w-full rounded-md border border-ink-200 bg-white px-2.5 text-[12.5px] text-ink-700 outline-none focus:border-blue-400";
+
+/** Lo que llega puesto al abrir «Agregar documentos»: el municipio de la fila, o ninguno. */
+type Apertura = { municipioId: number | null };
+
+/** Lo que muestra el modal de descarte (una por confirmar o una confirmada). */
+type ParaDescartar = { id: number; municipio: string; periodo: string | null; nombreArchivo: string; confirmada: boolean };
+
+const rutaRevisar = (cargueId: number, id: number) => `/impuestos/autoreteica/${cargueId}/declaraciones/${id}`;
+
+export default function CargueIcaClient({
+  cargue,
+  puedeCargar,
+  puedeEliminar,
+  municipiosCatalogo,
+  periodicidadesCliente,
+}: {
+  cargue: CargueIcaVista;
+  puedeCargar: boolean;
+  /** Descarta declaraciones confirmadas (`impuestos:eliminar`). */
+  puedeEliminar: boolean;
+  municipiosCatalogo: MunicipioOpcionIca[];
+  /** Periodicidad de cada municipio en la configuración del cliente. */
+  periodicidadesCliente: Record<number, string>;
+}) {
+  const [tab, setTab] = useState<TabCargueIca>("municipios");
+  useAnunciarPestanaAyuda(tab);
+  const [agregando, setAgregando] = useState<Apertura | null>(null);
+  const [descartando, setDescartando] = useState<ParaDescartar | null>(null);
+  const [confirmandoBloque, setConfirmandoBloque] = useState(false);
+  const [retirando, setRetirando] = useState<MunicipioParaRetirar | null>(null);
+  const activos = cargue.municipios.filter((m) => m.estado === "activo");
+  const resumen = cargue.completitud.resumen;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 text-[12.5px]">
+          <div className="flex flex-wrap gap-x-6 gap-y-1">
+            <Dato etiqueta="NIT" valor={cargue.nitCliente} />
+            <Dato etiqueta="Año" valor={String(cargue.anio)} />
+            <Dato etiqueta="Fecha de corte" valor={`${fechaCorteTexto(cargue.anio, cargue.mesCorte)} · ${tipoCorte(cargue.mesCorte).toLowerCase()}`} />
+            <Dato etiqueta="Municipios" valor={String(activos.length)} />
+          </div>
+          <span className="inline-flex flex-wrap gap-1.5">
+            <a href={`/api/impuestos/autoreteica/cargues/${cargue.id}/excel`} download className={BOTON_SECUNDARIO}>
+              <Icon name="download" size={13} /> Descargar Excel
+            </a>
+            {puedeCargar && (
+              <button type="button" onClick={() => setAgregando({ municipioId: null })} className={BOTON_PRIMARIO}>
+                <Icon name="upload" size={13} /> Agregar documentos
+              </button>
+            )}
+          </span>
+        </div>
+        <p className="mt-2 text-[12.5px] font-semibold text-ink-800">{textoResumenCompletitudIca(resumen)}</p>
+        <p className="mt-1 text-[11.5px] text-ink-400">Las declaraciones y las causales son del cliente y el año: las comparten el precierre y el cierre del año.</p>
+      </Card>
+
+      <LeyendaAlertas />
+
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Vistas del cargue">
+        <Pestana activa={tab === "municipios"} label="Municipios" conteo={activos.length} onClick={() => setTab("municipios")} />
+        <Pestana activa={tab === "completitud"} label="Completitud" conteo={resumen.faltan} onClick={() => setTab("completitud")} />
+        <Pestana activa={tab === "valores"} label="Valores" onClick={() => setTab("valores")} />
+      </div>
+
+      {tab === "completitud" && (
+        <PestanaCompletitud
+          cargueId={cargue.id}
+          completitud={cargue.completitud}
+          puedeCargar={puedeCargar}
+          onAgregar={(municipioId) => setAgregando({ municipioId })}
+          onRetirar={setRetirando}
+        />
+      )}
+
+      {tab === "valores" && <PestanaValores valores={cargue.valores} />}
+
+      {tab === "municipios" && cargue.sinIncluir.length > 0 && <SinIncluir cargue={cargue} puedeCargar={puedeCargar} />}
+
+      {tab === "municipios" && (
+        <TablaMunicipios
+          cargueId={cargue.id}
+          municipios={cargue.municipios}
+          puedeCargar={puedeCargar}
+          onAgregar={(municipioId) => setAgregando({ municipioId })}
+          onRetirar={setRetirando}
+        />
+      )}
+
+      {tab === "municipios" && cargue.porConfirmar.length > 0 && (
+        <ListaPorConfirmar
+          cargueId={cargue.id}
+          declaraciones={cargue.porConfirmar}
+          puedeCargar={puedeCargar}
+          onDescartar={(d) => setDescartando({ id: d.id, municipio: d.municipio, periodo: d.periodo, nombreArchivo: d.nombreArchivo, confirmada: false })}
+          onConfirmarListas={() => setConfirmandoBloque(true)}
+        />
+      )}
+
+      {tab === "municipios" && cargue.confirmadas.length > 0 && (
+        <ListaConfirmadas
+          cargueId={cargue.id}
+          declaraciones={cargue.confirmadas}
+          puedeEliminar={puedeEliminar}
+          onDescartar={(d) => setDescartando({ id: d.id, municipio: d.municipio, periodo: d.periodo, nombreArchivo: d.nombreArchivo, confirmada: true })}
+        />
+      )}
+
+      {agregando && (
+        <AgregarDocumentosModal
+          cargue={cargue}
+          apertura={agregando}
+          municipiosCatalogo={municipiosCatalogo}
+          periodicidadesCliente={periodicidadesCliente}
+          onClose={() => setAgregando(null)}
+        />
+      )}
+      {descartando && <DescartarModal declaracion={descartando} onClose={() => setDescartando(null)} />}
+      {confirmandoBloque && <ConfirmarListasModal cargue={cargue} onClose={() => setConfirmandoBloque(false)} />}
+      {retirando && <RetirarMunicipioModal cargueId={cargue.id} municipio={retirando} onClose={() => setRetirando(null)} />}
+    </div>
+  );
+}
+
+function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+  return (
+    <div>
+      <span className="text-ink-500">{etiqueta}: </span>
+      <span className="font-semibold text-ink-800">{valor}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Municipios
+// ---------------------------------------------------------------------------------------------
+
+function TablaMunicipios({
+  cargueId,
+  municipios,
+  puedeCargar,
+  onAgregar,
+  onRetirar,
+}: {
+  cargueId: number;
+  municipios: MunicipioCargueIcaVista[];
+  puedeCargar: boolean;
+  onAgregar: (municipioId: number) => void;
+  onRetirar: (m: MunicipioParaRetirar) => void;
+}) {
+  if (municipios.length === 0) {
+    return (
+      <Card className="px-4 py-6 text-[12.5px] text-ink-500">
+        El cargue todavía no tiene municipios. {puedeCargar ? "Agrégalos con «Agregar documentos»: el municipio queda también en la configuración del cliente." : ""}
+      </Card>
+    );
+  }
+  return (
+    <Card className="overflow-x-auto p-0">
+      <table className="w-full min-w-[720px] text-[12.5px]">
+        <thead>
+          <tr className="border-b border-ink-150 bg-ink-50 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+            <th className="px-3 py-2">Municipio</th>
+            <th className="px-3 py-2">Periodicidad</th>
+            <th className="px-3 py-2 text-right">Declaraciones del año</th>
+            <th className="px-3 py-2 text-right">Por confirmar</th>
+            <th className="px-3 py-2">Estado</th>
+            {puedeCargar && <th className="px-3 py-2"><span className="sr-only">Acciones</span></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {municipios.map((m) => {
+            const retirado = m.estado !== "activo";
+            return (
+              <tr key={m.municipioId} className={`border-b border-ink-100 last:border-0 ${retirado ? "text-ink-400" : ""}`}>
+                <td className="px-3 py-2">
+                  <div className="font-semibold text-navy-800">{m.nombre}</div>
+                  <div className="text-[11px] text-ink-400">{m.departamento}</div>
+                </td>
+                <td className="px-3 py-2">{m.periodicidad}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{m.documentos}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{m.porConfirmar > 0 ? <span className="font-semibold text-warn-700">{m.porConfirmar}</span> : "0"}</td>
+                <td className="px-3 py-2">
+                  {retirado ? <Chip label="Retirado" tone="ink" /> : m.documentos === 0 ? <Chip label="Pendiente" tone="warn" /> : <Chip label="Con documentos" tone="blue" />}
+                  {retirado && m.motivoRetiro && <div className="mt-1 max-w-[280px] text-[11px] text-ink-500">Motivo: {m.motivoRetiro}</div>}
+                </td>
+                {puedeCargar && (
+                  <td className="px-3 py-2 text-right">
+                    {retirado ? (
+                      <span className="inline-flex justify-end">
+                        <VolverAIncluir cargueId={cargueId} municipioId={m.municipioId} />
+                      </span>
+                    ) : (
+                      <span className="inline-flex gap-1.5">
+                        <button type="button" onClick={() => onAgregar(m.municipioId)} className={BOTON_SECUNDARIO}>
+                          <Icon name="upload" size={12} /> Agregar documentos
+                        </button>
+                        <button type="button" onClick={() => onRetirar({ municipioId: m.municipioId, nombre: m.nombre, departamento: m.departamento })} className={BOTON_SECUNDARIO}>
+                          <Icon name="x" size={12} /> Retirar
+                        </button>
+                      </span>
+                    )}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+/** Municipios configurados para el cliente que no están en el cargue: se incluyen con su periodicidad. */
+function SinIncluir({ cargue, puedeCargar }: { cargue: CargueIcaVista; puedeCargar: boolean }) {
+  const [state, action, incluyendo] = useActionState<ActionState, FormData>(incluirMunicipiosCargueIca, {});
+  useEffect(() => {
+    notifyActionState(state, { success: state.message ?? "Municipios incluidos.", error: "No se pudieron incluir los municipios." });
+  }, [state]);
+  const n = cargue.sinIncluir.length;
+  const titulo = n === 1 ? "1 municipio configurado para el cliente no está en este cargue" : `${n} municipios configurados para el cliente no están en este cargue`;
+  return (
+    <Alerta
+      nivel={puedeCargar ? "accion" : "informativa"}
+      rotulo={puedeCargar ? "Inclúyelos si declaran en el año" : undefined}
+      titulo={titulo}
+      accion={puedeCargar && n > 1 ? (
+        <form action={action}>
+          <input type="hidden" name="cargueId" value={cargue.id} />
+          {cargue.sinIncluir.map((m) => <input key={m.municipioId} type="hidden" name="municipioId" value={m.municipioId} />)}
+          <button type="submit" disabled={incluyendo} className={BOTON_SECUNDARIO}>{incluyendo ? <EstadoProcesando>Incluyendo</EstadoProcesando> : "Incluir todos"}</button>
+        </form>
+      ) : undefined}
+    >
+      <ul className="flex flex-col gap-1">
+        {cargue.sinIncluir.map((m) => (
+          <li key={m.municipioId} className="flex flex-wrap items-center gap-2">
+            <span><span className="font-semibold text-ink-800">{m.nombre}</span> <span className="text-ink-500">({m.departamento}) · {m.periodicidad}</span></span>
+            {puedeCargar && (
+              <form action={action}>
+                <input type="hidden" name="cargueId" value={cargue.id} />
+                <input type="hidden" name="municipioId" value={m.municipioId} />
+                <button type="submit" disabled={incluyendo} className={BOTON_SECUNDARIO}>Incluir</button>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Alerta>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Por confirmar
+// ---------------------------------------------------------------------------------------------
+
+function ResumenControles({ d }: { d: DeclaracionPorConfirmarIca }) {
+  const bloquean = d.controles.filter((c) => c.nivel === "bloquea").length;
+  const avisos = d.controles.length - bloquean;
+  if (d.controles.length === 0) {
+    return (
+      <span className="inline-flex items-center gap-1 font-semibold text-ok-700">
+        <Icon name="check" size={13} stroke={2.4} /> Sin observaciones
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap gap-1">
+      {bloquean > 0 && <RotuloNivel nivel="bloquea" rotulo={bloquean === 1 ? "1 por resolver" : `${bloquean} por resolver`} />}
+      {avisos > 0 && <RotuloNivel nivel="informativa" rotulo={avisos === 1 ? "1 aviso" : `${avisos} avisos`} />}
+    </span>
+  );
+}
+
+function ListaPorConfirmar({
+  cargueId,
+  declaraciones,
+  puedeCargar,
+  onDescartar,
+  onConfirmarListas,
+}: {
+  cargueId: number;
+  declaraciones: DeclaracionPorConfirmarIca[];
+  puedeCargar: boolean;
+  onDescartar: (d: DeclaracionPorConfirmarIca) => void;
+  onConfirmarListas: () => void;
+}) {
+  const [abierta, setAbierta] = useState<number | null>(null);
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">Por confirmar ({declaraciones.length})</h2>
+        {puedeCargar && (
+          <button type="button" onClick={onConfirmarListas} className={BOTON_SECUNDARIO}>
+            <Icon name="file-check" size={12} /> Confirmar las listas
+          </button>
+        )}
+      </div>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[960px] text-[12.5px]">
+          <thead>
+            <tr className="border-b border-ink-150 bg-ink-50 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+              <th className="px-3 py-2">Municipio</th>
+              <th className="px-3 py-2">Período</th>
+              <th className="px-3 py-2">Clase</th>
+              <th className="px-3 py-2">Tipo</th>
+              <th className="px-3 py-2">Número</th>
+              <th className="px-3 py-2">Archivo</th>
+              <th className="px-3 py-2">Controles</th>
+              <th className="px-3 py-2"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {declaraciones.map((d) => (
+              <FilaPorConfirmar
+                key={d.id}
+                cargueId={cargueId}
+                d={d}
+                abierta={abierta === d.id}
+                onAlternar={() => setAbierta((a) => (a === d.id ? null : d.id))}
+                puedeDescartar={puedeCargar}
+                onDescartar={() => onDescartar(d)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </section>
+  );
+}
+
+function FilaPorConfirmar({
+  cargueId,
+  d,
+  abierta,
+  onAlternar,
+  puedeDescartar,
+  onDescartar,
+}: {
+  cargueId: number;
+  d: DeclaracionPorConfirmarIca;
+  abierta: boolean;
+  onAlternar: () => void;
+  puedeDescartar: boolean;
+  onDescartar: () => void;
+}) {
+  return (
+    <>
+      <tr className="border-b border-ink-100 last:border-0 align-top">
+        <td className="px-3 py-2 font-semibold text-navy-800">{d.municipio}</td>
+        <td className="whitespace-nowrap px-3 py-2">{d.periodo ?? <span className="text-err-700">Sin período</span>}</td>
+        <td className="px-3 py-2">{d.clase ?? <span className="text-ink-400">—</span>}</td>
+        <td className="px-3 py-2">{d.tipo}</td>
+        <td className="whitespace-nowrap px-3 py-2 tabular-nums text-ink-600">{d.numero ?? <span className="text-ink-400">—</span>}</td>
+        <td className="max-w-[220px] truncate px-3 py-2 text-[11.5px] text-ink-500" title={d.nombreArchivo}>{d.nombreArchivo}</td>
+        <td className="px-3 py-2">
+          <button type="button" onClick={onAlternar} disabled={d.controles.length === 0} className="text-left disabled:cursor-default" aria-expanded={abierta} title={d.controles.length ? "Ver los controles" : undefined}>
+            <ResumenControles d={d} />
+          </button>
+        </td>
+        <td className="whitespace-nowrap px-3 py-2 text-right">
+          <span className="inline-flex gap-1.5">
+            <Link href={rutaRevisar(cargueId, d.id)} className={BOTON_PRIMARIO}>
+              <Icon name="edit" size={12} /> Revisar
+            </Link>
+            {d.tieneOriginal && (
+              <a href={`/api/impuestos/autoreteica/declaraciones/${d.id}`} target="_blank" rel="noopener noreferrer" className={BOTON_SECUNDARIO}>
+                <Icon name="eye" size={12} /> Ver original
+              </a>
+            )}
+            {puedeDescartar && (
+              <button type="button" onClick={onDescartar} className={BOTON_SECUNDARIO}>
+                <Icon name="trash" size={12} /> Descartar
+              </button>
+            )}
+          </span>
+        </td>
+      </tr>
+      {abierta && d.controles.length > 0 && (
+        <tr className="border-b border-ink-100 bg-ink-50/60">
+          <td colSpan={8} className="px-3 py-2">
+            <ul className="flex flex-col gap-1.5">
+              {d.controles.map((c, i) => (
+                <li key={`${c.clave}-${i}`} className="flex items-start gap-2 text-[12px] text-ink-700">
+                  <RotuloNivel nivel={c.nivel} rotulo={c.nivel === "bloquea" ? "Por resolver" : "Aviso"} className="mt-0.5 shrink-0" />
+                  <span>{c.mensaje}</span>
+                </li>
+              ))}
+            </ul>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function DescartarModal({ declaracion, onClose }: { declaracion: ParaDescartar; onClose: () => void }) {
+  const [state, action, enviando] = useActionState<ActionState, FormData>(descartarDeclaracionIca, {});
+  useEffect(() => {
+    notifyActionState(state, { success: "Declaración descartada.", error: "No se pudo descartar la declaración." });
+    if (state.ok) onClose();
+  }, [state, onClose]);
+  return (
+    <Modal open onClose={onClose} title="Descartar declaración" size="md" footer={
+      <button
+        type="submit"
+        form="descartar-declaracion-ica"
+        disabled={enviando}
+        className="inline-flex items-center gap-1.5 rounded-md bg-err-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-err-400 disabled:opacity-60"
+      >
+        {enviando ? <EstadoProcesando>Descartando</EstadoProcesando> : <><Icon name="trash" size={14} /> Sí, descartar</>}
+      </button>
+    }>
+      <form id="descartar-declaracion-ica" action={action} className="flex flex-col gap-2 text-[12.5px] text-ink-700">
+        <input type="hidden" name="id" value={declaracion.id} />
+        <p>
+          Se descarta la declaración de <span className="font-semibold text-ink-900">{declaracion.municipio}</span>
+          {declaracion.periodo ? ` · ${declaracion.periodo}` : ""} ({declaracion.nombreArchivo}){declaracion.confirmada ? ", que está confirmada" : ""}.
+        </p>
+        <p className="text-ink-500">
+          Deja de contar en el cargue y el archivo se puede volver a cargar.{declaracion.confirmada ? " Sus valores confirmados dejan de usarse; la homologación aprendida se conserva." : ""} El descarte queda en la bitácora.
+        </p>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Confirmadas y confirmación en bloque
+// ---------------------------------------------------------------------------------------------
+
+const fechaHoraCorta = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+
+function ListaConfirmadas({
+  cargueId,
+  declaraciones,
+  puedeEliminar,
+  onDescartar,
+}: {
+  cargueId: number;
+  declaraciones: DeclaracionConfirmadaIca[];
+  puedeEliminar: boolean;
+  onDescartar: (d: DeclaracionConfirmadaIca) => void;
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">Confirmadas ({declaraciones.length})</h2>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[960px] text-[12.5px]">
+          <thead>
+            <tr className="border-b border-ink-150 bg-ink-50 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+              <th className="px-3 py-2">Municipio</th>
+              <th className="px-3 py-2">Período</th>
+              <th className="px-3 py-2">Tipo</th>
+              <th className="px-3 py-2">Número</th>
+              <th className="px-3 py-2 text-right">Total a pagar (8)</th>
+              <th className="px-3 py-2">Confirmada</th>
+              <th className="px-3 py-2"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {declaraciones.map((d) => (
+              <tr key={d.id} className="border-b border-ink-100 align-top last:border-0">
+                <td className="px-3 py-2">
+                  <div className="font-semibold text-navy-800">{d.municipio}</div>
+                  {d.establecimiento && <div className="text-[11px] text-ink-500">{d.establecimiento}</div>}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2">{d.periodo ?? "—"}</td>
+                <td className="px-3 py-2">{d.tipo}</td>
+                <td className="whitespace-nowrap px-3 py-2 tabular-nums text-ink-600">{d.numero ?? <span className="text-ink-400">—</span>}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{d.totalAPagar == null ? <span className="text-ink-400">No viene</span> : `$ ${formatoPesosIca(Number(d.totalAPagar))}`}</td>
+                <td className="px-3 py-2 text-[11.5px] text-ink-500">{d.confirmadoPor ?? "—"} · {fechaHoraCorta(d.confirmadoEn)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">
+                  <span className="inline-flex gap-1.5">
+                    <Link href={rutaRevisar(cargueId, d.id)} className={BOTON_SECUNDARIO}>
+                      <Icon name="eye" size={12} /> Ver
+                    </Link>
+                    {puedeEliminar && (
+                      <button type="button" onClick={() => onDescartar(d)} className={BOTON_SECUNDARIO}>
+                        <Icon name="trash" size={12} /> Descartar
+                      </button>
+                    )}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </section>
+  );
+}
+
+/**
+ * «Confirmar las listas»: el servidor recalcula cada una y confirma las que no tienen nada pendiente;
+ * las demás quedan por confirmar y se dice por qué.
+ */
+function ConfirmarListasModal({ cargue, onClose }: { cargue: CargueIcaVista; onClose: () => void }) {
+  const router = useRouter();
+  const [state, action, enviando] = useActionState<ResultadoConfirmacionBloqueIca, FormData>(confirmarDeclaracionesIca, {});
+  useEffect(() => {
+    if (state.message == null) return;
+    if ((state.confirmadas ?? 0) > 0) {
+      notifySuccess(state.message);
+      router.refresh();
+    } else notifyError(state.message);
+  }, [state, router]);
+  const listas = cargue.porConfirmar.filter((d) => !d.controles.some((c) => c.nivel === "bloquea")).length;
+  const terminado = state.message != null && state.confirmadas != null;
+  return (
+    <Modal open onClose={onClose} title="Confirmar las listas" size="xl" footer={
+      terminado ? undefined : (
+        <button type="submit" form="confirmar-listas-ica" disabled={enviando} className={BOTON_PRIMARIO}>
+          {enviando ? <EstadoProcesando>Confirmando</EstadoProcesando> : <><Icon name="file-check" size={13} /> Confirmar las que no tienen pendientes</>}
+        </button>
+      )
+    }>
+      <form id="confirmar-listas-ica" action={action} className="flex flex-col gap-3 text-[12.5px] text-ink-700">
+        <input type="hidden" name="cargueId" value={cargue.id} />
+        {!terminado ? (
+          <>
+            <p>
+              Se confirman, una por una, las {cargue.porConfirmar.length} declaraciones por confirmar de {cargue.nombreCliente} de {cargue.anio} que no tienen nada pendiente: ningún
+              control que impida confirmar, ningún rótulo homologado a otro campo y ninguna confirmada del mismo período por la que haya que preguntar.
+            </p>
+            <p className="text-ink-500">
+              Según los últimos controles guardados hay {listas === 1 ? "1 lista" : `${listas} listas`}; al confirmar se recalculan con la homologación de hoy, así que pueden ser más.
+              Cada una guarda su homologación y queda en la bitácora; las demás se revisan en «Revisar».
+            </p>
+          </>
+        ) : (
+          <>
+            <Alerta nivel={(state.confirmadas ?? 0) > 0 ? "resuelta" : "informativa"} titulo={state.message} />
+            {(state.noConfirmadas?.length ?? 0) > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="font-semibold text-ink-800">Siguen por confirmar</span>
+                <ul className="flex flex-col gap-1">
+                  {state.noConfirmadas!.map((n, i) => (
+                    <li key={`${n.nombreArchivo}-${i}`} className="flex items-start gap-2">
+                      <RotuloNivel nivel="accion" rotulo="Revísala" className="mt-0.5 shrink-0" />
+                      <span>
+                        <span className="font-semibold text-ink-800">{n.municipio}</span>
+                        {n.periodo ? ` · ${n.periodo}` : ""} <span className="text-ink-500">({n.nombreArchivo})</span>: {n.motivo}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Agregar documentos
+// ---------------------------------------------------------------------------------------------
+
+function AgregarDocumentosModal({
+  cargue,
+  apertura,
+  municipiosCatalogo,
+  periodicidadesCliente,
+  onClose,
+}: {
+  cargue: CargueIcaVista;
+  apertura: Apertura;
+  municipiosCatalogo: MunicipioOpcionIca[];
+  periodicidadesCliente: Record<number, string>;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const entrada = useRef<HTMLInputElement>(null);
+  const periodicidadDe = (id: number | null) => {
+    if (id == null) return "";
+    return cargue.municipios.find((m) => m.municipioId === id)?.periodicidad ?? periodicidadesCliente[id] ?? "";
+  };
+  const [municipioId, setMunicipioId] = useState(apertura.municipioId != null ? String(apertura.municipioId) : "");
+  // Un municipio que no está en el catálogo: su nombre y su departamento.
+  const [nuevo, setNuevo] = useState<{ nombre: string; departamento: string } | null>(null);
+  const [periodicidad, setPeriodicidad] = useState(periodicidadDe(apertura.municipioId));
+  const [archivos, setArchivos] = useState<File[]>([]);
+  const [preparando, setPreparando] = useState(false);
+  const [parecidos, setParecidos] = useState<NonNullable<ResultadoMunicipioDocumentosIca["parecidos"]>>([]);
+  const [confirmaParecidos, setConfirmaParecidos] = useState(false);
+  // El municipio ya guardado en el cargue: lo leen los archivos de la cola (un ref, porque la cola
+  // arranca en el mismo clic, antes de que React vuelva a dibujar).
+  const municipioParaLeer = useRef<number | null>(null);
+
+  const { cola, trabajando, leer } = useColaLectura({
+    procesar: (archivo) => {
+      const datos = new FormData();
+      datos.set("cargueId", String(cargue.id));
+      datos.set("municipioId", String(municipioParaLeer.current ?? ""));
+      datos.set("archivo", archivo);
+      return importarDeclaracionIca(datos);
+    },
+    // Cada declaración leída aparece de una vez en «Por confirmar».
+    onLeido: () => router.refresh(),
+    onTerminar: () => {
+      if (entrada.current) entrada.current.value = "";
+      setArchivos([]);
+      router.refresh();
+    },
+  });
+
+  const opciones = municipiosCatalogo
+    .filter((m) => m.activo)
+    .map((m) => ({ value: String(m.id), label: m.nombre, sublabel: m.departamento }));
+  const elegido = municipiosCatalogo.find((m) => String(m.id) === municipioId) ?? null;
+  const listoMunicipio = nuevo ? nuevo.nombre.trim().length >= 2 && nuevo.departamento !== "" : elegido != null;
+  const ocupado = preparando || trabajando;
+  const puedeLeer = listoMunicipio && periodicidad !== "" && archivos.length > 0 && !ocupado && (parecidos.length === 0 || confirmaParecidos);
+  const resumen = !trabajando && cola.length > 0 ? resumenCola(cola) : null;
+
+  const cambiarMunicipio = (valor: string) => {
+    setMunicipioId(valor);
+    setNuevo(null);
+    setParecidos([]);
+    setConfirmaParecidos(false);
+    municipioParaLeer.current = null;
+    setPeriodicidad(periodicidadDe(valor ? Number(valor) : null));
+  };
+
+  async function leerDocumentos() {
+    if (!puedeLeer) return;
+    // Antes del primer archivo: el municipio (y, si es nuevo, el catálogo) y su periodicidad quedan en
+    // el cargue y en la configuración del cliente.
+    setPreparando(true);
+    const datos = new FormData();
+    datos.set("cargueId", String(cargue.id));
+    datos.set("municipioId", nuevo ? "" : municipioId);
+    datos.set("nombreNuevo", nuevo?.nombre ?? "");
+    datos.set("departamentoNuevo", nuevo?.departamento ?? "");
+    datos.set("confirmaParecidos", confirmaParecidos ? "1" : "");
+    datos.set("periodicidad", periodicidad);
+    let r: ResultadoMunicipioDocumentosIca;
+    try {
+      r = await prepararMunicipioCargueIca({}, datos);
+    } catch {
+      r = { ok: false, message: "No se pudo guardar el municipio. Vuelve a intentarlo." };
+    }
+    setPreparando(false);
+    if (!r.ok || r.municipioId == null) {
+      if (r.parecidos?.length) setParecidos(r.parecidos);
+      notifyError(r.message ?? "No se pudo guardar el municipio.");
+      return;
+    }
+    municipioParaLeer.current = r.municipioId;
+    if (nuevo) {
+      // Ya está en el catálogo: la próxima vez se elige de la lista.
+      setNuevo(null);
+      setMunicipioId(String(r.municipioId));
+    }
+    router.refresh();
+    await leer(archivos);
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Agregar documentos" size="xl" footer={
+      <button type="button" onClick={leerDocumentos} disabled={!puedeLeer} className={BOTON_PRIMARIO}>
+        {preparando ? <EstadoProcesando>Guardando el municipio</EstadoProcesando> : trabajando ? <EstadoProcesando>Leyendo</EstadoProcesando> : archivos.length > 1 ? `Leer ${archivos.length} documentos` : "Leer documento"}
+      </button>
+    }>
+      <div className="flex flex-col gap-4 text-[12.5px]">
+        <p className="text-ink-600">
+          Declaraciones de ICA de <span className="font-semibold text-ink-800">{cargue.nombreCliente}</span> de {cargue.anio}, en PDF o imagen (JPG, PNG, WEBP o GIF). La IA las lee, las controla y quedan por confirmar. Un documento de Word se guarda primero como PDF o imagen.
+        </p>
+        <div className="flex flex-col gap-1">
+          <span className="font-semibold text-ink-700">Municipio</span>
+          {nuevo ? (
+            <div className="flex flex-col gap-2 rounded-md border border-ink-150 bg-ink-50/60 p-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="flex min-w-[220px] flex-1 flex-col gap-1">
+                  <span className="text-[11.5px] font-medium text-ink-600">Nombre del municipio nuevo</span>
+                  <input
+                    value={nuevo.nombre}
+                    onChange={(e) => {
+                      setNuevo({ ...nuevo, nombre: e.target.value });
+                      setParecidos([]);
+                      setConfirmaParecidos(false);
+                    }}
+                    disabled={ocupado}
+                    maxLength={80}
+                    className={CLASE_CAMPO}
+                  />
+                </label>
+                <label className="flex min-w-[220px] flex-1 flex-col gap-1">
+                  <span className="text-[11.5px] font-medium text-ink-600">Departamento</span>
+                  <select
+                    value={nuevo.departamento}
+                    onChange={(e) => {
+                      setNuevo({ ...nuevo, departamento: e.target.value });
+                      setParecidos([]);
+                      setConfirmaParecidos(false);
+                    }}
+                    disabled={ocupado}
+                    className={CLASE_CAMPO}
+                  >
+                    <option value="">Elige el departamento</option>
+                    {DEPARTAMENTOS.map((d) => <option key={d.nombre} value={d.nombre}>{d.nombre}</option>)}
+                  </select>
+                </label>
+                <button type="button" onClick={() => cambiarMunicipio("")} disabled={ocupado} className={BOTON_SECUNDARIO}>Elegir de la lista</button>
+              </div>
+              <span className="text-[11.5px] text-ink-500">Se agrega al catálogo de Municipios ICA con este nombre (con sus tildes, como debe verse) y queda en la configuración del cliente.</span>
+            </div>
+          ) : (
+            <SelectBuscable
+              opciones={opciones}
+              value={municipioId}
+              onChange={cambiarMunicipio}
+              placeholder="Busca el municipio"
+              ariaLabel="Municipio"
+              agregar={{
+                etiqueta: (texto) => `Agregar "${texto}" como municipio nuevo`,
+                alAgregar: (texto) => {
+                  setMunicipioId("");
+                  setNuevo({ nombre: texto, departamento: "" });
+                  setPeriodicidad("");
+                  setParecidos([]);
+                  setConfirmaParecidos(false);
+                  municipioParaLeer.current = null;
+                },
+              }}
+            />
+          )}
+        </div>
+        {parecidos.length > 0 && (
+          <Alerta nivel="accion" rotulo="Confirma el municipio" titulo="Hay municipios del catálogo con un nombre parecido">
+            <ul className="mb-2 list-disc pl-5">
+              {parecidos.map((p, i) => <li key={i}>{p.mensaje}</li>)}
+            </ul>
+            <label className="flex items-start gap-2 text-ink-800">
+              <input type="checkbox" checked={confirmaParecidos} onChange={(e) => setConfirmaParecidos(e.target.checked)} className="mt-0.5" />
+              <span>Es otro municipio: agregarlo de todos modos. Si es uno de esos, elígelo de la lista.</span>
+            </label>
+          </Alerta>
+        )}
+        <label className="flex w-64 flex-col gap-1">
+          <span className="font-semibold text-ink-700">Periodicidad</span>
+          <select value={periodicidad} onChange={(e) => setPeriodicidad(e.target.value)} disabled={ocupado} className={CLASE_CAMPO}>
+            <option value="">Elige la periodicidad</option>
+            {PERIODICIDADES_ICA.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <span className="text-[11.5px] text-ink-500">
+            {elegido && periodicidadDe(elegido.id) && periodicidad && periodicidad !== periodicidadDe(elegido.id)
+              ? `Cambia de ${periodicidadDe(elegido.id)} a ${periodicidad} en el cargue y en la configuración del cliente.`
+              : "Llega la del municipio en el cargue o en la configuración del cliente; si la cambias, se actualiza en los dos."}
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="font-semibold text-ink-700">Documentos</span>
+          <input
+            ref={entrada}
+            type="file"
+            accept={ACEPTA_ARCHIVO_FORMULARIO}
+            multiple
+            disabled={ocupado}
+            onChange={(e) => setArchivos(Array.from(e.target.files ?? []))}
+            aria-label="PDF o imágenes de las declaraciones de ICA"
+            className="max-w-full text-[12px] text-ink-600 file:mr-2 file:rounded-md file:border-0 file:bg-navy-700 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-white"
+          />
+          <span className="text-[11.5px] text-ink-500">Puedes elegir varios a la vez; se leen de a dos. Un soporte de pago, otro documento o la declaración de otro contribuyente se rechaza y no se guarda.</span>
+        </label>
+        {resumen && (
+          <Alerta
+            nivel={resumen.rechazados.length > 0 ? "bloquea" : "resuelta"}
+            rotulo={resumen.rechazados.length > 0 ? "Revisa los rechazados" : "Leídos"}
+            titulo={`${resumen.leidos === 1 ? "1 documento leído" : `${resumen.leidos} documentos leídos`}${resumen.rechazados.length ? ` · ${resumen.rechazados.length} rechazado(s)` : ""}`}
+          >
+            {resumen.rechazados.length > 0 ? (
+              <ul className="list-disc pl-5">
+                {resumen.rechazados.map((c, i) => <li key={`${c.nombre}-${i}`}>{c.mensaje ?? `${c.nombre}: no se pudo leer.`}</li>)}
+              </ul>
+            ) : (
+              <span>Quedan en «Por confirmar».</span>
+            )}
+          </Alerta>
+        )}
+        <ProgresoCola cola={cola} trabajando={trabajando} className="" />
+      </div>
+    </Modal>
+  );
+}

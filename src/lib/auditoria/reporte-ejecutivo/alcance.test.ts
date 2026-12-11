@@ -59,6 +59,54 @@ describe("moduloDeEvento", () => {
       expect(moduloDeEvento(e, familia)).toBe("modulos_datos");
     }
   });
+
+  it("ubica AutoReteICA en impuestos_municipales aunque la acción nombre al cliente", () => {
+    for (const action of ["AGREGÓ MUNICIPIO ICA DEL CLIENTE", "EDITÓ MUNICIPIO ICA DEL CLIENTE", "INACTIVÓ MUNICIPIO ICA", "IMPORTÓ VENCIMIENTOS ICA"]) {
+      const e = evento(action);
+      expect(moduloDeEvento(e, clasificarFamilia(e.action))).toBe("impuestos_municipales");
+    }
+    expect(moduloDeNavegacion("/config/municipios-ica?pestana=clientes")).toBe("impuestos_municipales");
+  });
+
+  it("ubica los cargues y las declaraciones de AutoReteICA en impuestos_municipales, no en Impuestos DIAN", () => {
+    for (const action of ["CREÓ CARGUE AUTORETEICA", "ELIMINÓ CARGUE AUTORETEICA", "AGREGÓ MUNICIPIO A CARGUE AUTORETEICA", "INCLUYÓ MUNICIPIOS EN CARGUE AUTORETEICA", "CAMBIÓ PERIODICIDAD ICA EN CARGUE AUTORETEICA", "IMPORTÓ DECLARACIÓN ICA", "DESCARTÓ DECLARACIÓN ICA"]) {
+      const e = evento(action);
+      expect(moduloDeEvento(e, clasificarFamilia(e.action)), action).toBe("impuestos_municipales");
+    }
+    expect(moduloDeNavegacion("/impuestos/autoreteica")).toBe("impuestos_municipales");
+    expect(moduloDeNavegacion("/impuestos/autoreteica/12")).toBe("impuestos_municipales");
+    expect(moduloDeNavegacion("/impuestos/retencion/3")).toBe("impuestos");
+  });
+
+  it("ubica «Revisar», la confirmación y la homologación de AutoReteICA en impuestos_municipales", () => {
+    for (const action of [
+      "GUARDÓ REVISIÓN DE DECLARACIÓN ICA",
+      "CONFIRMÓ DECLARACIÓN ICA",
+      "PASÓ DECLARACIÓN ICA A OTRO MUNICIPIO",
+      "CREÓ HOMOLOGACIÓN ICA",
+      "EDITÓ HOMOLOGACIÓN ICA",
+      "ACTUALIZÓ HOMOLOGACIÓN ICA",
+      "ELIMINÓ HOMOLOGACIÓN ICA",
+    ]) {
+      const e = evento(action);
+      expect(moduloDeEvento(e, clasificarFamilia(e.action)), action).toBe("impuestos_municipales");
+    }
+    expect(moduloDeNavegacion("/impuestos/autoreteica/12/declaraciones/34")).toBe("impuestos_municipales");
+    expect(moduloDeNavegacion("/config/homologacion-ica")).toBe("impuestos_municipales");
+  });
+
+  it("ubica la completitud y el Excel del cargue de AutoReteICA en impuestos_municipales", () => {
+    for (const action of [
+      "REGISTRÓ PERÍODO SIN DECLARACIÓN ICA",
+      "QUITÓ PERÍODO SIN DECLARACIÓN ICA",
+      "RETIRÓ MUNICIPIO DE CARGUE AUTORETEICA",
+      "VOLVIÓ A INCLUIR MUNICIPIO EN CARGUE AUTORETEICA",
+      "EXPORTÓ EXCEL DEL CARGUE AUTORETEICA",
+    ]) {
+      const e = evento(action);
+      expect(moduloDeEvento(e, clasificarFamilia(e.action)), action).toBe("impuestos_municipales");
+    }
+  });
 });
 
 describe("navegaciones publicadas", () => {

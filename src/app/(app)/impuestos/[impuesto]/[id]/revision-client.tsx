@@ -10,6 +10,7 @@ import { useAnunciarPestanaAyuda } from "@/components/ayuda/contexto";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { Card, Chip } from "@/components/ui";
 import { Modal } from "@/components/modal";
+import { ProgresoCola, useColaLectura } from "@/components/cola-lectura";
 import { fmt, fmtDateTime } from "@/lib/format";
 import { notifyActionState } from "@/lib/client-notifications";
 import {
@@ -54,10 +55,7 @@ const ENLACE = "tabular-nums font-semibold text-blue-700 hover:underline";
 const TONO_ESTADO: Record<EstadoPeriodo, "ok" | "warn" | "err" | "ink" | "blue"> = {
   completo: "ok", por_confirmar: "warn", falta_350: "err", sin_formulario: "ink", falta_original: "err", faltan_pagos: "warn",
 };
-const CONCURRENCIA_LECTURA = 2;
 type Etiqueta = (periodo: number) => string;
-
-type EnCola = { nombre: string; estado: "pendiente" | "leyendo" | "ok" | "error"; mensaje?: string };
 
 export default function RevisionClient({
   revision,
@@ -682,40 +680,22 @@ function DescartarFormulariosModal({ revision, impuesto, etq, puedeDescartarConf
 
 function Importador({ revisionId, codigo, onTerminar }: { revisionId: number; codigo: string; onTerminar: () => void }) {
   const entrada = useRef<HTMLInputElement>(null);
-  const [cola, setCola] = useState<EnCola[]>([]);
-  const [trabajando, setTrabajando] = useState(false);
+  // La cola (de a dos, «Leyendo N de M») es compartida con AutoReteICA: `src/components/cola-lectura.tsx`.
+  const { cola, trabajando, leer } = useColaLectura({
+    procesar: (archivo) => {
+      const datos = new FormData();
+      datos.set("revisionId", String(revisionId));
+      datos.set("archivo", archivo);
+      return importarFormularioDian(datos);
+    },
+    // Cada formulario leído aparece de una vez en «Por confirmar» y en la tabla.
+    onLeido: onTerminar,
+    onTerminar: () => {
+      if (entrada.current) entrada.current.value = "";
+      onTerminar();
+    },
+  });
 
-  async function importar(archivos: File[]) {
-    if (archivos.length === 0) return;
-    setTrabajando(true);
-    setCola(archivos.map((a) => ({ nombre: a.name, estado: "pendiente" })));
-    const actualizar = (i: number, cambio: Partial<EnCola>) => setCola((c) => c.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
-    let siguiente = 0;
-    // De a pocos a la vez: cada lectura con IA tarda unos segundos y un fallo no detiene los demás.
-    const trabajador = async () => {
-      while (siguiente < archivos.length) {
-        const i = siguiente++;
-        actualizar(i, { estado: "leyendo" });
-        const datos = new FormData();
-        datos.set("revisionId", String(revisionId));
-        datos.set("archivo", archivos[i]);
-        try {
-          const r = await importarFormularioDian(datos);
-          actualizar(i, { estado: r.ok ? "ok" : "error", mensaje: r.message });
-          // Cada formulario leído aparece de una vez en «Por confirmar» y en la tabla.
-          if (r.ok) onTerminar();
-        } catch {
-          actualizar(i, { estado: "error", mensaje: `${archivos[i].name}: no se pudo importar.` });
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCIA_LECTURA, archivos.length) }, trabajador));
-    setTrabajando(false);
-    if (entrada.current) entrada.current.value = "";
-    onTerminar();
-  }
-
-  const leidos = cola.filter((c) => c.estado === "ok" || c.estado === "error").length;
   return (
     <Card className="p-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -729,21 +709,12 @@ function Importador({ revisionId, codigo, onTerminar }: { revisionId: number; co
           accept={ACEPTA_ARCHIVO_FORMULARIO}
           multiple
           disabled={trabajando}
-          onChange={(e) => importar(Array.from(e.target.files ?? []))}
+          onChange={(e) => leer(Array.from(e.target.files ?? []))}
           aria-label={`PDF o imágenes de formularios ${codigo} y 490`}
           className="max-w-[280px] text-[12px] text-ink-600 file:mr-2 file:rounded-md file:border-0 file:bg-navy-700 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-white"
         />
       </div>
-      {cola.length > 0 && (
-        <div className="mt-3 flex flex-col gap-1 text-[12px]">
-          {trabajando && <span className="text-ink-500"><EstadoProcesando>Leyendo {leidos} de {cola.length}</EstadoProcesando></span>}
-          {cola.map((c, i) => (
-            <div key={`${c.nombre}-${i}`} className={c.estado === "error" ? "text-err-700" : c.estado === "ok" ? "text-ok-700" : "text-ink-500"}>
-              {c.estado === "pendiente" ? `${c.nombre}: en espera` : c.estado === "leyendo" ? `${c.nombre}: leyendo…` : c.mensaje}
-            </div>
-          ))}
-        </div>
-      )}
+      <ProgresoCola cola={cola} trabajando={trabajando} />
     </Card>
   );
 }

@@ -32,6 +32,13 @@ import {
   FICHA_RST_LISTADO,
   FICHA_RST_REVISION,
 } from "./impuestos";
+import {
+  FICHA_AUTORETEICA_CARGUE,
+  FICHA_AUTORETEICA_LISTADO,
+  FICHA_AUTORETEICA_REVISAR,
+  FICHA_HOMOLOGACION_ICA,
+  FICHA_MUNICIPIOS_ICA,
+} from "./autoreteica";
 
 /** Permiso del enlace «Reportar a Mesa de ayuda» del pie del panel. */
 export const PERMISO_MESA_AYUDA = "soporte:ver";
@@ -54,12 +61,17 @@ const FICHAS_FIJAS: Partial<Record<FichaId, FichaAyuda>> = {
   "impuestos.iva_revision": FICHA_IVA_REVISION,
   "impuestos.rst": FICHA_RST_LISTADO,
   "impuestos.rst_revision": FICHA_RST_REVISION,
+  "impuestos.autoreteica": FICHA_AUTORETEICA_LISTADO,
+  "impuestos.autoreteica_cargue": FICHA_AUTORETEICA_CARGUE,
+  "impuestos.autoreteica_revisar": FICHA_AUTORETEICA_REVISAR,
   "equipo.clientes": FICHA_CLIENTES,
   "equipo.usuarios": FICHA_USUARIOS,
   "equipo.estructura": FICHA_ESTRUCTURA,
   "equipo.perfil": FICHA_PERFIL,
   "parametros.alertas": FICHA_PARAMETROS_ALERTAS,
   "parametros.calendario_tributario": FICHA_CALENDARIO_TRIBUTARIO,
+  "parametros.municipios_ica": FICHA_MUNICIPIOS_ICA,
+  "parametros.homologacion_ica": FICHA_HOMOLOGACION_ICA,
   "soporte.mesa_ayuda": FICHA_MESA_AYUDA,
 };
 

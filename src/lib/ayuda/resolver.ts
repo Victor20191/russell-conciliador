@@ -25,6 +25,9 @@ export type FichaId =
   | "impuestos.iva_revision"
   | "impuestos.rst"
   | "impuestos.rst_revision"
+  | "impuestos.autoreteica"
+  | "impuestos.autoreteica_cargue"
+  | "impuestos.autoreteica_revisar"
   | "equipo.clientes"
   | "equipo.usuarios"
   | "equipo.estructura"
@@ -32,6 +35,8 @@ export type FichaId =
   | "parametros.filtros_cuentas"
   | "parametros.alertas"
   | "parametros.calendario_tributario"
+  | "parametros.municipios_ica"
+  | "parametros.homologacion_ica"
   | "soporte.mesa_ayuda";
 
 /** La ficha de la ruta y, en las fichas por módulo, el código del módulo en mayúsculas («NOM»). */
@@ -51,6 +56,8 @@ const RUTAS_FIJAS: Readonly<Record<string, FichaId>> = {
   perfil: "equipo.perfil",
   "config/parametros": "parametros.alertas",
   "config/calendario-tributario": "parametros.calendario_tributario",
+  "config/municipios-ica": "parametros.municipios_ica",
+  "config/homologacion-ica": "parametros.homologacion_ica",
   reportes: "soporte.mesa_ayuda",
 };
 
@@ -77,6 +84,13 @@ export function resolverAyuda(pathname: string): AyudaResuelta | null {
     if (s.length === 3 && ENTERO.test(s[2]!)) {
       return { fichaId: s[1] === "iva" ? "impuestos.iva_revision" : s[1] === "rst" ? "impuestos.rst_revision" : "impuestos.retencion_revision" };
     }
+  }
+  // Impuestos · Municipios › AutoReteICA: la lista de cargues, un cargue y «Revisar» una declaración.
+  if (s[0] === "impuestos" && s[1] === "autoreteica") {
+    if (s.length === 2) return { fichaId: "impuestos.autoreteica" };
+    if (s.length === 3 && ENTERO.test(s[2]!)) return { fichaId: "impuestos.autoreteica_cargue" };
+    if (s.length === 5 && ENTERO.test(s[2]!) && s[3] === "declaraciones" && ENTERO.test(s[4]!)) return { fichaId: "impuestos.autoreteica_revisar" };
+    return null;
   }
   // El detalle de una novedad es la misma Mesa de ayuda.
   if (s[0] === "reportes" && s.length === 2 && ENTERO.test(s[1]!)) return { fichaId: "soporte.mesa_ayuda" };

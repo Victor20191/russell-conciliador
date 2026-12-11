@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import { completitudIca, textoCeldaCompletitudIca, type DeclaracionCompletitudIca, type MunicipioCargueCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import type { ValoresConfirmadosIca } from "@/lib/impuestos/autoreteica/revision";
+import { excelAutoreteica, libroAutoreteica } from "./autoreteica";
+
+// Fixture ANONIMIZADO: cliente ficticio; municipios y cifras de los casos del PROMPT §8.
+
+const VACIOS: ValoresConfirmadosIca = {
+  base: null, autorretencionIca: null, sancionExtemporaneidad: null, sancionCorreccion: null, intereses: null, bomberil: null,
+  avisosTableros: null, seguridad: null, retencionesAFavor: null, totalAPagar: null, reteicaTerceros: null, otroSuma: null, otroResta: null,
+};
+
+const municipio = (municipioId: number, nombre: string, periodicidad: string, extra: Partial<MunicipioCargueCompletitudIca> = {}): MunicipioCargueCompletitudIca => ({
+  municipioId, nombre, departamento: "Departamento", periodicidad, estado: "activo", motivoRetiro: null, retiradoPor: null, retiradoEn: null, ...extra,
+});
+
+const declaracion = (id: number, municipioId: number, nombre: string, mesFinal: number | null, extra: Partial<DeclaracionCompletitudIca> = {}): DeclaracionCompletitudIca => ({
+  id, municipioId, municipio: nombre, departamento: "Departamento", estado: "confirmado", mesFinal, periodicidad: null, clase: "rete_auto", tipo: "inicial",
+  numero: `N-${id}`, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaLimiteLeida: null, fechaPago: null, valores: VACIOS,
+  nombreArchivo: `archivo-${id}.pdf`, confirmadoEn: `2026-09-0${(id % 9) + 1}T15:00:00.000Z`, creadoEn: "2026-09-01T14:00:00.000Z", ...extra,
+});
+
+const municipios = [
+  municipio(1, "Neiva", "Mensual"),
+  municipio(2, "Cúcuta", "Bimestral"),
+  municipio(3, "Ibagué", "Bimestral", { estado: "retirado", motivoRetiro: "El cliente no opera allí", retiradoPor: "Senior", retiradoEn: "2026-09-10T15:00:00.000Z" }),
+];
+const declaraciones = [
+  declaracion(1, 1, "Neiva", 1, {
+    fechaPresentacion: "2026-02-20",
+    valores: { ...VACIOS, base: "208179000.00", autorretencionIca: "833000.00", reteicaTerceros: "15000.00", totalAPagar: "848000.00" },
+  }),
+  declaracion(2, 1, "Neiva", 2, { estado: "por_confirmar" }),
+  declaracion(3, 2, "Cúcuta", 8, { numero: "042408", valores: { ...VACIOS, totalAPagar: "3500000.00" } }),
+  declaracion(4, 2, "Cúcuta", 8, { tipo: "correccion", numero: "051120", numeroCorregido: "042408", valores: { ...VACIOS, totalAPagar: "4067000.00" } }),
+  declaracion(5, 1, "Neiva", 9, { periodicidad: "Mensual" }),
+  declaracion(6, 3, "Ibagué", 2),
+];
+const causales = [{ municipioId: 2, mesFinal: 2, causal: "Sin operaciones en el bimestre", registradoPor: "Staff", registradoEn: "2026-09-02T15:00:00.000Z" }];
+const vencimientos = [{ municipioId: 1, mesFinal: 1, fecha: "2026-02-18" }];
+const completitud = completitudIca({ mesCorte: 8, municipios, declaraciones, causales, vencimientos });
+const meta = { cliente: "COMERCIALIZADORA EJEMPLO S.A.S.", nit: "900123456", anio: 2026, corte: "Precierre con fecha de corte al 31 de agosto de 2026" };
+const datos = { completitud, declaraciones, vencimientos };
+
+function filas(ws: ExcelJS.Worksheet): ExcelJS.Row[] {
+  const salida: ExcelJS.Row[] = [];
+  ws.eachRow((f) => salida.push(f));
+  return salida;
+}
+
+describe("Excel de un cargue de AutoReteICA", () => {
+  it("dos hojas: Completitud y Declaraciones", () => {
+    expect(libroAutoreteica(meta, datos).worksheets.map((w) => w.name)).toEqual(["Completitud", "Declaraciones"]);
+  });
+
+  it("Completitud: el resumen, una columna por mes hasta el corte y el estado de cada período en texto", () => {
+    const ws = libroAutoreteica(meta, datos).getWorksheet("Completitud")!;
+    const todas = filas(ws);
+    expect(todas.some((f) => f.getCell(1).value === "3 de 12 períodos completos · 1 por confirmar · 0 municipios sin documentos")).toBe(true);
+    const encabezado = todas.find((f) => f.getCell(1).value === "Municipio")!;
+    expect(encabezado.getCell(4).value).toBe("Enero");
+    expect(encabezado.getCell(11).value).toBe("Agosto");
+    expect(encabezado.getCell(12).value).toBe("Completos");
+    const neiva = todas.find((f) => f.getCell(1).value === "Neiva")!;
+    expect(neiva.getCell(4).value).toBe("Completo");
+    expect(neiva.getCell(5).value).toBe("Por confirmar");
+    expect(neiva.getCell(6).value).toBe("Falta");
+    expect(neiva.getCell(12).value).toBe("1 de 8");
+    const cucuta = todas.find((f) => f.getCell(1).value === "Cúcuta")!;
+    // El bimestre ocupa sus dos meses: la celda de enero (unida con febrero) lleva el estado.
+    expect(cucuta.getCell(4).value).toBe("Sin declaración · causal: Sin operaciones en el bimestre");
+    expect(cucuta.getCell(4).isMerged).toBe(true);
+    expect(cucuta.getCell(10).value).toBe("Completo · con corrección");
+    // Retirados y fuera de los períodos esperados, aparte.
+    expect(todas.some((f) => f.getCell(1).value === "Ibagué" && f.getCell(4).value === "El cliente no opera allí")).toBe(true);
+    const fuera = todas.find((f) => f.getCell(1).value === "Neiva" && f.getCell(2).value === "Septiembre")!;
+    expect(fuera.getCell(6).value).toBe("Septiembre es posterior al corte (agosto).");
+  });
+
+  it("Declaraciones: una fila por confirmada o por confirmar, con los campos, el vencimiento, los días y si cuenta", () => {
+    const ws = libroAutoreteica(meta, datos).getWorksheet("Declaraciones")!;
+    const todas = filas(ws);
+    const encabezado = todas.find((f) => f.getCell(1).value === "Municipio")!;
+    const columna = (titulo: string) => encabezado.values instanceof Array ? (encabezado.values as unknown[]).indexOf(titulo) : -1;
+    const cuerpo = todas.filter((f) => f.number > encabezado.number);
+    expect(cuerpo).toHaveLength(6);
+    const enero = cuerpo.find((f) => f.getCell(1).value === "Neiva" && f.getCell(3).value === "Enero")!;
+    expect(enero.getCell(columna("1 Base")).value).toBe(208_179_000);
+    expect(enero.getCell(columna("8 Total a pagar")).value).toBe(848_000);
+    expect(enero.getCell(columna("3 Sanción extemporaneidad")).value).toBeNull(); // «No viene» queda vacío
+    expect(enero.getCell(columna("ReteICA a terceros")).value).toBe(15_000);
+    expect(enero.getCell(columna("9 Fecha de vencimiento (Excel)")).value).toEqual(new Date(Date.UTC(2026, 1, 18)));
+    expect(enero.getCell(columna("Días (presentación menos vencimiento)")).value).toBe(2);
+    expect(enero.getCell(columna("Cuenta en la completitud")).value).toBe("Sí");
+    const inicialCucuta = cuerpo.find((f) => f.getCell(columna("12 Radicado")).value === "042408")!;
+    expect(inicialCucuta.getCell(columna("Cuenta en la completitud")).value).toBe("No: la reemplaza una corrección.");
+    const correccion = cuerpo.find((f) => f.getCell(columna("12 Radicado")).value === "051120")!;
+    expect(correccion.getCell(5).value).toBe("Corrección");
+    expect(correccion.getCell(6).value).toBe("042408");
+    expect(cuerpo.find((f) => f.getCell(1).value === "Ibagué")!.getCell(columna("Cuenta en la completitud")).value).toBe("No: el municipio está retirado de este cargue.");
+    expect(cuerpo.find((f) => f.getCell(8).value === "Por confirmar")!.getCell(columna("Cuenta en la completitud")).value).toBe("No: está por confirmar.");
+  });
+
+  it("el texto de la celda dice la corrección, los establecimientos y lo que queda por confirmar", () => {
+    const celda = completitud.filas.find((f) => f.nombre === "Cúcuta")!.celdas.find((c) => c.mesFinal === 8)!;
+    expect(textoCeldaCompletitudIca({ ...celda, establecimientos: 3, porConfirmar: 1 })).toBe("Completo · con corrección · 3 establecimientos · 1 por confirmar");
+  });
+
+  it("se escribe con la marca (Arial)", async () => {
+    const buffer = await excelAutoreteica(meta, datos);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Completitud", "Declaraciones"]);
+    expect(wb.getWorksheet("Completitud")!.getCell("A1").font?.name).toBe("Arial");
+  });
+});

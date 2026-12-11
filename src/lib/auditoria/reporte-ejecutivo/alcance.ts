@@ -54,6 +54,8 @@ const MODULO_POR_RUTA: Array<[string, string]> = [
   ["/config/maestros", "maestros"],
   ["/config/mapeo-cliente", "mapeo"],
   ["/config/mapeo", "mapeo"],
+  ["/config/municipios-ica", "impuestos_municipales"],
+  ["/config/homologacion-ica", "impuestos_municipales"],
   ["/config/calendario-tributario", "impuestos"],
   ["/config/mapeos-dian", "impuestos"],
   ["/config/dian", "impuestos"],
@@ -69,6 +71,8 @@ const MODULO_POR_RUTA: Array<[string, string]> = [
   ["/reportes", "soporte"],
   ["/soporte", "soporte"],
   ["/dashboard", "dashboard"],
+  // AutoReteICA vive bajo /impuestos, pero es del módulo «Impuestos municipales»: va antes.
+  ["/impuestos/autoreteica", "impuestos_municipales"],
   ["/impuestos", "impuestos"],
   ["/dian", "impuestos"],
 ];
@@ -112,6 +116,40 @@ const MODULO_POR_PREFIJO_ACCION: Array<[string, string]> = [
   ["GENERÓ REPORTE IA", "auditoria"],
   ["REGISTRÓ ENVÍO DE REPORTE", "auditoria"],
   ["ELIMINÓ ENVÍO DE REPORTE", "auditoria"],
+  // Impuestos municipales (AutoReteICA): sin esto, «AGREGÓ MUNICIPIO ICA DEL CLIENTE» caería en la
+  // familia de clientes y se reportaría aunque el módulo siga en desarrollo.
+  ["CREÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["EDITÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["INACTIVÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["REACTIVÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["ELIMINÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["AGREGÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["ACTIVÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["DESACTIVÓ MUNICIPIO ICA", "impuestos_municipales"],
+  ["IMPORTÓ MUNICIPIOS ICA", "impuestos_municipales"],
+  ["IMPORTÓ VENCIMIENTOS ICA", "impuestos_municipales"],
+  // Cargues y declaraciones de AutoReteICA.
+  ["CREÓ CARGUE AUTORETEICA", "impuestos_municipales"],
+  ["ELIMINÓ CARGUE AUTORETEICA", "impuestos_municipales"],
+  ["AGREGÓ MUNICIPIO A CARGUE AUTORETEICA", "impuestos_municipales"],
+  ["INCLUYÓ MUNICIPIOS EN CARGUE AUTORETEICA", "impuestos_municipales"],
+  ["CAMBIÓ PERIODICIDAD ICA EN CARGUE AUTORETEICA", "impuestos_municipales"],
+  ["IMPORTÓ DECLARACIÓN ICA", "impuestos_municipales"],
+  ["DESCARTÓ DECLARACIÓN ICA", "impuestos_municipales"],
+  // «Revisar», confirmación y homologación de AutoReteICA (Fase 3).
+  ["GUARDÓ REVISIÓN DE DECLARACIÓN ICA", "impuestos_municipales"],
+  ["CONFIRMÓ DECLARACIÓN ICA", "impuestos_municipales"],
+  ["PASÓ DECLARACIÓN ICA A OTRO MUNICIPIO", "impuestos_municipales"],
+  ["CREÓ HOMOLOGACIÓN ICA", "impuestos_municipales"],
+  ["EDITÓ HOMOLOGACIÓN ICA", "impuestos_municipales"],
+  ["ACTUALIZÓ HOMOLOGACIÓN ICA", "impuestos_municipales"],
+  ["ELIMINÓ HOMOLOGACIÓN ICA", "impuestos_municipales"],
+  // Completitud y Excel del cargue de AutoReteICA (Fase 4).
+  ["REGISTRÓ PERÍODO SIN DECLARACIÓN ICA", "impuestos_municipales"],
+  ["QUITÓ PERÍODO SIN DECLARACIÓN ICA", "impuestos_municipales"],
+  ["RETIRÓ MUNICIPIO DE CARGUE AUTORETEICA", "impuestos_municipales"],
+  ["VOLVIÓ A INCLUIR MUNICIPIO EN CARGUE AUTORETEICA", "impuestos_municipales"],
+  ["EXPORTÓ EXCEL DEL CARGUE AUTORETEICA", "impuestos_municipales"],
 ];
 
 /** Alias frecuentes de `moduleKey` de Novedades → clave de módulo de plataforma. */

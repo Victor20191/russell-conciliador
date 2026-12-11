@@ -65,3 +65,12 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 | Controles por corregir, falta el formulario original | bloquea |
 | Formulario por confirmar, diferencia o recibo 490 que exige marca, recibo de otro formulario | acción |
 | Extemporáneo, sin fecha o calendario, saldo inicial, balance que no empieza el 1 de enero, ¿DIAN sin NIT?, formulario fuera de la cadena, hoja 2 sin leer | informativa |
+
+### Impuestos municipales · AutoReteICA (completitud del cargue)
+
+| Alerta | Nivel |
+|---|---|
+| Período que falta (sin declaración ni causal) | bloquea |
+| Período que solo tiene declaraciones por confirmar | acción |
+| Período completo, o sin declaración con su causal | resuelta |
+| Municipios retirados del cargue, declaraciones fuera de los períodos esperados | informativa |

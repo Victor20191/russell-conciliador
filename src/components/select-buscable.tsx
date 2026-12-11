@@ -32,6 +32,24 @@ export function coincideOpcionBuscable(opcion: OpcionBuscable, busqueda: string)
   return false;
 }
 
+/**
+ * El texto que se ofrece agregar como opción nueva («Agregar "Itag" como municipio nuevo»): lo escrito,
+ * sin espacios sobrantes, si no es vacío ni igual (sin tildes ni mayúsculas) a una opción que ya existe.
+ */
+export function textoParaAgregar(busqueda: string, opciones: readonly OpcionBuscable[]): string | null {
+  const texto = busqueda.replace(/\s+/g, " ").trim();
+  if (!texto) return null;
+  const normalizado = normalizarBusqueda(texto);
+  return opciones.some((opcion) => normalizarBusqueda(opcion.label) === normalizado) ? null : texto;
+}
+
+/** Opción al final de la lista para agregar lo escrito como un elemento nuevo. */
+export type AgregarOpcionBuscable = {
+  /** Lo que dice la opción: «Agregar "Itag" como municipio nuevo». */
+  etiqueta: (texto: string) => string;
+  alAgregar: (texto: string) => void;
+};
+
 export function SelectBuscable({
   opciones,
   value,
@@ -42,6 +60,7 @@ export function SelectBuscable({
   permitirLimpiar = true,
   ariaLabel,
   cargando = false,
+  agregar,
 }: {
   opciones: OpcionBuscable[];
   value: string;
@@ -52,6 +71,8 @@ export function SelectBuscable({
   permitirLimpiar?: boolean;
   ariaLabel?: string;
   cargando?: boolean;
+  /** Con esta opción, lo escrito que no está en la lista se ofrece al final para agregarlo. */
+  agregar?: AgregarOpcionBuscable;
 }) {
   const [seleccionLocal, setSeleccionLocal] = useState<string | null>(null);
   const [valorRecibido, setValorRecibido] = useState(value);
@@ -83,10 +104,15 @@ export function SelectBuscable({
     setIndiceActivo(null);
   }
   const indiceSeleccionado = opcionesVisibles.findIndex((opcion) => opcion.value === valorEfectivo);
+  // La opción «Agregar …» va después de las coincidencias y se recorre con el teclado como una más.
+  const textoNuevo = agregar ? textoParaAgregar(busqueda, opciones) : null;
+  const idAgregar = `${idBase}-agregar`;
+  const totalItems = opcionesVisibles.length + (textoNuevo ? 1 : 0);
   const indiceActivo = Math.max(
     0,
-    Math.min(indiceActivoLocal ?? indiceSeleccionado, opcionesVisibles.length - 1),
+    Math.min(indiceActivoLocal ?? indiceSeleccionado, totalItems - 1),
   );
+  const activaEsAgregar = textoNuevo != null && indiceActivo === opcionesVisibles.length;
 
   useEffect(() => {
     const cerrarAlHacerClickAfuera = (event: PointerEvent) => {
@@ -102,10 +128,16 @@ export function SelectBuscable({
   useEffect(() => {
     if (!abierto) return;
     const opcion = opcionesVisibles[indiceActivo];
-    if (opcion) {
-      document.getElementById(`${idBase}-opcion-${opcion.value}`)?.scrollIntoView({ block: "nearest" });
-    }
-  }, [abierto, idBase, indiceActivo, opcionesVisibles]);
+    const id = opcion ? `${idBase}-opcion-${opcion.value}` : activaEsAgregar ? idAgregar : null;
+    if (id) document.getElementById(id)?.scrollIntoView({ block: "nearest" });
+  }, [abierto, idBase, indiceActivo, opcionesVisibles, activaEsAgregar, idAgregar]);
+
+  const agregarNuevo = (texto: string) => {
+    setBusqueda("");
+    setAbierto(false);
+    setIndiceActivo(null);
+    agregar?.alAgregar(texto);
+  };
 
   const elegir = (opcion: OpcionBuscable) => {
     setBusqueda("");
@@ -157,7 +189,9 @@ export function SelectBuscable({
           aria-activedescendant={
             abierto && opcionesVisibles[indiceActivo]
               ? `${idBase}-opcion-${opcionesVisibles[indiceActivo].value}`
-              : undefined
+              : abierto && activaEsAgregar
+                ? idAgregar
+                : undefined
           }
           value={busqueda !== "" ? busqueda : (seleccionada?.label ?? "")}
           placeholder={placeholder}
@@ -176,18 +210,21 @@ export function SelectBuscable({
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setAbierto(true);
-              if (opcionesVisibles.length > 0) {
-                setIndiceActivo(Math.min(indiceActivo + 1, opcionesVisibles.length - 1));
+              if (totalItems > 0) {
+                setIndiceActivo(Math.min(indiceActivo + 1, totalItems - 1));
               }
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setAbierto(true);
-              if (opcionesVisibles.length > 0) {
+              if (totalItems > 0) {
                 setIndiceActivo(Math.max(indiceActivo - 1, 0));
               }
             } else if (event.key === "Enter" && abierto && opcionesVisibles[indiceActivo]) {
               event.preventDefault();
               elegir(opcionesVisibles[indiceActivo]);
+            } else if (event.key === "Enter" && abierto && activaEsAgregar && textoNuevo) {
+              event.preventDefault();
+              agregarNuevo(textoNuevo);
             } else if (event.key === "Escape") {
               setAbierto(false);
               setBusqueda("");
@@ -273,7 +310,25 @@ export function SelectBuscable({
               )}
             </>
           ) : (
-            <p className="px-2.5 py-3 text-center text-[12px] text-ink-500">{sinResultados}</p>
+            !textoNuevo && <p className="px-2.5 py-3 text-center text-[12px] text-ink-500">{sinResultados}</p>
+          )}
+          {textoNuevo && agregar && (
+            <div
+              id={idAgregar}
+              role="option"
+              aria-selected={false}
+              onMouseEnter={() => setIndiceActivo(opcionesVisibles.length)}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                agregarNuevo(textoNuevo);
+              }}
+              className={`flex cursor-pointer items-center gap-2 rounded border-t border-ink-100 px-2.5 py-2 text-[12.5px] font-semibold transition ${
+                activaEsAgregar ? "bg-blue-50 text-navy-800" : "text-blue-700 hover:bg-ink-50"
+              }`}
+            >
+              <Icon name="plus" size={13} className="shrink-0" />
+              <span className="min-w-0 truncate">{agregar.etiqueta(textoNuevo)}</span>
+            </div>
           )}
         </div>
       )}

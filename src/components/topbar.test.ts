@@ -40,6 +40,40 @@ describe("navegación superior", () => {
     expect(html).toContain('aria-current="page"');
   });
 
+  it("AutoReteICA va bajo «Impuestos · Municipios», sin enlazar a Impuestos · DIAN", () => {
+    const listado = breadcrumbs("/impuestos/autoreteica");
+    expect(listado).toContain("Impuestos · Municipios");
+    expect(listado).toContain("AutoReteICA");
+    expect(listado).not.toContain("Impuestos · DIAN");
+    expect(listado).not.toContain("href=");
+
+    const cargue = breadcrumbs("/impuestos/autoreteica/12");
+    const links = [...cargue.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+    expect(links).toEqual(["/impuestos/autoreteica"]);
+    expect(cargue).toContain("Cargue");
+    expect(cargue).not.toContain("Detalle");
+  });
+
+  it("«Revisar» una declaración de AutoReteICA enlaza al cargue, no a una página de declaraciones", () => {
+    const html = breadcrumbs("/impuestos/autoreteica/12/declaraciones/34");
+    const links = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+    expect(links).toEqual(["/impuestos/autoreteica", "/impuestos/autoreteica/12"]);
+    expect(html).toContain("Cargue");
+    expect(html).toContain("Revisar");
+    expect(html).not.toContain("Detalle");
+    expect(html).not.toContain("Impuestos · DIAN");
+  });
+
+  it("«Homologación de campos ICA» tiene su nombre en las migas", () => {
+    const html = breadcrumbs("/config/homologacion-ica");
+    expect(html).toContain("Homologación de campos ICA");
+    expect(html).not.toContain("href=");
+  });
+
+  it("Retención sigue bajo «Impuestos · DIAN»", () => {
+    expect(breadcrumbs("/impuestos/retencion/3")).toContain("Impuestos · DIAN");
+  });
+
   it("muestra el botón de ayuda en todas las pantallas, cerrado", () => {
     navigation.pathname = "/config/clientes";
     const html = renderToStaticMarkup(React.createElement(Topbar, { notifications: [] }));

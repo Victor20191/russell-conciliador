@@ -67,6 +67,7 @@ const ETIQUETAS_OPERACION: Record<string, string> = {
   diagnostico_ia: "Diagnóstico asistido",
   lectura_calendario_dian: "Lectura del calendario tributario",
   lectura_formulario_dian: "Lectura de formularios DIAN",
+  lectura_declaracion_ica: "Lectura de declaraciones de ICA",
 };
 
 export function etiquetaOperacionIA(tipo: string): string {

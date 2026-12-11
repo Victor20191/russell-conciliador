@@ -1,0 +1,640 @@
+// Completitud y valores de un cargue de AutoReteICA (Fase 4) — puro, sin BD.
+//
+// Para cada municipio ACTIVO del cargue, los períodos esperados salen de la periodicidad del
+// municipio en el cargue y del mes de corte (`periodosEsperados`: a agosto, mensual espera 8 y
+// bimestral 4; a septiembre, 9 y 4). Cada período (una celda, por su mes final, D5) se cruza con las
+// declaraciones NO descartadas del cliente y el año en ese municipio:
+//   · completo        hay al menos una confirmada (aunque además haya alguna por confirmar);
+//   · por confirmar   solo hay por confirmar (manda sobre una causal registrada: el documento la
+//                     contradice);
+//   · sin declaración no hay ninguna, pero se registró la causal (cuenta como resuelto);
+//   · falta           nada de lo anterior.
+// Con correcciones cuenta la última; con varios establecimientos, se suman (`vigentesDelPeriodo`). Una
+// declaración con autorretención en 0 cuenta como presentada: el estado no mira los valores.
+// Lo que no cae en un período esperado (sin período, posterior al corte, de otra periodicidad, de un
+// mes que no cierra un período o de un municipio que no está en el cargue) no cuenta y se lista
+// aparte con su motivo. Un municipio retirado del cargue no entra en los totales: se lista aparte.
+//
+// Los valores salen de las columnas materializadas al confirmar (D7), nunca de los renglones: null es
+// «sin dato» o «No viene» y se muestra vacío, no 0. Se suman en centavos con BigInt (sin coma flotante).
+
+import type { NivelAlerta } from "@/lib/alertas/nivel";
+import { mesesPorPeriodo, periodosEsperados } from "@/lib/impuestos/periodicidad";
+import { esMesFinalValido, esPeriodicidadIca, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio } from "./municipios";
+import type { ColumnaValorIca, ValoresConfirmadosIca } from "./revision";
+
+// ---------------------------------------------------------------------------------------------
+// Entrada
+// ---------------------------------------------------------------------------------------------
+
+/** Un municipio del cargue, activo o retirado. */
+export type MunicipioCargueCompletitudIca = {
+  municipioId: number;
+  nombre: string;
+  departamento: string;
+  /** La del municipio en el cargue: Mensual | Bimestral. */
+  periodicidad: string;
+  /** activo | retirado */
+  estado: string;
+  motivoRetiro: string | null;
+  retiradoPor: string | null;
+  /** ISO. */
+  retiradoEn: string | null;
+};
+
+/** Una declaración del cliente y el año (las descartadas no cuentan para nada). */
+export type DeclaracionCompletitudIca = {
+  id: number;
+  municipioId: number;
+  /** Nombre del municipio (para las de municipios que no están en el cargue). */
+  municipio: string;
+  /** Su departamento: distingue homónimos en el Excel. */
+  departamento?: string;
+  /** por_confirmar | confirmado | descartado */
+  estado: string;
+  mesFinal: number | null;
+  /** La del formulario: Mensual | Bimestral, o null si no se supo. */
+  periodicidad: string | null;
+  clase: string | null;
+  /** inicial | correccion */
+  tipo: string;
+  numero: string | null;
+  numeroCorregido: string | null;
+  establecimiento: string | null;
+  /** AAAA-MM-DD. */
+  fechaPresentacion: string | null;
+  fechaLimiteLeida: string | null;
+  fechaPago: string | null;
+  /** D7: las sumas guardadas al confirmar; todas null mientras está por confirmar. */
+  valores: ValoresConfirmadosIca;
+  nombreArchivo: string;
+  /** ISO: ordena las correcciones. */
+  confirmadoEn: string | null;
+  creadoEn: string;
+};
+
+/** La causal de un período sin declaración. */
+export type CausalSinDeclaracionIca = {
+  municipioId: number;
+  mesFinal: number;
+  causal: string;
+  registradoPor: string | null;
+  /** ISO. */
+  registradoEn: string;
+};
+
+/** El vencimiento del Excel de vencimientos (campo 9) de un municipio y período. */
+export type VencimientoCompletitudIca = { municipioId: number; mesFinal: number; fecha: string };
+
+export type EntradaCompletitudIca = {
+  mesCorte: number;
+  municipios: readonly MunicipioCargueCompletitudIca[];
+  declaraciones: readonly DeclaracionCompletitudIca[];
+  causales: readonly CausalSinDeclaracionIca[];
+  vencimientos?: readonly VencimientoCompletitudIca[];
+};
+
+// ---------------------------------------------------------------------------------------------
+// Salida
+// ---------------------------------------------------------------------------------------------
+
+export type EstadoPeriodoIca = "completo" | "por_confirmar" | "falta" | "sin_declaracion";
+
+export const ROTULO_ESTADO_PERIODO_ICA: Record<EstadoPeriodoIca, string> = {
+  completo: "Completo",
+  por_confirmar: "Por confirmar",
+  falta: "Falta",
+  sin_declaracion: "Sin declaración",
+};
+
+/**
+ * El color dice qué hacer (`docs/alertas-niveles.md`): lo que falta exige cargar la declaración o
+ * registrar la causal (magenta, como «falta el formulario original»); lo que está por confirmar se
+ * resuelve en «Revisar» (ámbar, como «Formulario por confirmar»); completo y sin declaración ya se
+ * atendieron (verde).
+ */
+export const NIVEL_ESTADO_PERIODO_ICA: Record<EstadoPeriodoIca, NivelAlerta> = {
+  completo: "resuelta",
+  sin_declaracion: "resuelta",
+  por_confirmar: "accion",
+  falta: "bloquea",
+};
+
+/** Una declaración del período, para el detalle de la celda. */
+export type DeclaracionDelPeriodoIca = {
+  id: number;
+  estado: string;
+  tipo: string;
+  numero: string | null;
+  numeroCorregido: string | null;
+  establecimiento: string | null;
+  nombreArchivo: string;
+  /** Confirmada y cuenta (la última de su corrección, una por establecimiento). */
+  vigente: boolean;
+  /** La corrección que la reemplaza, si una la reemplaza. */
+  reemplazadaPor: number | null;
+};
+
+export type CeldaCompletitudIca = {
+  mesFinal: number;
+  /** Cuántos meses cubre (1 mensual, 2 bimestral): la celda ocupa esas columnas. */
+  meses: number;
+  /** «Agosto» o «Bimestre 04 · Julio-Agosto». */
+  etiqueta: string;
+  estado: EstadoPeriodoIca;
+  nivel: NivelAlerta;
+  confirmadas: number;
+  porConfirmar: number;
+  /** Ids de las confirmadas que cuentan. */
+  vigentes: number[];
+  /** Cuántas cuentan: más de una son establecimientos que se suman. */
+  establecimientos: number;
+  /** Alguna confirmada del período es una corrección. */
+  conCorreccion: boolean;
+  causal: CausalSinDeclaracionIca | null;
+  declaraciones: DeclaracionDelPeriodoIca[];
+  /** Campo 9 del Excel de vencimientos (AAAA-MM-DD). */
+  vencimiento: string | null;
+};
+
+export type FilaCompletitudIca = {
+  municipioId: number;
+  nombre: string;
+  departamento: string;
+  periodicidad: string;
+  /** Declaraciones no descartadas del municipio en el año (de cualquier período). */
+  documentos: number;
+  celdas: CeldaCompletitudIca[];
+  esperados: number;
+  /** Completos más sin declaración. */
+  completos: number;
+  porConfirmar: number;
+  faltan: number;
+  sinDeclaracion: number;
+};
+
+export type MunicipioRetiradoCompletitudIca = {
+  municipioId: number;
+  nombre: string;
+  departamento: string;
+  periodicidad: string;
+  motivo: string | null;
+  retiradoPor: string | null;
+  retiradoEn: string | null;
+  documentos: number;
+};
+
+export type MotivoFueraIca = "sin_periodo" | "municipio_fuera_del_cargue" | "posterior_al_corte" | "otra_periodicidad" | "no_esperado";
+
+export type DeclaracionFueraIca = {
+  id: number;
+  municipioId: number;
+  municipio: string;
+  estado: string;
+  tipo: string;
+  numero: string | null;
+  mesFinal: number | null;
+  /** El período como se lee, o null si no tiene. */
+  periodo: string | null;
+  motivo: MotivoFueraIca;
+  explicacion: string;
+};
+
+export type ResumenCompletitudIca = {
+  /** Períodos esperados de los municipios activos. */
+  esperados: number;
+  /** Completos más sin declaración (lo resuelto). */
+  completos: number;
+  sinDeclaracion: number;
+  /** Períodos que solo tienen declaraciones por confirmar. */
+  porConfirmar: number;
+  faltan: number;
+  municipios: number;
+  retirados: number;
+  /** Municipios activos sin ninguna declaración del año. */
+  municipiosSinDocumentos: number;
+  fueraDePeriodos: number;
+};
+
+export type CompletitudIca = {
+  mesCorte: number;
+  filas: FilaCompletitudIca[];
+  retirados: MunicipioRetiradoCompletitudIca[];
+  fuera: DeclaracionFueraIca[];
+  resumen: ResumenCompletitudIca;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Correcciones y establecimientos
+// ---------------------------------------------------------------------------------------------
+
+/** Número de formulario comparable: solo letras y dígitos, en mayúscula y sin ceros a la izquierda. */
+export function numeroComparableIca(numero: string | null | undefined): string {
+  return String(numero ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase().replace(/^0+(?=.)/, "");
+}
+
+const momento = (d: Pick<DeclaracionCompletitudIca, "confirmadoEn" | "creadoEn">) => d.confirmadoEn ?? d.creadoEn;
+
+/** Orden en que se confirmaron (o se cargaron): la más reciente al final. */
+function cronologico<T extends Pick<DeclaracionCompletitudIca, "id" | "confirmadoEn" | "creadoEn">>(a: T, b: T): number {
+  const ma = momento(a);
+  const mb = momento(b);
+  return ma < mb ? -1 : ma > mb ? 1 : a.id - b.id;
+}
+
+type ParaVigentes = Pick<DeclaracionCompletitudIca, "id" | "tipo" | "numero" | "numeroCorregido" | "establecimiento" | "confirmadoEn" | "creadoEn">;
+
+/**
+ * Las confirmadas de un municipio y período que cuentan:
+ *   1. Una corrección que dice qué número corrige reemplaza a la anterior con ese número y a las
+ *      correcciones anteriores del mismo número (la cadena 001 → 002 → 003 deja la 003).
+ *   2. Una corrección que no se puede encadenar reemplaza a la más reciente que siga contando y sea
+ *      anterior: la del mismo establecimiento; si la corrección no dice el establecimiento, o
+ *      ninguna lo dice, la más reciente del período.
+ *   3. Las que quedan son establecimientos distintos y se suman.
+ */
+export function vigentesDelPeriodo(confirmadas: readonly ParaVigentes[]): { vigentes: number[]; reemplazadaPor: Map<number, number> } {
+  const orden = [...confirmadas].sort(cronologico);
+  const reemplazadaPor = new Map<number, number>();
+  const encadenadas = new Set<number>();
+
+  orden.forEach((c, i) => {
+    if (c.tipo !== "correccion") return;
+    const objetivo = numeroComparableIca(c.numeroCorregido);
+    if (!objetivo) return;
+    const anteriores = orden.slice(0, i).filter(
+      (o) => numeroComparableIca(o.numero) === objetivo || (o.tipo === "correccion" && numeroComparableIca(o.numeroCorregido) === objetivo),
+    );
+    if (anteriores.length === 0) return;
+    encadenadas.add(c.id);
+    for (const o of anteriores) reemplazadaPor.set(o.id, c.id);
+  });
+
+  orden.forEach((c, i) => {
+    if (c.tipo !== "correccion" || encadenadas.has(c.id)) return;
+    const candidatas = orden.slice(0, i).filter((o) => !reemplazadaPor.has(o.id));
+    if (candidatas.length === 0) return;
+    const propio = normalizarTextoMunicipio(c.establecimiento);
+    const mismas = candidatas.filter((o) => normalizarTextoMunicipio(o.establecimiento) === propio);
+    const sinNombre = propio === "" || candidatas.every((o) => normalizarTextoMunicipio(o.establecimiento) === "");
+    const objetivo = mismas.at(-1) ?? (sinNombre ? candidatas.at(-1) : undefined);
+    if (objetivo) reemplazadaPor.set(objetivo.id, c.id);
+  });
+
+  return { vigentes: orden.filter((o) => !reemplazadaPor.has(o.id)).map((o) => o.id), reemplazadaPor };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Completitud
+// ---------------------------------------------------------------------------------------------
+
+/** «Agosto», «Bimestre 04 · Julio-Agosto»; con otra periodicidad o sin ella, el mes. */
+export function etiquetaPeriodoCompletitudIca(periodicidad: string | null, mesFinal: number): string {
+  if (esPeriodicidadIca(periodicidad) && esMesFinalValido(periodicidad, mesFinal)) return etiquetaMesFinal(periodicidad, mesFinal);
+  return mayuscula(nombreMes(mesFinal));
+}
+
+const mayuscula = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
+
+const llave = (municipioId: number, mesFinal: number) => `${municipioId}|${mesFinal}`;
+
+function motivoFuera(
+  d: DeclaracionCompletitudIca,
+  municipio: MunicipioCargueCompletitudIca | undefined,
+  mesCorte: number,
+  esperados: ReadonlySet<number>,
+): { motivo: MotivoFueraIca; explicacion: string } | null {
+  if (d.mesFinal == null) return { motivo: "sin_periodo", explicacion: "No tiene período: complétalo en «Revisar»." };
+  if (!municipio) return { motivo: "municipio_fuera_del_cargue", explicacion: `${d.municipio} no está en este cargue.` };
+  const periodo = etiquetaPeriodoCompletitudIca(d.periodicidad ?? municipio.periodicidad, d.mesFinal);
+  if (d.mesFinal > mesCorte) return { motivo: "posterior_al_corte", explicacion: `${periodo} es posterior al corte (${nombreMes(mesCorte)}).` };
+  if (esPeriodicidadIca(d.periodicidad) && d.periodicidad !== municipio.periodicidad) {
+    return {
+      motivo: "otra_periodicidad",
+      explicacion: `El formulario es ${d.periodicidad.toLowerCase()}; en el cargue, ${municipio.nombre} es ${municipio.periodicidad.toLowerCase()}.`,
+    };
+  }
+  if (!esperados.has(d.mesFinal)) {
+    return { motivo: "no_esperado", explicacion: `${mayuscula(nombreMes(d.mesFinal))} no cierra un período ${municipio.periodicidad.toLowerCase()}.` };
+  }
+  return null;
+}
+
+const porNombre = <T extends { nombre: string; departamento: string }>(a: T, b: T) =>
+  a.nombre.localeCompare(b.nombre, "es") || a.departamento.localeCompare(b.departamento, "es");
+
+/** La completitud del cargue: celdas por municipio activo, retirados, lo que queda fuera y el resumen. */
+export function completitudIca(e: EntradaCompletitudIca): CompletitudIca {
+  const vivas = e.declaraciones.filter((d) => d.estado !== "descartado");
+  const delCargue = new Map(e.municipios.map((m) => [m.municipioId, m]));
+  const causales = new Map(e.causales.map((c) => [llave(c.municipioId, c.mesFinal), c]));
+  const vencimientos = new Map((e.vencimientos ?? []).map((v) => [llave(v.municipioId, v.mesFinal), v.fecha]));
+  const documentosDe = (municipioId: number) => vivas.filter((d) => d.municipioId === municipioId).length;
+
+  const fuera: DeclaracionFueraIca[] = [];
+  const enCelda = new Map<string, DeclaracionCompletitudIca[]>();
+  const esperadosDe = new Map<number, Set<number>>();
+  for (const m of e.municipios) {
+    esperadosDe.set(m.municipioId, new Set(periodosEsperados(m.periodicidad, e.mesCorte).map((p) => p.mesFin)));
+  }
+
+  for (const d of vivas) {
+    const municipio = delCargue.get(d.municipioId);
+    if (municipio && municipio.estado !== "activo") continue; // cuenta en el retirado
+    const motivo = motivoFuera(d, municipio, e.mesCorte, esperadosDe.get(d.municipioId) ?? new Set());
+    if (motivo) {
+      fuera.push({
+        id: d.id,
+        municipioId: d.municipioId,
+        municipio: d.municipio,
+        estado: d.estado,
+        tipo: d.tipo,
+        numero: d.numero,
+        mesFinal: d.mesFinal,
+        periodo: d.mesFinal == null ? null : etiquetaPeriodoCompletitudIca(d.periodicidad ?? municipio?.periodicidad ?? null, d.mesFinal),
+        ...motivo,
+      });
+      continue;
+    }
+    const k = llave(d.municipioId, d.mesFinal!);
+    enCelda.set(k, [...(enCelda.get(k) ?? []), d]);
+  }
+
+  const filas: FilaCompletitudIca[] = e.municipios
+    .filter((m) => m.estado === "activo")
+    .map((m) => {
+      const meses = mesesPorPeriodo(m.periodicidad);
+      const celdas = periodosEsperados(m.periodicidad, e.mesCorte).map(({ mesFin }): CeldaCompletitudIca => {
+        const k = llave(m.municipioId, mesFin);
+        const suyas = enCelda.get(k) ?? [];
+        const confirmadas = suyas.filter((d) => d.estado === "confirmado");
+        const porConfirmar = suyas.filter((d) => d.estado === "por_confirmar");
+        const causal = causales.get(k) ?? null;
+        const { vigentes, reemplazadaPor } = vigentesDelPeriodo(confirmadas);
+        const estado: EstadoPeriodoIca =
+          confirmadas.length > 0 ? "completo" : porConfirmar.length > 0 ? "por_confirmar" : causal ? "sin_declaracion" : "falta";
+        const vigentesSet = new Set(vigentes);
+        return {
+          mesFinal: mesFin,
+          meses,
+          etiqueta: etiquetaPeriodoCompletitudIca(m.periodicidad, mesFin),
+          estado,
+          nivel: NIVEL_ESTADO_PERIODO_ICA[estado],
+          confirmadas: confirmadas.length,
+          porConfirmar: porConfirmar.length,
+          vigentes,
+          establecimientos: vigentes.length,
+          conCorreccion: confirmadas.some((d) => d.tipo === "correccion"),
+          causal,
+          declaraciones: [...confirmadas.sort(cronologico), ...porConfirmar.sort(cronologico)].map((d) => ({
+            id: d.id,
+            estado: d.estado,
+            tipo: d.tipo,
+            numero: d.numero,
+            numeroCorregido: d.numeroCorregido,
+            establecimiento: d.establecimiento,
+            nombreArchivo: d.nombreArchivo,
+            vigente: vigentesSet.has(d.id),
+            reemplazadaPor: reemplazadaPor.get(d.id) ?? null,
+          })),
+          vencimiento: vencimientos.get(k) ?? null,
+        };
+      });
+      const cuenta = (estado: EstadoPeriodoIca) => celdas.filter((c) => c.estado === estado).length;
+      return {
+        municipioId: m.municipioId,
+        nombre: m.nombre,
+        departamento: m.departamento,
+        periodicidad: m.periodicidad,
+        documentos: documentosDe(m.municipioId),
+        celdas,
+        esperados: celdas.length,
+        completos: cuenta("completo") + cuenta("sin_declaracion"),
+        porConfirmar: cuenta("por_confirmar"),
+        faltan: cuenta("falta"),
+        sinDeclaracion: cuenta("sin_declaracion"),
+      };
+    })
+    .sort(porNombre);
+
+  const retirados: MunicipioRetiradoCompletitudIca[] = e.municipios
+    .filter((m) => m.estado !== "activo")
+    .map((m) => ({
+      municipioId: m.municipioId,
+      nombre: m.nombre,
+      departamento: m.departamento,
+      periodicidad: m.periodicidad,
+      motivo: m.motivoRetiro,
+      retiradoPor: m.retiradoPor,
+      retiradoEn: m.retiradoEn,
+      documentos: documentosDe(m.municipioId),
+    }))
+    .sort(porNombre);
+
+  fuera.sort((a, b) => a.municipio.localeCompare(b.municipio, "es") || (a.mesFinal ?? 0) - (b.mesFinal ?? 0) || a.id - b.id);
+
+  const suma = (f: (x: FilaCompletitudIca) => number) => filas.reduce((s, x) => s + f(x), 0);
+  return {
+    mesCorte: e.mesCorte,
+    filas,
+    retirados,
+    fuera,
+    resumen: {
+      esperados: suma((x) => x.esperados),
+      completos: suma((x) => x.completos),
+      sinDeclaracion: suma((x) => x.sinDeclaracion),
+      porConfirmar: suma((x) => x.porConfirmar),
+      faltan: suma((x) => x.faltan),
+      municipios: filas.length,
+      retirados: retirados.length,
+      municipiosSinDocumentos: filas.filter((x) => x.documentos === 0).length,
+      fueraDePeriodos: fuera.length,
+    },
+  };
+}
+
+/** «61 de 84 períodos completos · 3 por confirmar · 2 municipios sin documentos». */
+export function textoResumenCompletitudIca(r: Pick<ResumenCompletitudIca, "esperados" | "completos" | "porConfirmar" | "municipiosSinDocumentos">): string {
+  const completos = `${r.completos} de ${r.esperados} ${r.esperados === 1 ? "período completo" : "períodos completos"}`;
+  const sinDocs = `${r.municipiosSinDocumentos} ${r.municipiosSinDocumentos === 1 ? "municipio" : "municipios"} sin documentos`;
+  return `${completos} · ${r.porConfirmar} por confirmar · ${sinDocs}`;
+}
+
+/** Lo que dice la celda: el estado y, si aplica, la corrección, los establecimientos o la causal. */
+export function textoCeldaCompletitudIca(c: CeldaCompletitudIca): string {
+  const partes: string[] = [ROTULO_ESTADO_PERIODO_ICA[c.estado]];
+  if (c.estado === "completo") {
+    if (c.conCorreccion) partes.push("con corrección");
+    if (c.establecimientos > 1) partes.push(`${c.establecimientos} establecimientos`);
+    if (c.porConfirmar > 0) partes.push(`${c.porConfirmar} por confirmar`);
+  }
+  if (c.estado === "por_confirmar" && c.porConfirmar > 1) partes.push(`${c.porConfirmar} documentos`);
+  if (c.causal && c.estado !== "completo") partes.push(`causal: ${c.causal.causal}`);
+  return partes.join(" · ");
+}
+
+/** «61 de 84»: la columna «Completos» del listado. */
+export function textoCompletosIca(r: Pick<ResumenCompletitudIca, "esperados" | "completos">): string {
+  return `${r.completos} de ${r.esperados}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Valores (aritmética exacta en centavos)
+// ---------------------------------------------------------------------------------------------
+
+const CIEN = BigInt(100);
+const CERO = BigInt(0);
+
+/** «337000.00», «12», «-1.5» → centavos exactos; null si está vacío o no es un número. */
+export function centavosIca(valor: string | null | undefined): bigint | null {
+  if (valor == null) return null;
+  const m = /^(-)?(\d+)(?:\.(\d*))?$/.exec(String(valor).trim());
+  if (!m) return null;
+  const [, signo, entera, fraccion = ""] = m;
+  let c = BigInt(entera) * CIEN + BigInt(`${fraccion}00`.slice(0, 2));
+  if (fraccion.length > 2 && Number(fraccion[2]) >= 5) c += BigInt(1);
+  return signo ? -c : c;
+}
+
+/** Centavos → «337000.00». */
+export function textoDeCentavosIca(c: bigint): string {
+  const negativo = c < CERO;
+  const a = negativo ? -c : c;
+  return `${negativo ? "-" : ""}${(a / CIEN).toString()}.${(a % CIEN).toString().padStart(2, "0")}`;
+}
+
+/** Suma exacta; null si ninguno trae valor (vacío o «No viene»). */
+export function sumarValoresIca(valores: readonly (string | null | undefined)[]): string | null {
+  let total: bigint | null = null;
+  for (const v of valores) {
+    const c = centavosIca(v);
+    if (c == null) continue;
+    total = (total ?? CERO) + c;
+  }
+  return total == null ? null : textoDeCentavosIca(total);
+}
+
+/** Las columnas de la vista de valores: los campos de dinero 1 a 8 y la ReteICA a terceros. */
+export const COLUMNAS_VALORES_ICA = [
+  { columna: "base", numero: "1", nombre: "Base" },
+  { columna: "autorretencionIca", numero: "2", nombre: "Autorretención" },
+  { columna: "sancionExtemporaneidad", numero: "3", nombre: "Sanción extemporaneidad" },
+  { columna: "sancionCorreccion", numero: "4", nombre: "Sanción corrección" },
+  { columna: "intereses", numero: "5", nombre: "Intereses" },
+  { columna: "bomberil", numero: "6.1", nombre: "Bomberil" },
+  { columna: "avisosTableros", numero: "6.2", nombre: "Avisos y tableros" },
+  { columna: "seguridad", numero: "6.3", nombre: "Seguridad" },
+  { columna: "retencionesAFavor", numero: "7", nombre: "Retenciones a favor" },
+  { columna: "totalAPagar", numero: "8", nombre: "Total a pagar" },
+  { columna: "reteicaTerceros", numero: "", nombre: "ReteICA a terceros" },
+] as const satisfies readonly { columna: ColumnaValorIca; numero: string; nombre: string }[];
+
+export type ColumnaVistaValoresIca = (typeof COLUMNAS_VALORES_ICA)[number]["columna"];
+export type ValoresVistaIca = Record<ColumnaVistaValoresIca, string | null>;
+
+function sumarColumnas(grupos: readonly Partial<Record<ColumnaVistaValoresIca, string | null>>[]): ValoresVistaIca {
+  const salida = {} as ValoresVistaIca;
+  for (const { columna } of COLUMNAS_VALORES_ICA) salida[columna] = sumarValoresIca(grupos.map((g) => g[columna] ?? null));
+  return salida;
+}
+
+/** Días entre dos fechas AAAA-MM-DD (hasta − desde), sin horas ni zona. */
+export function diasEntreFechasIca(desde: string, hasta: string): number | null {
+  const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(desde);
+  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(hasta);
+  if (!a || !b) return null;
+  const utc = (m: RegExpExecArray) => Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Math.round((utc(b) - utc(a)) / 86_400_000);
+}
+
+/**
+ * Días de la presentación frente al vencimiento del Excel (campo 9): presentación − vencimiento.
+ * Positivo = se presentó después del vencimiento (tarde); 0 = el mismo día; negativo = antes. Sin
+ * vencimiento del Excel o sin presentación, null (la fecha límite leída del formulario es solo
+ * referencia y no se usa).
+ */
+export function diasPresentacionIca(presentacion: string | null, vencimiento: string | null): number | null {
+  if (!presentacion || !vencimiento) return null;
+  return diasEntreFechasIca(vencimiento, presentacion);
+}
+
+const ultima = (fechas: readonly (string | null)[]) =>
+  fechas.filter((f): f is string => Boolean(f)).sort().at(-1) ?? null;
+
+export type ValoresPeriodoIca = {
+  mesFinal: number;
+  etiqueta: string;
+  estado: EstadoPeriodoIca;
+  establecimientos: number;
+  conCorreccion: boolean;
+  /** Suma de las vigentes; null = sin dato o «No viene». */
+  valores: ValoresVistaIca;
+  /** Campo 9: el del Excel de vencimientos. */
+  vencimiento: string | null;
+  /** La fecha límite impresa en el formulario (referencia). */
+  fechaLimiteLeida: string | null;
+  /** Campo 10: la última de las vigentes. */
+  fechaPresentacion: string | null;
+  /** Campo 11: la última de las vigentes. */
+  fechaPago: string | null;
+  /** Campo 12: los números de las vigentes. */
+  radicado: string | null;
+  dias: number | null;
+};
+
+export type ValoresMunicipioIca = {
+  municipioId: number;
+  nombre: string;
+  departamento: string;
+  periodicidad: string;
+  periodos: ValoresPeriodoIca[];
+  acumulado: ValoresVistaIca;
+};
+
+export type VistaValoresIca = { municipios: ValoresMunicipioIca[]; total: ValoresVistaIca };
+
+/**
+ * Los valores por municipio activo y período esperado (solo cuentan las confirmadas vigentes), con
+ * el acumulado de cada municipio y el total del cargue.
+ */
+export function valoresIca(completitud: CompletitudIca, declaraciones: readonly DeclaracionCompletitudIca[]): VistaValoresIca {
+  const porId = new Map(declaraciones.map((d) => [d.id, d]));
+  const municipios = completitud.filas.map((fila): ValoresMunicipioIca => {
+    const periodos = fila.celdas.map((celda): ValoresPeriodoIca => {
+      const vigentes = celda.vigentes.map((id) => porId.get(id)).filter((d): d is DeclaracionCompletitudIca => Boolean(d));
+      const fechaPresentacion = ultima(vigentes.map((d) => d.fechaPresentacion));
+      const radicados = vigentes.map((d) => d.numero?.trim()).filter((n): n is string => Boolean(n));
+      return {
+        mesFinal: celda.mesFinal,
+        etiqueta: celda.etiqueta,
+        estado: celda.estado,
+        establecimientos: celda.establecimientos,
+        conCorreccion: celda.conCorreccion,
+        valores: sumarColumnas(vigentes.map((d) => d.valores)),
+        vencimiento: celda.vencimiento,
+        fechaLimiteLeida: ultima(vigentes.map((d) => d.fechaLimiteLeida)),
+        fechaPresentacion,
+        fechaPago: ultima(vigentes.map((d) => d.fechaPago)),
+        radicado: radicados.length > 0 ? radicados.join(", ") : null,
+        dias: diasPresentacionIca(fechaPresentacion, celda.vencimiento),
+      };
+    });
+    return {
+      municipioId: fila.municipioId,
+      nombre: fila.nombre,
+      departamento: fila.departamento,
+      periodicidad: fila.periodicidad,
+      periodos,
+      acumulado: sumarColumnas(periodos.map((p) => p.valores)),
+    };
+  });
+  return { municipios, total: sumarColumnas(municipios.map((m) => m.acumulado)) };
+}
+
+/** «3 días tarde», «El mismo día», «2 días antes». */
+export function textoDiasIca(dias: number | null): string | null {
+  if (dias == null) return null;
+  if (dias === 0) return "El mismo día";
+  const n = Math.abs(dias);
+  return `${n} ${n === 1 ? "día" : "días"} ${dias > 0 ? "tarde" : "antes"}`;
+}

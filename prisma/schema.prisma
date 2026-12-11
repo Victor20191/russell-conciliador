@@ -2421,6 +2421,235 @@ model PeriodoSinFormulario {
   @@map("periodo_sin_formulario")
 }
 
+// ===== Impuestos · Municipios · AutoReteICA (Fase 1, 10/Dic/2026) =====
+// Diseño en `docs/impuestos/autoreteica/DISENO.md`. Todo es aditivo: no toca Retención, IVA ni RST.
+// FK suaves hacia clientes y usuarios (solo el Int). Hacia el municipio sí hay relación, con
+// Restrict: un municipio con uso no se puede borrar.
+
+/// Municipios y distritos que reciben declaraciones de ICA. Global, para todos los clientes.
+model MunicipioIca {
+  id             Int                     @id @default(autoincrement()) @map("id")
+  nombre         String                  @map("nombre") // «Itagüí», como se muestra
+  departamento   String                  @map("departamento") // hay homónimos: Armenia, Rionegro, Barbosa
+  codigoDane     String?                 @map("codigo_dane") // opcional por ahora
+  llave          String                  @unique @map("llave") // NOMBRE|DEPARTAMENTO sin tildes ni puntuación
+  activo         Boolean                 @default(true) @map("activo")
+  creadoPor      String?                 @map("creado_por")
+  creadoPorId    Int?                    @map("creado_por_id")
+  creadoEn       DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  clientes       ClienteMunicipioIca[]
+  vencimientos   VencimientoIca[]
+  carguesIca     CargueIcaMunicipio[]
+  declaraciones  DeclaracionIcaCargada[]
+  homologaciones HomologacionCampoIca[]
+  sinDeclaracion PeriodoSinDeclaracionIca[]
+
+  @@map("municipio_ica")
+}
+
+/// En qué municipios declara cada cliente y con qué periodicidad (la vigente).
+model ClienteMunicipioIca {
+  id             Int          @id @default(autoincrement()) @map("id")
+  clienteId      Int          @map("cliente_id") // FK suave a clientes
+  municipioId    Int          @map("municipio_id") // relación Restrict a municipio_ica
+  municipio      MunicipioIca @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  periodicidad   String       @map("periodicidad") // Mensual | Bimestral
+  activo         Boolean      @default(true) @map("activo")
+  origen         String       @map("origen") // cargue | carga_masiva | manual
+  nota           String?      @map("nota")
+  actualizadoPor String?      @map("actualizado_por")
+  creadoEn       DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([clienteId, municipioId])
+  @@map("cliente_municipio_ica")
+}
+
+/// Fecha de vencimiento por cliente, municipio y período (campo 9). Sale del Excel del cliente.
+model VencimientoIca {
+  id          Int          @id @default(autoincrement()) @map("id")
+  clienteId   Int          @map("cliente_id") // FK suave a clientes
+  municipioId Int          @map("municipio_id") // relación Restrict a municipio_ica
+  municipio   MunicipioIca @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  anio        Int          @map("anio")
+  mesFinal    Int          @map("mes_final") // D5: bimestre 4 → 8
+  fecha       DateTime     @map("fecha") @db.Date
+  cargadoPor  String?      @map("cargado_por")
+  cargadoEn   DateTime     @default(now()) @map("cargado_en") @db.Timestamptz(3)
+
+  @@unique([clienteId, municipioId, anio, mesFinal])
+  @@map("vencimiento_ica")
+}
+
+/// El cargue de AutoReteICA: uno por cliente y fecha de corte. Se llena por partes.
+model CargueIca {
+  id            Int                  @id @default(autoincrement()) @map("id")
+  clienteId     Int                  @map("cliente_id") // FK suave a clientes
+  nombreCliente String               @map("nombre_cliente")
+  nitCliente    String               @map("nit_cliente")
+  anio          Int                  @map("anio")
+  mesCorte      Int                  @map("mes_corte") // 1–12: «Precierre · 31 de agosto» = 8
+  estado        String               @default("abierto") @map("estado") // reservado para el cierre en firme futuro
+  creadoPor     String?              @map("creado_por")
+  creadoPorId   Int?                 @map("creado_por_id") // FK suave a usuarios
+  creadoEn      DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  municipios    CargueIcaMunicipio[]
+
+  @@unique([clienteId, anio, mesCorte])
+  @@map("cargue_ica")
+}
+
+/// Municipios de un cargue, con la periodicidad copiada al entrar (un cambio posterior en la
+/// configuración del cliente no altera cargues viejos).
+model CargueIcaMunicipio {
+  id           Int          @id @default(autoincrement()) @map("id")
+  cargueId     Int          @map("cargue_id") // relación Cascade a cargue_ica
+  cargue       CargueIca    @relation(fields: [cargueId], references: [id], onDelete: Cascade)
+  municipioId  Int          @map("municipio_id") // relación Restrict a municipio_ica
+  municipio    MunicipioIca @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  periodicidad String       @map("periodicidad") // Mensual | Bimestral
+  estado       String       @default("activo") @map("estado") // activo | retirado
+  motivoRetiro String?      @map("motivo_retiro")
+  agregadoPor  String?      @map("agregado_por")
+  agregadoEn   DateTime     @default(now()) @map("agregado_en") @db.Timestamptz(3)
+  retiradoPor  String?      @map("retirado_por")
+  retiradoEn   DateTime?    @map("retirado_en") @db.Timestamptz(3)
+
+  @@unique([cargueId, municipioId])
+  @@map("cargue_ica_municipio")
+}
+
+/// Una declaración de ICA leída. Es del cliente y del año, no del cargue: borrar un cargue la
+/// deja (`cargueOrigenId` es solo informativo, sin relación).
+model DeclaracionIcaCargada {
+  id                     Int                   @id @default(autoincrement()) @map("id")
+  clienteId              Int                   @map("cliente_id") // FK suave a clientes
+  municipioId            Int                   @map("municipio_id") // relación Restrict a municipio_ica
+  municipio              MunicipioIca          @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  anio                   Int                   @map("anio")
+  mesFinal               Int?                  @map("mes_final") // D5; null mientras no se sepa el período
+  periodicidad           String?               @map("periodicidad") // la del formulario: Mensual | Bimestral
+  clase                  String?               @map("clase") // auto | rete_auto | ica
+  tipo                   String                @default("inicial") @map("tipo") // inicial | correccion
+  numero                 String?               @map("numero") // campo 12: radicado o n.º de formulario
+  numeroCorregido        String?               @map("numero_corregido")
+  establecimiento        String?               @map("establecimiento") // nombre, placa o matrícula
+  estado                 String                @default("por_confirmar") @map("estado") // por_confirmar | confirmado | descartado
+  presentada             Boolean?              @map("presentada") // hay constancia de presentación
+  borrador               Boolean               @default(false) @map("borrador")
+  entidadLeida           String?               @map("entidad_leida") // municipio que expide, tal como se leyó
+  nitLeido               String?               @map("nit_leido")
+  dvLeido                String?               @map("dv_leido")
+  razonSocial            String?               @map("razon_social")
+  fechaPresentacion      DateTime?             @map("fecha_presentacion") @db.Date // campo 10
+  fechaLimiteLeida       DateTime?             @map("fecha_limite_leida") @db.Date // referencia del campo 9
+  fechaPago              DateTime?             @map("fecha_pago") @db.Date // campo 11: lo escribe el usuario
+  // D7: suma de cada campo al confirmar. null = sin confirmar o declarado «No viene».
+  base                   Decimal?              @map("base") @db.Decimal(18, 2)
+  autorretencionIca      Decimal?              @map("autorretencion_ica") @db.Decimal(18, 2)
+  sancionExtemporaneidad Decimal?              @map("sancion_extemporaneidad") @db.Decimal(18, 2)
+  sancionCorreccion      Decimal?              @map("sancion_correccion") @db.Decimal(18, 2)
+  intereses              Decimal?              @map("intereses") @db.Decimal(18, 2)
+  bomberil               Decimal?              @map("bomberil") @db.Decimal(18, 2)
+  avisosTableros         Decimal?              @map("avisos_tableros") @db.Decimal(18, 2)
+  seguridad              Decimal?              @map("seguridad") @db.Decimal(18, 2)
+  retencionesAFavor      Decimal?              @map("retenciones_a_favor") @db.Decimal(18, 2)
+  totalAPagar            Decimal?              @map("total_a_pagar") @db.Decimal(18, 2)
+  reteicaTerceros        Decimal?              @map("reteica_terceros") @db.Decimal(18, 2)
+  otroSuma               Decimal?              @map("otro_suma") @db.Decimal(18, 2)
+  otroResta              Decimal?              @map("otro_resta") @db.Decimal(18, 2)
+  camposAusentes         Json?                 @map("campos_ausentes") // claves declaradas «No viene en el formulario»
+  nombreArchivo          String                @map("nombre_archivo")
+  tipoArchivo            String                @map("tipo_archivo") // pdf | imagen
+  claveObjeto            String?               @map("clave_objeto")
+  huellaSha256           String                @map("huella_sha256")
+  tamanoBytes            Int                   @map("tamano_bytes")
+  lecturaJson            Json                  @map("lectura_json") // lo que devolvió la IA, tal cual
+  modeloLectura          String                @map("modelo_lectura")
+  controlesJson          Json                  @map("controles_json")
+  corregidoAMano         Json?                 @map("corregido_a_mano") // qué cambió el usuario frente a la lectura
+  cargueOrigenId         Int?                  @map("cargue_origen_id") // dónde se subió (informativo, sin relación)
+  cargadoPor             String?               @map("cargado_por")
+  cargadoPorId           Int?                  @map("cargado_por_id")
+  confirmadoPor          String?               @map("confirmado_por")
+  confirmadoPorId        Int?                  @map("confirmado_por_id")
+  confirmadoEn           DateTime?             @map("confirmado_en") @db.Timestamptz(3)
+  descartadoPor          String?               @map("descartado_por")
+  descartadoEn           DateTime?             @map("descartado_en") @db.Timestamptz(3)
+  creadoEn               DateTime              @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn          DateTime              @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  campos                 CampoDeclaracionIca[]
+
+  @@index([clienteId, anio, municipioId, estado])
+  @@index([clienteId, huellaSha256])
+  @@map("declaracion_ica_cargada")
+}
+
+/// Cada dato rotulado que trae la declaración de ICA, con su clasificación.
+model CampoDeclaracionIca {
+  id            Int                   @id @default(autoincrement()) @map("id")
+  declaracionId Int                   @map("declaracion_id") // relación Cascade a declaracion_ica_cargada
+  declaracion   DeclaracionIcaCargada @relation(fields: [declaracionId], references: [id], onDelete: Cascade)
+  orden         Int                   @map("orden") // posición en la lectura
+  renglon       String?               @map("renglon") // «22», «C4», «19.3»
+  rotulo        String                @map("rotulo")
+  columna       String?               @map("columna")
+  seccion       String?               @map("seccion")
+  valorTexto    String                @map("valor_texto") // tal como se leyó o como lo escribió el usuario
+  valor         Decimal?              @map("valor") @db.Decimal(18, 2) // convertido, con signo
+  campo         String?               @map("campo") // una de las 14 claves o de las 4 auxiliares
+  origenCampo   String?               @map("origen_campo") // homologado | otro_municipio | ia | usuario
+  llave         String                @map("llave") // D6
+  digitado      Boolean               @default(false) @map("digitado") // no venía en la lectura
+  corregido     Boolean               @default(false) @map("corregido") // el usuario cambió el valor leído
+
+  @@index([declaracionId])
+  @@map("campo_declaracion_ica")
+}
+
+/// Inventario de homologación de AutoReteICA: qué rótulo de cada municipio corresponde a qué campo.
+/// Nace vacío y se llena con cada confirmación; también se edita a mano en Configuración ›
+/// Homologación de campos ICA. Editarlo no cambia las declaraciones ya confirmadas.
+model HomologacionCampoIca {
+  id             Int          @id @default(autoincrement()) @map("id")
+  municipioId    Int          @map("municipio_id") // relación Restrict a municipio_ica
+  municipio      MunicipioIca @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  llave          String       @map("llave") // D6: ROTULO|COLUMNA|aparición
+  rotulo         String       @map("rotulo") // como se vio
+  columna        String?      @map("columna")
+  renglonVisto   String?      @map("renglon_visto") // último número de renglón visto (informativo)
+  campo          String       @map("campo") // una de las 14 claves o de las 4 auxiliares
+  origen         String       @map("origen") // confirmacion | manual
+  usos           Int          @default(0) @map("usos")
+  ultimoUsoEn    DateTime?    @map("ultimo_uso_en") @db.Timestamptz(3)
+  actualizadoPor String?      @map("actualizado_por")
+  creadoEn       DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([municipioId, llave])
+  @@map("homologacion_campo_ica")
+}
+
+/// AutoReteICA · Fase 4: un período esperado sin declaración, con su causal. Cuenta como resuelto en
+/// la completitud. Es del cliente y del año, como las declaraciones: lo comparten los cargues del año.
+model PeriodoSinDeclaracionIca {
+  id              Int          @id @default(autoincrement()) @map("id")
+  clienteId       Int          @map("cliente_id") // FK suave a clientes
+  municipioId     Int          @map("municipio_id") // relación Restrict a municipio_ica
+  municipio       MunicipioIca @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  anio            Int          @map("anio")
+  mesFinal        Int          @map("mes_final") // D5: bimestre 4 → 8
+  causal          String       @map("causal")
+  registradoPor   String?      @map("registrado_por")
+  registradoPorId Int?         @map("registrado_por_id") // FK suave a usuarios
+  registradoEn    DateTime     @default(now()) @map("registrado_en") @db.Timestamptz(3)
+
+  @@unique([clienteId, municipioId, anio, mesFinal])
+  @@map("periodo_sin_declaracion_ica")
+}
+
 // ===== Impuestos · DIAN =====
 model DianForm {
   id          Int              @id @default(autoincrement()) @map("id")

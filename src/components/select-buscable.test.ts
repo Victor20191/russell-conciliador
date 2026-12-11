@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coincideOpcionBuscable, type OpcionBuscable } from "./select-buscable";
+import { coincideOpcionBuscable, textoParaAgregar, type OpcionBuscable } from "./select-buscable";
 
 describe("coincideOpcionBuscable", () => {
   const cliente: OpcionBuscable = {
@@ -76,5 +76,23 @@ describe("SelectBuscable render", () => {
       })
     );
     expect(html).not.toContain("animate-spin");
+  });
+});
+
+describe("textoParaAgregar (opción «Agregar … como nuevo»)", () => {
+  const municipios: OpcionBuscable[] = [
+    { value: "1", label: "Itagüí", sublabel: "Antioquia" },
+    { value: "2", label: "Bogotá, D. C.", sublabel: "Bogotá, D. C." },
+  ];
+
+  it("ofrece lo escrito, sin espacios sobrantes, si no está en la lista", () => {
+    expect(textoParaAgregar("  Itag  ", municipios)).toBe("Itag");
+    expect(textoParaAgregar("San  Gil", municipios)).toBe("San Gil");
+  });
+
+  it("no lo ofrece vacío ni cuando ya existe, sin importar tildes ni mayúsculas", () => {
+    expect(textoParaAgregar("   ", municipios)).toBeNull();
+    expect(textoParaAgregar("ITAGUI", municipios)).toBeNull();
+    expect(textoParaAgregar("bogota, d. c.", municipios)).toBeNull();
   });
 });

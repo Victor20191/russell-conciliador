@@ -94,6 +94,16 @@ export const workNav: NavItem[] = [
     ],
   },
   {
+    // Impuestos · Municipios: AutoReteICA (declaraciones municipales de ICA). Usa los permisos
+    // `impuestos:*`, pero se publica aparte, con el módulo «Impuestos municipales».
+    label: "Impuestos · Municipios",
+    href: "/impuestos/autoreteica",
+    icon: "building",
+    permiso: "impuestos:ver",
+    modulo: "impuestos_municipales",
+    children: [{ label: "AutoReteICA", href: "/impuestos/autoreteica", permiso: "impuestos:ver", modulo: "impuestos_municipales" }],
+  },
+  {
     label: "Auditoría",
     href: "/auditoria",
     icon: "log",
@@ -181,6 +191,12 @@ export const configSecciones: NavSeccion[] = [
       { label: "Parámetros de alertas", href: "/config/parametros", icon: "sliders", permiso: "parametros:ver", permisoAlterno: "parametros:administrar", modulo: "parametros" },
       // Impuestos · DIAN: fechas límite por período y último dígito del NIT (se importa cada año).
       { label: "Calendario tributario", href: "/config/calendario-tributario", icon: "calendar", permiso: "impuestos:ver", modulo: "impuestos" },
+      // Impuestos municipales · AutoReteICA: catálogo de municipios, municipios y periodicidad de cada
+      // cliente y sus vencimientos. Se publica aparte de Impuestos DIAN (módulo impuestos_municipales).
+      { label: "Municipios ICA", href: "/config/municipios-ica", icon: "building", permiso: "impuestos:ver", modulo: "impuestos_municipales" },
+      // AutoReteICA · inventario de homologación: qué rótulo de cada municipio va a qué campo (se aprende al
+      // confirmar). Consulta con impuestos:ver; edita quien tiene impuestos:configurar.
+      { label: "Homologación de campos ICA", href: "/config/homologacion-ica", icon: "link", permiso: "impuestos:ver", modulo: "impuestos_municipales" },
     ],
   },
   {

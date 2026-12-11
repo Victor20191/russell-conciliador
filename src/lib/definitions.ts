@@ -9,6 +9,8 @@ import { SpecModuloSchema } from "@/lib/modulos/extraccion/esquema";
 import { motivoFechaFutura, motivoMesesCompletos } from "@/lib/fecha-cargue";
 import { esFechaDespliegueValida } from "@/lib/novedades/despliegue";
 import { CLAVES_CALENDARIO, type FormularioCalendario } from "@/lib/impuestos/calendario";
+import { MAX_NOTA_MUNICIPIO_CLIENTE, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
+import { CLAVES_CAMPOS_ICA, CLAVES_CLASIFICACION_ICA } from "@/lib/impuestos/autoreteica/campos";
 import { tieneCaracteresDeControl } from "@/lib/notificaciones/destinatarios";
 import {
   DIAS_PERIODO_MAXIMO,
@@ -557,6 +559,165 @@ export const CalendariosDianSchema = z.object({
         .refine((cs) => new Set(cs.map((c) => c.formulario)).size === cs.length, { error: "Un formulario viene repetido." }),
     ),
 });
+
+// ---- Impuestos municipales · AutoReteICA: municipios, municipios de cada cliente y vencimientos ----
+// El departamento (de la lista), la llave única, el código DANE y los parecidos los valida la acción
+// con `src/lib/impuestos/autoreteica/municipios.ts`. `confirmaParecidos` = «1»: el usuario vio los
+// municipios parecidos y guarda de todos modos.
+const IdOpcionalSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().positive({ error: "Registro inválido." }).optional());
+const ActivoSchema = z.enum(["1", "0"], { error: "Estado inválido." });
+export const MunicipioIcaSchema = z.object({
+  id: IdOpcionalSchema,
+  nombre: z.string().trim().min(2, { error: "Escribe el nombre del municipio." }).max(80, { error: "El nombre del municipio es muy largo." }),
+  departamento: z.string().trim().min(1, { error: "Elige el departamento." }).max(80, { error: "Departamento inválido." }),
+  codigoDane: z.string().trim().max(10, { error: "El código DANE tiene 5 dígitos." }).default(""),
+  confirmaParecidos: z.enum(["", "1"], { error: "Confirmación inválida." }).default(""),
+});
+export const EstadoMunicipioIcaSchema = z.object({
+  id: z.coerce.number().int().positive({ error: "Municipio inválido." }),
+  activo: ActivoSchema,
+});
+export const EliminarMunicipioIcaSchema = z.object({
+  id: z.coerce.number().int().positive({ error: "Municipio inválido." }),
+});
+export const MunicipioClienteIcaSchema = z.object({
+  id: IdOpcionalSchema,
+  clienteId: z.coerce.number().int().positive({ error: "Elige el cliente." }),
+  municipioId: z.coerce.number().int().positive({ error: "Elige el municipio." }),
+  periodicidad: z.enum(PERIODICIDADES_ICA, { error: "Elige la periodicidad (Mensual o Bimestral)." }),
+  activo: ActivoSchema.default("1"),
+  nota: z.string().trim().max(MAX_NOTA_MUNICIPIO_CLIENTE, { error: `La nota pasa de ${MAX_NOTA_MUNICIPIO_CLIENTE} caracteres.` }).default(""),
+});
+export const EstadoMunicipioClienteIcaSchema = z.object({
+  id: z.coerce.number().int().positive({ error: "Registro inválido." }),
+  activo: ActivoSchema,
+});
+export const CargaMunicipiosClienteIcaSchema = z.object({
+  paso: z.enum(["revisar", "aplicar"], { error: "Paso inválido." }),
+  firma: z.string().trim().max(40).default(""),
+});
+export const VencimientosIcaSchema = z.object({
+  clienteId: z.coerce.number().int().positive({ error: "Elige el cliente." }),
+  anio: z.coerce.number().int().min(2020, { error: "Año inválido." }).max(2100, { error: "Año inválido." }),
+});
+// ---- AutoReteICA · Fase 2: cargues y declaraciones ----
+export const CargueIcaSchema = z.object({
+  clienteId: z.coerce.number().int().positive({ error: "Elige el cliente." }),
+  anio: z.coerce.number().int().min(2020, { error: "Año inválido." }).max(2100, { error: "Año inválido." }),
+  mesCorte: z.coerce.number().int().min(1, { error: "Elige el corte." }).max(12, { error: "Elige el corte." }),
+});
+// «Agregar documentos», antes del primer archivo: el municipio (de la lista o uno nuevo, con su
+// departamento) y su periodicidad.
+export const MunicipioDocumentosIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  municipioId: IdOpcionalSchema,
+  nombreNuevo: z.string().trim().max(80, { error: "El nombre del municipio es muy largo." }).default(""),
+  departamentoNuevo: z.string().trim().max(80, { error: "Departamento inválido." }).default(""),
+  confirmaParecidos: z.enum(["", "1"], { error: "Confirmación inválida." }).default(""),
+  periodicidad: z.enum(PERIODICIDADES_ICA, { error: "Elige la periodicidad (Mensual o Bimestral)." }),
+});
+export const IncluirMunicipiosCargueIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  municipioIds: z.array(z.coerce.number().int().positive({ error: "Municipio inválido." })).min(1, { error: "Elige al menos un municipio." }).max(500),
+});
+export const RegistroIcaIdSchema = z.object({
+  id: z.coerce.number().int().positive({ error: "Registro inválido." }),
+});
+// ---- AutoReteICA · Fase 3: «Revisar», confirmar y homologar ----
+// Lo que manda «Revisar»: la cabecera, el campo y el valor de cada renglón leído (con `aMano` si lo
+// eligió el usuario), los valores escritos para campos que no se leyeron y los «No viene». La acción
+// lo aplica sobre el estado del servidor con `aplicarCambiosRevisionIca`.
+const FechaIsoOpcionalIca = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Fecha inválida." }).nullable();
+const TextoCabeceraIca = (max: number) => z.string().max(max, { error: `Un dato de la cabecera pasa de ${max} caracteres.` }).nullable();
+const CambiosRevisionIcaSchema = z.object({
+  cabecera: z.object({
+    anio: z.number().int().min(2000, { error: "Año inválido." }).max(2100, { error: "Año inválido." }).nullable(),
+    mesFinal: z.number().int().min(1, { error: "Período inválido." }).max(12, { error: "Período inválido." }).nullable(),
+    periodicidad: z.enum(PERIODICIDADES_ICA, { error: "Periodicidad inválida." }).nullable(),
+    clase: z.enum(["auto", "rete_auto", "ica"], { error: "Clase inválida." }).nullable(),
+    tipo: z.enum(["inicial", "correccion"], { error: "Tipo inválido." }),
+    numero: TextoCabeceraIca(60),
+    numeroCorregido: TextoCabeceraIca(60),
+    establecimiento: TextoCabeceraIca(120),
+    fechaPresentacion: FechaIsoOpcionalIca,
+    fechaPago: FechaIsoOpcionalIca,
+  }),
+  renglones: z
+    .array(
+      z.object({
+        orden: z.number().int().positive(),
+        campo: z.enum(CLAVES_CLASIFICACION_ICA, { error: "Campo inválido." }).nullable(),
+        aMano: z.boolean(),
+        valorTexto: z.string().max(60, { error: "Un valor pasa de 60 caracteres." }),
+      }),
+    )
+    .max(600),
+  digitados: z
+    .array(z.object({ campo: z.enum(CLAVES_CAMPOS_ICA, { error: "Campo inválido." }), valorTexto: z.string().max(60, { error: "Un valor pasa de 60 caracteres." }) }))
+    .max(20),
+  ausentes: z.array(z.enum(CLAVES_CAMPOS_ICA, { error: "Campo inválido." })).max(20),
+});
+const CambiosRevisionIcaJson = z
+  .string()
+  .transform((s, ctx) => {
+    try {
+      return JSON.parse(s) as unknown;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Los cambios de la revisión no se pudieron leer." });
+      return z.NEVER;
+    }
+  })
+  .pipe(CambiosRevisionIcaSchema);
+export const RevisionDeclaracionIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  id: z.coerce.number().int().positive({ error: "Declaración inválida." }),
+  cambios: CambiosRevisionIcaJson,
+});
+// Confirmar: con las respuestas a lo que pregunta la confirmación (conflictos de homologación y otra
+// confirmada del mismo período). Vacías = todavía no se preguntó.
+export const ConfirmarDeclaracionIcaSchema = RevisionDeclaracionIcaSchema.extend({
+  conflictos: z.enum(["", "actualizar", "solo_documento"], { error: "Respuesta inválida." }).default(""),
+  relacion: z.enum(["", "correccion", "establecimiento"], { error: "Respuesta inválida." }).default(""),
+  establecimiento: z.string().trim().max(120, { error: "El establecimiento pasa de 120 caracteres." }).default(""),
+});
+export const ConfirmarDeclaracionesIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+});
+export const PasarDeclaracionIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  id: z.coerce.number().int().positive({ error: "Declaración inválida." }),
+  municipioId: z.coerce.number().int().positive({ error: "Elige el municipio." }),
+});
+export const DescartarDeclaracionIcaSchema = z.object({
+  id: z.coerce.number().int().positive({ error: "Registro inválido." }),
+  motivo: z.string().trim().max(300, { error: "El motivo pasa de 300 caracteres." }).default(""),
+});
+// Homologación de campos ICA (Configuración): agregar (municipio, rótulo, columna, aparición y campo)
+// o editar el campo de una existente.
+export const HomologacionIcaSchema = z.object({
+  id: IdOpcionalSchema,
+  municipioId: IdOpcionalSchema,
+  rotulo: z.string().trim().max(200, { error: "El rótulo pasa de 200 caracteres." }).default(""),
+  columna: z.string().trim().max(60, { error: "La columna pasa de 60 caracteres." }).default(""),
+  aparicion: z.coerce.number().int().min(1, { error: "La aparición va de 1 en adelante." }).max(20, { error: "La aparición va de 1 a 20." }).default(1),
+  campo: z.enum(CLAVES_CLASIFICACION_ICA, { error: "Elige el campo." }),
+});
+// ---- AutoReteICA · Fase 4: completitud ----
+// La causal de un período sin declaración (que sea un período esperado del cargue sin confirmada lo
+// valida la acción) y retirar un municipio del cargue o volver a incluirlo.
+export const PeriodoSinDeclaracionIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  municipioId: z.coerce.number().int().positive({ error: "Municipio inválido." }),
+  mesFinal: z.coerce.number().int().min(1, { error: "Período inválido." }).max(12, { error: "Período inválido." }),
+  causal: z.string().trim().min(1, { error: "Escribe la causal." }).max(500, { error: "La causal pasa de 500 caracteres." }),
+});
+export const QuitarPeriodoSinDeclaracionIcaSchema = PeriodoSinDeclaracionIcaSchema.omit({ causal: true });
+export const RetirarMunicipioCargueIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  municipioId: z.coerce.number().int().positive({ error: "Municipio inválido." }),
+  motivo: z.string().trim().min(1, { error: "Escribe el motivo." }).max(300, { error: "El motivo pasa de 300 caracteres." }),
+});
+export const IncluirMunicipioCargueIcaSchema = RetirarMunicipioCargueIcaSchema.omit({ motivo: true });
 
 // ---- Impuestos · DIAN (Retención en la fuente, IVA y anticipos del Régimen Simple): revisiones y formularios ----
 // `periodicidad` solo se usa en IVA cuando la ficha del cliente no la tiene (la valida la acción).

@@ -46,6 +46,10 @@ describe("resolverAyuda", () => {
     ["/config/parametros", "parametros.alertas"],
     ["/reportes", "soporte.mesa_ayuda"],
     ["/reportes/57", "soporte.mesa_ayuda"],
+    ["/impuestos/autoreteica", "impuestos.autoreteica"],
+    ["/impuestos/autoreteica/12", "impuestos.autoreteica_cargue"],
+    ["/impuestos/autoreteica/12/declaraciones/34", "impuestos.autoreteica_revisar"],
+    ["/config/homologacion-ica", "parametros.homologacion_ica"],
   ])("%s → %s", (ruta, ficha) => {
     expect(resolverAyuda(ruta)?.fichaId).toBe(ficha);
   });
@@ -56,7 +60,7 @@ describe("resolverAyuda", () => {
     expect(resolverAyuda("/config/prevalidador/xyz")).toBeNull();
   });
 
-  it.each(["/balance/mapeo", "/balance/abc", "/balance/245/otra", "/modulos/xyz", "/modulos/nom/abc", "/config/permisos", "/config/soporte", "/reportes/abc", "/dashboard", "/"])(
+  it.each(["/balance/mapeo", "/balance/abc", "/balance/245/otra", "/modulos/xyz", "/modulos/nom/abc", "/config/permisos", "/config/soporte", "/reportes/abc", "/impuestos/autoreteica/abc", "/impuestos/autoreteica/12/declaraciones", "/impuestos/autoreteica/12/declaraciones/abc", "/dashboard", "/"])(
     "%s no tiene ayuda",
     (ruta) => {
       expect(resolverAyuda(ruta)).toBeNull();

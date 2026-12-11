@@ -35,6 +35,9 @@ const CRUMB_LABELS: Record<string, string> = {
   rst: "RST - Anticipos bimestrales",
   "mapeos-dian": "Mapeo cuentas DIAN",
   "calendario-tributario": "Calendario tributario",
+  "municipios-ica": "Municipios ICA",
+  "homologacion-ica": "Homologación de campos ICA",
+  autoreteica: "AutoReteICA",
   auditoria: "Auditoría",
   config: "Configuración",
   modulos: "Módulos y campos",
@@ -78,6 +81,20 @@ const CRUMB_MODULOS: Record<string, string> = {
 // Agrupadores de navegación que no tienen una página propia.
 const CRUMB_GROUPS = new Set(["/config", "/conciliacion", "/modulos"]);
 
+// AutoReteICA vive bajo `/impuestos`, pero en el menú es «Impuestos · Municipios» (no «Impuestos ·
+// DIAN»): la primera miga es ese grupo, sin enlace (`/impuestos` lleva a Retención), el id es el cargue
+// y `/declaraciones/<id>` es «Revisar» (`/declaraciones` sola no es una página: va sin enlace).
+const RUTA_AUTORETEICA = "/impuestos/autoreteica";
+function migaAutoreteica(pathname: string, href: string, index: number): { label: string; grupo: boolean } | null {
+  if (pathname !== RUTA_AUTORETEICA && !pathname.startsWith(`${RUTA_AUTORETEICA}/`)) return null;
+  if (href === "/impuestos") return { label: "Impuestos · Municipios", grupo: true };
+  const seg = href.split("/").pop() ?? "";
+  if (index === 2 && /^[1-9]\d*$/.test(seg)) return { label: "Cargue", grupo: false };
+  if (index === 3 && seg === "declaraciones") return { label: "Declaraciones", grupo: true };
+  if (index === 4 && /^[1-9]\d*$/.test(seg)) return { label: "Revisar", grupo: false };
+  return null;
+}
+
 export default function Topbar({
   notifications,
   onOpenMobileNav,
@@ -96,6 +113,8 @@ export default function Topbar({
     .filter(Boolean)
     .map((seg, index, segments) => {
       const href = `/${segments.slice(0, index + 1).join("/")}`;
+      const ica = migaAutoreteica(pathname, href, index);
+      if (ica) return { href, ...ica };
       const label = CRUMB_POR_RUTA[href]
         ?? CRUMB_LABELS[seg]
         ?? (index > 0 ? CRUMB_MODULOS[seg] : undefined)

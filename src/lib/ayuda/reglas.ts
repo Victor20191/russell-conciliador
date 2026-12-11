@@ -80,6 +80,14 @@ export const REGLAS = {
   eliminarImpuestos: [via("impuestos:eliminar", "escritura")],
   configurarImpuestos: [via("impuestos:configurar", "ninguno")],
 
+  // ----- Impuestos municipales · AutoReteICA (Municipios ICA) -----
+  // El catálogo de municipios es global (`verImpuestos` / `configurarImpuestos`); lo de cada cliente
+  // pide además tenerlo en la cartera.
+  /** Municipios y vencimientos de los clientes de la cartera. */
+  verMunicipiosIcaCliente: [via("impuestos:ver", "lectura")],
+  /** Agregar, editar, activar o desactivar los municipios de un cliente y cargar sus vencimientos. */
+  configurarMunicipiosIcaCliente: [via("impuestos:configurar", "lectura")],
+
   // ----- Mesa de ayuda -----
   verMesaAyuda: [via("soporte:ver", "ninguno")],
   crearNovedad: [via("soporte:crear", "ninguno")],

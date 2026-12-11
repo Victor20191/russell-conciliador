@@ -1,0 +1,582 @@
+# Implementación · Impuestos › AutoReteICA
+
+Avance de la construcción por fases de `DISENO.md`. Cada fase anota qué quedó hecho, dónde vive,
+qué falta y qué no se verificó.
+
+## Estado
+
+| Fase | Estado | Migración |
+|---|---|---|
+| 1. Municipios y configuración | Código terminado (10/Dic/2026), sin commit | `20261210180000_autoreteica_municipios`: aplicada en producción el 10/Dic/2026 |
+| 2. Cargue y lectura | Código terminado (10/Dic/2026), sin commit | `20261210193000_autoreteica_cargues`: aplicada en producción el 10/Dic/2026 |
+| 3. Confirmar y homologar | Código terminado (10/Dic/2026), sin commit | `20261210210000_autoreteica_homologacion`: aplicada en producción el 10/Dic/2026 |
+| 4. Completitud, vistas y Excel | Código terminado (11/Dic/2026), sin commit | `20261211090000_autoreteica_completitud`: aplicada en producción el 11/Dic/2026 |
+
+Versión: se conserva la 3.11.0, sin borrador de Novedades. La release minor es de la Fase 4 y la prepara
+quien encarga el trabajo, con permiso del usuario.
+
+## Fase 1 · Municipios y configuración
+
+### Qué trae
+
+- **Publicación** `impuestos_municipales` («Impuestos municipales», grupo Trabajo): mientras no se
+  publique, solo la ve el Superadministrador (`enabledForNonAdmins: false`, configurable). El tag de
+  caché de la publicación pasa a `publicacion-modulos-v9`.
+- **Menú**: «Municipios ICA» (`/config/municipios-ica`) en Configuración, después de «Calendario
+  tributario», con `impuestos:ver` y el módulo `impuestos_municipales`. El grupo «Impuestos ·
+  Municipios» y «Homologación de campos ICA» llegan en las fases 2 y 3.
+- **Pantalla «Municipios ICA»** con tres pestañas (la pestaña, el cliente y el año viajan en la URL):
+  - **Municipios**: catálogo global. Búsqueda, filtro por estado, agregar, editar, inactivar,
+    reactivar y eliminar (solo sin uso). Llave `NOMBRE|DEPARTAMENTO` normalizada (sin tildes,
+    mayúsculas ni puntuación; departamento canónico entre los 32 y Bogotá, D. C.). Una llave repetida
+    bloquea; un nombre casi igual pide «Guardar de todos modos»; un homónimo en otro departamento
+    solo se informa. El código DANE es opcional, de 5 dígitos y con el prefijo del departamento.
+  - **Por cliente**: municipios de cada cliente de la cartera, periodicidad Mensual o Bimestral,
+    activo, nota y origen. Alta, edición (periodicidad, nota y estado; cliente y municipio fijos) y
+    desactivación a mano con `origen: "manual"`. Carga masiva con plantilla en dos pasos («Revisar» y
+    «Aplicar carga», atados por una firma del plan), todo o nada, con `origen: "carga_masiva"`.
+  - **Vencimientos**: por cliente y año. Plantilla llena con los municipios activos y sus períodos;
+    la importación valida municipio del cliente, mes final de su periodicidad, año y fecha (posterior
+    al cierre del período y a no más de 366 días). Upsert por (cliente, municipio, año, mes final).
+- **Reporte para gerencia**: las acciones de la pantalla (y la ruta) se cuentan en
+  `impuestos_municipales`, aunque nombren al cliente.
+- **Ayuda en pantalla**: ficha «Municipios ICA» (`parametros.municipios_ica`) con sus tres pestañas
+  y reglas nuevas `verMunicipiosIcaCliente` y `configurarMunicipiosIcaCliente`.
+
+### Archivos
+
+Nuevos:
+
+- `prisma/migrations/20261210180000_autoreteica_municipios/migration.sql`
+- `src/lib/impuestos/autoreteica/municipios.ts` (+ `.test.ts`): llave, departamentos, parecidos y
+  homónimos, periodicidad y meses finales (reutiliza `periodicidad.ts`).
+- `src/lib/impuestos/autoreteica/acceso-servidor.ts`: `autorizarAutoreteica` / `requerirAutoreteica`
+  (permiso + publicación de `impuestos_municipales`).
+- `src/lib/impuestos/autoreteica/configuracion-servidor.ts`: lecturas de la pantalla.
+- `src/lib/impuestos/autoreteica/pantalla.ts`: tipos de las filas y del estado de los formularios.
+- `src/lib/import/municipios-ica.ts` (+ `.test.ts`): plantilla, lectura y plan de la carga masiva.
+- `src/lib/import/vencimientos-ica.ts` (+ `.test.ts`): plantilla y lectura de vencimientos.
+- `src/app/actions/autoreteica-configuracion.ts`: Server Actions.
+- `src/app/(app)/config/municipios-ica/`: `page.tsx`, `tabs.ts`, `municipios-ica-client.tsx`,
+  `componentes.tsx`, `pestana-municipios.tsx`, `pestana-clientes.tsx`, `pestana-vencimientos.tsx`,
+  `plantilla-clientes/route.ts` y `plantilla-vencimientos/route.ts`.
+- `src/lib/ayuda/fichas/autoreteica.ts`.
+
+Modificados:
+
+- `prisma/schema.prisma` (modelos `MunicipioIca`, `ClienteMunicipioIca`, `VencimientoIca`).
+- `src/lib/rbac/modulos-plataforma.ts`, `src/lib/rbac/publicacion.ts`, `src/lib/nav.ts`.
+- `src/lib/definitions.ts` (esquemas Zod).
+- `src/lib/auditoria/reporte-ejecutivo/alcance.ts` (+ `.test.ts`).
+- `src/lib/ayuda/reglas.ts`, `resolver.ts`, `fichas/index.ts`, `fichas.test.ts`.
+
+### Permisos
+
+- Ver: `impuestos:ver` (el catálogo sin alcance; lo de cada cliente, con alcance de lectura).
+- Escribir: `impuestos:configurar`. El catálogo es global; lo de un cliente pide tenerlo en la
+  cartera (alcance de lectura, como el resto de `impuestos:configurar`). En la carga masiva cada fila
+  debe ser de un cliente en alcance.
+- Además de los permisos, el módulo `impuestos_municipales` debe estar publicado para el rol
+  (`acceso-servidor.ts`), porque `authorizePermiso` solo mira la publicación de `impuestos`.
+
+### Migración
+
+Se aplicó en la base de producción el 10/Dic/2026 con `npm run db:deploy`, con autorización del
+usuario. Crea `municipio_ica`, `cliente_municipio_ica` y `vencimiento_ica` (vacías), sus índices
+únicos y dos llaves foráneas `ON DELETE RESTRICT` hacia `municipio_ica`. No toca ninguna tabla
+existente. Después se reinició el servidor de desarrollo, y las tres pestañas cargan en localhost.
+La miga de pan dice «Municipios ICA» (`src/components/topbar.tsx`). A los usuarios de producción
+no les cambia nada hasta desplegar el código, y aun entonces el módulo nace sin publicar.
+
+### Validación
+
+- `npx prisma validate` y `npx prisma generate`: OK.
+- `npx tsc --noEmit`, `npm run lint` y `npx vitest run src/lib/ayuda`: en verde.
+- `npm run test`: en verde salvo los fallos conocidos en Windows (chevron, deducir-lectura y pruebas
+  que vencen por tiempo con la suite completa) y `marca.test.ts` por `#303` en dos archivos ajenos a
+  esta fase.
+- `npm run build`: OK, con las tres rutas nuevas.
+
+### No verificado
+
+- La pantalla no se abrió en el navegador ni se probó contra una base: las tablas no existen y la app
+  local escribe en producción.
+- Las plantillas Excel se probaron con las pruebas puras (generar y leer), no abriéndolas en Excel.
+
+### Lo que falta (fases siguientes)
+
+- Fase 2: hecha (ver abajo).
+- Fase 3: hecha (ver abajo).
+- Fase 4: completitud contra los vencimientos de la Fase 1, vistas, Excel y la release minor.
+- Revisar si las etiquetas de los permisos `impuestos:*` en `src/lib/rbac/catalogo.ts` deben nombrar
+  el ICA.
+
+## Fase 2 · Cargue y lectura con IA
+
+### Qué trae
+
+- **Menú**: grupo «Impuestos · Municipios» (después de «Impuestos · DIAN») con «AutoReteICA»
+  (`/impuestos/autoreteica`), con `impuestos:ver` y el módulo `impuestos_municipales`. Migas:
+  «Impuestos · Municipios › AutoReteICA › Cargue».
+- **Listado de cargues**: buscador, filtro de año y corte, tabla (cliente, año, fecha de corte,
+  municipios, declaraciones del año por estado, creado) y papelera. «Nuevo cargue» pide cliente, año
+  y corte (precierre de enero a noviembre o cierre a diciembre); si ya existe uno con ese cliente y
+  corte, abre ese. Al crearlo copia los municipios activos del cliente con su periodicidad.
+- **Detalle del cargue** (`/impuestos/autoreteica/[id]`), una pestaña «Municipios»:
+  - municipios del cargue (Pendiente / Con documentos / Retirado) y declaraciones del año;
+  - municipios configurados para el cliente que no están en el cargue, con «Incluir» e «Incluir
+    todos»;
+  - «Por confirmar»: cada declaración leída con su período, clase, tipo, número, los controles con su
+    nivel (`RotuloNivel`), «Ver original» y «Descartar». «Revisar» y «Confirmar» son de la Fase 3.
+- **«Agregar documentos»**: municipio con `SelectBuscable` (que ahora ofrece «Agregar "…" como
+  municipio nuevo»), departamento si es nuevo, aviso de parecidos con casilla para confirmar,
+  periodicidad y varios archivos. Un municipio nuevo entra al catálogo; el municipio queda en la
+  configuración del cliente con `origen: "cargue"` y en el cargue. Los archivos se leen de a uno, dos a
+  la vez, con la cola compartida de Retención (`src/lib/cola-lectura.ts` y
+  `src/components/cola-lectura.tsx`).
+- **Lectura** (`importarDeclaracionIca`): tipo por los bytes (PDF o imagen; el DOCX y el DOC se
+  rechazan pidiendo guardarlos como PDF o imagen), tamaño, huella SHA-256 (repetido para el cliente
+  en cualquier municipio se rechaza, salvo el PDF con varias declaraciones en otro municipio),
+  lectura con IA, controles, original al almacén y declaración «por confirmar» con sus campos.
+  Rechazos sin guardar nada: soporte de pago, otro documento, sin declaraciones, NIT de otro
+  contribuyente. «Descartar» la deja `descartado` (no se borra).
+- **Lógica pura** en `src/lib/impuestos/autoreteica/`: `numeros.ts` (importes en los formatos de la
+  sección 4 del PROMPT), `periodo.ts` (formas del período y mes final), `rotulos.ts` (llave
+  `ROTULO|COLUMNA|aparición`), `lectura.ts` (esquema de la IA y normalización), `campos.ts`,
+  `controles.ts` (suma con tolerancia de 1.000, doble conteo, campo 8, municipio por la entidad, DV,
+  sanción única, año, período, vencimiento del Excel, borrador, otras declaraciones del PDF),
+  `archivo.ts` y `huella.ts`.
+- **IA** (`lectura-servidor.ts`): prompt `declaracion_ica` (editable en «Prompts de IA»),
+  `max_tokens` 16.000, salida estructurada con Zod sin lanzar, cascada modelo rápido → capaz, consumo
+  `lectura_declaracion_ica` en `impuestos_municipales`.
+- **Reporte para gerencia**: la ruta y las acciones del cargue cuentan en `impuestos_municipales`.
+- **Ayuda en pantalla**: fichas `impuestos.autoreteica` (listado) e `impuestos.autoreteica_cargue`
+  (detalle, pestaña Municipios); la ficha de «Municipios ICA» nombra el origen «Desde un cargue».
+
+### Archivos
+
+Nuevos:
+
+- `prisma/migrations/20261210193000_autoreteica_cargues/migration.sql`
+- `src/lib/impuestos/autoreteica/`: `campos.ts`, `numeros.ts`, `periodo.ts`, `rotulos.ts`,
+  `lectura.ts`, `controles.ts`, `archivo.ts`, `huella.ts` (cada uno con `.test.ts` salvo `campos.ts`),
+  `lectura-servidor.ts` (+ `.test.ts` con la IA simulada), `cargues-servidor.ts` y
+  `__fixtures__/declaraciones-ica.ts` (NIT y razón social ficticios; cifras de la sección 8).
+- `src/lib/cola-lectura.ts` (+ `.test.ts`) y `src/components/cola-lectura.tsx`.
+- `src/app/actions/autoreteica-cargues.ts`.
+- `src/app/(app)/impuestos/autoreteica/`: `page.tsx`, `cargues-client.tsx`, `[id]/page.tsx`,
+  `[id]/tabs.ts`, `[id]/cargue-client.tsx`.
+- `src/app/api/impuestos/autoreteica/declaraciones/[id]/route.ts` (original, con alcance e
+  integridad).
+
+Modificados:
+
+- `prisma/schema.prisma` (`CargueIca`, `CargueIcaMunicipio`, `DeclaracionIcaCargada`,
+  `CampoDeclaracionIca`).
+- `src/lib/impuestos/autoreteica/municipios.ts` (`mesDePalabra`) y `pantalla.ts` (tipos del cargue).
+- `src/lib/ia/prompts-catalogo.ts`, `src/lib/ia/uso.ts`,
+  `src/lib/auditoria/reporte-ejecutivo/costos-ia.ts`.
+- `src/components/select-buscable.tsx` (+ `.test.ts`): opción opcional «Agregar "…"».
+- `src/app/(app)/impuestos/[impuesto]/[id]/revision-client.tsx`: usa la cola compartida.
+- `src/lib/definitions.ts`, `src/lib/nav.ts`, `src/components/topbar.tsx` (+ `.test.ts`).
+- `src/lib/auditoria/reporte-ejecutivo/alcance.ts` (+ `.test.ts`).
+- `src/lib/ayuda/resolver.ts` (+ `.test.ts`), `fichas/autoreteica.ts`, `fichas/index.ts`,
+  `fichas.test.ts`.
+
+### Permisos
+
+- Ver el listado, el cargue y el original: `impuestos:ver` con alcance de lectura.
+- Crear cargues, incluir municipios, agregar documentos y descartar: `impuestos:cargar` con alcance de
+  escritura. Eliminar un cargue: `impuestos:eliminar` (las declaraciones del año se conservan).
+- Siempre con el módulo `impuestos_municipales` publicado para el rol.
+
+### Migración
+
+`20261210193000_autoreteica_cargues` se generó con `prisma migrate diff --script`, sin conectarse a la
+base. Se aplicó en la base de producción el 10/Dic/2026 con `npm run db:deploy`, con autorización
+del usuario. Crea las cuatro tablas (vacías), dos índices únicos, tres índices y cuatro llaves
+foráneas: hacia `municipio_ica` con `ON DELETE RESTRICT`; los municipios de un cargue y los campos de
+una declaración, en cascada con su padre. No toca ninguna tabla existente. Después se reinició el
+servidor de desarrollo: el listado y el formulario «Nuevo cargue» abren en localhost (no se creó
+ningún cargue).
+
+### Validación
+
+- `npx prisma validate` y `npx prisma generate`: OK.
+- `npx tsc --noEmit`, `npm run lint` y `npx vitest run src/lib/ayuda`: en verde.
+- `npx vitest run src/lib/impuestos/autoreteica`: en verde (incluye la IA simulada con `vi.mock`).
+- `npm run test`: en verde salvo los fallos conocidos (chevron, deducir-lectura, `marca.test.ts` por
+  `#303` en dos archivos ajenos, y `glifos` e ingesta `.xlsb` por tiempo; `glifos` pasa sola).
+  Retención, IVA y RST siguen en verde con la cola extraída.
+- `npm run build` con un `DATABASE_URL` falso: ver la entrega de la fase.
+
+### No verificado
+
+- Nada se probó contra una base ni en el navegador: las tablas no existen y la app local escribe en
+  producción.
+- La lectura no se probó con la IA real ni con los PDF de los clientes: las pruebas usan lecturas
+  armadas a mano con las cifras de la sección 8 del PROMPT.
+- La subida al almacén y «Ver original» no se probaron.
+
+### Lo que falta
+
+- Probar el cargue con declaraciones reales.
+- Fase 3: hecha (ver abajo).
+- Fase 4: completitud, vistas, Excel y la release minor (hecha: ver abajo).
+
+## Fase 3 · Confirmar y homologar
+
+### Qué trae
+
+- **Homologación de rótulos** (`homologacion_campo_ica`): por municipio y llave (`ROTULO|COLUMNA|aparición`,
+  D6), con el rótulo como se vio, la columna, el último renglón visto, el campo, el origen
+  (`confirmacion` o `manual`), las veces usada, el último uso y quién la actualizó. Es del municipio, no
+  del cliente: sirve para todos los clientes que declaran en él.
+- **Precedencia** (PROMPT §6.3, pura en `homologacion.ts`), por renglón:
+  1. homologación exacta del mismo municipio → «Homologado»;
+  2. rótulo casi igual a uno homologado en el mismo municipio, si todos los parecidos dicen el mismo
+     campo → «Parecido a lo homologado» (siempre propuesta, nunca aplicada en firme);
+  3. la misma llave homologada en otros municipios, si todos coinciden → «Como en {municipio}» (los
+     municipios, del más usado al menos);
+  4. el campo que propuso la IA → «Propuesto por la IA»;
+  5. nada → «Sin identificar».
+
+  Lo que el usuario clasificó a mano («A mano») y los valores que escribió no se tocan. Se aplica al
+  leer un archivo nuevo (la del propio municipio ya entre la lectura rápida y la capaz, para decidir
+  si vale la pena releer; la completa antes de guardar) y cada vez que se abre «Revisar» o se confirma en bloque una declaración por confirmar.
+- **«Casi igual»** (`rotulosCasiIgualesIca`): los rótulos normalizados se comparan sin espacios; deben
+  tener las mismas cifras en el mismo orden; con menos de 8 letras tienen que ser iguales; si no, se
+  admite una diferencia de Damerau (letra cambiada, sobrante, faltante o dos vecinas trocadas) por cada
+  10 letras, al menos una, y la diferencia de largo no pasa de ese umbral. Además: la misma columna y
+  la misma aparición, y nunca para los renglones sin rótulo propio. Se aplica a todos los documentos:
+  la lectura no distingue de forma fiable un escaneado de un PDF con texto, y como el resultado es solo
+  una propuesta, no cambia nada sin que el usuario lo vea.
+- **Ausencias recordadas**: los campos que la última declaración confirmada del municipio (de cualquier
+  cliente) marcó «No viene en el formulario» llegan propuestos como ausentes; se aceptan al guardar o
+  confirmar, o se deshacen con «Sí viene».
+- **«Revisar»** (`/impuestos/autoreteica/[id]/declaraciones/[declaracionId]`):
+  - el original a un lado: la imagen dentro de la página (`?ver=1` la sirve `inline`); el PDF se abre
+    en una ventana aparte («Abrir a un lado») y se puede descargar;
+  - la cabecera con su comprobación (NIT y DV, municipio leído frente al elegido, año, período por
+    periodicidad y mes final, clase, tipo, número del campo 12, establecimiento, fechas) y lo leído
+    debajo de lo que se corrigió;
+  - los 14 campos con su valor, su estado y sus renglones; «Escribir» para un campo de dinero que no se
+    leyó, «No viene» / «Sí viene», y «Marcar los que faltan como «No viene»» (salvo el 2 y el 8);
+  - «Campos leídos»: todos los renglones con su valor (corregible), la lista de los 14 campos más las 4
+    clasificaciones auxiliares, el origen y lo que propuso la IA;
+  - la sanción única (3 o 4) cuando hay un solo renglón de sanción con valor;
+  - los controles recalculados con cada cambio (puros, `controlesRevisionIca`) con `Alerta` y
+    `RotuloNivel`;
+  - «Pasar a otro municipio» (con los que coinciden con lo leído primero), «Descartar», «Guardar sin
+    confirmar» y «Confirmar» (deshabilitado mientras algo impida confirmar).
+- **Confirmar** (`confirmarDeclaracionIca`): materializa los campos D7 (suma de los renglones; lo que
+  resta en valor absoluto; lo escrito a mano cuenta), deja la declaración `confirmado` con quién y
+  cuándo, guarda lo corregido a mano en `corregido_a_mano` y la homologación de cada renglón
+  clasificado: nuevas (origen `confirmacion`), iguales (suma un uso) y, si el usuario lo pide, las que
+  estaban a otro campo. Pregunta antes, en este orden: si hay otra confirmada del mismo municipio y
+  período, ¿corrección u otro establecimiento (y cuál)?; si un rótulo estaba homologado a otro campo,
+  «Actualizar la homologación» o «Solo este documento».
+- **«Confirmar las listas»** (`confirmarDeclaracionesIca`): en el cargue, recalcula cada declaración por
+  confirmar del cliente y el año y confirma las que no tienen nada pendiente ni nada que preguntar; el
+  resumen dice cuántas confirmó y por qué no las demás.
+- **Confirmadas** en el cargue: lista con período, tipo, número, establecimiento, campo 8 y quién y
+  cuándo; «Ver» (Revisar en solo lectura) y «Descartar» (`impuestos:eliminar`).
+- **«Homologación de campos ICA»** (`/config/homologacion-ica`, menú «Parametrización»): columnas
+  municipio, rótulo original, llave, columna, campo, origen, veces usada, quién y cuándo; filtros de
+  municipio y campo y buscador; agregar, editar (solo el campo; el origen pasa a `manual`) y eliminar.
+  Editar no cambia las declaraciones confirmadas.
+- **Menú, migas y reporte**: «Homologación de campos ICA» después de «Municipios ICA»; migas
+  «AutoReteICA › Cargue › Declaraciones › Revisar»; la ruta y las acciones nuevas cuentan en
+  `impuestos_municipales` en el reporte para gerencia.
+- **Ayuda en pantalla**: fichas nuevas `impuestos.autoreteica_revisar` y `parametros.homologacion_ica`;
+  la del cargue suma «Revisar», «Confirmar las listas», «Confirmadas» y el estado «Confirmada».
+
+### Qué impide confirmar y qué solo avisa
+
+- Impiden (magenta: corregir un dato): municipio de otra entidad, año, período, valor que no es un
+  importe.
+- Impiden, pero se resuelven eligiendo en la misma pantalla (ámbar): campo 2 o 8 sin valor ni marca, el
+  8 en varios renglones, campos de dinero que faltan, renglones con valor sin campo, tipo de la sanción
+  única.
+- Solo avisan (azul claro): municipio desconocido, departamento, NIT ilegible, DV, período del nombre del
+  archivo, periodicidad, período posterior al corte, solo ReteICA, suma que no cuadra, total en 0,
+  doble conteo, borrador, sin constancia, solo pago, fechas de presentación y límite, vencimiento,
+  otra declaración del mismo período y las otras declaraciones del PDF.
+
+### Decisiones que el diseño no fijaba
+
+- Precedencia: el «casi igual» se resolvió como paso 2 (antes de otros municipios) y solo dentro del
+  mismo municipio.
+- La sanción única no se da por resuelta con la homologación: la decide el usuario o la marca del
+  formulario. Pasar de 3 a 4 no es un conflicto de homologación.
+- «Marcar los que faltan» deja fuera el 2 y el 8. Ausentables: los campos de dinero, la fecha de
+  presentación y el radicado.
+- Exigen `impuestos:editar` (además de `impuestos:cargar`): corregir un valor leído, escribir un valor,
+  cambiar el año o el período. Clasificar, marcar «No viene», la sanción, la clase, el tipo, el número,
+  el establecimiento y las fechas solo piden `impuestos:cargar`.
+- El año de la declaración en la base es el del cargue; un año corregido va en `corregido_a_mano`.
+- «Solo este documento» no guarda una columna aparte: la declaración se confirma con lo que se ve y la
+  homologación queda como estaba.
+- Las acciones de la homologación viven en `autoreteica-homologacion.ts` (el diseño las ponía en
+  `autoreteica-configuracion.ts`; se separaron por pedido).
+- En las acciones del cargue se valida el id antes de autorizar, porque el cliente sale del cargue.
+- **Reabrir** una confirmada no está en el diseño y no se construyó: se descarta y se vuelve a cargar.
+
+### Archivos
+
+Nuevos:
+
+- `prisma/migrations/20261210210000_autoreteica_homologacion/migration.sql`
+- `src/lib/impuestos/autoreteica/`: `homologacion.ts` (+ `.test.ts`), `revision.ts` (+ `.test.ts`),
+  `revision-servidor.ts`, `homologacion-servidor.ts`.
+- `src/app/actions/autoreteica-homologacion.ts`.
+- `src/app/(app)/impuestos/autoreteica/[id]/declaraciones/[declaracionId]/`: `page.tsx`,
+  `revisar-client.tsx`.
+- `src/app/(app)/config/homologacion-ica/`: `page.tsx`, `homologacion-ica-client.tsx`.
+
+Modificados:
+
+- `prisma/schema.prisma` (`HomologacionCampoIca` y su relación en `MunicipioIca`).
+- `src/lib/impuestos/autoreteica/`: `lectura.ts`, `periodo.ts`, `controles.ts`, `campos.ts`,
+  `lectura-servidor.ts`, `cargues-servidor.ts`, `pantalla.ts` y `__fixtures__/declaraciones-ica.ts`.
+- `src/app/actions/autoreteica-cargues.ts` (precedencia al importar; guardar, confirmar, confirmar en
+  bloque, pasar de municipio y descartar confirmadas).
+- `src/app/(app)/impuestos/autoreteica/[id]/page.tsx` y `cargue-client.tsx`.
+- `src/app/api/impuestos/autoreteica/declaraciones/[id]/route.ts` (`?ver=1` inline).
+- `src/lib/definitions.ts`, `src/lib/nav.ts`, `src/components/topbar.tsx` (+ `.test.ts`).
+- `src/lib/auditoria/reporte-ejecutivo/alcance.ts` (+ `.test.ts`).
+- `src/lib/ayuda/resolver.ts` (+ `.test.ts`), `fichas/autoreteica.ts`, `fichas/index.ts`.
+
+### Permisos
+
+- Abrir «Revisar» y el original: `impuestos:ver` con alcance de lectura.
+- Guardar, confirmar (una o en bloque), pasar de municipio y descartar una por confirmar:
+  `impuestos:cargar` con alcance de escritura; corregir valores, escribir, año y período, además
+  `impuestos:editar`.
+- Descartar una confirmada: `impuestos:eliminar`.
+- «Homologación de campos ICA»: ver con `impuestos:ver`; agregar, editar y eliminar con
+  `impuestos:configurar`. Todo con el módulo `impuestos_municipales` publicado para el rol.
+
+### Migración
+
+`20261210210000_autoreteica_homologacion` se generó con `prisma migrate diff --script`, sin conectarse a
+la base. Crea solo la tabla `homologacion_campo_ica`, su índice único (`municipio_id`, `llave`) y la
+llave foránea a `municipio_ica` con `ON DELETE RESTRICT`. No toca ninguna tabla existente. Se aplicó
+en producción el 10/Dic/2026 con `npm run db:deploy`, con autorización del usuario. Después se
+reinició el servidor de desarrollo: «Homologación de campos ICA» abre vacía (con «Agregar
+homologación») y el listado de AutoReteICA abre sin cargues. No se guardó ninguna homologación ni se
+creó ningún cargue.
+
+Al desplegar, la migración va **antes** que el código: con el código de esta fase y sin la tabla, la
+lectura de documentos nuevos falla. Aplicarla primero no afecta lo desplegado, porque solo agrega una
+tabla que el código anterior no usa.
+
+### Validación
+
+- `npx prisma validate` y `npx prisma generate`: OK; `migrate diff` solo crea la tabla, el índice y la FK.
+- `npx tsc --noEmit` y `npm run lint`: en verde.
+- `npx vitest run src/lib/ayuda src/lib/impuestos src/components`: 46 archivos, 679 pruebas en verde
+  (AutoReteICA: 11 archivos, 235 pruebas, con la IA simulada con `vi.mock`).
+- `npm run test`: 11 fallos en 7 archivos, todos conocidos o por tiempo: chevron, deducir-lectura (2),
+  `marca.test.ts` por `#303` en dos archivos ajenos, `glifos` e ingesta `.xlsb` por tiempo,
+  `novedades/pdf.test.ts` y `alcance-antes-del-detalle.test.ts` (5) por tiempo con la suite completa;
+  las tres últimas pasan solas.
+- `npm run build` con un `DATABASE_URL` falso: OK; aparecen `/config/homologacion-ica` e
+  `/impuestos/autoreteica/[id]/declaraciones/[declaracionId]`.
+
+### No verificado
+
+- «Revisar» no se ha abierto: no hay ninguna declaración cargada. Tampoco se probaron las escrituras
+  de confirmar, pasar de municipio o la homologación (la app local escribe en producción).
+- El PDF de la ventana aparte sí quedó comprobado fuera de la app: Chrome en Windows muestra un PDF
+  de prueba servido con las mismas cabeceras del original (`CABECERAS_ARCHIVO_PRIVADO`, con
+  `sandbox`, más la CSP global con `object-src 'none'`) y `Content-Disposition: inline`. Falta verlo
+  con una declaración real dentro de la app.
+- La precedencia y los controles se probaron con lecturas armadas a mano (cifras de la sección 8 del
+  PROMPT), no con la IA real.
+
+### Lo que falta
+
+- Probar «Revisar» y «Confirmar» con declaraciones reales (cargarlas crea datos y gasta IA: con
+  permiso del usuario).
+- Fase 4: completitud, vistas, Excel y la release minor.
+
+## Fase 4 · Completitud, vistas y Excel
+
+### Qué trae
+
+- **Completitud** (`completitud.ts`, lógica pura): por cada municipio **activo** del cargue, los
+  períodos esperados hasta el corte según su periodicidad en el cargue (`periodosEsperados`: a agosto,
+  8 mensuales o 4 bimestrales). Cada período queda en uno de cuatro estados, en este orden:
+  1. **Completo** (verde): al menos una declaración confirmada del período. Si además tiene causal,
+     sigue completo y la causal se ve y se puede quitar.
+  2. **Por confirmar** (ámbar): solo declaraciones por confirmar, aunque haya causal (el documento
+     contradice la causal y hay que confirmarlo o descartarlo).
+  3. **Sin declaración** (verde): sin declaraciones y con la causal registrada. Cuenta como resuelto.
+  4. **Falta** (magenta): nada de lo anterior.
+- Cuentan las declaraciones del cliente y el año no descartadas, hayan entrado por este cargue o por
+  otro (D3). La autorretención en 0 no cambia nada: la declaración cuenta.
+- **Correcciones**: entre las confirmadas del período, (1) una corrección que dice qué número corrige
+  (`numero_corregido`, comparado sin ceros a la izquierda ni signos) reemplaza a la de ese número y a
+  las correcciones anteriores del mismo número: la cadena 001 → 002 → 003 deja la 003; (2) una
+  corrección que no se puede encadenar reemplaza a la más reciente anterior del mismo establecimiento
+  o, si ella o todas las anteriores no dicen establecimiento, a la más reciente del período; (3) las
+  que quedan son establecimientos distintos y **se suman**. «Más reciente» es por la fecha de
+  confirmación (o de carga) y luego por id.
+- **Fuera de los períodos esperados** (se listan aparte, con el motivo, y no cuentan): sin período;
+  de un municipio que no está en el cargue; posterior al corte; de otra periodicidad que la del
+  municipio en el cargue (una mensual en un municipio bimestral); de un mes que no cierra un período
+  esperado. Las de un municipio **retirado** no se listan como fuera: van con el municipio retirado.
+- **Municipios retirados**: aparte, con motivo, quién y cuándo, y los documentos del año; no entran
+  en los totales ni en los valores.
+- **Resumen**: «N de M períodos completos · K por confirmar · J municipios sin documentos». N cuenta
+  completos y sin declaración; K, los períodos que solo tienen por confirmar; J, los municipios
+  activos sin ninguna declaración del año no descartada (aunque todos sus períodos tengan causal).
+- **Valores** (`valoresIca`): por municipio activo y período esperado, los campos de dinero 1 a 8
+  (con 6.1, 6.2 y 6.3) y la ReteICA a terceros de las confirmadas que cuentan, sumadas con aritmética
+  exacta en centavos (BigInt) sobre las columnas materializadas (D7, nunca el JSON). «No viene» o
+  sin valor queda vacío (null), no 0; una suma con todo vacío queda vacía. Acumulado por municipio y
+  total del cargue. Fechas: vencimiento (campo 9) del Excel de `vencimiento_ica`, con la fecha límite
+  leída del formulario solo como referencia; presentación y pago, la más reciente entre las que
+  cuentan; radicado, los números unidos.
+- **Días** = fecha de presentación − vencimiento del Excel, en días calendario. **Positivo = tarde**
+  («3 días tarde»), 0 = «El mismo día», negativo = antes («2 días antes»). Sin alguna de las dos
+  fechas, vacío. La fecha límite leída del formulario no se usa para los días.
+- **Pantalla del cargue**: pestañas «Municipios», «Completitud» (el número cuenta los que faltan) y
+  «Valores». Debajo de los datos del cargue, el resumen; arriba, «Descargar Excel».
+  - «Completitud»: leyenda de colores; matriz con una fila por municipio y una columna por mes hasta
+    el corte (el bimestre ocupa sus dos meses; un mes que no cierra período lleva «—»); cada celda
+    con `CLASES_NIVEL`/`ICONO_NIVEL`, su estado y las marcas «Corrección», «N establ.», «+N por
+    confirmar», «Con causal»; a la derecha «N de M», faltan y por confirmar. Un clic abre el período
+    (modal, se cierra con la X): estado, vencimiento, declaraciones (cuenta / la reemplaza una
+    corrección / por confirmar, con «Ver» o «Revisar»), la causal con «Quitar la causal», el formulario
+    para registrarla y, si falta, «Agregar documentos» del municipio. Bajo cada municipio, «Retirar del
+    cargue». Debajo, los municipios retirados (con «Volver a incluir») y las declaraciones fuera de
+    los períodos, en avisos azul claro.
+  - «Municipios»: el estado «Retirado» muestra el motivo; cada fila activa trae «Retirar» y cada
+    retirada «Volver a incluir».
+  - «Valores»: tabla por municipio y período con los 11 importes, 9 vencimiento (y la del formulario
+    si es otra), 10 presentación, días, 11 pago, 12 radicado; acumulado por municipio y total.
+- **Listado**: columnas nuevas «Completos» («61 de 84», en verde si están todos) y «Por confirmar»
+  (períodos). «Municipios» cuenta los activos del cargue; «Declaraciones del año» queda sin el sufijo
+  de por confirmar.
+- **Excel** (`src/lib/export/autoreteica.ts`, con `escribirLibroMarca`), descargado por
+  `GET /api/impuestos/autoreteica/cargues/[id]/excel`:
+  - Hoja **«Completitud»**: título, cliente/NIT/año/corte, el resumen; una fila por municipio activo
+    (Municipio, Departamento, Periodicidad, un mes por columna hasta el corte —el bimestre combinado
+    en sus dos meses, con relleno verde/ámbar/magenta según el estado y el texto de la celda—,
+    Completos, Por confirmar, Faltan); después «Municipios retirados de este cargue (no entran en los
+    totales)» y «Fuera de los períodos esperados (no cuentan)». Paneles inmovilizados.
+  - Hoja **«Declaraciones»**: una fila por declaración no descartada del cliente y el año (municipio,
+    período, confirmadas primero): Municipio, Departamento, Período, Clase, Tipo, Corrige el n.º,
+    Establecimiento, Estado, los campos 1 a 8 (formato `#,##0.00`), 9 vencimiento (Excel), 10
+    presentación, 11 pago (fechas reales `dd/mm/yyyy`), 12 radicado, ReteICA a terceros, fecha límite
+    del formulario, «Días (presentación menos vencimiento)», «Cuenta en la completitud» (Sí / Sí, se
+    suma con los otros establecimientos / No, con el motivo) y Archivo.
+- **Acciones** (`autoreteica-cargues.ts`): `registrarPeriodoSinDeclaracionIca`,
+  `quitarPeriodoSinDeclaracionIca`, `retirarMunicipioCargueIca`, `volverAIncluirMunicipioCargueIca`.
+  Todas con bitácora (cliente en `clientId`) y `revalidatePath` del layout de AutoReteICA (la causal
+  y el retiro cambian también el listado y la causal, los otros cargues del año). El reporte
+  ejecutivo las ubica, con la descarga del Excel, en `impuestos_municipales`.
+
+### Decisiones que el diseño no fijaba
+
+- La causal es del cliente y del año (tabla aparte, `periodo_sin_declaracion_ica`), no del cargue:
+  como las declaraciones, la comparten precierre y cierre. Registrarla de nuevo reemplaza la anterior
+  (queda en la bitácora con «reemplazó la anterior»).
+- No se registra causal en un período con una declaración confirmada que cuenta en la periodicidad
+  del cargue, ni en un período no esperado ni en un municipio retirado o fuera del cargue. La causal
+  pide al menos un carácter y hasta 500 (Retención pide 10; aquí el diseño solo dice «no vacía»).
+- «Por confirmar» gana sobre la causal y «Completo» gana sobre las dos (ver arriba).
+- Una declaración con periodicidad distinta de la del municipio en el cargue no cuenta (fuera, «otra
+  periodicidad»); una sin periodicidad leída se toma con la del cargue.
+- Retirar pide motivo (hasta 300 caracteres) en un modal; volver a incluir es un botón directo y
+  borra motivo, quién y cuándo (la bitácora conserva el retiro). Retirar no toca la configuración del
+  cliente ni borra declaraciones o causales.
+- «Por confirmar» del resumen y del listado cuenta **períodos** (los que solo tienen por confirmar), no
+  documentos; un período completo con una más por confirmar lo muestra en la celda («+1 por
+  confirmar») pero no suma ahí.
+- Valores: solo las confirmadas que cuentan; las por confirmar no suman hasta confirmarse. Con varios
+  establecimientos, presentación y pago son la fecha más reciente y el radicado une los números.
+- Sin vencimiento cargado en el Excel de vencimientos no hay días (la fecha límite del formulario
+  queda como referencia en la vista y en el Excel).
+- La descarga del Excel se registra como exportación («EXPORTÓ EXCEL DEL CARGUE AUTORETEICA») con el
+  resumen en el detalle.
+
+### Archivos
+
+Nuevos:
+
+- `prisma/migrations/20261211090000_autoreteica_completitud/migration.sql`
+- `src/lib/impuestos/autoreteica/completitud.ts` (+ `.test.ts`, 18 pruebas: los casos del diseño y
+  MEDIPIEL a septiembre anonimizado).
+- `src/lib/export/autoreteica.ts` (+ `.test.ts`, 5 pruebas).
+- `src/app/api/impuestos/autoreteica/cargues/[id]/excel/route.ts`
+- `src/app/(app)/impuestos/autoreteica/[id]/completitud-client.tsx`
+
+Modificados:
+
+- `prisma/schema.prisma` (`PeriodoSinDeclaracionIca` y su relación en `MunicipioIca`).
+- `src/lib/impuestos/autoreteica/`: `cargues-servidor.ts` (datos de la completitud, el listado y el
+  Excel), `pantalla.ts` (tipos).
+- `src/app/actions/autoreteica-cargues.ts`, `src/lib/definitions.ts` (cuatro esquemas Zod).
+- `src/app/(app)/impuestos/autoreteica/`: `cargues-client.tsx`, `page.tsx`, `[id]/page.tsx`,
+  `[id]/cargue-client.tsx`, `[id]/tabs.ts`.
+- `src/lib/auditoria/reporte-ejecutivo/alcance.ts` (+ `.test.ts`).
+- `src/lib/ayuda/fichas/autoreteica.ts` (listado y cargue: pestañas «Completitud» y «Valores»,
+  causal, retirar, volver a incluir, Excel, estados y preguntas).
+- `docs/alertas-niveles.md` (fila de AutoReteICA).
+
+### Permisos
+
+Sin permisos nuevos (no hay `db:sync:rbac` pendiente):
+
+- Ver la completitud, los valores y descargar el Excel: `impuestos:ver` con alcance de lectura sobre el
+  cliente (la ruta lo reverifica, y responde 404 si el cliente no está en la cartera).
+- Registrar o quitar la causal, retirar o volver a incluir un municipio: `impuestos:cargar` con
+  alcance de escritura.
+- Todo con el módulo `impuestos_municipales` publicado para el rol.
+
+### Migración
+
+`20261211090000_autoreteica_completitud` se generó con `prisma migrate diff --from-schema … --to-schema
+… --script`, sin conectarse a la base. Crea solo la tabla `periodo_sin_declaracion_ica`, su índice
+único (`cliente_id`, `municipio_id`, `anio`, `mes_final`) y la llave foránea a `municipio_ica` con `ON
+DELETE RESTRICT`; el cliente y el usuario van como FK suaves. No toca ninguna tabla existente: retirar
+un municipio usa las columnas que `cargue_ica_municipio` ya tiene (`estado`, `motivo_retiro`,
+`retirado_por`, `retirado_en`). Se aplicó en producción el 11/Dic/2026 con `npm run db:deploy`, con
+autorización del usuario. Después se reinició el servidor de desarrollo y el listado de AutoReteICA
+volvió a abrir; no hay cargues, así que la completitud y los valores no se han visto con datos.
+
+Al desplegar, la migración va **antes** que el código: con el código de esta fase y sin la tabla, el
+listado y la pantalla del cargue fallan al leer las causales. Aplicarla primero no afecta lo
+desplegado.
+
+### Validación
+
+- `npx prisma validate` y `npx prisma generate`: OK; `migrate diff` solo crea la tabla, el índice y
+  la FK.
+- `npx tsc --noEmit` y `npm run lint`: en verde.
+- `npx vitest run src/lib/impuestos src/lib/ayuda src/lib/export src/components
+  src/lib/auditoria/reporte-ejecutivo src/lib/rbac`: 89 archivos, 1.167 pruebas en verde.
+- `npx vitest run src/lib/marca --testTimeout=120000`: solo falla lo conocido (`#303` en
+  `src/lib/ayuda/fichas/modulos.ts:367` y `src/lib/numero-borrador.ts:6`, ajenos a esta fase).
+- `npm run test`: 6 fallos en 5 archivos, todos conocidos o por tiempo (495 archivos en verde):
+  chevron, deducir-lectura (2, ENOENT), `marca.test.ts` por `#303`, `glifos` e ingesta `.xlsb` por
+  tiempo. `glifos` pasa solo con `--testTimeout=120000`.
+- `npm run build` con un `DATABASE_URL` falso: OK; aparece
+  `/api/impuestos/autoreteica/cargues/[id]/excel`.
+
+### No verificado
+
+- Solo se abrió el listado (vacío). La matriz, los modales, la vista de valores y la descarga del
+  Excel no se han visto en pantalla, porque no hay cargues ni declaraciones confirmadas; el Excel solo
+  se comprobó leyendo el libro generado en las pruebas.
+- Los casos se probaron con declaraciones armadas a mano (cifras de la sección 8 del PROMPT y MEDIPIEL a
+  septiembre, anonimizado), no con declaraciones reales confirmadas.
+
+### Lo que falta
+
+- Probar en pantalla, con declaraciones reales confirmadas: la matriz, registrar y quitar una causal,
+  retirar y volver a incluir un municipio, la vista de valores y el Excel.
+- La release minor (la prepara quien encarga, con permiso del usuario) y su publicación en Novedades.

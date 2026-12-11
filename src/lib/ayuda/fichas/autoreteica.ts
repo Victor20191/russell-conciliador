@@ -1,0 +1,851 @@
+// Ayuda en pantalla — fichas de Impuestos municipales · AutoReteICA (Municipios ICA, los cargues,
+// «Revisar» una declaración y Homologación de campos ICA).
+// Describen la pantalla tal como funciona hoy.
+
+import { REGLAS } from "../reglas";
+import type { FichaAyuda } from "../tipos";
+
+const ACCIONES = "src/app/actions/autoreteica-configuracion.ts";
+const PLANTILLAS = "src/app/(app)/config/municipios-ica";
+
+export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
+  id: "parametros.municipios_ica",
+  titulo: "Municipios ICA",
+  proposito:
+    "Los municipios y distritos donde los clientes declaran ICA, en qué municipios declara cada cliente y con qué periodicidad, y la fecha de vencimiento de cada período. Es la base de la revisión de AutoReteICA. Todos consultan; agregan, editan y cargan quienes configuran Impuestos.",
+  antesDeEmpezar: [
+    "El catálogo de municipios vale para todos los clientes. Un municipio se identifica por su nombre y su departamento: hay municipios con el mismo nombre en departamentos distintos (Armenia, Rionegro, Barbosa).",
+    "En «Por cliente» y «Vencimientos» se ven los clientes de tu cartera; los administradores ven todos.",
+    "El período se identifica por su último mes: el bimestre 04 (julio-agosto) es el mes 8. Así, si un municipio cambia de periodicidad, los vencimientos ya cargados se conservan.",
+    "Las pestañas, el cliente y el año elegidos quedan en la dirección de la página: al cambiar de pestaña se conservan.",
+  ],
+  etapas: [
+    {
+      titulo: "Navegar",
+      acciones: [
+        {
+          nombre: "Pestañas",
+          queHace: "«Municipios» (el catálogo), «Por cliente» (los municipios de cada cliente) y «Vencimientos» (las fechas de cada período, por cliente y año). El número cuenta los municipios activos del catálogo y de los clientes y, con un cliente elegido, sus vencimientos del año.",
+          regla: REGLAS.verImpuestos,
+        },
+      ],
+    },
+  ],
+  pestanas: [
+    {
+      id: "municipios",
+      titulo: "Municipios",
+      proposito: "El catálogo de municipios y distritos que reciben declaraciones de ICA, con cuántos clientes y vencimientos usan cada uno.",
+      etapas: [
+        {
+          titulo: "Consultar",
+          acciones: [
+            {
+              nombre: "Buscar",
+              queHace: "Filtra por nombre, departamento o código DANE, sin importar tildes ni mayúsculas.",
+              regla: REGLAS.verImpuestos,
+            },
+            {
+              nombre: "Estado",
+              queHace: "Muestra los activos (al abrir), los inactivos o todos.",
+              regla: REGLAS.verImpuestos,
+            },
+          ],
+        },
+        {
+          titulo: "Editar el catálogo",
+          acciones: [
+            {
+              nombre: "Agregar municipio",
+              queHace:
+                "Pide el nombre (con sus tildes, como debe verse), el departamento de la lista y, si se conoce, el código DANE de 5 dígitos. Mientras se escribe, la ventana muestra los municipios del catálogo que se parecen.",
+              regla: REGLAS.configurarImpuestos,
+              condiciones: [
+                "No puede repetirse el nombre y el departamento: las tildes, las mayúsculas y la puntuación no cuentan («Bogota» e «Bogotá» son el mismo).",
+                "Un nombre casi igual (una letra de diferencia, dos letras cambiadas o solo los espacios) se avisa en ámbar: si es otro municipio, se guarda con «Guardar de todos modos».",
+                "El mismo nombre en otro departamento se informa en azul y se guarda sin más.",
+                "El código DANE empieza por el código del departamento (Antioquia, 05).",
+              ],
+              fuente: { archivo: ACCIONES, funcion: "guardarMunicipioIca" },
+            },
+            {
+              nombre: "Editar",
+              queHace: "El lápiz de la fila cambia el nombre, el departamento o el código DANE, con las mismas reglas que al agregar. Los clientes y vencimientos que lo usan siguen con él.",
+              regla: REGLAS.configurarImpuestos,
+              fuente: { archivo: ACCIONES, funcion: "guardarMunicipioIca" },
+            },
+            {
+              nombre: "Inactivar · Reactivar",
+              queHace:
+                "El ojo de la fila. Un municipio inactivo no se puede asignar a más clientes ni usar en la carga masiva; los clientes que ya lo tienen lo conservan.",
+              regla: REGLAS.configurarImpuestos,
+              fuente: { archivo: ACCIONES, funcion: "cambiarEstadoMunicipioIca" },
+            },
+            {
+              nombre: "Eliminar",
+              queHace: "La papelera de la fila, con confirmación. Quita el municipio del catálogo; no se puede deshacer.",
+              regla: REGLAS.configurarImpuestos,
+              condiciones: ["Solo si ningún cliente ni vencimiento lo usa. Con uso, se inactiva."],
+              fuente: { archivo: ACCIONES, funcion: "eliminarMunicipioIca" },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "clientes",
+      titulo: "Por cliente",
+      proposito: "En qué municipios declara cada cliente, con qué periodicidad (mensual o bimestral) y desde dónde se configuró.",
+      etapas: [
+        {
+          titulo: "Consultar",
+          acciones: [
+            {
+              nombre: "Cliente",
+              queHace: "Elige un cliente (escribe parte del nombre o del NIT) o déjalo en todos. El cliente elegido también queda para la pestaña Vencimientos.",
+              regla: REGLAS.verMunicipiosIcaCliente,
+            },
+            {
+              nombre: "Buscar · Periodicidad · Estado",
+              queHace: "Filtra por municipio, departamento o nota, por periodicidad y por estado: activos (al abrir), desactivados o todos.",
+              regla: REGLAS.verMunicipiosIcaCliente,
+            },
+          ],
+        },
+        {
+          titulo: "Configurar a mano",
+          acciones: [
+            {
+              nombre: "Agregar municipio a un cliente",
+              queHace: "Elige el cliente, el municipio (del catálogo, activo), la periodicidad, si está activo y una nota opcional.",
+              regla: REGLAS.configurarMunicipiosIcaCliente,
+              condiciones: [
+                "Si el cliente ya tiene ese municipio, la ventana lo dice y ofrece editarlo.",
+                "Un municipio que no está en el catálogo se agrega primero en la pestaña Municipios, con la carga masiva o desde «Agregar documentos» en un cargue de AutoReteICA.",
+              ],
+              fuente: { archivo: ACCIONES, funcion: "guardarMunicipioCliente" },
+            },
+            {
+              nombre: "Editar",
+              queHace: "El lápiz de la fila cambia la periodicidad, la nota y si está activo. El cliente y el municipio no cambian: si están mal, se desactiva la fila y se agrega el correcto.",
+              regla: REGLAS.configurarMunicipiosIcaCliente,
+              condiciones: ["Al cambiar la periodicidad, los vencimientos ya cargados se conservan."],
+              fuente: { archivo: ACCIONES, funcion: "guardarMunicipioCliente" },
+            },
+            {
+              nombre: "Desactivar · Activar",
+              queHace: "El ojo de la fila. Desactivado, el cliente ya no declara en ese municipio; la fila queda para la historia y no se borra.",
+              regla: REGLAS.configurarMunicipiosIcaCliente,
+              condiciones: ["Para activarlo, el municipio tiene que estar activo en el catálogo."],
+              fuente: { archivo: ACCIONES, funcion: "cambiarEstadoMunicipioCliente" },
+            },
+          ],
+        },
+        {
+          titulo: "Cargar en bloque",
+          acciones: [
+            {
+              nombre: "Descargar plantilla Excel",
+              queHace:
+                "Descarga la plantilla con la lista de tus clientes («NOMBRE · NIT»), los departamentos, las periodicidades y los municipios activos del catálogo. Columnas: cliente, municipio, departamento, periodicidad y nota.",
+              regla: REGLAS.configurarImpuestos,
+              fuente: { archivo: `${PLANTILLAS}/plantilla-clientes/route.ts`, funcion: "GET" },
+            },
+            {
+              nombre: "Cargar plantilla Excel",
+              queHace:
+                "En dos pasos con el mismo archivo. «Revisar» muestra los municipios nuevos que se crearán en el catálogo (con sus parecidos y homónimos), las filas que se crean, las que se actualizan con sus cambios y los errores por fila. «Aplicar carga» la escribe.",
+              regla: REGLAS.configurarMunicipiosIcaCliente,
+              condiciones: [
+                "Todo o nada: con un error no se carga nada.",
+                "Cada cliente tiene que estar en tu cartera; se elige de la lista o se escribe su NIT, código o nombre exacto.",
+                "Un municipio inactivo en el catálogo es error: se reactiva primero.",
+                "El mismo municipio del mismo cliente en dos filas: si son iguales se toma una vez; si cambian, es error.",
+                "Lo que el archivo no trae queda como está; una nota vacía conserva la que había, y un municipio del cliente desactivado que viene en el archivo se vuelve a activar.",
+                "Si se cambia el archivo después de revisar, o el catálogo cambió entretanto, hay que revisar de nuevo.",
+              ],
+              fuente: { archivo: ACCIONES, funcion: "cargarMunicipiosCliente" },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "vencimientos",
+      titulo: "Vencimientos",
+      proposito: "La fecha de vencimiento de cada período de cada municipio de un cliente, por año. Sale del calendario de cada municipio.",
+      etapas: [
+        {
+          titulo: "Consultar",
+          acciones: [
+            {
+              nombre: "Cliente · Año",
+              queHace:
+                "Elige el cliente y el año. Arriba se ven sus municipios activos, cuántos períodos se esperan en el año según la periodicidad de cada uno y cuántos tienen fecha; abajo, los vencimientos cargados.",
+              regla: REGLAS.verMunicipiosIcaCliente,
+            },
+          ],
+        },
+        {
+          titulo: "Cargar",
+          acciones: [
+            {
+              nombre: "Descargar plantilla del cliente",
+              queHace:
+                "Descarga la plantilla del cliente y el año elegidos, ya llena: una fila por municipio activo y período (mensual, 12; bimestral, 6), con su mes final y la fecha si ya estaba cargada.",
+              regla: REGLAS.configurarMunicipiosIcaCliente,
+              fuente: { archivo: `${PLANTILLAS}/plantilla-vencimientos/route.ts`, funcion: "GET" },
+            },
+            {
+              nombre: "Cargar vencimientos",
+              queHace: "Sube la plantilla con las fechas (DD/MM/AAAA). Guarda cada fecha por cliente, municipio, año y mes final: crea las nuevas y reemplaza las que cambian.",
+              regla: REGLAS.configurarMunicipiosIcaCliente,
+              condiciones: [
+                "Todo o nada: con un error no se carga nada.",
+                "Cada fila es de un municipio activo del cliente, del año elegido y con un mes final de su periodicidad (bimestral: 2, 4, 6, 8, 10 y 12).",
+                "La fecha es posterior al cierre del período y a no más de un año.",
+                "La plantilla dice de qué cliente es: la de otro cliente se rechaza.",
+                "Las filas sin fecha se omiten: no borran la fecha que ya estuviera cargada.",
+              ],
+              fuente: { archivo: ACCIONES, funcion: "importarVencimientosIca" },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  estados: [
+    { etiqueta: "Activo · Inactivo (catálogo)", significado: "Un municipio inactivo no se asigna a más clientes; los que ya lo tienen lo conservan." },
+    { etiqueta: "Activo · Desactivado (cliente)", significado: "Desactivado, el cliente ya no declara en ese municipio." },
+    { etiqueta: "Origen", significado: "Cómo se configuró por última vez el municipio del cliente: «A mano», «Carga masiva» o «Desde un cargue» de AutoReteICA." },
+  ],
+  preguntas: [
+    {
+      pregunta: "¿Por qué no me deja agregar «Bogota» si escribí sin tilde?",
+      respuesta: "Porque el catálogo ya tiene «Bogotá» en el mismo departamento: las tildes, las mayúsculas y la puntuación no cuentan al comparar.",
+    },
+    {
+      pregunta: "¿Qué pasa con los vencimientos si un municipio pasa de mensual a bimestral?",
+      respuesta: "Se conservan: cada vencimiento se guarda por el mes en que termina su período. Desde el cambio, la plantilla trae los períodos de la nueva periodicidad.",
+    },
+  ],
+  relacionadas: [
+    { label: "Calendario tributario (DIAN)", href: "/config/calendario-tributario", permiso: "impuestos:ver" },
+    { label: "Homologación de campos ICA", href: "/config/homologacion-ica", permiso: "impuestos:ver" },
+  ],
+};
+
+// ---------------------------------------------------------------------------------------------
+// Impuestos · Municipios › AutoReteICA (/impuestos/autoreteica)
+// ---------------------------------------------------------------------------------------------
+
+const ACCIONES_CARGUES = "src/app/actions/autoreteica-cargues.ts";
+const ORIGINAL_DECLARACION = "src/app/api/impuestos/autoreteica/declaraciones/[id]/route.ts";
+const EXCEL_CARGUE = "src/app/api/impuestos/autoreteica/cargues/[id]/excel/route.ts";
+
+export const FICHA_AUTORETEICA_LISTADO: FichaAyuda = {
+  id: "impuestos.autoreteica",
+  titulo: "AutoReteICA",
+  proposito:
+    "Los cargues de declaraciones municipales de ICA (autorretención y retención), uno por cliente y fecha de corte. En cada cargue se agregan las declaraciones de cada municipio del cliente. Todos consultan los cargues de su cartera; los crean quienes cargan impuestos.",
+  antesDeEmpezar: [
+    "Los municipios del cliente y su periodicidad se configuran en Configuración › Municipios ICA; también se pueden agregar desde el cargue.",
+    "Las declaraciones son del cliente y del año: el precierre y el cierre del mismo año las comparten.",
+  ],
+  etapas: [
+    {
+      titulo: "Consultar",
+      acciones: [
+        {
+          nombre: "Buscar · Año y corte",
+          queHace: "Filtra los cargues por cliente, NIT o año, y por año y fecha de corte. La lista muestra los municipios activos del cargue, su completitud y cuántas declaraciones del año tiene el cliente.",
+          regla: REGLAS.verRevisionImpuestos,
+        },
+        {
+          nombre: "Completos · Por confirmar",
+          queHace:
+            "«Completos» dice cuántos de los períodos esperados hasta la fecha de corte están resueltos («61 de 84»): con una declaración confirmada o con la causal de un período sin declaración. «Por confirmar» cuenta los períodos que solo tienen declaraciones por confirmar. Salen de la misma cuenta de la pestaña «Completitud» del cargue.",
+          regla: REGLAS.verRevisionImpuestos,
+          condiciones: ["Los municipios retirados del cargue no entran en la cuenta."],
+        },
+      ],
+    },
+    {
+      titulo: "Crear y eliminar",
+      acciones: [
+        {
+          nombre: "Nuevo cargue",
+          queHace:
+            "Elige el cliente, el año y la fecha de corte: «Precierre, con fecha de corte hasta el período» de un mes de enero a noviembre, o «Cierre, con fecha de corte al 31 de diciembre». El cargue nace con los municipios activos del cliente, cada uno con su periodicidad, y se abre.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Solo con los clientes de tu cartera.",
+            "Si ya existe el cargue de ese cliente y esa fecha de corte, se abre ese en lugar de crear otro.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "crearCargueIca" },
+        },
+        {
+          nombre: "Eliminar",
+          queHace: "La papelera de la fila, con confirmación. Quita el cargue y su lista de municipios.",
+          regla: REGLAS.eliminarImpuestos,
+          condiciones: ["Las declaraciones del cliente y el año se conservan: las usan los otros cargues del año."],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "eliminarCargueIca" },
+        },
+      ],
+    },
+  ],
+  relacionadas: [{ label: "Municipios ICA", href: "/config/municipios-ica", permiso: "impuestos:ver" }],
+};
+
+export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
+  id: "impuestos.autoreteica_cargue",
+  titulo: "Cargue de AutoReteICA",
+  proposito:
+    "Los municipios del cliente con sus declaraciones de ICA del año. Se agregan los documentos de cada municipio: la IA los lee, los controla y quedan por confirmar; cada una se revisa y se confirma en «Revisar», o en bloque las que no tienen nada pendiente. «Completitud» dice, período por período hasta la fecha de corte, qué está completo y qué falta; «Valores» muestra los campos de las declaraciones que cuentan; el Excel lleva las dos cosas.",
+  antesDeEmpezar: [
+    "Se cargan declaraciones en PDF o imagen (JPG, PNG, WEBP o GIF), de hasta 10 MB. Un documento de Word se guarda primero como PDF o imagen.",
+    "La lectura con IA tarda unos segundos por documento; se leen de a dos.",
+  ],
+  etapas: [
+    {
+      titulo: "Navegar",
+      acciones: [
+        {
+          nombre: "Pestaña Municipios",
+          queHace: "Los municipios del cargue, las declaraciones por confirmar y las confirmadas. El número cuenta los municipios activos del cargue.",
+          regla: REGLAS.verRevisionImpuestos,
+        },
+        {
+          nombre: "Pestaña Completitud",
+          queHace: "Cada período esperado de cada municipio hasta la fecha de corte, con su estado. El número cuenta los períodos que faltan.",
+          regla: REGLAS.verRevisionImpuestos,
+        },
+        {
+          nombre: "Pestaña Valores",
+          queHace: "Los campos de las declaraciones confirmadas que cuentan, por municipio y período, con el acumulado de cada municipio y el total del cargue.",
+          regla: REGLAS.verRevisionImpuestos,
+        },
+        {
+          nombre: "Resumen de completitud",
+          queHace: "Debajo de los datos del cargue: «N de M períodos completos · K por confirmar · J municipios sin documentos». Los municipios retirados del cargue no entran.",
+          regla: REGLAS.verRevisionImpuestos,
+        },
+        {
+          nombre: "Descargar Excel",
+          queHace:
+            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los 14 campos, la ReteICA a terceros, el vencimiento, los días frente a él y si cuenta en la completitud).",
+          regla: REGLAS.verRevisionImpuestos,
+          condiciones: ["La descarga queda en la bitácora."],
+          fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
+        },
+      ],
+    },
+  ],
+  pestanas: [
+    {
+      id: "municipios",
+      titulo: "Municipios",
+      proposito: "Cada municipio del cargue con su periodicidad, cuántas declaraciones del año tiene y cuántas están por confirmar; abajo, las que están por confirmar y las confirmadas.",
+      etapas: [
+        {
+          titulo: "Municipios",
+          acciones: [
+            {
+              nombre: "Lista de municipios",
+              queHace: "Un municipio sin declaraciones aparece «Pendiente»; con alguna, «Con documentos»; retirado del cargue, «Retirado», con su motivo.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Retirar",
+              queHace:
+                "Pide el motivo, en un modal. El municipio deja de esperarse en este cargue y sale de los totales de la completitud. También se retira desde la pestaña «Completitud».",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "No borra sus declaraciones ni sus causales, y no cambia la configuración del cliente: para que tampoco se espere en los próximos cargues, se desactiva en Configuración › Municipios ICA.",
+                "Queda en la bitácora con el motivo.",
+              ],
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "retirarMunicipioCargueIca" },
+            },
+            {
+              nombre: "Volver a incluir",
+              queHace: "En un municipio retirado: vuelve a esperarse en el cargue con su periodicidad, y su motivo de retiro se borra. También desde la pestaña «Completitud».",
+              regla: REGLAS.cargarImpuestos,
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "volverAIncluirMunicipioCargueIca" },
+            },
+            {
+              nombre: "Incluir",
+              queHace:
+                "Si el cliente tiene municipios configurados que no están en el cargue (por ejemplo, agregados después de crearlo), un aviso los lista con «Incluir» en cada uno e «Incluir todos». Entran con la periodicidad de la configuración del cliente.",
+              regla: REGLAS.cargarImpuestos,
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "incluirMunicipiosCargueIca" },
+            },
+          ],
+        },
+        {
+          titulo: "Agregar documentos",
+          acciones: [
+            {
+              nombre: "Municipio y periodicidad",
+              queHace:
+                "«Agregar documentos» (arriba o en la fila de un municipio) pide el municipio, la periodicidad y los archivos. La periodicidad llega puesta: la del municipio en el cargue o en la configuración del cliente. Antes de leer el primer archivo, el municipio queda en el cargue y en la configuración del cliente con la periodicidad elegida; si la cambias, se actualiza en los dos.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "Un municipio que no está en la lista se agrega escribiéndolo y eligiendo «Agregar \"…\" como municipio nuevo»: pide el departamento y queda en el catálogo de Municipios ICA.",
+                "Si el catálogo tiene un municipio con un nombre parecido, se avisa en ámbar: si es otro municipio, se confirma; si es el mismo, se elige de la lista. Con el mismo nombre y departamento se usa el que ya existe.",
+                "Un municipio inactivo en el catálogo no se puede usar: se reactiva primero en Configuración › Municipios ICA.",
+              ],
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "prepararMunicipioCargueIca" },
+            },
+            {
+              nombre: "Leer documentos",
+              queHace:
+                "Cada archivo se revisa (tipo y tamaño), se lee con IA, se controla y queda «por confirmar» con el original guardado. Mientras tanto se ve «Leyendo N de M» y, al final, cuántos se leyeron y cuáles se rechazaron, con el motivo.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "Se rechaza, sin guardar nada: un soporte de pago, un documento que no es una declaración de ICA, la declaración de otro contribuyente (otro NIT) y un archivo que ya está cargado para el cliente (el aviso dice en qué municipio y período).",
+                "Un PDF con las declaraciones de dos municipios se carga en cada municipio: en cada uno se toma la suya y se avisa la otra.",
+                "Si la IA no logra leer el documento, se rechaza con «No se pudo leer» y se puede volver a intentar o subirlo como imagen.",
+                "Cada renglón leído llega con un campo propuesto: el de la homologación del municipio; si no la hay, el de otros municipios que tienen el mismo rótulo homologado (si todos coinciden); si no, el que propone la IA.",
+                "Los campos que la última declaración confirmada del municipio marcó «No viene en el formulario» llegan propuestos igual.",
+              ],
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "importarDeclaracionIca" },
+            },
+          ],
+        },
+        {
+          titulo: "Por confirmar",
+          acciones: [
+            {
+              nombre: "Controles",
+              queHace:
+                "Cada declaración muestra cuántos puntos quedan por resolver (magenta) y cuántos avisos tiene (azul); con un clic se ven los mensajes. Se controlan, entre otros, el municipio, el NIT y su dígito de verificación, el año, el período, el total a pagar y la suma de los renglones (con una tolerancia de $1.000).",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Revisar",
+              queHace: "Abre la declaración junto a su original para clasificar los renglones, corregir lo leído, resolver lo pendiente y confirmarla.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Confirmar las listas",
+              queHace:
+                "Con confirmación. Recalcula cada declaración por confirmar del cliente y el año con la homologación de hoy y confirma las que no tienen nada pendiente. Al final dice cuántas confirmó y, de las demás, por qué siguen por confirmar.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "No confirma una declaración con algún control que impida confirmar, con un rótulo homologado a otro campo en el municipio o con otra confirmada del mismo municipio y período: esas se confirman en «Revisar», donde se pregunta.",
+                "Cada declaración confirmada guarda su homologación y queda en la bitácora.",
+              ],
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "confirmarDeclaracionesIca" },
+            },
+            {
+              nombre: "Ver original",
+              queHace: "Abre el PDF o la imagen tal como se cargó.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: ["Si el original no supera la verificación de integridad, no se muestra."],
+              fuente: { archivo: ORIGINAL_DECLARACION, funcion: "GET" },
+            },
+            {
+              nombre: "Descartar",
+              queHace: "Con confirmación. La declaración deja de contar y el archivo se puede volver a cargar. El descarte queda en la bitácora.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: ["Una confirmada se descarta en «Confirmadas», con el permiso para eliminar en impuestos."],
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "descartarDeclaracionIca" },
+            },
+          ],
+        },
+        {
+          titulo: "Confirmadas",
+          acciones: [
+            {
+              nombre: "Lista de confirmadas",
+              queHace: "Cada declaración confirmada del cliente y el año, con su período, tipo, número, establecimiento, total a pagar (campo 8) y quién la confirmó y cuándo.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Ver",
+              queHace: "Abre la declaración confirmada en «Revisar», sin cambios, con lo que se corrigió a mano frente a lo leído.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Descartar",
+              queHace: "Con confirmación. La declaración confirmada deja de contar y el archivo se puede volver a cargar. La homologación aprendida se conserva y el descarte queda en la bitácora.",
+              regla: REGLAS.eliminarImpuestos,
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "descartarDeclaracionIca" },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "completitud",
+      titulo: "Completitud",
+      proposito:
+        "Una fila por municipio activo del cargue y una columna por mes hasta la fecha de corte. Cada período esperado dice si está completo, por confirmar, sin declaración (con su causal) o si falta.",
+      etapas: [
+        {
+          titulo: "Consultar",
+          acciones: [
+            {
+              nombre: "Períodos esperados",
+              queHace:
+                "Salen de la periodicidad del municipio en el cargue y de la fecha de corte: a agosto, un municipio mensual espera 8 y uno bimestral 4 (el bimestre ocupa sus dos meses). Un mes que no cierra un período del municipio se ve con una raya. A la derecha, cuántos están completos, cuántos faltan y cuántos quedan por confirmar.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Un municipio configurado sin nada cargado aparece con todos sus períodos en «Falta» hasta que se cargue la declaración, se registre la causal o se retire del cargue.",
+                "Cuentan las declaraciones del cliente y el año que no están descartadas, hayan entrado por este cargue o por otro.",
+              ],
+            },
+            {
+              nombre: "Correcciones y establecimientos",
+              queHace:
+                "Con correcciones, cuenta la última (la que dice qué número corrige reemplaza a esa; si no lo dice, a la más reciente del mismo establecimiento). Con varias declaraciones del mismo período, una por establecimiento, todas cuentan y se suman. La celda lo indica: «Corrección», «N establ.».",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: ["Una declaración con la autorretención en 0 cuenta como presentada."],
+            },
+            {
+              nombre: "Detalle del período",
+              queHace:
+                "Un clic en la celda abre el período: sus declaraciones (cuál cuenta, cuál reemplazó una corrección y cuáles están por confirmar, con «Revisar» o «Ver»), el vencimiento del Excel de vencimientos y la causal, si la hay. Desde un período que falta se puede «Agregar documentos» del municipio.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Fuera de los períodos esperados",
+              queHace:
+                "Las declaraciones que no caen en un período esperado se listan aparte con el motivo y no cuentan: sin período, posterior a la fecha de corte, de otra periodicidad que la del municipio en el cargue (una mensual en un municipio bimestral), de un mes que no cierra un período del municipio o de un municipio que no está en el cargue.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Municipios retirados",
+              queHace: "Se listan aparte, con el motivo, quién los retiró y cuándo; no entran en los totales. «Volver a incluir» los trae de nuevo.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+          ],
+        },
+        {
+          titulo: "Resolver",
+          acciones: [
+            {
+              nombre: "Registrar la causal",
+              queHace:
+                "En el detalle de un período sin declaración confirmada: escribe por qué el cliente no declaró ese período. El período queda «Sin declaración» y cuenta como resuelto.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "Solo en un período esperado de un municipio activo del cargue que no tenga una declaración confirmada.",
+                "La causal es del cliente y del año: la ven también los otros cargues del año (precierre y cierre).",
+                "Si después llega una declaración por confirmar de ese período, queda «Por confirmar»; confirmada, «Completo», y la causal se puede quitar.",
+                "Queda en la bitácora.",
+              ],
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "registrarPeriodoSinDeclaracionIca" },
+            },
+            {
+              nombre: "Quitar la causal",
+              queHace: "En el detalle del período: la causal se borra y el período vuelve a lo que digan sus declaraciones (o a «Falta»).",
+              regla: REGLAS.cargarImpuestos,
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "quitarPeriodoSinDeclaracionIca" },
+            },
+            {
+              nombre: "Retirar del cargue",
+              queHace: "Bajo el nombre del municipio: pide el motivo y el municipio deja de esperarse en este cargue, como «Retirar» en la pestaña «Municipios».",
+              regla: REGLAS.cargarImpuestos,
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "retirarMunicipioCargueIca" },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "valores",
+      titulo: "Valores",
+      proposito:
+        "Por municipio activo y período esperado, los campos de las declaraciones confirmadas que cuentan, con el acumulado de cada municipio y el total del cargue.",
+      etapas: [
+        {
+          titulo: "Consultar",
+          acciones: [
+            {
+              nombre: "Valores por período",
+              queHace:
+                "Los campos de dinero 1 a 8 y la ReteICA a terceros, como se guardaron al confirmar; el vencimiento (9, del Excel de vencimientos, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
+                "Las declaraciones por confirmar no suman hasta que se confirman.",
+              ],
+            },
+            {
+              nombre: "Días",
+              queHace:
+                "La fecha de presentación menos el vencimiento del Excel de vencimientos: «3 días tarde» si se presentó después, «2 días antes» si antes, «El mismo día». Sin las dos fechas, vacío.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Acumulado y total",
+              queHace: "Debajo de cada municipio, la suma de sus períodos; al final, el total del cargue (los municipios retirados no entran).",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  estados: [
+    { etiqueta: "Pendiente · Con documentos", significado: "Si el municipio tiene o no declaraciones del año cargadas." },
+    { etiqueta: "Retirado", significado: "El municipio no se espera en este cargue: no entra en la completitud ni en los valores. Sus declaraciones se conservan." },
+    { etiqueta: "Por confirmar", significado: "La IA la leyó y la controló; falta revisarla y confirmarla. Un período que solo tiene declaraciones por confirmar se ve en ámbar." },
+    { etiqueta: "Confirmada", significado: "Se revisó y se confirmó: sus valores quedaron guardados y su homologación aprendida." },
+    { etiqueta: "Completo", significado: "El período tiene al menos una declaración confirmada (verde)." },
+    { etiqueta: "Sin declaración", significado: "El período no tiene declaración y se registró la causal: cuenta como resuelto (verde)." },
+    { etiqueta: "Falta", significado: "El período no tiene declaración ni causal (magenta): se carga el documento o se registra la causal." },
+  ],
+  preguntas: [
+    {
+      pregunta: "¿Por qué me rechazó un archivo «ya cargado»?",
+      respuesta: "Porque ese mismo archivo ya está cargado para el cliente y no está descartado. El aviso dice en qué municipio y período; si estaba mal, descártalo allí y vuelve a cargarlo.",
+    },
+    {
+      pregunta: "¿Qué pasa con las declaraciones si elimino el cargue?",
+      respuesta: "Se conservan: son del cliente y del año, y las comparten los cargues del año (precierre y cierre).",
+    },
+    {
+      pregunta: "¿Por qué un período aparece en «Falta» si cargué su declaración?",
+      respuesta:
+        "Porque la declaración no cae en ese período: mira «Fuera de los períodos esperados» en la pestaña «Completitud». Puede no tener período, ser de otra periodicidad que la del municipio en el cargue o ser de un mes que no cierra un período. Corrígela en «Revisar» o ajusta la periodicidad del municipio.",
+    },
+    {
+      pregunta: "¿Qué pasa con las declaraciones si retiro un municipio del cargue?",
+      respuesta: "Se conservan, igual que sus causales y la configuración del cliente. El municipio solo deja de esperarse en este cargue; se puede volver a incluir.",
+    },
+    {
+      pregunta: "¿Por qué «Confirmar las listas» dejó algunas por confirmar?",
+      respuesta: "Porque tienen algo pendiente: un control que impide confirmar, un rótulo homologado a otro campo o una confirmada del mismo período. El resumen dice el motivo de cada una; ábrela en «Revisar».",
+    },
+  ],
+  relacionadas: [
+    { label: "Municipios ICA", href: "/config/municipios-ica", permiso: "impuestos:ver" },
+    { label: "Homologación de campos ICA", href: "/config/homologacion-ica", permiso: "impuestos:ver" },
+  ],
+};
+
+// ---------------------------------------------------------------------------------------------
+// «Revisar» una declaración (/impuestos/autoreteica/[id]/declaraciones/[declaracionId])
+// ---------------------------------------------------------------------------------------------
+
+export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
+  id: "impuestos.autoreteica_revisar",
+  titulo: "Revisar declaración de ICA",
+  proposito:
+    "Una declaración de ICA junto a su original: la cabecera, los 14 campos y todos los renglones leídos. Se clasifica cada renglón, se corrige lo leído, se resuelve lo que falta y se confirma. Los controles se recalculan con cada cambio.",
+  antesDeEmpezar: [
+    "El recuadro de arriba separa lo que «Impide confirmar» de los «Avisos», que no lo impiden. Cada punto que impide confirmar trae un enlace «Ir a …» a la sección donde se resuelve: la cabecera, los 14 campos, los campos leídos o la sanción.",
+    "Los colores dicen qué hacer: magenta, corregir un dato (municipio, año, período o un valor que no es un importe); ámbar, elegir aquí mismo (clasificar un renglón, marcar «No viene», el tipo de la sanción); azul claro, solo informa.",
+    "Lo que cambias no se guarda hasta «Guardar sin confirmar» o «Confirmar». Mientras tanto se ve «Cambios sin guardar».",
+    "Una declaración confirmada o descartada se abre sin cambios.",
+  ],
+  etapas: [
+    {
+      titulo: "Comparar con el original",
+      acciones: [
+        {
+          nombre: "Original",
+          queHace:
+            "Una imagen se ve a un lado de la revisión («Ampliar» la agranda). Un PDF se abre con «Abrir a un lado» en una ventana aparte, para tenerla junto a esta; «Descargar» baja el archivo tal como se cargó.",
+          regla: REGLAS.verRevisionImpuestos,
+          condiciones: ["Si el original no supera la verificación de integridad, no se muestra."],
+          fuente: { archivo: ORIGINAL_DECLARACION, funcion: "GET" },
+        },
+        {
+          nombre: "Cabecera",
+          queHace:
+            "Compara lo leído con el cliente y el cargue: NIT y DV, el municipio que expide frente al elegido, año, período, clase, tipo, número (campo 12), establecimiento y fechas. Lo que se cambia a mano muestra debajo lo que se leyó.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y las fechas, no.",
+            "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
+            "El vencimiento (campo 9) sale del Excel de vencimientos del cliente; la fecha de pago (campo 11) la escribe quien revisa.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+        {
+          nombre: "Pasar a otro municipio",
+          queHace:
+            "Si el documento es de otro municipio, lo pasa al correcto (primero aparecen los que coinciden con lo leído). Si ese municipio no está en el cargue ni en la configuración del cliente, se agrega a los dos. Los renglones se vuelven a proponer con la homologación del municipio nuevo.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Solo una declaración por confirmar, y a un municipio activo del catálogo.",
+            "Si el archivo trae las declaraciones de dos municipios, toma la del municipio nuevo.",
+            "Si ese mismo archivo ya está cargado en el municipio nuevo, no se pasa.",
+            "Lo que no se había guardado se pierde.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "pasarDeclaracionIcaAMunicipio" },
+        },
+      ],
+    },
+    {
+      titulo: "Clasificar y completar",
+      acciones: [
+        {
+          nombre: "Campos leídos",
+          queHace:
+            "Todos los renglones que leyó la IA, con su renglón, rótulo, columna, sección y valor, y la lista para elegir a qué campo va cada uno: los 14 campos con su número y cuatro más (ReteICA a terceros, otro valor que suma, otro que resta y «No se usa»). Un campo puede sumar varios renglones. El filtro muestra solo los que tienen valor o los que tienen valor y no tienen campo.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "La columna Origen dice de dónde salió el campo: «Homologado» (el municipio ya lo tenía), «Parecido a lo homologado» (un rótulo casi igual del municipio: es solo una propuesta), «Como en …» (otros municipios lo tienen homologado y coinciden), «Propuesto por la IA», «A mano» o «Sin identificar».",
+            "Lo que eliges a mano no lo cambia la homologación; «Volver a lo propuesto» lo deshace.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+        {
+          nombre: "Corregir un valor",
+          queHace: "En «Campos leídos», el valor de cada renglón se puede corregir; debajo queda lo que se leyó. Queda registrado como corregido a mano.",
+          regla: REGLAS.editarImpuestos,
+          condiciones: ["Un valor que no es un importe impide confirmar hasta corregirlo."],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+        {
+          nombre: "Los 14 campos",
+          queHace:
+            "Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Escribir un valor que no se leyó pide además el permiso para corregir impuestos.",
+            "El 2 y el 8 nunca se dan por ausentes sin mirarlos: se marcan uno por uno.",
+            "Lo marcado «No viene» se propone en la siguiente declaración del municipio (de cualquier cliente).",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+        {
+          nombre: "Marcar los que faltan como «No viene»",
+          queHace: "De una vez, marca «No viene en el formulario» todos los campos de dinero que faltan, salvo el 2 y el 8.",
+          regla: REGLAS.cargarImpuestos,
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+        {
+          nombre: "Una sola sanción",
+          queHace:
+            "Si la declaración trae un solo renglón de sanción con valor, se elige si es de extemporaneidad (3) o por corrección (4). Si el formulario trae marcado el tipo, llega elegido.",
+          regla: REGLAS.cargarImpuestos,
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+      ],
+    },
+    {
+      titulo: "Guardar y confirmar",
+      acciones: [
+        {
+          nombre: "Guardar sin confirmar",
+          queHace: "Guarda la clasificación, las correcciones, lo que no viene y la cabecera, y la declaración sigue por confirmar. Queda en la bitácora.",
+          regla: REGLAS.cargarImpuestos,
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+        {
+          nombre: "Confirmar",
+          queHace:
+            "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 2 y 8 con valor o marcados, un solo renglón en el 8, los demás campos de dinero con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe y, con una sola sanción, su tipo elegido.",
+            "Si un rótulo ya estaba homologado a otro campo en el municipio, pregunta: «Actualizar la homologación» (las próximas usan el campo nuevo) o «Solo este documento» (la homologación queda como estaba). En los dos casos la declaración se confirma con lo que se ve.",
+            "Si ya hay una confirmada del mismo municipio y período, pregunta si esta es una corrección o de otro establecimiento (y cuál). No pregunta si el tipo ya es «Corrección» o si las dos traen establecimientos distintos.",
+            "Corregir valores, el año o el período pide además el permiso para corregir impuestos, también al confirmar.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "confirmarDeclaracionIca" },
+        },
+        {
+          nombre: "Descartar",
+          queHace: "Con confirmación y un motivo opcional. La declaración deja de contar y el archivo se puede volver a cargar. El descarte queda en la bitácora.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: ["Una confirmada solo la descarta quien tiene el permiso para eliminar en impuestos; la homologación aprendida se conserva."],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "descartarDeclaracionIca" },
+        },
+      ],
+    },
+  ],
+  estados: [
+    { etiqueta: "Por confirmar · Confirmada · Descartada", significado: "El estado de la declaración. Solo una por confirmar se puede cambiar." },
+    { etiqueta: "Encontrado · Falta · No viene en el formulario", significado: "El estado de cada uno de los 14 campos. «No viene (como la anterior del municipio)» es una propuesta: se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
+  ],
+  preguntas: [
+    {
+      pregunta: "¿Por qué un rótulo llega «Parecido a lo homologado» y no «Homologado»?",
+      respuesta: "Porque no es idéntico a uno ya homologado en el municipio (por ejemplo, una letra de diferencia en un escaneado): se propone el mismo campo, pero hay que mirarlo. Al confirmar, el rótulo nuevo queda homologado también.",
+    },
+    {
+      pregunta: "¿Qué significa «Como en Neiva»?",
+      respuesta: "Que el municipio todavía no tiene ese rótulo homologado, pero otros municipios sí, y todos al mismo campo. Si no coinciden, se propone lo que dice la IA.",
+    },
+    {
+      pregunta: "¿Se puede reabrir una declaración confirmada?",
+      respuesta: "No. Si quedó mal, quien tiene el permiso para eliminar en impuestos la descarta y se vuelve a cargar el archivo.",
+    },
+  ],
+  relacionadas: [{ label: "Homologación de campos ICA", href: "/config/homologacion-ica", permiso: "impuestos:ver" }],
+};
+
+// ---------------------------------------------------------------------------------------------
+// Configuración › Homologación de campos ICA (/config/homologacion-ica)
+// ---------------------------------------------------------------------------------------------
+
+const ACCIONES_HOMOLOGACION = "src/app/actions/autoreteica-homologacion.ts";
+
+export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
+  id: "parametros.homologacion_ica",
+  titulo: "Homologación de campos ICA",
+  proposito:
+    "Qué rótulo de cada municipio va a qué campo de AutoReteICA. Se aprende al confirmar las declaraciones y sirve para todos los clientes que declaran en el municipio: la próxima lectura lo propone sola. Todos consultan; editan, agregan y eliminan quienes configuran Impuestos.",
+  antesDeEmpezar: [
+    "Cada rótulo se guarda por su llave: el rótulo sin tildes, sin el número del renglón y sin la fórmula, más la columna (en los formularios en matriz) y cuántas veces se repite en el documento. Así resiste los cambios de numeración.",
+    "Editar o eliminar una homologación no cambia las declaraciones ya confirmadas: sus valores quedaron guardados. Aplica a las que se lean o se abran por confirmar desde ese momento.",
+  ],
+  etapas: [
+    {
+      titulo: "Consultar",
+      acciones: [
+        {
+          nombre: "Buscar · Municipio · Campo",
+          queHace:
+            "Filtra por rótulo, renglón, columna o quién la actualizó, sin importar tildes ni mayúsculas, y por municipio y campo. Cada fila muestra el municipio, el rótulo como se vio, la llave, la columna, el campo, el origen («Al confirmar» o «A mano»), cuántas veces se usó y quién y cuándo la actualizó.",
+          regla: REGLAS.verImpuestos,
+        },
+      ],
+    },
+    {
+      titulo: "Editar",
+      acciones: [
+        {
+          nombre: "Agregar homologación",
+          queHace: "Pide el municipio, el rótulo como viene en el formulario, la columna si la hay, la aparición (2 si es la segunda vez que se repite el rótulo) y el campo.",
+          regla: REGLAS.configurarImpuestos,
+          condiciones: ["Un rótulo ya homologado en el mismo municipio no se repite: se edita en la lista."],
+          fuente: { archivo: ACCIONES_HOMOLOGACION, funcion: "guardarHomologacionIca" },
+        },
+        {
+          nombre: "Editar",
+          queHace: "El lápiz de la fila cambia el campo. El origen pasa a «A mano».",
+          regla: REGLAS.configurarImpuestos,
+          fuente: { archivo: ACCIONES_HOMOLOGACION, funcion: "guardarHomologacionIca" },
+        },
+        {
+          nombre: "Eliminar",
+          queHace:
+            "La papelera de la fila, con confirmación. Desde ahí ese rótulo se propone como lo digan otros municipios o la IA, y vuelve a aprenderse al confirmar la siguiente declaración del municipio.",
+          regla: REGLAS.configurarImpuestos,
+          fuente: { archivo: ACCIONES_HOMOLOGACION, funcion: "eliminarHomologacionIca" },
+        },
+      ],
+    },
+  ],
+  estados: [
+    { etiqueta: "Al confirmar · A mano", significado: "Si la homologación se aprendió al confirmar una declaración o se agregó o cambió en esta pantalla." },
+    { etiqueta: "Veces usada", significado: "Cuántas declaraciones confirmadas del municipio usaron el rótulo con ese campo." },
+  ],
+  preguntas: [
+    {
+      pregunta: "Cambié el campo de un rótulo, ¿se corrigen las declaraciones ya confirmadas?",
+      respuesta: "No: conservan los valores con que se confirmaron. Si una quedó mal, se descarta y se vuelve a cargar.",
+    },
+  ],
+  relacionadas: [
+    { label: "AutoReteICA", href: "/impuestos/autoreteica", permiso: "impuestos:ver" },
+    { label: "Municipios ICA", href: "/config/municipios-ica", permiso: "impuestos:ver" },
+  ],
+};

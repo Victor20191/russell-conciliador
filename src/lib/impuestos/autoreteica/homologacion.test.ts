@@ -1,0 +1,191 @@
+import { describe, expect, it } from "vitest";
+import { f, GIRARDOT_ABRIL, NEIVA_ENERO, VILLAVICENCIO_BIM3 } from "./__fixtures__/declaraciones-ica";
+import {
+  aplicarPrecedenciaIca,
+  etiquetaOrigenCampoIca,
+  llavesCasiIgualesIca,
+  mensajeConflictoHomologacionIca,
+  partesLlaveIca,
+  planHomologacionIca,
+  proponerCampoIca,
+  rotulosCasiIgualesIca,
+  type HomologacionIca,
+  type RenglonParaPrecedencia,
+} from "./homologacion";
+import { normalizarDeclaracionIca } from "./lectura";
+import { llaveRotuloIca, llavesRotulosIca } from "./rotulos";
+
+const NEIVA = 1;
+const VILLAVICENCIO = 2;
+const PEREIRA = 3;
+
+const h = (municipioId: number, municipio: string, llave: string, campo: HomologacionIca["campo"], usos = 1): HomologacionIca => ({ municipioId, municipio, llave, campo, usos });
+const llave = (rotulo: string, columna = "", aparicion = 1) => llaveRotuloIca({ rotulo, columna }, aparicion);
+const renglon = (l: string, campoIa: RenglonParaPrecedencia["campoIa"] = null, extra: Partial<RenglonParaPrecedencia> = {}): RenglonParaPrecedencia => ({
+  llave: l,
+  campo: campoIa,
+  origenCampo: campoIa ? "ia" : null,
+  campoIa,
+  ...extra,
+});
+
+describe("llave con aparición", () => {
+  it("separa rótulo, columna y aparición", () => {
+    expect(partesLlaveIca(llave("15. BASE GRAVABLE AUTORRETENCIÓN", "BASE"))).toEqual({ rotulo: "BASE GRAVABLE AUTORRETENCION", columna: "BASE", aparicion: 1 });
+    expect(partesLlaveIca("SIN PARTES")).toEqual({ rotulo: "SIN PARTES", columna: "", aparicion: 1 });
+  });
+
+  it("Girardot: la homologación de la primera «SANCIÓN» no se aplica a la segunda", () => {
+    const campos = normalizarDeclaracionIca(GIRARDOT_ABRIL).campos;
+    const [s11, s14] = campos.filter((c) => c.rotulo === "SANCIÓN");
+    expect(s11!.llave).toBe("SANCION||1");
+    expect(s14!.llave).toBe("SANCION||2");
+    const homologaciones = [h(9, "Girardot", "SANCION||1", "sancion_extemporaneidad")];
+    expect(proponerCampoIca(s11!.llave, null, 9, homologaciones)).toMatchObject({ campo: "sancion_extemporaneidad", origenCampo: "homologado" });
+    expect(proponerCampoIca(s14!.llave, null, 9, homologaciones)).toMatchObject({ campo: null, origenCampo: null });
+  });
+
+  it("la matriz de Bucaramanga: la misma fila en tres columnas da tres llaves", () => {
+    const llaves = llavesRotulosIca([
+      { rotulo: "TOTAL AUTORRETENCIÓN", columna: "IND Y CIO" },
+      { rotulo: "TOTAL AUTORRETENCIÓN", columna: "AVISOS Y TABL" },
+      { rotulo: "TOTAL AUTORRETENCIÓN", columna: "S. BOMB" },
+    ]);
+    expect(new Set(llaves).size).toBe(3);
+    expect(llaves[2]).toBe("TOTAL AUTORRETENCION|S BOMB|1");
+  });
+});
+
+describe("precedencia (PROMPT §6.3)", () => {
+  const TOTAL_SALDO = llave("19 TOTAL SALDO A CARGO");
+  const homologaciones = [h(NEIVA, "Neiva", TOTAL_SALDO, "total_a_pagar", 3)];
+
+  it("1. la homologación del mismo municipio se aplica: «Homologado»", () => {
+    const p = proponerCampoIca(TOTAL_SALDO, "no_se_usa", NEIVA, homologaciones);
+    expect(p).toEqual({ campo: "total_a_pagar", origenCampo: "homologado", comoEn: [] });
+    expect(etiquetaOrigenCampoIca(p.origenCampo)).toBe("Homologado");
+  });
+
+  it("2. la de otros municipios, si todas coinciden, se propone: «Como en Neiva»", () => {
+    const p = proponerCampoIca(TOTAL_SALDO, "no_se_usa", VILLAVICENCIO, homologaciones);
+    expect(p).toEqual({ campo: "total_a_pagar", origenCampo: "otro_municipio", comoEn: ["Neiva"] });
+    expect(etiquetaOrigenCampoIca(p.origenCampo, p.comoEn)).toBe("Como en Neiva");
+    const varias = [...homologaciones, h(PEREIRA, "Pereira", TOTAL_SALDO, "total_a_pagar", 7)];
+    const q = proponerCampoIca(TOTAL_SALDO, null, VILLAVICENCIO, varias);
+    expect(q.comoEn).toEqual(["Pereira", "Neiva"]);
+    expect(etiquetaOrigenCampoIca(q.origenCampo, q.comoEn)).toBe("Como en Pereira y 1 más");
+  });
+
+  it("si los otros municipios no coinciden, manda la IA", () => {
+    const distintas = [...homologaciones, h(PEREIRA, "Pereira", TOTAL_SALDO, "no_se_usa")];
+    expect(proponerCampoIca(TOTAL_SALDO, "no_se_usa", VILLAVICENCIO, distintas)).toEqual({ campo: "no_se_usa", origenCampo: "ia", comoEn: [] });
+  });
+
+  it("3. la propuesta de la IA; 4. nada: «Sin identificar»", () => {
+    expect(proponerCampoIca(llave("AUTORRETENCIÓN ICA"), "autorretencion_ica", VILLAVICENCIO, homologaciones).origenCampo).toBe("ia");
+    expect(etiquetaOrigenCampoIca("ia")).toBe("Propuesto por la IA");
+    const nada = proponerCampoIca(llave("MAS SANCIONES"), null, VILLAVICENCIO, homologaciones);
+    expect(nada).toEqual({ campo: null, origenCampo: null, comoEn: [] });
+    expect(etiquetaOrigenCampoIca(nada.origenCampo)).toBe("Sin identificar");
+  });
+
+  it("la homologación del municipio gana a la de otros municipios", () => {
+    const ambas = [h(VILLAVICENCIO, "Villavicencio", TOTAL_SALDO, "no_se_usa"), ...homologaciones];
+    expect(proponerCampoIca(TOTAL_SALDO, null, VILLAVICENCIO, ambas)).toMatchObject({ campo: "no_se_usa", origenCampo: "homologado" });
+  });
+
+  it("lo que clasificó el usuario y lo que escribió no se pisa", () => {
+    const filas = [
+      renglon(TOTAL_SALDO, "no_se_usa", { campo: "otro_suma", origenCampo: "usuario" }),
+      renglon("DIGITADO|base|1", null, { campo: "base", origenCampo: "usuario", digitado: true }),
+      renglon(TOTAL_SALDO, "no_se_usa"),
+    ];
+    const r = aplicarPrecedenciaIca(filas, NEIVA, homologaciones);
+    expect(r.map((x) => [x.campo, x.origenCampo])).toEqual([
+      ["otro_suma", "usuario"],
+      ["base", "usuario"],
+      ["total_a_pagar", "homologado"],
+    ]);
+  });
+
+  it("Villavicencio: con la homologación de Neiva, todos sus renglones llegan «como en Neiva»", () => {
+    const neiva = normalizarDeclaracionIca(NEIVA_ENERO).campos;
+    const homologadas = neiva.map((c) => h(NEIVA, "Neiva", c.llave, c.renglon === "19" ? "total_a_pagar" : c.renglon === "22" ? "no_se_usa" : c.campo!));
+    const villavicencio = normalizarDeclaracionIca(VILLAVICENCIO_BIM3).campos.map((c) => ({ ...c, campoIa: c.campo }));
+    const r = aplicarPrecedenciaIca(villavicencio, VILLAVICENCIO, homologadas);
+    const total = r.find((c) => c.renglon === "20")!;
+    expect(total).toMatchObject({ campo: "total_a_pagar", origenCampo: "otro_municipio", comoEn: ["Neiva"] });
+    expect(r.find((c) => c.renglon === "23")).toMatchObject({ campo: "no_se_usa", origenCampo: "otro_municipio" });
+    expect(r.every((c) => c.origenCampo === "otro_municipio")).toBe(true);
+  });
+});
+
+describe("casi exacta: se propone, no se aplica", () => {
+  it("un rótulo escaneado con una letra de más o cambiada es casi igual", () => {
+    expect(rotulosCasiIgualesIca("TOTAL SALDO A CARGO", "TOTAL SALDO A CARG0")).toBe(false); // cambia una cifra
+    expect(rotulosCasiIgualesIca("TOTAL SALDO A CARGO", "TOTAL SAIDO A CARGO")).toBe(true);
+    expect(rotulosCasiIgualesIca("TOTAL SALDO A CARGO", "TOTALSALDO A CARGO")).toBe(true);
+    expect(rotulosCasiIgualesIca("AUTORRETENCION ICA", "AUTORETENCION ICA")).toBe(true);
+  });
+
+  it("los rótulos cortos tienen que ser iguales; dos letras en uno de 19 ya no son casi iguales", () => {
+    expect(rotulosCasiIgualesIca("SANCION", "SANCIOM")).toBe(false);
+    expect(rotulosCasiIgualesIca("TOTAL SALDO A CARGO", "TOTAL SAIDO A CARCO")).toBe(false);
+    expect(rotulosCasiIgualesIca("BASE GRAVABLE 2", "BASE GRAVABLE 3")).toBe(false);
+  });
+
+  it("la columna y la aparición tienen que ser las mismas; los renglones sin rótulo no se comparan", () => {
+    expect(llavesCasiIgualesIca(llave("TOTAL SALDO A CARGO"), llave("TOTAL SAIDO A CARGO"))).toBe(true);
+    expect(llavesCasiIgualesIca(llave("TOTAL SALDO A CARGO", "BASE"), llave("TOTAL SAIDO A CARGO"))).toBe(false);
+    expect(llavesCasiIgualesIca(llave("TOTAL SALDO A CARGO", "", 2), llave("TOTAL SAIDO A CARGO"))).toBe(false);
+    expect(llavesCasiIgualesIca("RENGLON 18||1", "RENGLON 19||1")).toBe(false);
+  });
+
+  it("en el mismo municipio se propone «Parecido a lo homologado»; en otros municipios no cuenta", () => {
+    const homologadas = [h(NEIVA, "Neiva", llave("TOTAL SALDO A CARGO"), "total_a_pagar")];
+    const escaneada = llave("TOTAL SAIDO A CARGO");
+    const p = proponerCampoIca(escaneada, "no_se_usa", NEIVA, homologadas);
+    expect(p).toEqual({ campo: "total_a_pagar", origenCampo: "parecido", comoEn: [] });
+    expect(etiquetaOrigenCampoIca(p.origenCampo)).toBe("Parecido a lo homologado");
+    expect(proponerCampoIca(escaneada, "no_se_usa", VILLAVICENCIO, homologadas)).toMatchObject({ origenCampo: "ia" });
+  });
+
+  it("si dos homologaciones casi iguales no coinciden en el campo, no propone ninguna", () => {
+    const homologadas = [h(NEIVA, "Neiva", llave("TOTAL SALDO A CARGO"), "total_a_pagar"), h(NEIVA, "Neiva", llave("TOTAL SALDO A CARGA"), "no_se_usa")];
+    expect(proponerCampoIca(llave("TOTAL SALDO A CARGE"), null, NEIVA, homologadas).origenCampo).toBeNull();
+  });
+});
+
+describe("al confirmar: plan de la homologación y conflictos", () => {
+  const r = (renglonN: string, rotulo: string, campo: RenglonParaPrecedencia["campo"], columna: string | null = null) => {
+    const c = f(renglonN, rotulo, "0");
+    return { llave: llaveRotuloIca({ rotulo: c.rotulo, columna }, 1), rotulo: c.rotulo, columna, renglon: renglonN, campo };
+  };
+
+  it("crea las que faltan, suma uso a las iguales y separa los conflictos", () => {
+    const filas = [
+      r("17", "AUTORRETENCIÓN ICA", "autorretencion_ica"),
+      r("19", "TOTAL SALDO A CARGO", "total_a_pagar"),
+      r("22", "TOTAL A PAGAR", "total_a_pagar"),
+      r("20", "SALDO A FAVOR", null),
+      { ...r("", "Valor escrito", "base"), digitado: true },
+    ];
+    const existentes = [
+      { id: 10, llave: filas[1]!.llave, campo: "total_a_pagar" },
+      { id: 11, llave: filas[2]!.llave, campo: "no_se_usa" },
+    ];
+    const plan = planHomologacionIca(filas, existentes);
+    expect(plan.nuevas.map((x) => x.renglon)).toEqual(["17"]);
+    expect(plan.iguales.map((x) => x.id)).toEqual([10]);
+    expect(plan.conflictos).toHaveLength(1);
+    expect(plan.conflictos[0]).toMatchObject({ id: 11, campoHomologado: "no_se_usa", campoDocumento: "total_a_pagar" });
+    expect(mensajeConflictoHomologacionIca(plan.conflictos[0]!)).toBe("El renglón 22 «TOTAL A PAGAR» está homologado a «No se usa» y aquí va a «8 · Saldo a pagar. Total a pagar».");
+  });
+
+  it("la sanción en el 3 o en el 4 no es conflicto: el tipo se elige en cada documento", () => {
+    const fila = r("18", "MAS SANCIONES", "sancion_correccion");
+    const plan = planHomologacionIca([fila], [{ id: 5, llave: fila.llave, campo: "sancion_extemporaneidad" }]);
+    expect(plan.conflictos).toEqual([]);
+    expect(plan.iguales.map((x) => x.id)).toEqual([5]);
+  });
+});

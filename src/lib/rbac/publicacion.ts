@@ -17,7 +17,9 @@ import {
 // v6: `conexiones` pasa a ser publicable (el Superadministrador puede dejarlo
 // «En desarrollo» para ocultárselo a los Administradores).
 // v7: `dashboard` (Inicio) pasa a ser publicable (20/Oct/2026).
-export const PUBLICACION_MODULOS_CACHE_TAG = "publicacion-modulos-v8";
+// v8: el módulo `impuestos` reemplaza al prototipo `dian` (31/Oct/2026).
+// v9: agregar el módulo `impuestos_municipales` (AutoReteICA, 10/Dic/2026).
+export const PUBLICACION_MODULOS_CACHE_TAG = "publicacion-modulos-v9";
 
 async function leerPublicacionBD(): Promise<PlatformModuleState[]> {
   const filas = await prisma.platformModule.findMany({
