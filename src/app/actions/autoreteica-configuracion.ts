@@ -38,7 +38,7 @@ import {
   nombreCompletoMunicipio,
   problemaCodigoDane,
 } from "@/lib/impuestos/autoreteica/municipios";
-import type { GuardarMunicipioIcaState } from "@/lib/impuestos/autoreteica/pantalla";
+import { ETIQUETA_CLASE_ICA, type GuardarMunicipioIcaState } from "@/lib/impuestos/autoreteica/pantalla";
 import { catalogoParaComparar, municipiosDelClienteIca, vencimientosGuardadosIca } from "@/lib/impuestos/autoreteica/configuracion-servidor";
 import {
   firmaCargaMunicipiosCliente,
@@ -83,10 +83,12 @@ export async function guardarMunicipioIca(_prev: GuardarMunicipioIcaState, formD
     nombre: formData.get("nombre"),
     departamento: formData.get("departamento"),
     codigoDane: formData.get("codigoDane") ?? "",
+    clase: formData.get("clase") ?? "",
     confirmaParecidos: formData.get("confirmaParecidos") ?? "",
   });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   const { id } = parsed.data;
+  const clase = parsed.data.clase || null;
   const nombre = limpiarNombreMunicipio(parsed.data.nombre);
   const departamento = departamentoCanonico(parsed.data.departamento);
   if (!departamento) return { ok: false, message: "Elige un departamento de la lista." };
@@ -110,28 +112,35 @@ export async function guardarMunicipioIca(_prev: GuardarMunicipioIcaState, formD
     const user = await getCurrentUser();
     const entidad = `Municipios ICA · ${nombreCompletoMunicipio({ nombre, departamento: departamento.nombre })}`;
     if (actual) {
-      const detalle = await prisma.municipioIca.findUnique({ where: { id: actual.id }, select: { codigoDane: true } });
+      const detalle = await prisma.municipioIca.findUnique({ where: { id: actual.id }, select: { codigoDane: true, clase: true } });
+      const textoClase = (c: string | null | undefined) => (c ? (ETIQUETA_CLASE_ICA[c] ?? c) : "sin definir");
       const cambios = [
         actual.nombre !== nombre ? `nombre ${actual.nombre} → ${nombre}` : null,
         actual.departamento !== departamento.nombre ? `departamento ${actual.departamento} → ${departamento.nombre}` : null,
         (detalle?.codigoDane ?? null) !== codigoDane ? `código DANE ${detalle?.codigoDane ?? "sin código"} → ${codigoDane ?? "sin código"}` : null,
+        (detalle?.clase ?? null) !== clase ? `clase ${textoClase(detalle?.clase)} → ${textoClase(clase)}` : null,
       ].filter((c): c is string => c != null);
       if (cambios.length === 0) return { ok: true, message: "Sin cambios." };
-      await prisma.municipioIca.update({ where: { id: actual.id }, data: { nombre, departamento: departamento.nombre, codigoDane, llave } });
+      await prisma.municipioIca.update({ where: { id: actual.id }, data: { nombre, departamento: departamento.nombre, codigoDane, clase, llave } });
       await logAudit({ user: user?.name ?? "Sistema", action: "EDITÓ MUNICIPIO ICA", entity: entidad, detail: cambios.join("; ") });
       revalidatePath(RUTA);
       return { ok: true, message: "Municipio actualizado." };
     }
 
     await prisma.municipioIca.create({
-      data: { nombre, departamento: departamento.nombre, codigoDane, llave, creadoPor: user?.name ?? null, creadoPorId: user?.id ?? null },
+      data: { nombre, departamento: departamento.nombre, codigoDane, clase, llave, creadoPor: user?.name ?? null, creadoPorId: user?.id ?? null },
     });
     const homonimos = parecidos.filter((p) => p.tipo === "homonimo").length;
     await logAudit({
       user: user?.name ?? "Sistema",
       action: "CREÓ MUNICIPIO ICA",
       entity: entidad,
-      detail: [codigoDane ? `Código DANE ${codigoDane}` : "Sin código DANE", homonimos ? `${homonimos} homónimo(s) en otros departamentos` : null, parsed.data.confirmaParecidos === "1" ? "Confirmó que no es un municipio parecido del catálogo" : null]
+      detail: [
+        codigoDane ? `Código DANE ${codigoDane}` : "Sin código DANE",
+        `Clase: ${clase ? ETIQUETA_CLASE_ICA[clase] : "sin definir"}`,
+        homonimos ? `${homonimos} homónimo(s) en otros departamentos` : null,
+        parsed.data.confirmaParecidos === "1" ? "Confirmó que no es un municipio parecido del catálogo" : null,
+      ]
         .filter(Boolean)
         .join(" · "),
     });

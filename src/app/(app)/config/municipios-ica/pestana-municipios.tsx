@@ -11,7 +11,7 @@ import { PageSizeSelect, PaginationFooter, usePagination } from "@/components/pa
 import { cambiarEstadoMunicipioIca, eliminarMunicipioIca, guardarMunicipioIca } from "@/app/actions/autoreteica-configuracion";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { DEPARTAMENTOS, mensajeParecido, municipiosParecidos, nombreCompletoMunicipio, problemaCodigoDane } from "@/lib/impuestos/autoreteica/municipios";
-import type { FilaCatalogoMunicipioIca, GuardarMunicipioIcaState } from "@/lib/impuestos/autoreteica/pantalla";
+import { ETIQUETA_CLASE_ICA, OPCIONES_CLASE_MUNICIPIO_ICA, type FilaCatalogoMunicipioIca, type GuardarMunicipioIcaState } from "@/lib/impuestos/autoreteica/pantalla";
 import {
   CLASE_BOTON,
   CLASE_BOTON_FILA,
@@ -117,11 +117,12 @@ export default function PestanaMunicipios({ catalogo, puedeConfigurar }: { catal
         <PageSizeSelect value={pg.pageSize} onChange={pg.setPageSize} />
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] text-[12.5px]">
+        <table className="w-full min-w-[1020px] text-[12.5px]">
           <thead>
             <tr className="border-b border-ink-100 text-left text-[11px] uppercase tracking-wider text-ink-500">
               <th className="px-4 py-2 font-semibold">Municipio</th>
               <th className="px-4 py-2 font-semibold">Departamento</th>
+              <th className="px-4 py-2 font-semibold">Clase</th>
               <th className="px-4 py-2 font-semibold">Código DANE</th>
               <th className="px-4 py-2 text-right font-semibold">Clientes</th>
               <th className="px-4 py-2 text-right font-semibold">Vencimientos</th>
@@ -133,7 +134,7 @@ export default function PestanaMunicipios({ catalogo, puedeConfigurar }: { catal
           <tbody>
             {pg.pageItems.length === 0 && (
               <tr>
-                <td colSpan={puedeConfigurar ? 8 : 7} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
+                <td colSpan={puedeConfigurar ? 9 : 8} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
                   {catalogo.length === 0 ? "El catálogo está vacío. Agrega los municipios a mano o con la carga masiva de la pestaña Por cliente." : "Ningún municipio coincide con la búsqueda."}
                 </td>
               </tr>
@@ -144,6 +145,9 @@ export default function PestanaMunicipios({ catalogo, puedeConfigurar }: { catal
                 <tr key={m.id} className="border-b border-ink-50 last:border-0 hover:bg-ink-50">
                   <td className="px-4 py-2.5 font-medium text-ink-800">{m.nombre}</td>
                   <td className="px-4 py-2.5 text-ink-700">{m.departamento}</td>
+                  <td className="px-4 py-2.5 text-ink-700">
+                    {m.clase ? (ETIQUETA_CLASE_ICA[m.clase] ?? m.clase) : <span className="text-ink-400" title="Se pide al agregar los documentos del municipio en un cargue">Sin definir</span>}
+                  </td>
                   <td className="px-4 py-2.5 tabular-nums text-ink-600">{m.codigoDane ?? <span className="text-ink-400">—</span>}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{m.clientes}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{m.vencimientos}</td>
@@ -157,7 +161,7 @@ export default function PestanaMunicipios({ catalogo, puedeConfigurar }: { catal
                         <button
                           type="button"
                           onClick={() => setEditando(m)}
-                          title="Editar nombre, departamento o código DANE"
+                          title="Editar nombre, departamento, clase o código DANE"
                           aria-label={`Editar ${nombreCompletoMunicipio(m)}`}
                           className={`${CLASE_BOTON_FILA} border-ink-200 bg-white text-ink-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800`}
                         >
@@ -230,6 +234,7 @@ function MunicipioModal({ municipio, catalogo, onClose }: { municipio: FilaCatal
   const [nombre, setNombre] = useState(municipio?.nombre ?? "");
   const [departamento, setDepartamento] = useState(municipio?.departamento ?? "");
   const [codigoDane, setCodigoDane] = useState(municipio?.codigoDane ?? "");
+  const [clase, setClase] = useState(municipio?.clase ?? "");
 
   const parecidos = useMemo(
     () => (nombre.trim() && departamento ? municipiosParecidos({ nombre, departamento }, catalogo, municipio?.id) : []),
@@ -296,9 +301,24 @@ function MunicipioModal({ municipio, catalogo, onClose }: { municipio: FilaCatal
               className={`${CLASE_CAMPO} tabular-nums`}
             />
           </label>
+          <label className="flex flex-col gap-1.5">
+            <span className={CLASE_ETIQUETA}>Clase</span>
+            <select name="clase" value={clase} onChange={(e) => setClase(e.target.value)} className={CLASE_CAMPO}>
+              <option value="">Sin definir</option>
+              {OPCIONES_CLASE_MUNICIPIO_ICA.map((c) => (
+                <option key={c.valor} value={c.valor}>
+                  {c.etiqueta}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <p className="text-[11.5px] leading-relaxed text-ink-500">
           Escribe el nombre con sus tildes, como debe verse. Dos municipios no pueden tener el mismo nombre y departamento: las tildes, las mayúsculas y la puntuación no cuentan.
+        </p>
+        <p className="text-[11.5px] leading-relaxed text-ink-500">
+          La clase dice si las declaraciones del municipio son solo de autorretención o de retención y autorretención. Es la misma para todos los clientes. Si queda sin definir, se pide al agregar
+          los documentos del municipio en un cargue.
         </p>
         {problemaDane && <Alerta nivel="bloquea" rotulo="Corrige el código">{problemaDane}</Alerta>}
         {repetido && (

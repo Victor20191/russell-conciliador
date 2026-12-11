@@ -17,6 +17,8 @@ export type FilaCatalogoMunicipioIca = {
   nombre: string;
   departamento: string;
   codigoDane: string | null;
+  /** auto | rete_auto; null = sin definir. */
+  clase: string | null;
   llave: string;
   activo: boolean;
   creadoPor: string | null;
@@ -183,7 +185,14 @@ export type CargueIcaVista = {
 };
 
 /** Un municipio del catálogo para la lista de «Agregar documentos». */
-export type MunicipioOpcionIca = { id: number; nombre: string; departamento: string; activo: boolean };
+export type MunicipioOpcionIca = {
+  id: number;
+  nombre: string;
+  departamento: string;
+  activo: boolean;
+  /** auto | rete_auto; null = sin definir en Municipios ICA. */
+  clase: string | null;
+};
 
 /** Respuesta de crear un cargue: el id del creado o del que ya existía. */
 export type ResultadoCargueIca = { ok?: boolean; message?: string; id?: number };
@@ -205,6 +214,12 @@ export const ETIQUETA_CLASE_ICA: Record<string, string> = {
   rete_auto: "Retención y autorretención",
   ica: "Declaración de ICA",
 };
+
+/** Las clases que se eligen para un municipio (`CLASES_MUNICIPIO_ICA` de la lectura), para las listas de la pantalla. */
+export const OPCIONES_CLASE_MUNICIPIO_ICA: readonly { valor: "auto" | "rete_auto"; etiqueta: string }[] = [
+  { valor: "auto", etiqueta: "Solo autorretención" },
+  { valor: "rete_auto", etiqueta: "Retención y autorretención" },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Fase 3: «Revisar» (/impuestos/autoreteica/[id]/declaraciones/[declaracionId])

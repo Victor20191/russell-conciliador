@@ -39,6 +39,7 @@ import type {
   ResultadoConfirmacionBloqueIca,
   ResultadoMunicipioDocumentosIca,
 } from "@/lib/impuestos/autoreteica/pantalla";
+import { ETIQUETA_CLASE_ICA, OPCIONES_CLASE_MUNICIPIO_ICA } from "@/lib/impuestos/autoreteica/pantalla";
 import type { TabCargueIca } from "./tabs";
 import { PestanaCompletitud, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar } from "./completitud-client";
 import { BarraFiltrosIca, SinCoincidencias, ThOrden, useListaIca } from "./filtros-lista";
@@ -651,6 +652,9 @@ function AgregarDocumentosModal({
   // Un municipio que no está en el catálogo: su nombre y su departamento.
   const [nuevo, setNuevo] = useState<{ nombre: string; departamento: string } | null>(null);
   const [periodicidad, setPeriodicidad] = useState(periodicidadDe(apertura.municipioId));
+  // La clase es del municipio (Municipios ICA): llega la guardada y se confirma o se elige aquí.
+  const claseDe = (id: number | null) => (id == null ? "" : (municipiosCatalogo.find((m) => m.id === id)?.clase ?? ""));
+  const [clase, setClase] = useState(claseDe(apertura.municipioId));
   const [archivos, setArchivos] = useState<File[]>([]);
   const [preparando, setPreparando] = useState(false);
   const [parecidos, setParecidos] = useState<NonNullable<ResultadoMunicipioDocumentosIca["parecidos"]>>([]);
@@ -682,7 +686,8 @@ function AgregarDocumentosModal({
   const elegido = municipiosCatalogo.find((m) => String(m.id) === municipioId) ?? null;
   const listoMunicipio = nuevo ? nuevo.nombre.trim().length >= 2 && nuevo.departamento !== "" : elegido != null;
   const ocupado = preparando || trabajando;
-  const puedeLeer = listoMunicipio && periodicidad !== "" && archivos.length > 0 && !ocupado && (parecidos.length === 0 || confirmaParecidos);
+  const puedeLeer = listoMunicipio && periodicidad !== "" && clase !== "" && archivos.length > 0 && !ocupado && (parecidos.length === 0 || confirmaParecidos);
+  const claseGuardada = elegido?.clase ?? "";
   const resumen = !trabajando && cola.length > 0 ? resumenCola(cola) : null;
   // Terminada la lectura, el botón se va hasta que se elijan más archivos: no queda nada por hacer aquí
   // y la ventana se cierra con la X.
@@ -695,6 +700,7 @@ function AgregarDocumentosModal({
     setConfirmaParecidos(false);
     municipioParaLeer.current = null;
     setPeriodicidad(periodicidadDe(valor ? Number(valor) : null));
+    setClase(claseDe(valor ? Number(valor) : null));
   };
 
   async function leerDocumentos() {
@@ -709,6 +715,7 @@ function AgregarDocumentosModal({
     datos.set("departamentoNuevo", nuevo?.departamento ?? "");
     datos.set("confirmaParecidos", confirmaParecidos ? "1" : "");
     datos.set("periodicidad", periodicidad);
+    datos.set("clase", clase);
     let r: ResultadoMunicipioDocumentosIca;
     try {
       r = await prepararMunicipioCargueIca({}, datos);
@@ -795,6 +802,7 @@ function AgregarDocumentosModal({
                   setMunicipioId("");
                   setNuevo({ nombre: texto, departamento: "" });
                   setPeriodicidad("");
+                  setClase("");
                   setParecidos([]);
                   setConfirmaParecidos(false);
                   municipioParaLeer.current = null;
@@ -814,18 +822,34 @@ function AgregarDocumentosModal({
             </label>
           </Alerta>
         )}
-        <label className="flex w-64 flex-col gap-1">
-          <span className="font-semibold text-ink-700">Periodicidad</span>
-          <select value={periodicidad} onChange={(e) => setPeriodicidad(e.target.value)} disabled={ocupado} className={CLASE_CAMPO}>
-            <option value="">Elige la periodicidad</option>
-            {PERIODICIDADES_ICA.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <span className="text-[11.5px] text-ink-500">
-            {elegido && periodicidadDe(elegido.id) && periodicidad && periodicidad !== periodicidadDe(elegido.id)
-              ? `Cambia de ${periodicidadDe(elegido.id)} a ${periodicidad} en el cargue y en la configuración del cliente.`
-              : "Llega la del municipio en el cargue o en la configuración del cliente; si la cambias, se actualiza en los dos."}
-          </span>
-        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-ink-700">Periodicidad</span>
+            <select value={periodicidad} onChange={(e) => setPeriodicidad(e.target.value)} disabled={ocupado} className={CLASE_CAMPO}>
+              <option value="">Elige la periodicidad</option>
+              {PERIODICIDADES_ICA.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <span className="text-[11.5px] text-ink-500">
+              {elegido && periodicidadDe(elegido.id) && periodicidad && periodicidad !== periodicidadDe(elegido.id)
+                ? `Cambia de ${periodicidadDe(elegido.id)} a ${periodicidad} en el cargue y en la configuración del cliente.`
+                : "Llega la del municipio en el cargue o en la configuración del cliente; si la cambias, se actualiza en los dos."}
+            </span>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-ink-700">Clase</span>
+            <select value={clase} onChange={(e) => setClase(e.target.value)} disabled={ocupado} aria-label="Clase del municipio" className={CLASE_CAMPO}>
+              <option value="">Elige la clase</option>
+              {OPCIONES_CLASE_MUNICIPIO_ICA.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}
+            </select>
+            <span className={`text-[11.5px] ${claseGuardada && clase && clase !== claseGuardada ? "text-warn-700" : "text-ink-500"}`}>
+              {claseGuardada && clase && clase !== claseGuardada
+                ? `Cambia de «${ETIQUETA_CLASE_ICA[claseGuardada] ?? claseGuardada}» a «${ETIQUETA_CLASE_ICA[clase] ?? clase}» en Municipios ICA, para todos los clientes.`
+                : claseGuardada
+                  ? "Llega la del municipio en Municipios ICA: confírmala. Es la misma para todos los clientes."
+                  : "Es del municipio: confirma si sus declaraciones son solo de autorretención o de retención y autorretención. Queda guardada en Municipios ICA para todos los clientes."}
+            </span>
+          </label>
+        </div>
         <label className="flex flex-col gap-1">
           <span className="font-semibold text-ink-700">Documentos</span>
           <input

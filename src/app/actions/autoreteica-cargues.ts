@@ -60,7 +60,8 @@ import { catalogoParaComparar } from "@/lib/impuestos/autoreteica/configuracion-
 import { controlesParaGuardar, cuantosImpidenConfirmar, elegirDeclaracionIca, evaluarLecturaIca } from "@/lib/impuestos/autoreteica/controles";
 import { definicionCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import { mensajeConflictoHomologacionIca, planHomologacionIca, type PlanHomologacionIca } from "@/lib/impuestos/autoreteica/homologacion";
-import { LecturaDeclaracionIcaSchema, normalizarLecturaIca } from "@/lib/impuestos/autoreteica/lectura";
+import { esClaseMunicipioIca, LecturaDeclaracionIcaSchema, normalizarLecturaIca } from "@/lib/impuestos/autoreteica/lectura";
+import { ETIQUETA_CLASE_ICA } from "@/lib/impuestos/autoreteica/pantalla";
 import {
   aplicarCambiosRevisionIca,
   aplicarRelacionIca,
@@ -255,8 +256,9 @@ export async function incluirMunicipiosCargueIca(_prev: ActionState, formData: F
 
 /**
  * Antes del primer archivo: deja el municipio en el cargue y en la configuración del cliente (origen
- * «cargue»), con la periodicidad elegida. Si el municipio es nuevo, lo crea en el catálogo: avisa los
- * parecidos y pide confirmarlos, como en Configuración › Municipios ICA.
+ * «cargue»), con la periodicidad elegida, y su clase en el catálogo (es del municipio: la misma para
+ * todos los clientes). Si el municipio es nuevo, lo crea en el catálogo: avisa los parecidos y pide
+ * confirmarlos, como en Configuración › Municipios ICA.
  */
 export async function prepararMunicipioCargueIca(_prev: ResultadoMunicipioDocumentosIca, formData: FormData): Promise<ResultadoMunicipioDocumentosIca> {
   const parsed = MunicipioDocumentosIcaSchema.safeParse({
@@ -266,20 +268,21 @@ export async function prepararMunicipioCargueIca(_prev: ResultadoMunicipioDocume
     departamentoNuevo: formData.get("departamentoNuevo") ?? "",
     confirmaParecidos: formData.get("confirmaParecidos") ?? "",
     periodicidad: formData.get("periodicidad"),
+    clase: formData.get("clase"),
   });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
-  const { periodicidad } = parsed.data;
+  const { periodicidad, clase } = parsed.data;
 
   try {
     const user = await getCurrentUser();
-    let municipio: { id: number; nombre: string; departamento: string };
+    let municipio: { id: number; nombre: string; departamento: string; clase: string | null };
     let creado = false;
 
     if (parsed.data.municipioId) {
-      const m = await prisma.municipioIca.findUnique({ where: { id: parsed.data.municipioId }, select: { id: true, nombre: true, departamento: true, activo: true } });
+      const m = await prisma.municipioIca.findUnique({ where: { id: parsed.data.municipioId }, select: { id: true, nombre: true, departamento: true, clase: true, activo: true } });
       if (!m) return { ok: false, message: "El municipio ya no existe. Recarga la página." };
       if (!m.activo) return { ok: false, message: `${nombreCompletoMunicipio(m)} está inactivo en el catálogo: pide que lo reactiven en Configuración › Municipios ICA.` };
       municipio = m;
@@ -298,24 +301,45 @@ export async function prepararMunicipioCargueIca(_prev: ResultadoMunicipioDocume
           return { ok: false, message: `${nombreCompletoMunicipio(repetido.municipio)} ya está en el catálogo, inactivo: pide que lo reactiven en Configuración › Municipios ICA.` };
         }
         // Ya existe con ese nombre y departamento: se usa ese.
-        municipio = repetido.municipio;
+        const guardado = await prisma.municipioIca.findUnique({ where: { id: repetido.municipio.id }, select: { clase: true } });
+        municipio = { ...repetido.municipio, clase: guardado?.clase ?? null };
       } else {
         if (parecidos.some((p) => p.tipo === "parecido") && parsed.data.confirmaParecidos !== "1") {
           return { ok: false, message: "Hay municipios con un nombre parecido: revísalos y, si es otro municipio, agrégalo de todos modos.", parecidos: paraMostrar };
         }
         municipio = await prisma.municipioIca.create({
-          data: { nombre, departamento: departamento.nombre, llave: llaveMunicipio(nombre, departamento.nombre), creadoPor: user?.name ?? null, creadoPorId: user?.id ?? null },
-          select: { id: true, nombre: true, departamento: true },
+          data: { nombre, departamento: departamento.nombre, clase, llave: llaveMunicipio(nombre, departamento.nombre), creadoPor: user?.name ?? null, creadoPorId: user?.id ?? null },
+          select: { id: true, nombre: true, departamento: true, clase: true },
         });
         creado = true;
         await logAudit({
           user: user?.name ?? "Sistema",
           action: "CREÓ MUNICIPIO ICA",
           entity: `Municipios ICA · ${nombreCompletoMunicipio(municipio)}`,
-          detail: [`Desde «Agregar documentos» del cargue de ${cargue.nombreCliente}`, parsed.data.confirmaParecidos === "1" ? "Confirmó que no es un municipio parecido del catálogo" : null].filter(Boolean).join(" · "),
+          detail: [
+            `Desde «Agregar documentos» del cargue de ${cargue.nombreCliente}`,
+            `Clase: ${ETIQUETA_CLASE_ICA[clase]}`,
+            parsed.data.confirmaParecidos === "1" ? "Confirmó que no es un municipio parecido del catálogo" : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           clientId: cargue.clienteId,
         });
       }
+    }
+
+    // La clase es del municipio: si se eligió otra (o no estaba definida), cambia en el catálogo, para
+    // todos los clientes, y queda en la bitácora.
+    const claseAnterior = municipio.clase;
+    if (!creado && claseAnterior !== clase) {
+      await prisma.municipioIca.update({ where: { id: municipio.id }, data: { clase } });
+      await logAudit({
+        user: user?.name ?? "Sistema",
+        action: "EDITÓ MUNICIPIO ICA",
+        entity: `Municipios ICA · ${nombreCompletoMunicipio(municipio)}`,
+        detail: `clase ${claseAnterior ? (ETIQUETA_CLASE_ICA[claseAnterior] ?? claseAnterior) : "sin definir"} → ${ETIQUETA_CLASE_ICA[clase]} · desde «Agregar documentos» del cargue de ${cargue.nombreCliente}`,
+        clientId: cargue.clienteId,
+      });
     }
 
     const [delCliente, delCargue] = await Promise.all([
@@ -349,6 +373,7 @@ export async function prepararMunicipioCargueIca(_prev: ResultadoMunicipioDocume
       await logAudit({ user: user?.name ?? "Sistema", action: "CAMBIÓ PERIODICIDAD ICA EN CARGUE AUTORETEICA", entity, detail: `${nombre}: ${delCargue.periodicidad} → ${periodicidad}`, clientId: cargue.clienteId });
     }
     revalidatePath(`${RUTA}/${cargue.id}`);
+    if (creado || claseAnterior !== clase) revalidatePath("/config/municipios-ica");
     return { ok: true, municipioId: municipio.id };
   } catch (e) {
     if (esCodigoPrisma(e, "P2002")) return { ok: false, message: "Otra persona acaba de agregar ese municipio. Vuelve a intentarlo." };
@@ -397,13 +422,16 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
   try {
     const delCargue = await prisma.cargueIcaMunicipio.findUnique({
       where: { cargueId_municipioId: { cargueId, municipioId } },
-      select: { periodicidad: true, estado: true, municipio: { select: { nombre: true, departamento: true } } },
+      select: { periodicidad: true, estado: true, municipio: { select: { nombre: true, departamento: true, clase: true } } },
     });
     if (!delCargue || delCargue.estado !== "activo" || !esPeriodicidadIca(delCargue.periodicidad)) {
       return { ok: false, message: `${archivo.name}: el municipio no está en el cargue. Vuelve a abrir «Agregar documentos».` };
     }
     const periodicidad = delCargue.periodicidad;
-    const municipio = delCargue.municipio;
+    const municipio = { nombre: delCargue.municipio.nombre, departamento: delCargue.municipio.departamento };
+    // La clase del municipio (confirmada al abrir «Agregar documentos»): avisa si el formulario dice otra.
+    // La declaración guarda la que se leyó del formulario, como la periodicidad.
+    const claseElegida = esClaseMunicipioIca(delCargue.municipio.clase) ? delCargue.municipio.clase : null;
     const repetido = await dondeEstaCargado(cargue.clienteId, municipioId, huella);
     if (repetido) return { ok: false, message: `${archivo.name}: ${repetido}` };
     if (!(await iaDisponible())) return { ok: false, message: `${archivo.name}: no se pudo leer. La lectura con IA no está disponible: revisa la conexión de Anthropic.` };
@@ -421,6 +449,7 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
       anio: cargue.anio,
       mesCorte: cargue.mesCorte,
       periodicidadElegida: periodicidad,
+      claseElegida,
       nombreArchivo: archivo.name,
     };
     const leida = await leerDeclaracionIcaConIA(

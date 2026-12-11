@@ -18,7 +18,7 @@ import {
   type ClasificacionIca,
   type ClaveCampoIca,
 } from "./campos";
-import { campoDeSancionMarcada, esRotuloSancion, type CampoLeidoIca, type DeclaracionLeidaIca, type LecturaIca } from "./lectura";
+import { campoDeSancionMarcada, esRotuloSancion, type CampoLeidoIca, type ClaseDeclaracionIca, type ClaseMunicipioIca, type DeclaracionLeidaIca, type LecturaIca } from "./lectura";
 import { departamentoCanonico, esMesFinalValido, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio, type PeriodicidadIca } from "./municipios";
 import { formatoPesosIca } from "./numeros";
 import { resolverPeriodoIca, type PeriodoIca } from "./periodo";
@@ -31,6 +31,19 @@ export const MENSAJE_SUMA_NO_CUADRA =
   "La suma de los campos no da el total a pagar: revisa si falta un renglón de autorretención o si el total está en otro renglón.";
 export const MENSAJE_TOTAL_VARIOS = "El total a pagar está en varios renglones: deja uno y pasa los demás a «No se usa».";
 export const MENSAJE_SOLO_RETEICA = "La autorretención es 0: esta declaración solo trae ReteICA.";
+
+/** La clase en el aviso: «El formulario es de solo autorretención». */
+const CLASE_EN_FRASE: Record<ClaseDeclaracionIca, string> = {
+  auto: "de solo autorretención",
+  rete_auto: "de retención y autorretención",
+  ica: "una declaración de ICA",
+};
+
+/** El aviso de una clase distinta a la del municipio; null si coinciden o falta alguna. */
+export function mensajeClaseIca(delFormulario: ClaseDeclaracionIca | null, elegida: ClaseMunicipioIca | null | undefined): string | null {
+  if (!delFormulario || !elegida || delFormulario === elegida) return null;
+  return `El formulario es ${CLASE_EN_FRASE[delFormulario]}; en Municipios ICA el municipio es ${CLASE_EN_FRASE[elegida]}. Si se leyó mal, corrige la clase.`;
+}
 
 export type NivelControlIca = "bloquea" | "informativa";
 
@@ -52,6 +65,8 @@ export type ContextoControlesIca = {
   anio: number;
   mesCorte: number;
   periodicidadElegida: PeriodicidadIca;
+  /** La clase del municipio en Municipios ICA; null o ausente si no está definida. */
+  claseElegida?: ClaseMunicipioIca | null;
   nombreArchivo: string;
   /** Campos declarados «No viene en el formulario». */
   ausentes?: readonly ClaveCampoIca[];
@@ -305,6 +320,10 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
       avisa("periodo_posterior", `El período (${etiquetaPeriodoCorta(periodo.mesFinal, periodo.periodicidad ?? ctx.periodicidadElegida)}) es posterior al corte del cargue (${nombreMes(ctx.mesCorte)}).`);
     }
   }
+
+  // Clase: la del formulario frente a la del municipio en Municipios ICA.
+  const claseDistinta = mensajeClaseIca(d.clase, ctx.claseElegida);
+  if (claseDistinta) avisa("clase", claseDistinta);
 
   // Campo 2: falta si ningún renglón lo alimenta; en 0 es válido.
   const auto = filasDe(d.campos, "autorretencion_ica");

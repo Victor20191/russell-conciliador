@@ -566,11 +566,15 @@ export const CalendariosDianSchema = z.object({
 // municipios parecidos y guarda de todos modos.
 const IdOpcionalSchema = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().positive({ error: "Registro inválido." }).optional());
 const ActivoSchema = z.enum(["1", "0"], { error: "Estado inválido." });
+// La clase del municipio: «auto» (solo autorretención) o «rete_auto» (retención y autorretención).
+const MENSAJE_CLASE_MUNICIPIO_ICA = "Elige si el municipio es de solo autorretención o de retención y autorretención.";
 export const MunicipioIcaSchema = z.object({
   id: IdOpcionalSchema,
   nombre: z.string().trim().min(2, { error: "Escribe el nombre del municipio." }).max(80, { error: "El nombre del municipio es muy largo." }),
   departamento: z.string().trim().min(1, { error: "Elige el departamento." }).max(80, { error: "Departamento inválido." }),
   codigoDane: z.string().trim().max(10, { error: "El código DANE tiene 5 dígitos." }).default(""),
+  // En el catálogo puede quedar sin definir («»): se pide al agregar los documentos del municipio.
+  clase: z.enum(["", "auto", "rete_auto"], { error: MENSAJE_CLASE_MUNICIPIO_ICA }).default(""),
   confirmaParecidos: z.enum(["", "1"], { error: "Confirmación inválida." }).default(""),
 });
 export const EstadoMunicipioIcaSchema = z.object({
@@ -607,7 +611,7 @@ export const CargueIcaSchema = z.object({
   mesCorte: z.coerce.number().int().min(1, { error: "Elige el corte." }).max(12, { error: "Elige el corte." }),
 });
 // «Agregar documentos», antes del primer archivo: el municipio (de la lista o uno nuevo, con su
-// departamento) y su periodicidad.
+// departamento), su periodicidad y su clase (obligatoria aquí).
 export const MunicipioDocumentosIcaSchema = z.object({
   cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
   municipioId: IdOpcionalSchema,
@@ -615,6 +619,7 @@ export const MunicipioDocumentosIcaSchema = z.object({
   departamentoNuevo: z.string().trim().max(80, { error: "Departamento inválido." }).default(""),
   confirmaParecidos: z.enum(["", "1"], { error: "Confirmación inválida." }).default(""),
   periodicidad: z.enum(PERIODICIDADES_ICA, { error: "Elige la periodicidad (Mensual o Bimestral)." }),
+  clase: z.enum(["auto", "rete_auto"], { error: MENSAJE_CLASE_MUNICIPIO_ICA }),
 });
 export const IncluirMunicipiosCargueIcaSchema = z.object({
   cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),

@@ -302,6 +302,19 @@ describe("año, período y fechas", () => {
     expect(control(e, "periodo_posterior")!.mensaje).toContain("Bimestre 04");
   });
 
+  it("avisa la clase del formulario distinta de la del municipio en Municipios ICA", () => {
+    const e = evaluar(NEIVA_ENERO, { ...NEIVA, claseElegida: "auto" });
+    expect(control(e, "clase")).toMatchObject({
+      nivel: "informativa",
+      mensaje: "El formulario es de retención y autorretención; en Municipios ICA el municipio es de solo autorretención. Si se leyó mal, corrige la clase.",
+    });
+    expect(control(evaluar({ ...NEIVA_ENERO, clase: "ica" }, { ...NEIVA, claseElegida: "rete_auto" }), "clase")!.mensaje).toContain("una declaración de ICA");
+    // Iguales, sin clase en el municipio o sin clase leída: no avisa.
+    expect(claves(evaluar(NEIVA_ENERO, { ...NEIVA, claseElegida: "rete_auto" }))).not.toContain("clase");
+    expect(claves(evaluar(NEIVA_ENERO, { ...NEIVA, claseElegida: null }))).not.toContain("clase");
+    expect(claves(evaluar({ ...NEIVA_ENERO, clase: "" }, { ...NEIVA, claseElegida: "auto" }))).not.toContain("clase");
+  });
+
   it("el vencimiento lo manda el Excel del cliente", () => {
     expect(control(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoExcel: null }), "sin_vencimiento")!.nivel).toBe("informativa");
     expect(control(evaluar(NEIVA_ENERO, { ...NEIVA, vencimientoExcel: "2026-02-18" }), "vencimiento")!.mensaje).toContain("2026-02-18");

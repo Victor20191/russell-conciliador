@@ -12,7 +12,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
   id: "parametros.municipios_ica",
   titulo: "Municipios ICA",
   proposito:
-    "Los municipios y distritos donde los clientes declaran ICA, en qué municipios declara cada cliente y con qué periodicidad, y la fecha de vencimiento de cada período. Es la base de la revisión de AutoReteICA. Todos consultan; agregan, editan y cargan quienes configuran Impuestos.",
+    "Los municipios y distritos donde los clientes declaran ICA, con su clase (solo autorretención o retención y autorretención), en qué municipios declara cada cliente y con qué periodicidad, y la fecha de vencimiento de cada período. Es la base de la revisión de AutoReteICA. Todos consultan; agregan, editan y cargan quienes configuran Impuestos.",
   antesDeEmpezar: [
     "El catálogo de municipios vale para todos los clientes. Un municipio se identifica por su nombre y su departamento: hay municipios con el mismo nombre en departamentos distintos (Armenia, Rionegro, Barbosa).",
     "En «Por cliente» y «Vencimientos» se ven los clientes de tu cartera; los administradores ven todos.",
@@ -35,7 +35,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
     {
       id: "municipios",
       titulo: "Municipios",
-      proposito: "El catálogo de municipios y distritos que reciben declaraciones de ICA, con cuántos clientes y vencimientos usan cada uno.",
+      proposito: "El catálogo de municipios y distritos que reciben declaraciones de ICA, con su clase y cuántos clientes y vencimientos usan cada uno.",
       etapas: [
         {
           titulo: "Consultar",
@@ -50,6 +50,16 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
               queHace: "Muestra los activos (al abrir), los inactivos o todos.",
               regla: REGLAS.verImpuestos,
             },
+            {
+              nombre: "Clase",
+              queHace:
+                "Si las declaraciones del municipio son de «Solo autorretención» o de «Retención y autorretención». Es del municipio: la misma para todos los clientes. «Sin definir» en gris si todavía no se ha elegido.",
+              regla: REGLAS.verImpuestos,
+              condiciones: [
+                "Se elige aquí o al agregar los documentos del municipio en un cargue de AutoReteICA, donde es obligatoria; lo que se elige allá queda aquí.",
+                "Si un formulario dice otra clase, su revisión lo avisa en azul claro: no impide confirmar.",
+              ],
+            },
           ],
         },
         {
@@ -58,7 +68,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
             {
               nombre: "Agregar municipio",
               queHace:
-                "Pide el nombre (con sus tildes, como debe verse), el departamento de la lista y, si se conoce, el código DANE de 5 dígitos. Mientras se escribe, la ventana muestra los municipios del catálogo que se parecen.",
+                "Pide el nombre (con sus tildes, como debe verse), el departamento de la lista y, si se conocen, el código DANE de 5 dígitos y la clase. Mientras se escribe, la ventana muestra los municipios del catálogo que se parecen.",
               regla: REGLAS.configurarImpuestos,
               condiciones: [
                 "No puede repetirse el nombre y el departamento: las tildes, las mayúsculas y la puntuación no cuentan («Bogota» e «Bogotá» son el mismo).",
@@ -70,7 +80,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
             },
             {
               nombre: "Editar",
-              queHace: "El lápiz de la fila cambia el nombre, el departamento o el código DANE, con las mismas reglas que al agregar. Los clientes y vencimientos que lo usan siguen con él.",
+              queHace: "El lápiz de la fila cambia el nombre, el departamento, el código DANE o la clase, con las mismas reglas que al agregar. Los clientes y vencimientos que lo usan siguen con él.",
               regla: REGLAS.configurarImpuestos,
               fuente: { archivo: ACCIONES, funcion: "guardarMunicipioIca" },
             },
@@ -397,11 +407,12 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
           titulo: "Agregar documentos",
           acciones: [
             {
-              nombre: "Municipio y periodicidad",
+              nombre: "Municipio, periodicidad y clase",
               queHace:
-                "«Agregar documentos» (arriba o en la fila de un municipio) pide el municipio, la periodicidad y los archivos. La periodicidad llega puesta: la del municipio en el cargue o en la configuración del cliente. Antes de leer el primer archivo, el municipio queda en el cargue y en la configuración del cliente con la periodicidad elegida; si la cambias, se actualiza en los dos.",
+                "«Agregar documentos» (arriba o en la fila de un municipio) pide el municipio, la periodicidad, la clase y los archivos. La periodicidad llega puesta: la del municipio en el cargue o en la configuración del cliente. Antes de leer el primer archivo, el municipio queda en el cargue y en la configuración del cliente con la periodicidad elegida; si la cambias, se actualiza en los dos.",
               regla: REGLAS.cargarImpuestos,
               condiciones: [
+                "La clase («Solo autorretención» o «Retención y autorretención») es obligatoria y es del municipio: llega la de Municipios ICA para confirmarla. Si no tenía o la cambias, queda en Municipios ICA para todos los clientes, y el cambio queda en la bitácora.",
                 "Un municipio que no está en la lista se agrega escribiéndolo y eligiendo «Agregar \"…\" como municipio nuevo»: pide el departamento y queda en el catálogo de Municipios ICA.",
                 "Si el catálogo tiene un municipio con un nombre parecido, se avisa en ámbar: si es otro municipio, se confirma; si es el mismo, se elige de la lista. Con el mismo nombre y departamento se usa el que ya existe.",
                 "Un municipio inactivo en el catálogo no se puede usar: se reactiva primero en Configuración › Municipios ICA.",
@@ -688,11 +699,12 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Cabecera",
           queHace:
-            "Compara lo leído con el cliente y el cargue: NIT y DV, el municipio que expide frente al elegido, año, período, clase, tipo, número (campo 12), establecimiento y fechas. Lo que se cambia a mano muestra debajo lo que se leyó.",
+            "Compara lo leído con el cliente y el cargue: NIT y DV, el municipio que expide frente al elegido, año, período, clase (frente a la del municipio en Municipios ICA), tipo, número (campo 12), establecimiento y fechas. Lo que se cambia a mano muestra debajo lo que se leyó.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y las fechas, no.",
             "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
+            "Si la clase del formulario no es la del municipio en Municipios ICA, se avisa en azul claro; no impide confirmar. Si se leyó mal, se corrige la clase; si la del municipio está mal, se cambia en Municipios ICA.",
             "El vencimiento (campo 9) sale del Excel de vencimientos del cliente; la fecha de pago (campo 11) la escribe quien revisa.",
             "Sin vencimiento, el campo 9 y el aviso traen el enlace a Municipios ICA › Vencimientos con el cliente y el año del cargue. Se abre en otra pestaña del navegador para no perder lo que no se ha guardado; cargado el Excel, la fecha aparece al recargar la declaración. Cargarlo pide el permiso para configurar Impuestos.",
           ],

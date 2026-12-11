@@ -2432,6 +2432,7 @@ model MunicipioIca {
   nombre         String                  @map("nombre") // «Itagüí», como se muestra
   departamento   String                  @map("departamento") // hay homónimos: Armenia, Rionegro, Barbosa
   codigoDane     String?                 @map("codigo_dane") // opcional por ahora
+  clase          String?                 @map("clase") // auto | rete_auto; null = sin definir. Se confirma al agregar documentos
   llave          String                  @unique @map("llave") // NOMBRE|DEPARTAMENTO sin tildes ni puntuación
   activo         Boolean                 @default(true) @map("activo")
   creadoPor      String?                 @map("creado_por")

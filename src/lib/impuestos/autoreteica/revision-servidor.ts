@@ -5,7 +5,7 @@ import type { TransactionClient } from "@/lib/concurrency";
 import { fechaCalendarioISO } from "@/lib/fecha-hora";
 import { esClasificacionIca } from "./campos";
 import type { HomologacionIca } from "./homologacion";
-import { LecturaDeclaracionIcaSchema, normalizarLecturaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
+import { esClaseMunicipioIca, LecturaDeclaracionIcaSchema, normalizarLecturaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
 import { entidadCoincide, type ControlIca } from "./controles";
 import { esPeriodicidadIca, type PeriodicidadIca } from "./municipios";
 import type { PeriodoIca } from "./periodo";
@@ -86,7 +86,7 @@ const SELECT_DECLARACION = {
   descartadoPor: true,
   descartadoEn: true,
   creadoEn: true,
-  municipio: { select: { id: true, nombre: true, departamento: true } },
+  municipio: { select: { id: true, nombre: true, departamento: true, clase: true } },
   campos: { orderBy: { orden: "asc" as const } },
 } as const;
 
@@ -336,6 +336,8 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
     anio: cargue.anio,
     mesCorte: cargue.mesCorte,
     periodicidadElegida: periodicidad,
+    // La de hoy en Municipios ICA: si se cambia allá, el aviso cambia también aquí.
+    claseElegida: esClaseMunicipioIca(d.municipio.clase) ? d.municipio.clase : null,
     nombreArchivo: d.nombreArchivo,
     vencimientos: Object.fromEntries(vencimientos.map((v) => [v.mesFinal, fechaCalendarioISO(v.fecha)])),
     otras: otras satisfies OtraDeclaracionIca[],

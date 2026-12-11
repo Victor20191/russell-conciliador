@@ -19,6 +19,14 @@ import { llavesRotulosIca } from "./rotulos";
 export const CLASES_DECLARACION_ICA = ["auto", "rete_auto", "ica"] as const;
 export type ClaseDeclaracionIca = (typeof CLASES_DECLARACION_ICA)[number];
 
+/**
+ * La clase que se elige para un municipio en Municipios ICA (y se confirma al agregar sus documentos):
+ * si sus declaraciones son solo de autorretención o de retención y autorretención.
+ */
+export const CLASES_MUNICIPIO_ICA = ["auto", "rete_auto"] as const satisfies readonly ClaseDeclaracionIca[];
+export type ClaseMunicipioIca = (typeof CLASES_MUNICIPIO_ICA)[number];
+export const esClaseMunicipioIca = (v: unknown): v is ClaseMunicipioIca => v === "auto" || v === "rete_auto";
+
 export const TIPOS_SANCION_ICA = ["extemporaneidad", "correccion", "inexactitud", "no_declarar", "otra"] as const;
 export type TipoSancionIca = (typeof TIPOS_SANCION_ICA)[number];
 

@@ -316,7 +316,7 @@ export async function clientesParaCargueIca(clientIds: number[] | null): Promise
 
 /** El catálogo de municipios para la lista de «Agregar documentos» (los inactivos sirven para comparar). */
 export async function municipiosOpcionesIca(): Promise<MunicipioOpcionIca[]> {
-  const filas = await prisma.municipioIca.findMany({ select: { id: true, nombre: true, departamento: true, activo: true } });
+  const filas = await prisma.municipioIca.findMany({ select: { id: true, nombre: true, departamento: true, activo: true, clase: true } });
   return filas.sort((a, b) => a.nombre.localeCompare(b.nombre, "es") || a.departamento.localeCompare(b.departamento, "es"));
 }
 
