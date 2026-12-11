@@ -16,6 +16,7 @@ import {
   VALLEDUPAR_BIM4,
   VILLAVICENCIO_BIM3,
 } from "./__fixtures__/declaraciones-ica";
+import { RevisionDeclaracionIcaSchema } from "@/lib/definitions";
 import type { ClasificacionIca } from "./campos";
 import { MENSAJE_SUMA_NO_CUADRA } from "./controles";
 import { planHomologacionIca, type HomologacionIca } from "./homologacion";
@@ -359,6 +360,18 @@ describe("materializar los 14 campos (D7)", () => {
     expect(de("reteica_terceros").estado).toBe("encontrado");
     expect(resumen.map((c) => c.clave).slice(8, 11)).toEqual(["retenciones_a_favor", "reteica_terceros", "total_a_pagar"]);
     expect(resumen).toHaveLength(15);
+  });
+});
+
+describe("guardar con textos largos leídos", () => {
+  it("un texto leído de más de 60 caracteres no impide guardar y queda igual", () => {
+    const actividad = "Comercio al por menor de productos farmacéuticos y medicinales, cosméticos y artículos de tocador en establecimientos especializados";
+    const e = estadoDe({ ...APARTADO_B4, campos: [...APARTADO_B4.campos, { renglon: "", rotulo: "ACTIVIDAD ECONÓMICA", columna: "", seccion: "A. DATOS GENERALES", valor: actividad, campoPropuesto: "no_se_usa" }] }, "Bimestral");
+    const cambios = cambiosDeEstadoIca(clasificar(e, { "23": "no_se_usa" }));
+    const parsed = RevisionDeclaracionIcaSchema.safeParse({ cargueId: "1", id: "1", cambios: JSON.stringify(cambios) });
+    expect(parsed.success).toBe(true);
+    const r = aplicarCambiosRevisionIca(e, cambios);
+    expect(r.ok && r.estado.renglones.find((x) => x.rotulo === "ACTIVIDAD ECONÓMICA")!.valorTexto).toBe(actividad);
   });
 });
 

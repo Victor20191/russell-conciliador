@@ -653,7 +653,10 @@ const CambiosRevisionIcaSchema = z.object({
         orden: z.number().int().positive(),
         campo: z.enum(CLAVES_CLASIFICACION_ICA, { error: "Campo inválido." }).nullable(),
         aMano: z.boolean(),
-        valorTexto: z.string().max(60, { error: "Un valor pasa de 60 caracteres." }),
+        // Va el texto de todos los renglones, también los que no se tocaron, y lo leído puede ser largo
+        // (la actividad económica, una constancia). El servidor deja igual lo que no cambió y recorta a
+        // 60 lo que se corrigió (aplicarCambiosRevisionIca).
+        valorTexto: z.string().max(2000, { error: "Un valor leído pasa de 2.000 caracteres." }),
       }),
     )
     .max(600),
