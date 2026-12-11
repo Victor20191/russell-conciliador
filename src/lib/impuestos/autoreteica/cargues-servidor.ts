@@ -406,6 +406,7 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
       id: d.id,
       municipioId: d.municipioId,
       municipio: d.municipio.nombre,
+      mesFinal: d.mesFinal,
       periodo: etiquetaPeriodoIca(d.mesFinal, d.periodicidad),
       clase: d.clase ? (ETIQUETA_CLASE_ICA[d.clase] ?? d.clase) : null,
       tipo: d.tipo === "correccion" ? "Corrección" : "Inicial",
@@ -422,7 +423,9 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
     .sort((a, b) => a.municipio.nombre.localeCompare(b.municipio.nombre, "es") || (a.mesFinal ?? 0) - (b.mesFinal ?? 0) || a.id - b.id)
     .map((d) => ({
       id: d.id,
+      municipioId: d.municipioId,
       municipio: d.municipio.nombre,
+      mesFinal: d.mesFinal,
       periodo: etiquetaPeriodoIca(d.mesFinal, d.periodicidad),
       tipo: d.tipo === "correccion" ? "Corrección" : "Inicial",
       numero: d.numero,

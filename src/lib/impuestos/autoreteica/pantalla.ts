@@ -131,6 +131,8 @@ export type DeclaracionPorConfirmarIca = {
   id: number;
   municipioId: number;
   municipio: string;
+  /** Mes en que termina el período (para ordenar), o null si no se sabe. */
+  mesFinal: number | null;
   /** «Bimestre 04 · Julio-Agosto», «Agosto» o null si no se sabe. */
   periodo: string | null;
   /** «Solo autorretención», «Retención y autorretención», «Declaración de ICA» o null. */
@@ -148,7 +150,10 @@ export type DeclaracionPorConfirmarIca = {
 /** Una declaración confirmada del cliente y el año. */
 export type DeclaracionConfirmadaIca = {
   id: number;
+  municipioId: number;
   municipio: string;
+  /** Mes en que termina el período (para ordenar), o null si no se sabe. */
+  mesFinal: number | null;
   periodo: string | null;
   tipo: string;
   numero: string | null;

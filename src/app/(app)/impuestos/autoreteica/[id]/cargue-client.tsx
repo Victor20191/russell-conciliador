@@ -41,6 +41,7 @@ import type {
 } from "@/lib/impuestos/autoreteica/pantalla";
 import type { TabCargueIca } from "./tabs";
 import { PestanaCompletitud, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar } from "./completitud-client";
+import { BarraFiltrosIca, SinCoincidencias, ThOrden, useListaIca } from "./filtros-lista";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 const BOTON_SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
@@ -340,32 +341,38 @@ function ListaPorConfirmar({
   onConfirmarListas: () => void;
 }) {
   const [abierta, setAbierta] = useState<number | null>(null);
+  const lista = useListaIca(declaraciones);
+  const th = { orden: lista.orden, onOrdenar: lista.ordenar };
   return (
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">Por confirmar ({declaraciones.length})</h2>
+        <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">
+          Por confirmar ({lista.filtrando ? `${lista.visibles.length} de ${declaraciones.length}` : declaraciones.length})
+        </h2>
         {puedeCargar && (
-          <button type="button" onClick={onConfirmarListas} className={BOTON_SECUNDARIO}>
+          <button type="button" onClick={onConfirmarListas} className={BOTON_SECUNDARIO} title={lista.filtrando ? "Toma todas las por confirmar, no solo las filtradas" : undefined}>
             <Icon name="file-check" size={12} /> Confirmar las listas
           </button>
         )}
       </div>
       <Card className="overflow-x-auto p-0">
+        <BarraFiltrosIca filas={declaraciones} lista={lista} conClase conControles textoBusqueda="Buscar por municipio, período, número o archivo" />
         <table className="w-full min-w-[960px] text-[12.5px]">
           <thead>
             <tr className="border-b border-ink-150 bg-ink-50 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
-              <th className="px-3 py-2">Municipio</th>
-              <th className="px-3 py-2">Período</th>
-              <th className="px-3 py-2">Clase</th>
-              <th className="px-3 py-2">Tipo</th>
-              <th className="px-3 py-2">Número</th>
-              <th className="px-3 py-2">Archivo</th>
-              <th className="px-3 py-2">Controles</th>
+              <ThOrden etiqueta="Municipio" columna="municipio" {...th} />
+              <ThOrden etiqueta="Período" columna="periodo" {...th} />
+              <ThOrden etiqueta="Clase" columna="clase" {...th} />
+              <ThOrden etiqueta="Tipo" columna="tipo" {...th} />
+              <ThOrden etiqueta="Número" columna="numero" {...th} />
+              <ThOrden etiqueta="Archivo" columna="archivo" {...th} />
+              <ThOrden etiqueta="Controles" columna="controles" {...th} />
               <th className="px-3 py-2"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            {declaraciones.map((d) => (
+            {lista.visibles.length === 0 && <SinCoincidencias columnas={8} onLimpiar={lista.limpiar} />}
+            {lista.visibles.map((d) => (
               <FilaPorConfirmar
                 key={d.id}
                 cargueId={cargueId}
@@ -498,24 +505,30 @@ function ListaConfirmadas({
   puedeEliminar: boolean;
   onDescartar: (d: DeclaracionConfirmadaIca) => void;
 }) {
+  const lista = useListaIca(declaraciones);
+  const th = { orden: lista.orden, onOrdenar: lista.ordenar };
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">Confirmadas ({declaraciones.length})</h2>
+      <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">
+        Confirmadas ({lista.filtrando ? `${lista.visibles.length} de ${declaraciones.length}` : declaraciones.length})
+      </h2>
       <Card className="overflow-x-auto p-0">
+        <BarraFiltrosIca filas={declaraciones} lista={lista} textoBusqueda="Buscar por municipio, período, número, archivo o establecimiento" />
         <table className="w-full min-w-[960px] text-[12.5px]">
           <thead>
             <tr className="border-b border-ink-150 bg-ink-50 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
-              <th className="px-3 py-2">Municipio</th>
-              <th className="px-3 py-2">Período</th>
-              <th className="px-3 py-2">Tipo</th>
-              <th className="px-3 py-2">Número</th>
-              <th className="px-3 py-2 text-right">Total a pagar (8)</th>
-              <th className="px-3 py-2">Confirmada</th>
+              <ThOrden etiqueta="Municipio" columna="municipio" {...th} />
+              <ThOrden etiqueta="Período" columna="periodo" {...th} />
+              <ThOrden etiqueta="Tipo" columna="tipo" {...th} />
+              <ThOrden etiqueta="Número" columna="numero" {...th} />
+              <ThOrden etiqueta="Total a pagar (8)" columna="total" numerica {...th} />
+              <ThOrden etiqueta="Confirmada" columna="confirmada" {...th} />
               <th className="px-3 py-2"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            {declaraciones.map((d) => (
+            {lista.visibles.length === 0 && <SinCoincidencias columnas={7} onLimpiar={lista.limpiar} />}
+            {lista.visibles.map((d) => (
               <tr key={d.id} className="border-b border-ink-100 align-top last:border-0">
                 <td className="px-3 py-2">
                   <div className="font-semibold text-navy-800">{d.municipio}</div>

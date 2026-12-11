@@ -417,6 +417,17 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
           titulo: "Por confirmar",
           acciones: [
             {
+              nombre: "Filtrar y ordenar",
+              queHace:
+                "Arriba de la lista: buscar (por municipio, período, número o archivo, sin importar tildes ni mayúsculas; con varias palabras, cada una debe estar en alguno de ellos) y filtrar por municipio, período, tipo, clase y controles (con algo por resolver, nada impide confirmar, con avisos o sin observaciones). Un clic en el título de una columna la ordena; otro la invierte y el tercero quita el orden. El título dice cuántas se ven de cuántas hay.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "El período se ordena por el mes en que termina y los controles por lo que impide confirmar y luego por los avisos. Las que no tienen el dato quedan al final.",
+                "Los filtros y el orden solo cambian lo que se ve, y se pierden al salir de la pantalla. «Confirmar las listas» toma todas las por confirmar, también las que el filtro oculta.",
+                "Las listas de municipio, tipo y clase aparecen cuando hay más de una opción.",
+              ],
+            },
+            {
               nombre: "Controles",
               queHace:
                 "Cada declaración muestra cuántos puntos quedan por resolver y cuántos avisos tiene; con un clic se ven los mensajes, primero los que impiden confirmar. Son los mismos que muestra «Revisar» al abrirla: se calculan cada vez con lo guardado y la homologación de hoy. Se controlan, entre otros, el municipio, el NIT y su dígito de verificación, el año, el período, el total a pagar y la suma de los renglones (con una tolerancia de $1.000).",
@@ -465,6 +476,9 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               nombre: "Lista de confirmadas",
               queHace: "Cada declaración confirmada del cliente y el año, con su período, tipo, número, establecimiento, total a pagar (campo 8) y quién la confirmó y cuándo.",
               regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Se busca y se filtra igual que en «Por confirmar» (por municipio, período y tipo; la búsqueda incluye el establecimiento) y se ordena con un clic en el título de cada columna. El total a pagar y la fecha de confirmación empiezan de mayor a menor.",
+              ],
             },
             {
               nombre: "Ver",
