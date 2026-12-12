@@ -804,10 +804,12 @@ function CamposResumen({
     const def = definicionCampoIca(c.clave);
     // Los otros que suman o restan solo se muestran: no se piden, ni se escriben, ni se marcan «No viene».
     const pedido = esCampoRevisionIca(c.clave) ? c.clave : null;
+    // El total a pagar cierra la sección como el renglón de total de las demás tablas: raya azul y negrilla.
+    const esTotal = c.clave === "total_a_pagar";
     return (
-      <tr key={c.clave} className="border-b border-ink-100 align-top last:border-0">
+      <tr key={c.clave} className={`align-top ${esTotal ? "border-t-2 border-navy-700 bg-ink-50" : "border-b border-ink-100 last:border-0"}`}>
         <td className="px-3 py-2">
-          <span className="font-semibold text-navy-800">{c.numero}</span> <span className="text-ink-700">{c.nombre}</span>
+          <span className="font-semibold text-navy-800">{c.numero}</span> <span className={esTotal ? "font-bold text-navy-800" : "text-ink-700"}>{c.nombre}</span>
           {c.clave === CAMPO_RETEICA_ICA && <span className="block text-[11px] text-ink-500">En retención y autorretención, el total a pagar la incluye.</span>}
           {!pedido && (
             <span className="block text-[11px] text-ink-500">
@@ -815,7 +817,7 @@ function CamposResumen({
             </span>
           )}
         </td>
-        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
+        <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${esTotal ? "font-bold text-navy-800" : "text-ink-800"}`}>{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
         <td className="px-3 py-2"><EstadoCampo c={c} /></td>
         <td className="px-3 py-2 text-[11.5px] text-ink-500">
           {c.clave === "fecha_vencimiento" ? "Calendario de vencimientos del municipio" : c.clave === "fecha_pago" ? "La escribe quien revisa" : <DeDondeSale c={c} />}
