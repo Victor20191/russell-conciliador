@@ -772,8 +772,12 @@ export type CampoResumenIca = {
   valor: string | null;
   /** «15, 16» o «escrito a mano». */
   renglones: string[];
+  /** Cada renglón con su rótulo y su columna, como está en el formulario (para «De dónde sale»). */
+  fuentes: FuenteCampoIca[];
   origenes: (OrigenCampoIca | null)[];
 };
+
+export type FuenteCampoIca = { renglon: string | null; rotulo: string; columna: string | null; escrito: boolean };
 
 /**
  * Los 14 campos con su valor y su estado: encontrado, falta o «No viene en el formulario». El 9 sale
@@ -795,7 +799,14 @@ export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendari
   return claves.map((clave) => {
     const def = definicionCampoIca(clave);
     const filas = estado.renglones.filter((r) => r.campo === clave);
-    const comun = { clave, numero: def.numero, nombre: def.nombre, renglones: filas.map((r) => (r.digitado ? "escrito a mano" : (r.renglon ?? r.rotulo))), origenes: filas.map((r) => r.origenCampo) };
+    const comun = {
+      clave,
+      numero: def.numero,
+      nombre: def.nombre,
+      renglones: filas.map((r) => (r.digitado ? "escrito a mano" : (r.renglon ?? r.rotulo))),
+      fuentes: filas.map((r) => ({ renglon: r.renglon?.trim() || null, rotulo: r.rotulo.trim(), columna: r.columna?.trim() || null, escrito: r.digitado })),
+      origenes: filas.map((r) => r.origenCampo),
+    };
     if (clave === "fecha_vencimiento") return { ...comun, estado: "informativo" as const, valor: vencimientoCalendario ?? null };
     if (clave === "fecha_pago") return { ...comun, estado: "informativo" as const, valor: estado.cabecera.fechaPago };
     if (clave === "fecha_presentacion" || clave === "radicado") {

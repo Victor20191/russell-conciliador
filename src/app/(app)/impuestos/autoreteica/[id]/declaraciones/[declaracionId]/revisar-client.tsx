@@ -630,6 +630,27 @@ function SancionUnica({ estado, editable, cambiar }: { estado: EstadoRevisionIca
 // Los 14 campos
 // ---------------------------------------------------------------------------------------------
 
+/** Cada renglón que alimenta el campo, con su rótulo y su columna como están en el formulario. */
+function DeDondeSale({ c }: { c: CampoResumenIca }) {
+  if (c.fuentes.length === 0) return <>—</>;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {c.fuentes.map((f, i) => (
+        <li key={i}>
+          {f.escrito ? (
+            "Escrito a mano"
+          ) : (
+            <>
+              {f.renglon && <span className="font-semibold tabular-nums text-ink-700">{f.renglon}</span>} <span className="text-ink-600">{f.rotulo}</span>
+              {f.columna && <span className="text-ink-400"> · {f.columna}</span>}
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function EstadoCampo({ c }: { c: CampoResumenIca }) {
   switch (c.estado) {
     case "encontrado":
@@ -721,7 +742,7 @@ function CamposResumen({
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
                 <td className="px-3 py-2"><EstadoCampo c={c} /></td>
                 <td className="px-3 py-2 text-[11.5px] text-ink-500">
-                  {c.clave === "fecha_vencimiento" ? "Calendario de vencimientos del municipio" : c.clave === "fecha_pago" ? "La escribe quien revisa" : c.renglones.length ? c.renglones.join(", ") : "—"}
+                  {c.clave === "fecha_vencimiento" ? "Calendario de vencimientos del municipio" : c.clave === "fecha_pago" ? "La escribe quien revisa" : <DeDondeSale c={c} />}
                 </td>
                 {editable && (
                   <td className="px-3 py-2">

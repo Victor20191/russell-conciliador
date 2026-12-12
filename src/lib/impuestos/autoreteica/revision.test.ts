@@ -382,6 +382,9 @@ describe("la ReteICA a terceros con los 14 campos (retención y autorretención)
   it("Apartadó: el valor de los renglones 19 a 22 se muestra y suma al total", () => {
     const e = estadoDe(APARTADO_B4, "Bimestral");
     expect(de(e, "reteica_terceros")).toMatchObject({ estado: "encontrado", valor: "255000.00", renglones: ["19", "21"] });
+    // «De dónde sale» lleva el rótulo y la columna de cada renglón, como están en el formulario.
+    expect(de(e, "autorretencion_ica")!.fuentes).toEqual([{ renglon: "18", rotulo: "AUTORRETENCIÓN", columna: "VALOR", escrito: false }]);
+    expect(de(e, "reteica_terceros")!.fuentes.map((x) => `${x.renglon} ${x.rotulo}`)).toEqual(["19 RETENCIÓN COMPRAS", "21 RETENCIÓN SERVICIOS"]);
     expect(controlesRevisionIca(e, CTX_APARTADO).suma).toMatchObject({ esperado: 3914000, total: 3914000, cuadra: true });
     expect(materializarCamposIca(e).reteicaTerceros).toBe("255000.00");
   });
@@ -400,6 +403,7 @@ describe("la ReteICA a terceros con los 14 campos (retención y autorretención)
       c.digitados = [{ campo: "reteica_terceros", valorTexto: "255.000" }];
     });
     expect(de(escrita, "reteica_terceros")).toMatchObject({ estado: "encontrado", valor: "255000.00", renglones: ["escrito a mano"] });
+    expect(de(escrita, "reteica_terceros")!.fuentes).toMatchObject([{ escrito: true }]);
     expect(controlesRevisionIca(escrita, CTX_APARTADO).suma).toMatchObject({ esperado: 3914000, cuadra: true });
   });
 
