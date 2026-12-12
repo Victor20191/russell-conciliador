@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { Modal } from "@/components/modal";
 import { Card, CardHeader, StatCard } from "@/components/ui";
 import { PageSizeSelect, PaginationFooter, usePagination } from "@/components/pagination-controls";
@@ -431,30 +432,15 @@ export default function ConceptosNominaClient({
           }
         />
         {/* Pestañas: una por capa de la memoria (docs/nomina/catalogo-y-memoria-manual.md). */}
-        <div role="tablist" aria-label="Capa de la memoria" className="flex flex-wrap items-end gap-1 border-b border-ink-100 px-4 pt-2">
-          {PESTANAS.map((p) => {
-            const activa = p.capa === pestana;
-            return (
-              <button
-                key={p.capa}
-                type="button"
-                role="tab"
-                aria-selected={activa}
-                onClick={() => cambiarPestana(p.capa)}
-                title={p.ayuda}
-                className={`-mb-px rounded-t-md border px-3 py-2 text-[12.5px] font-semibold transition ${
-                  activa ? "border-ink-100 border-b-white bg-white text-navy-700" : "border-transparent text-ink-500 hover:text-navy-700"
-                }`}
-              >
-                {p.titulo}
-                <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10.5px] tabular-nums ${activa ? "bg-blue-50 text-navy-700" : "bg-ink-50 text-ink-500"}`}>
-                  {conteoPestana(p.capa)}
-                </span>
-              </button>
-            );
-          })}
-          <p className="mb-2 ml-auto max-w-[520px] text-[11px] leading-snug text-ink-500">{PESTANAS.find((p) => p.capa === pestana)?.ayuda}</p>
-        </div>
+        <BarraPestanas
+          etiqueta="Capa de la memoria"
+          className="px-4 pt-2"
+          acciones={<p className="max-w-[520px] text-[11px] leading-snug text-ink-500">{PESTANAS.find((p) => p.capa === pestana)?.ayuda}</p>}
+        >
+          {PESTANAS.map((p) => (
+            <Pestana key={p.capa} activa={p.capa === pestana} onClick={() => cambiarPestana(p.capa)} title={p.ayuda} label={p.titulo} conteo={conteoPestana(p.capa)} />
+          ))}
+        </BarraPestanas>
         <div className="flex flex-wrap items-center gap-3 border-b border-ink-100 px-4 py-3">
           <div className="flex min-w-[300px] flex-1 items-center gap-2 text-[11px] font-medium text-ink-600">
             <span className="shrink-0">Cliente</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Pestana } from "@/components/pestanas";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { EstadoProcesando } from "@/components/estado-procesando";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
@@ -44,13 +44,18 @@ export default function MapeoClient({
   const puc = useMemo(() => construirPucRussell(std, subgrupos), [std, subgrupos]);
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Planes de cuentas">
+      <BarraPestanas
+        etiqueta="Planes de cuentas"
+        className="mb-4"
+        acciones={
+          <a href="/config/mapeo/exportar" download title="Descargar PUC completo (niveles 1, 2, 4 y 6) y detalle de subcuentas" className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-700 hover:bg-ink-50">
+            <Icon name="download" size={13} /> Descargar PUC completo
+          </a>
+        }
+      >
         <TabBtn on={tab === "puc"} onClick={() => setTab("puc")} label="PUC Estándar Russell" count={puc.length} />
         <TabBtn on={tab === "standard"} onClick={() => setTab("standard")} label="Detalle Subcuentas N6" count={std.length} />
-        <a href="/config/mapeo/exportar" download title="Descargar PUC completo (niveles 1, 2, 4 y 6) y detalle de subcuentas" className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-700 hover:bg-ink-50">
-          <Icon name="download" size={13} /> Descargar PUC completo
-        </a>
-      </div>
+      </BarraPestanas>
       {tab === "standard" ? (
         <StandardTab std={std} canManage={canManage} logs={logs} lockedStdCodes={lockedStdCodes} />
       ) : (

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, CardHeader, Chip, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { PatronAplicativoVm, VersionPatronVm } from "@/lib/modulos/patrones/servidor";
@@ -70,12 +71,12 @@ export default function PatronesModuloClient({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-ink-200 pb-3" role="tablist" aria-label="Estado de los patrones">
+      <BarraPestanas etiqueta="Estado de los patrones">
         {BANDEJAS.map((nombre) => {
           const cantidad = patrones.reduce((n, p) => n + p.versiones.filter((v) => pertenece(v, nombre)).length, 0);
-          return <button key={nombre} type="button" role="tab" aria-selected={bandeja === nombre} onClick={() => setBandeja(nombre)} className={`rounded-md px-3 py-2 text-[12px] font-semibold ${bandeja === nombre ? "bg-navy-700 text-white" : "bg-ink-50 text-ink-600 hover:bg-ink-100"}`}>{nombre}<span className="ml-2 tabular-nums opacity-80">{cantidad}</span></button>;
+          return <Pestana key={nombre} activa={bandeja === nombre} onClick={() => setBandeja(nombre)} label={nombre} conteo={cantidad} />;
         })}
-      </div>
+      </BarraPestanas>
 
       {visibles.length === 0 ? (
         <Card>

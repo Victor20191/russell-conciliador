@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { EstadoProcesando } from "@/components/estado-procesando";
-import { Pestana } from "@/components/pestanas";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { Card } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { notifyActionState } from "@/lib/client-notifications";
@@ -156,15 +156,12 @@ export default function CalendarioTributarioClient({
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Formulario del calendario">
-          {CLAVES_CALENDARIO.map((f) => (
-            <Pestana key={f} activa={f === formulario} onClick={() => setFormulario(f)} label={`${FORMULARIOS_CALENDARIO[f].etiqueta} · ${estadoChip(f)}`} />
-          ))}
-        </div>
-        {/* Un solo PDF de la DIAN trae todas las secciones: se sube una vez y se proponen todos los calendarios del año. */}
-        {puedeEditar && (
-          <form action={lecturaAction} className="ml-auto flex flex-wrap items-center gap-2">
+      {/* Un solo PDF de la DIAN trae todas las secciones: se sube una vez y se proponen todos los calendarios del año. */}
+      <BarraPestanas
+        etiqueta="Formulario del calendario"
+        acciones={
+          puedeEditar && (
+          <form action={lecturaAction} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="anio" value={anio} />
             <input
               type="file"
@@ -178,8 +175,13 @@ export default function CalendarioTributarioClient({
               {leyendo ? <EstadoProcesando>Leyendo con IA</EstadoProcesando> : "Cargar todos los calendarios"}
             </button>
           </form>
-        )}
-      </div>
+          )
+        }
+      >
+        {CLAVES_CALENDARIO.map((f) => (
+          <Pestana key={f} activa={f === formulario} onClick={() => setFormulario(f)} label={`${FORMULARIOS_CALENDARIO[f].etiqueta} · ${estadoChip(f)}`} />
+        ))}
+      </BarraPestanas>
 
       {puedeEditar && resumen.length > 0 && (
         <Card className="p-4">

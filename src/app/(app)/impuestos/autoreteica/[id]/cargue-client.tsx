@@ -10,7 +10,7 @@ import { EstadoProcesando } from "@/components/estado-procesando";
 import { Icon } from "@/components/icons";
 import { LeyendaAlertas } from "@/components/leyenda-alertas";
 import { Modal } from "@/components/modal";
-import { Pestana } from "@/components/pestanas";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { SelectBuscable } from "@/components/select-buscable";
 import { Card, Chip } from "@/components/ui";
 import {
@@ -109,12 +109,12 @@ export default function CargueIcaClient({
 
       <LeyendaAlertas />
 
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Vistas del cargue">
+      <BarraPestanas etiqueta="Vistas del cargue">
         <Pestana activa={tab === "municipios"} label="Municipios" conteo={activos.length} onClick={() => setTab("municipios")} />
         <Pestana activa={tab === "completitud"} label="Completitud" conteo={resumen.faltan} onClick={() => setTab("completitud")} />
         <Pestana activa={tab === "oportunidad"} label="Oportunidad" conteo={tardias} onClick={() => setTab("oportunidad")} />
         <Pestana activa={tab === "valores"} label="Valores" onClick={() => setTab("valores")} />
-      </div>
+      </BarraPestanas>
 
       {tab === "completitud" && (
         <PestanaCompletitud

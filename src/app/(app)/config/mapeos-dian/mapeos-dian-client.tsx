@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { EstadoProcesando } from "@/components/estado-procesando";
-import { Pestana } from "@/components/pestanas";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { Card, Chip } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { notifyActionState } from "@/lib/client-notifications";
@@ -39,11 +39,11 @@ export default function MapeosDianClient({ vista, puedeEditar }: { vista: MapeoD
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Formulario">
+      <BarraPestanas etiqueta="Formulario">
         {PESTANAS.map((p) => (
           <Pestana key={p.formulario} activa={vista.formulario === p.formulario} label={p.etiqueta} href={`/config/mapeos-dian?formulario=${p.formulario}`} />
         ))}
-      </div>
+      </BarraPestanas>
 
       {sinPlan.length > 0 && (
         <div className="rounded-md border border-warn-100 bg-warn-100 px-3 py-2.5 text-[12.5px] text-warn-700">

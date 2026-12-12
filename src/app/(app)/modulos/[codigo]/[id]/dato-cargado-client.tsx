@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransit
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Card, Chip } from "@/components/ui";
+import { clasePestana } from "@/components/pestanas";
 import { AvisoMarcas, avisoDesdeResumenMarcas, IconoDiferencia, RanuraDiferencia } from "@/components/diferencias";
 import { Icon, IconoEnTexto } from "@/components/icons";
 import { Modal } from "@/components/modal";
@@ -868,15 +869,17 @@ export default function DatoCargadoClient({
       )}
       {/* Por debajo de xl las pestañas no caben junto al total y la exportación: estos suben a su
           propio renglón y las pestañas se desplazan en horizontal en vez de montarse. */}
-      <div className="flex flex-col-reverse gap-2 border-b border-ink-150 xl:flex-row xl:items-center xl:gap-1">
-        <div ref={barraTabsRef} className="relative -mb-px flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div className="flex flex-col-reverse gap-2 border-b border-ink-300 xl:flex-row xl:items-end xl:gap-1">
+        <div ref={barraTabsRef} role="tablist" aria-label="Vistas del cargue" className="relative -mb-px flex min-w-0 items-end gap-1 overflow-x-auto">
           {tabs.map((t) => (
             <button
               key={t}
               type="button"
+              role="tab"
+              aria-selected={tab === t}
               data-activa={tab === t || undefined}
               onClick={() => irATab(t)}
-              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[12.5px] font-semibold ${tab === t ? "border-navy-700 text-navy-700" : "border-transparent text-ink-500 hover:text-ink-700"}`}
+              className={clasePestana(tab === t)}
             >
               {etiquetaTab(t)}
               {/* El cruce por subcuenta no decide el cierre: se rotula para no confundirlo con el Cruce contable. */}
@@ -898,7 +901,7 @@ export default function DatoCargadoClient({
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 xl:ml-auto xl:flex-nowrap xl:justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2 xl:mb-1.5 xl:ml-auto xl:flex-nowrap xl:justify-end">
           <span className="text-[12px] text-ink-500">Total: <span className="font-semibold text-ink-800">{fmtContable(total)}</span></span>
           <a
             href={`/modulos/${moduloCodigo.toLowerCase()}/${encabezadoId}/export`}

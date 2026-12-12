@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { LeyendaAlertas } from "@/components/leyenda-alertas";
 import { ICONO_NIVEL } from "@/lib/alertas/nivel";
-import { Pestana } from "@/components/pestanas";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { useAnunciarPestanaAyuda } from "@/components/ayuda/contexto";
@@ -131,7 +131,16 @@ export default function RevisionClient({
 
       <LeyendaAlertas />
 
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Vistas de la revisión">
+      <BarraPestanas
+        etiqueta="Vistas de la revisión"
+        acciones={
+          hay("meses") && (
+            <a href={`/api/impuestos/revisiones/${revision.id}/excel`} download className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-700 hover:bg-ink-50">
+              <Icon name="download" size={13} /> Exportar a Excel
+            </a>
+          )
+        }
+      >
         <TabBtn on={tab === "formularios"} onClick={() => setTab("formularios")} label="Formularios" />
         {hay("meses") && <TabBtn on={tab === "meses"} onClick={() => setTab("meses")} label={revision.periodicidad === "Mensual" ? "Por meses" : "Por períodos"} />}
         {hay("acumulado") && <TabBtn on={tab === "acumulado"} onClick={() => setTab("acumulado")} label="Acumulado" />}
@@ -139,12 +148,7 @@ export default function RevisionClient({
         {hay("oportunidad") && <TabBtn on={tab === "oportunidad"} onClick={() => setTab("oportunidad")} label="Oportunidad" />}
         {hay("pagos") && <TabBtn on={tab === "pagos"} onClick={() => setTab("pagos")} label="Pagos efectuados" />}
         {hay("novedades") && <TabBtn on={tab === "novedades"} onClick={() => setTab("novedades")} label={`Novedades${!enFirme && resultados.evaluacion.pendientes.length > 0 ? ` (${resultados.evaluacion.pendientes.length})` : ""}`} />}
-        {hay("meses") && (
-          <a href={`/api/impuestos/revisiones/${revision.id}/excel`} download className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-700 hover:bg-ink-50">
-            <Icon name="download" size={13} /> Exportar a Excel
-          </a>
-        )}
-      </div>
+      </BarraPestanas>
 
       {tab === "meses" && <VistaPorMeses vista={vista} onAbrir={setAbierto} />}
       {tab === "acumulado" && <VistaAcumulada vista={vista} />}

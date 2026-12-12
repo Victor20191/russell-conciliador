@@ -1,7 +1,7 @@
 "use client";
 
 import { useAnunciarPestanaAyuda } from "@/components/ayuda/contexto";
-import { Pestana } from "@/components/pestanas";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import type { ClienteOpcionIca, FilaCalendarioIcaPantalla, FilaCatalogoMunicipioIca, FilaMunicipioClienteIca } from "@/lib/impuestos/autoreteica/pantalla";
 import { hrefMunicipiosIca, type TabMunicipiosIca } from "./tabs";
 import PestanaMunicipios from "./pestana-municipios";
@@ -46,11 +46,11 @@ export default function MunicipiosIcaClient({
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label="Municipios ICA" className="flex flex-wrap items-center gap-1">
+      <BarraPestanas etiqueta="Municipios ICA">
         {PESTANAS.map((p) => (
           <Pestana key={p.id} activa={pestana === p.id} label={p.label} conteo={conteo[p.id]} href={hrefMunicipiosIca({ pestana: p.id, clienteId, anio, municipioId })} />
         ))}
-      </div>
+      </BarraPestanas>
       {pestana === "municipios" && <PestanaMunicipios catalogo={catalogo} puedeConfigurar={puedeConfigurar} />}
       {pestana === "clientes" && (
         <PestanaClientes catalogo={catalogo} municipiosClientes={municipiosClientes} clientes={clientes} clienteId={clienteId} anio={anio} puedeConfigurar={puedeConfigurar} />

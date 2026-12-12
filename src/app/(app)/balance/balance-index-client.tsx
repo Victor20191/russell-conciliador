@@ -3,6 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import {
   PageSizeSelect,
   PaginationControls,
@@ -180,11 +181,10 @@ export default function BalanceIndexClient({
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-2">
+      <BarraPestanas etiqueta="Vistas de Balance de comprobación" className="mb-4" acciones={canUpload && <CargarBalanceButton clients={uploadClients} configuracionIA={configuracionIA} />}>
         <TabBtn on={tab === "clients"} onClick={() => setTab("clients")} label="Clientes" count={clients.length} />
         {puedeVerAuditoria && <TabBtn on={tab === "audit"} onClick={() => setTab("audit")} label="Audit log" count={auditRows.length} />}
-        {canUpload && <CargarBalanceButton clients={uploadClients} configuracionIA={configuracionIA} />}
-      </div>
+      </BarraPestanas>
 
       {tab === "clients" && <ClientsTab clients={clients} />}
       {puedeVerAuditoria && tab === "audit" && <AuditTab rows={auditRows} clients={auditClients} />}
@@ -602,10 +602,5 @@ function AuditTab({ rows, clients }: { rows: AuditRow[]; clients: { id: number; 
 }
 
 function TabBtn({ on, onClick, label, count }: { on: boolean; onClick: () => void; label: string; count: number }) {
-  return (
-    <button onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition ${on ? "bg-navy-800 text-white" : "text-ink-600 hover:bg-ink-100"}`}>
-      {label}
-      <span className={`rounded-full px-1.5 text-[10px] font-semibold ${on ? "bg-navy-600 text-white" : "bg-ink-100 text-ink-500"}`}>{count}</span>
-    </button>
-  );
+  return <Pestana activa={on} onClick={onClick} label={label} conteo={count} />;
 }

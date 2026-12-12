@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { Card, Chip } from "@/components/ui";
 import { EncabezadoTablaBalance, CeldasImportesBalance } from "@/components/tabla-columnas-balance";
 import { AYUDA_COMODIN } from "@/lib/filtro-comodin";
@@ -108,14 +109,14 @@ export default function BalanceDetailClient({
   const irAAlertas = () => { setFiltro("alertas"); setTab("breakdown"); };
   return (
     <div className="mt-5">
-      <div className="mb-3 flex items-center gap-2">
+      <BarraPestanas etiqueta="Vistas del balance" className="mb-3">
         <TabBtn on={tab === "breakdown"} onClick={() => setTab("breakdown")} label="Detalle por niveles" />
         {/* El visor por tercero es otra página: va junto al detalle, con la forma de una pestaña y
             resaltado para que se encuentre. */}
         {verPorTercerosHref && (
           <Link
             href={verPorTercerosHref}
-            className="inline-flex items-center gap-1.5 rounded-md border border-navy-300 bg-navy-50 px-3 py-1.5 text-[12.5px] font-semibold text-navy-800 transition hover:border-navy-600"
+            className="mx-1 mb-1.5 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-navy-300 bg-navy-50 px-3 py-1.5 text-[12.5px] font-semibold text-navy-800 transition hover:border-navy-600"
           >
             <Icon name={verPorTercerosEtiqueta === "Adjuntar terceros" ? "upload" : "users"} size={13} /> {verPorTercerosEtiqueta ?? "Ver por terceros"}
           </Link>
@@ -124,7 +125,7 @@ export default function BalanceDetailClient({
         <TabBtn on={tab === "versions"} onClick={() => setTab("versions")} label="Versiones" count={versions.length} />
         <TabBtn on={tab === "clases"} onClick={() => setTab("clases")} label="Saldos por clase" />
         <TabBtn on={tab === "prevalidador"} onClick={() => setTab("prevalidador")} label="Prevalidador" count={prevalidador.estado === "listo" ? prevalidador.filasConDiferencia : undefined} />
-      </div>
+      </BarraPestanas>
       {tab === "breakdown" && <BreakdownTab arbol={arbol} estandar={estandar} puedeHomologar={puedeHomologar} balanceId={balanceId} comentarios={comentarios} validaciones={validaciones} puedeValidar={puedeValidar} puedeEliminar={puedeEliminar} bloqueos={bloqueos} umbrales={umbrales} filtro={filtro} setFiltro={setFiltro} />}
       {tab === "validations" && <ValidationsTab validations={validations} />}
       {tab === "versions" && <VersionsTab versions={versions} balanceId={balanceId} />}
@@ -1195,12 +1196,7 @@ function VersionsTab({ versions, balanceId }: { versions: Version[]; balanceId: 
 }
 
 function TabBtn({ on, onClick, label, count }: { on: boolean; onClick: () => void; label: string; count?: number }) {
-  return (
-    <button onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition ${on ? "bg-navy-800 text-white" : "text-ink-600 hover:bg-ink-100"}`}>
-      {label}
-      {count != null && <span className={`rounded-full px-1.5 text-[10px] font-semibold ${on ? "bg-navy-600 text-white" : "bg-ink-100 text-ink-500"}`}>{count}</span>}
-    </button>
-  );
+  return <Pestana activa={on} onClick={onClick} label={label} conteo={count} />;
 }
 
 function FiltroBtn({ on, onClick, label, count, tone }: { on: boolean; onClick: () => void; label: string; count?: number; tone?: "warn" | "err" }) {
