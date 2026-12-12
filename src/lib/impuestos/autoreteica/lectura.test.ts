@@ -99,6 +99,11 @@ describe("normalizarLecturaIca", () => {
     expect(d.numeroCorregido).toBe("042408");
   });
 
+  it("la fecha de pago está en pausa: si la IA la propone, el renglón queda sin campo", () => {
+    const d = normalizarDeclaracionIca(declaracion("ALCALDÍA DE NEIVA", "Huila", [f("", "FECHA DE PAGO", "2026-02-18", "fecha_pago"), f("", "RADICADO", "260100012345", "radicado")]));
+    expect(d.campos.map((c) => c.campo)).toEqual([null, "radicado"]);
+  });
+
   it("NIT y DV: separa el DV pegado y descarta el año ilegible", () => {
     const d = normalizarDeclaracionIca(declaracion("ALCALDÍA DE NEIVA", "Huila", [], { nit: `${NIT_FICTICIO_ICA}8`, dv: "", anio: "2O26" }));
     expect(d.nit).toBe(NIT_FICTICIO_ICA);

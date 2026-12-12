@@ -368,7 +368,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los 14 campos, la ReteICA a terceros y los otros valores que suman o restan en el orden de «Revisar», el vencimiento, los días frente a él y si cuenta en la completitud).",
+            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los campos de la declaración, la ReteICA a terceros y los otros valores que suman o restan en el orden de «Revisar», el vencimiento, los días frente a él y si cuenta en la completitud).",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -621,7 +621,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Valores por período",
               queHace:
-                "Los campos de dinero 1 a 8, la ReteICA a terceros y los otros valores que suman o restan para llegar al total, como se guardaron al confirmar y en el orden de «Revisar»; el vencimiento (9, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
+                "Los campos de dinero 1 a 8, la ReteICA a terceros y los otros valores que suman o restan para llegar al total, como se guardaron al confirmar y en el orden de «Revisar»; el vencimiento (9, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (10) y el radicado (11). Con varios establecimientos, la suma; con correcciones, la última.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
@@ -691,9 +691,9 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   id: "impuestos.autoreteica_revisar",
   titulo: "Revisar declaración de ICA",
   proposito:
-    "Una declaración de ICA junto a su original: la cabecera, los 14 campos y todos los renglones leídos. Se clasifica cada renglón, se corrige lo leído, se resuelve lo que falta y se confirma. Los controles se recalculan con cada cambio.",
+    "Una declaración de ICA junto a su original: la cabecera, los campos de la declaración y todos los renglones leídos. Se clasifica cada renglón, se corrige lo leído, se resuelve lo que falta y se confirma. Los controles se recalculan con cada cambio.",
   antesDeEmpezar: [
-    "El recuadro de arriba separa lo que «Impide confirmar» de los «Avisos», que no lo impiden. Cada punto que impide confirmar trae un enlace «Ir a …» a la sección donde se resuelve: la cabecera, los 14 campos, los campos leídos o la sanción.",
+    "El recuadro de arriba separa lo que «Impide confirmar» de los «Avisos», que no lo impiden. Cada punto que impide confirmar trae un enlace «Ir a …» a la sección donde se resuelve: la cabecera, los campos, los campos leídos o la sanción.",
     "Los colores dicen qué hacer: magenta, corregir un dato (municipio, año, período o un valor que no es un importe); ámbar, elegir aquí mismo (clasificar un renglón, marcar «No viene», el tipo de la sanción); azul claro, solo informa.",
     "Lo que cambias no se guarda hasta «Guardar sin confirmar» o «Confirmar». Mientras tanto se ve «Cambios sin guardar».",
     "Una declaración confirmada o descartada se abre sin cambios.",
@@ -713,13 +713,13 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Cabecera",
           queHace:
-            "Compara lo leído con el cliente y el cargue: NIT y DV, el municipio que expide frente al elegido, año, período, clase (frente a la del municipio en Municipios ICA), tipo, número (campo 12), establecimiento y fechas. Lo que se cambia a mano muestra debajo lo que se leyó.",
+            "Compara lo leído con el cliente y el cargue: NIT y DV, el municipio que expide frente al elegido, año, período, clase (frente a la del municipio en Municipios ICA), tipo, número (campo 11), establecimiento y fecha de presentación. Lo que se cambia a mano muestra debajo lo que se leyó.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
-            "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y las fechas, no.",
+            "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y la fecha de presentación, no.",
             "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
             "Si la clase del formulario no es la del municipio en Municipios ICA, se avisa en azul claro; no impide confirmar. Si se leyó mal, se corrige la clase; si la del municipio está mal, se cambia en Municipios ICA.",
-            "El vencimiento (campo 9) sale del calendario del municipio, con la periodicidad elegida y el último dígito del NIT del cliente (sin el de verificación); la fecha de pago (campo 11) la escribe quien revisa.",
+            "El vencimiento (campo 9) sale del calendario del municipio, con la periodicidad elegida y el último dígito del NIT del cliente (sin el de verificación).",
             "Sin vencimiento, el campo 9 y el aviso traen el enlace a Municipios ICA › Vencimientos con el municipio, el cliente y el año del cargue. Se abre en otra pestaña del navegador para no perder lo que no se ha guardado; cargado el calendario, la fecha aparece al recargar la declaración. Cargarlo pide el permiso para configurar Impuestos.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
@@ -745,7 +745,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Campos leídos",
           queHace:
-            "Todos los renglones que leyó la IA, con su renglón, rótulo, columna, sección y valor, y la lista para elegir a qué campo va cada uno: los 14 campos con su número y cuatro más (ReteICA a terceros, otro valor que suma, otro que resta y «No se usa»). Un campo puede sumar varios renglones. El filtro muestra solo los que tienen valor o los que tienen valor y no tienen campo.",
+            "Todos los renglones que leyó la IA, con su renglón, rótulo, columna, sección y valor, y la lista para elegir a qué campo va cada uno: los campos de la declaración con su número y cuatro más (ReteICA a terceros, otro valor que suma, otro que resta y «No se usa»). La fecha de pago no está en la lista: el pago se registrará aparte. Un campo puede sumar varios renglones. El filtro muestra solo los que tienen valor o los que tienen valor y no tienen campo.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "La columna Origen dice de dónde salió el campo: «Homologado» (el municipio ya lo tenía), «Parecido a lo homologado» (un rótulo casi igual del municipio: es solo una propuesta), «Como en …» (otros municipios lo tienen homologado y coinciden), «Propuesto por la IA», «A mano» o «Sin identificar».",
@@ -761,9 +761,9 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
         {
-          nombre: "Los 14 campos",
+          nombre: "Los campos de la declaración",
           queHace:
-            "Los campos van en el orden de la mayoría de los formularios: la base, la autorretención con sus complementarios (3.1 avisos y tableros, 3.2 bomberil, 3.3 seguridad), lo que resta (4), las sanciones (5 y 6), los intereses (7) y el total a pagar (8); después, las fechas y el radicado (9 a 12). Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. Si la clase es «Retención y autorretención», después del 3.3 aparece también la ReteICA a terceros, porque el total a pagar la incluye: se pide como los campos de dinero. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, un saldo a favor del período anterior, lo pagado en la declaración que se corrige…), también aparece, entre el 7 y el 8, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
+            "Los campos van en el orden de la mayoría de los formularios: la base, la autorretención con sus complementarios (3.1 avisos y tableros, 3.2 bomberil, 3.3 seguridad), lo que resta (4), las sanciones (5 y 6), los intereses (7) y el total a pagar (8); después, el vencimiento (9), la presentación (10) y el radicado (11). Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. Si la clase es «Retención y autorretención», después del 3.3 aparece también la ReteICA a terceros, porque el total a pagar la incluye: se pide como los campos de dinero. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, un saldo a favor del período anterior, lo pagado en la declaración que se corrige…), también aparece, entre el 7 y el 8, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Escribir un valor que no se leyó pide además el permiso para corregir impuestos.",
@@ -823,7 +823,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   ],
   estados: [
     { etiqueta: "Por confirmar · Confirmada · Descartada", significado: "El estado de la declaración. Solo una por confirmar se puede cambiar." },
-    { etiqueta: "Encontrado · Falta · No viene en el formulario", significado: "El estado de cada uno de los 14 campos. «No viene (como la anterior del municipio)» es una propuesta: se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
+    { etiqueta: "Encontrado · Falta · No viene en el formulario", significado: "El estado de cada uno de los campos de la declaración. «No viene (como la anterior del municipio)» es una propuesta: se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
   ],
   preguntas: [
     {

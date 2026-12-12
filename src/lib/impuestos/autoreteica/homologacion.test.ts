@@ -89,6 +89,13 @@ describe("precedencia (PROMPT §6.3)", () => {
     expect(etiquetaOrigenCampoIca(nada.origenCampo)).toBe("Sin identificar");
   });
 
+  it("un campo en pausa (la fecha de pago) no se propone, ni homologado ni por la IA", () => {
+    const pago = llave("FECHA DE PAGO");
+    const conPago = [h(NEIVA, "Neiva", pago, "fecha_pago"), h(PEREIRA, "Pereira", pago, "fecha_pago")];
+    expect(proponerCampoIca(pago, "fecha_pago", NEIVA, conPago)).toEqual({ campo: null, origenCampo: null, comoEn: [] });
+    expect(proponerCampoIca(pago, "fecha_pago", VILLAVICENCIO, conPago)).toEqual({ campo: null, origenCampo: null, comoEn: [] });
+  });
+
   it("la homologación del municipio gana a la de otros municipios", () => {
     const ambas = [h(VILLAVICENCIO, "Villavicencio", TOTAL_SALDO, "no_se_usa"), ...homologaciones];
     expect(proponerCampoIca(TOTAL_SALDO, null, VILLAVICENCIO, ambas)).toMatchObject({ campo: "no_se_usa", origenCampo: "homologado" });

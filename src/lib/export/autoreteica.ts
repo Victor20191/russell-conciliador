@@ -3,7 +3,7 @@
 //     (el bimestre ocupa sus dos meses), el estado de cada período en texto y su color; después, los
 //     municipios retirados del cargue y las declaraciones que quedan fuera de los períodos esperados.
 //   · «Declaraciones»: una fila por declaración confirmada o por confirmar del cliente y el año, con
-//     los 14 campos (los de dinero, de las sumas guardadas al confirmar), la ReteICA a terceros, el
+//     los campos (los de dinero, de las sumas guardadas al confirmar), la ReteICA a terceros, el
 //     vencimiento del calendario del municipio, los días de la presentación frente a él y si cuenta.
 
 import ExcelJS from "exceljs";
@@ -165,8 +165,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
     ...dinero.map((c) => (c.numero ? `${c.numero} ${c.nombre}` : c.nombre)),
     "9 Fecha de vencimiento (Excel)",
     "10 Fecha de presentación",
-    "11 Fecha de pago",
-    "12 Radicado",
+    "11 Radicado",
     "Fecha límite del formulario",
     "Días (presentación menos vencimiento)",
     "Cuenta en la completitud",
@@ -175,7 +174,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   estiloEncabezado(encabezado);
   const colDinero = 9;
   const colVencimiento = colDinero + dinero.length;
-  const colLimite = colVencimiento + 4;
+  const colLimite = colVencimiento + 3;
 
   const orden = [...datos.declaraciones]
     .filter((d) => d.estado !== "descartado")
@@ -203,7 +202,6 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
       ...dinero.map((c) => numeroExcel(d.valores[c.columna])),
       fechaExcel(vencimiento),
       fechaExcel(d.fechaPresentacion),
-      fechaExcel(d.fechaPago),
       d.numero ?? "",
       fechaExcel(d.fechaLimiteLeida),
       dias,
@@ -223,11 +221,11 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
     ws.getColumn(c).width = 16;
     ws.getColumn(c).numFmt = PESOS_CENTAVOS;
   }
-  for (const c of [colVencimiento, colVencimiento + 1, colVencimiento + 2, colLimite]) {
+  for (const c of [colVencimiento, colVencimiento + 1, colLimite]) {
     ws.getColumn(c).width = 14;
     ws.getColumn(c).numFmt = FECHA;
   }
-  ws.getColumn(colVencimiento + 3).width = 20;
+  ws.getColumn(colVencimiento + 2).width = 20;
   ws.getColumn(colLimite + 1).width = 14;
   ws.getColumn(colLimite + 2).width = 44;
   ws.getColumn(colLimite + 3).width = 34;

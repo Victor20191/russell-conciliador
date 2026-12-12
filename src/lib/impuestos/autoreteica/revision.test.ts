@@ -359,8 +359,10 @@ describe("materializar los 14 campos (D7)", () => {
     // Neiva es de retención y autorretención: la ReteICA a terceros se muestra después del 3.3, como en
     // los formularios; el orden es el de la mayoría de ellos.
     expect(de("reteica_terceros").estado).toBe("encontrado");
-    expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3.1", "3.2", "3.3", "reteica_terceros", "4", "5", "6", "7", "8", "9", "10", "11", "12"]);
-    expect(resumen).toHaveLength(15);
+    // La fecha de pago está en pausa: no sale, y el radicado es el 11.
+    expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3.1", "3.2", "3.3", "reteica_terceros", "4", "5", "6", "7", "8", "9", "10", "11"]);
+    expect(de("fecha_pago")).toBeUndefined();
+    expect(resumen).toHaveLength(14);
   });
 });
 
@@ -414,7 +416,7 @@ describe("la ReteICA a terceros con los 14 campos (retención y autorretención)
     });
     expect(de(e, "reteica_terceros")).toBeUndefined();
     expect(camposFaltantesIca(e)).not.toContain("reteica_terceros");
-    expect(resumenCamposIca(e, null)).toHaveLength(14);
+    expect(resumenCamposIca(e, null)).toHaveLength(13);
   });
 });
 

@@ -19,7 +19,8 @@ import {
   esCampoRevisionIca,
   CAMPOS_AUXILIARES_ICA,
   CAMPOS_DINERO_ICA,
-  CAMPOS_ICA,
+  CAMPOS_ICA_EN_USO,
+  campoPausadoIca,
   definicionCampoIca,
   esClasificacionIca,
   etiquetaCortaCampoIca,
@@ -329,9 +330,9 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
   municipio: { id: "ica-cabecera", texto: "Ir a la cabecera" },
   anio: { id: "ica-cabecera", texto: "Ir a la cabecera" },
   periodo: { id: "ica-cabecera", texto: "Ir a la cabecera" },
-  campo_2: { id: "ica-campos", texto: "Ir a los 14 campos" },
-  campo_8: { id: "ica-campos", texto: "Ir a los 14 campos" },
-  campos_faltantes: { id: "ica-campos", texto: "Ir a los 14 campos" },
+  campo_2: { id: "ica-campos", texto: "Ir a los campos" },
+  campo_8: { id: "ica-campos", texto: "Ir a los campos" },
+  campos_faltantes: { id: "ica-campos", texto: "Ir a los campos" },
   campo_8_varios: { id: "ica-renglones", texto: "Ir a los campos leídos" },
   sin_clasificar: { id: "ica-renglones", texto: "Ir a los campos leídos" },
   valor_ilegible: { id: "ica-renglones", texto: "Ir a los campos leídos" },
@@ -554,7 +555,7 @@ function CabeceraRevision({
             )}
           </div>
         </Fila>
-        <Fila etiqueta="Número (12)" leido={distinto(leida.numero, c.numero) ? leida.numero : undefined}>
+        <Fila etiqueta="Número (11)" leido={distinto(leida.numero, c.numero) ? leida.numero : undefined}>
           <input value={k.numero ?? ""} onChange={(e) => setCabecera("numero", e.target.value || null)} disabled={!editable} maxLength={60} className={`${CLASE_CAMPO} max-w-[240px]`} aria-label="Número o radicado" />
         </Fila>
         <Fila etiqueta="Establecimiento" leido={distinto(leida.establecimiento, c.establecimiento) ? leida.establecimiento : undefined}>
@@ -575,9 +576,6 @@ function CabeceraRevision({
               <EnlaceVencimientos revision={revision} texto="Cargar vencimientos" />
             </span>
           )}
-        </Fila>
-        <Fila etiqueta="Pago (11)" nota="La escribe quien revisa: el soporte de pago llega más adelante.">
-          <input type="date" value={k.fechaPago ?? ""} onChange={(e) => setCabecera("fechaPago", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px]`} aria-label="Fecha de pago" />
         </Fila>
         <Fila etiqueta="Documento">
           <span className="flex flex-wrap gap-1.5 pt-1">
@@ -627,7 +625,7 @@ function SancionUnica({ estado, editable, cambiar }: { estado: EstadoRevisionIca
 }
 
 // ---------------------------------------------------------------------------------------------
-// Los 14 campos
+// Los campos de la declaración (los 14 sin los que están en pausa)
 // ---------------------------------------------------------------------------------------------
 
 /** Cada renglón que alimenta el campo, con su rótulo y su columna como están en el formulario. */
@@ -703,7 +701,7 @@ function CamposResumen({
   return (
     <Card className="overflow-x-auto p-0">
       <CardHeader
-        title={confirmada ? "Los 14 campos (guardados al confirmar)" : "Los 14 campos"}
+        title={confirmada ? "Los campos de la declaración (guardados al confirmar)" : "Los campos de la declaración"}
         right={
           editable && enBloque.length > 0 ? (
             <button type="button" onClick={() => cambiar((c) => ({ ...c, ausentes: marcarFaltantesComoAusentesIca(estado).ausentes }))} className={BOTON_SECUNDARIO}>
@@ -901,8 +899,9 @@ function TablaRenglones({
                     aria-label={`Campo del renglón ${r.renglon ?? r.rotulo}`}
                   >
                     <option value="">Sin clasificar</option>
-                    <optgroup label="Los 14 campos">
-                      {CAMPOS_ICA.map((c) => <option key={c.clave} value={c.clave}>{c.numero} · {c.nombre}</option>)}
+                    <optgroup label="Los campos de la declaración">
+                      {CAMPOS_ICA_EN_USO.map((c) => <option key={c.clave} value={c.clave}>{c.numero} · {c.nombre}</option>)}
+                      {r.campo && campoPausadoIca(r.campo) && <option value={r.campo}>{nombreClasificacionIca(r.campo)} (en pausa)</option>}
                     </optgroup>
                     <optgroup label="Otras clasificaciones">
                       {CAMPOS_AUXILIARES_ICA.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}

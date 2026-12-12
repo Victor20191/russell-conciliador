@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { esFechaIso } from "../calendario";
 import { normalizarFecha, separarNitDv } from "../retencion/lectura";
-import { CLAVES_CLASIFICACION_ICA, definicionCampoIca, esClasificacionIca, type ClasificacionIca } from "./campos";
+import { CLAVES_CLASIFICACION_ICA, campoPausadoIca, definicionCampoIca, esClasificacionIca, type ClasificacionIca } from "./campos";
 import { mesDePalabra, normalizarTextoMunicipio } from "./municipios";
 import { convertirImporte } from "./numeros";
 import { llavesRotulosIca } from "./rotulos";
@@ -213,7 +213,8 @@ function fechaDeCampo(campos: CampoLeidoIca[], clave: ClasificacionIca): FechaLe
 export function normalizarDeclaracionIca(d: DeclaracionCrudaIca): DeclaracionLeidaIca {
   const llaves = llavesRotulosIca(d.campos.map((c) => ({ rotulo: c.rotulo, columna: c.columna, renglon: c.renglon })));
   const campos: CampoLeidoIca[] = d.campos.map((c, i) => {
-    const campo = esClasificacionIca(c.campoPropuesto) ? c.campoPropuesto : null;
+    // Un campo en pausa (la fecha de pago) no se propone: el renglón queda sin campo.
+    const campo = esClasificacionIca(c.campoPropuesto) && !campoPausadoIca(c.campoPropuesto) ? c.campoPropuesto : null;
     const valorTexto = String(c.valor ?? "").trim();
     const esDinero = campo == null || definicionCampoIca(campo).tipo === "dinero";
     return {

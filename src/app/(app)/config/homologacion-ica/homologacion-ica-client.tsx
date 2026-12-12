@@ -12,7 +12,7 @@ import { Card, CardHeader } from "@/components/ui";
 import { eliminarHomologacionIca, guardarHomologacionIca } from "@/app/actions/autoreteica-homologacion";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { ActionState } from "@/lib/definitions";
-import { CAMPOS_AUXILIARES_ICA, CAMPOS_ICA, esClasificacionIca, nombreClasificacionIca } from "@/lib/impuestos/autoreteica/campos";
+import { CAMPOS_AUXILIARES_ICA, CAMPOS_ICA_EN_USO, campoPausadoIca, esClasificacionIca, nombreClasificacionIca } from "@/lib/impuestos/autoreteica/campos";
 import { ETIQUETA_ORIGEN_HOMOLOGACION_ICA, type OrigenHomologacionIca } from "@/lib/impuestos/autoreteica/homologacion";
 import type { FilaHomologacionIca } from "@/lib/impuestos/autoreteica/pantalla";
 import {
@@ -32,11 +32,13 @@ const etiquetaOrigen = (origen: string) => ETIQUETA_ORIGEN_HOMOLOGACION_ICA[orig
 const fechaHora = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 
-function OpcionesCampo() {
+/** Los campos en uso; uno en pausa solo aparece si es el que ya tiene (para no perderlo al editar). */
+function OpcionesCampo({ actual }: { actual?: string }) {
   return (
     <>
-      <optgroup label="Los 14 campos">
-        {CAMPOS_ICA.map((c) => <option key={c.clave} value={c.clave}>{c.numero} · {c.nombre}</option>)}
+      <optgroup label="Los campos de la declaración">
+        {CAMPOS_ICA_EN_USO.map((c) => <option key={c.clave} value={c.clave}>{c.numero} · {c.nombre}</option>)}
+        {actual && campoPausadoIca(actual) && <option value={actual}>{nombreCampo(actual)} (en pausa)</option>}
       </optgroup>
       <optgroup label="Otras clasificaciones">
         {CAMPOS_AUXILIARES_ICA.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}
@@ -333,7 +335,7 @@ function HomologacionModal({ homologacion, municipios, onClose }: { homologacion
           <span className={CLASE_ETIQUETA}>Campo</span>
           <select name="campo" value={campo} onChange={(e) => setCampo(e.target.value)} className={CLASE_CAMPO}>
             <option value="">Elige el campo</option>
-            <OpcionesCampo />
+            <OpcionesCampo actual={campo} />
           </select>
         </label>
         <Alerta nivel="informativa" titulo="Las declaraciones ya confirmadas no cambian">

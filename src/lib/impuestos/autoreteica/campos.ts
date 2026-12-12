@@ -9,12 +9,17 @@ export type TipoCampoIca = "dinero" | "fecha" | "texto";
 
 export type DefinicionCampoIca = {
   clave: string;
-  /** Número visible: «1», «3.1», «12». Vacío en las auxiliares. */
+  /** Número visible: «1», «3.1», «11». Vacío en las auxiliares y en los que están en pausa. */
   numero: string;
   nombre: string;
   tipo: TipoCampoIca;
   /** Resta para llegar al total (campo 4 y «Otro valor que resta»). */
   resta?: boolean;
+  /**
+   * En pausa: sigue siendo una clave válida (lo ya guardado no falla) pero no se muestra, no se
+   * ofrece para clasificar ni la propone la IA. La fecha de pago, hasta que se defina el pago.
+   */
+  pausado?: boolean;
 };
 
 export const CAMPOS_ICA = [
@@ -30,8 +35,8 @@ export const CAMPOS_ICA = [
   { clave: "total_a_pagar", numero: "8", nombre: "Saldo a pagar. Total a pagar", tipo: "dinero" },
   { clave: "fecha_vencimiento", numero: "9", nombre: "Fecha de vencimiento", tipo: "fecha" },
   { clave: "fecha_presentacion", numero: "10", nombre: "Fecha de presentación", tipo: "fecha" },
-  { clave: "fecha_pago", numero: "11", nombre: "Fecha de pago", tipo: "fecha" },
-  { clave: "radicado", numero: "12", nombre: "Radicado", tipo: "texto" },
+  { clave: "fecha_pago", numero: "", nombre: "Fecha de pago", tipo: "fecha", pausado: true },
+  { clave: "radicado", numero: "11", nombre: "Radicado", tipo: "texto" },
 ] as const satisfies readonly DefinicionCampoIca[];
 
 export const CAMPOS_AUXILIARES_ICA = [
@@ -55,6 +60,12 @@ export const CLAVES_CLASIFICACION_ICA = CLASIFICACIONES_ICA.map((c) => c.clave) 
 export const CLAVES_CAMPOS_ICA = CAMPOS_ICA.map((c) => c.clave) as [ClaveCampoIca, ...ClaveCampoIca[]];
 
 const POR_CLAVE: ReadonlyMap<string, DefinicionCampoIca> = new Map(CLASIFICACIONES_ICA.map((c) => [c.clave, c]));
+
+/** ¿El campo está en pausa? (hoy, la fecha de pago). */
+export const campoPausadoIca = (clave: string) => POR_CLAVE.get(clave)?.pausado === true;
+
+/** Los campos que se muestran y se ofrecen para clasificar: los 14 sin los que están en pausa. */
+export const CAMPOS_ICA_EN_USO: readonly DefinicionCampoIca[] = CAMPOS_ICA.filter((c) => !campoPausadoIca(c.clave));
 
 export function esClasificacionIca(valor: unknown): valor is ClasificacionIca {
   return typeof valor === "string" && POR_CLAVE.has(valor);
@@ -102,12 +113,12 @@ export type ClaveOtroIca = (typeof CAMPOS_OTROS_ICA)[number];
 /** Lo que puede mostrar la tabla de campos de «Revisar». */
 export type ClaveResumenIca = ClaveCampoRevisionIca | ClaveOtroIca;
 
-/** El orden de esa tabla: los otros van después de la ReteICA, antes del total a pagar. */
+/** El orden de esa tabla: los otros van antes del total a pagar; los que están en pausa no salen. */
 export const CLAVES_RESUMEN_ICA: readonly ClaveResumenIca[] = [
   ...CLAVES_CAMPOS_REVISION_ICA.slice(0, CLAVES_CAMPOS_REVISION_ICA.indexOf("total_a_pagar")),
   ...CAMPOS_OTROS_ICA,
   ...CLAVES_CAMPOS_REVISION_ICA.slice(CLAVES_CAMPOS_REVISION_ICA.indexOf("total_a_pagar")),
-];
+].filter((k) => !campoPausadoIca(k));
 
 /** ¿La clase del formulario pide la ReteICA a terceros? Solo la de retención y autorretención. */
 export const pideReteicaIca = (clase: string | null | undefined) => clase === "rete_auto";

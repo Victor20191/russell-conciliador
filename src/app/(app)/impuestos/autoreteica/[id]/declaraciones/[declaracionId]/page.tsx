@@ -6,7 +6,7 @@ import RevisarDeclaracionIcaClient from "./revisar-client";
 
 /**
  * «Revisar» una declaración de AutoReteICA (`/impuestos/autoreteica/<cargue>/declaraciones/<id>`): el
- * original a un lado, la cabecera, los 14 campos y todos los renglones leídos, con los controles
+ * original a un lado, la cabecera, los campos de la declaración y todos los renglones leídos, con los controles
  * recalculados a cada cambio. Consultan quienes tienen `impuestos:ver` y alcance de lectura sobre el
  * cliente; revisan, confirman, pasan a otro municipio y descartan quienes tienen `impuestos:cargar`
  * y alcance de escritura; corregir un valor, el año o el período pide además `impuestos:editar`, y

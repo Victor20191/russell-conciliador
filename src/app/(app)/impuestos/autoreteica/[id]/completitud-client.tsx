@@ -508,7 +508,7 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
   if (valores.municipios.length === 0) {
     return <Card className="px-4 py-6 text-[12.5px] text-ink-500">El cargue no tiene municipios activos.</Card>;
   }
-  const columnas = 2 + COLUMNAS_VALORES_ICA.length + 5;
+  const columnas = 2 + COLUMNAS_VALORES_ICA.length + 4;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11.5px] text-ink-500">
@@ -526,8 +526,7 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
               <th className="px-2 py-2">9 · Vencimiento</th>
               <th className="px-2 py-2">10 · Presentación</th>
               <th className="px-2 py-2">Días</th>
-              <th className="px-2 py-2">11 · Pago</th>
-              <th className="px-2 py-2">12 · Radicado</th>
+              <th className="px-2 py-2">11 · Radicado</th>
             </tr>
           </thead>
           <tbody>
@@ -558,21 +557,20 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
                     </td>
                     <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{fechaCorta(p.fechaPresentacion) ?? ""}</td>
                     <td className={`whitespace-nowrap px-2 py-1.5 ${p.dias != null && p.dias > 0 ? "font-semibold text-ink-900" : "text-ink-600"}`}>{textoDiasIca(p.dias) ?? ""}</td>
-                    <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{fechaCorta(p.fechaPago) ?? ""}</td>
                     <td className="px-2 py-1.5 tabular-nums text-ink-600">{p.radicado ?? ""}</td>
                   </tr>
                 ))}
                 <tr className="border-b border-ink-200">
                   <td colSpan={2} className="px-2 py-1.5 font-semibold text-ink-800">Acumulado {m.nombre}</td>
                   <CeldasValores valores={m.acumulado} negrita />
-                  <td colSpan={5} />
+                  <td colSpan={4} />
                 </tr>
               </Fragment>
             ))}
             <tr className="border-t-2 border-navy-700 bg-ink-50">
               <td colSpan={2} className="px-2 py-2 font-bold text-navy-800">Total del cargue</td>
               <CeldasValores valores={valores.total} negrita />
-              <td colSpan={5} />
+              <td colSpan={4} />
             </tr>
           </tbody>
         </table>

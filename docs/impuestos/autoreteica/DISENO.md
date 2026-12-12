@@ -211,7 +211,7 @@ model DeclaracionIcaCargada {
   razonSocial       String?   @map("razon_social")
   fechaPresentacion DateTime? @map("fecha_presentacion") @db.Date // campo 10
   fechaLimiteLeida  DateTime? @map("fecha_limite_leida") @db.Date // referencia del campo 9
-  fechaPago         DateTime? @map("fecha_pago") @db.Date         // campo 11: lo escribe el usuario
+  fechaPago         DateTime? @map("fecha_pago") @db.Date         // en pausa: no se muestra hasta definir el pago
   // D7: suma de cada campo al confirmar. null = sin confirmar o declarado «No viene».
   base                   Decimal? @map("base") @db.Decimal(18, 2)
   autorretencionIca      Decimal? @map("autorretencion_ica") @db.Decimal(18, 2)

@@ -71,7 +71,8 @@ Por qué es distinto de Retención e IVA, y qué lo hace difícil:
   Sincelejo, Valledupar BIM 1), rotuladas como tales: varios de los 14 campos salen de ellas.
 - **Sanción sin discriminar**: en 0 no se pregunta; con valor, el usuario elige si es
   extemporaneidad o corrección. Las demás sanciones van a «Otro valor que suma».
-- **Fecha de pago**: la escribe el usuario y no es obligatoria.
+- **Fecha de pago**: en pausa (11/Dic/2026) hasta que se defina cómo se registra el pago.
+  No se muestra ni se ofrece para clasificar, y la IA no la propone.
 - **El inventario de homologación arranca vacío** y se llena con cada confirmación. Lo de
   la sección 4 son casos de prueba, no datos para precargar.
 
@@ -119,16 +120,19 @@ sanciones antes de los intereses. Lo guardado usa la clave, no el número.
 | 8 | `total_a_pagar` | Saldo a pagar. Total a pagar | Dinero |
 | 9 | `fecha_vencimiento` | Fecha de vencimiento | Fecha |
 | 10 | `fecha_presentacion` | Fecha de presentación | Fecha |
-| 11 | `fecha_pago` | Fecha de pago | Fecha |
-| 12 | `radicado` | Radicado | Texto |
+| 11 | `radicado` | Radicado | Texto |
+| — | `fecha_pago` | Fecha de pago (en pausa) | Fecha |
 
 Reglas de cada uno:
 
 - **9 Vencimiento**: manda el Excel de vencimientos del cliente (Fase 1). Si el formulario
   trae una fecha límite, se muestra al lado como referencia y se avisa cuando no coinciden.
-- **11 Fecha de pago**: en esta versión no se cargan soportes, y ninguna declaración de los
-  ejemplos la trae. La escribe el usuario; no es obligatoria.
-- **12 Radicado**: cada municipio lo llama distinto («Radicado», «Consecutivo No»,
+- **Fecha de pago, en pausa**: ningún formulario de la muestra la trae como renglón (solo
+  sellos o tirillas del banco en tres de ellos). Mientras se define cómo se registra el pago,
+  no sale en «Revisar», en la vista de valores ni en el Excel, no se ofrece para clasificar y
+  ni la IA ni las homologaciones la proponen. La clave y la columna `fecha_pago` se
+  conservan, para que lo ya guardado no falle y retomarla sea solo volver a mostrarla.
+- **11 Radicado**: cada municipio lo llama distinto («Radicado», «Consecutivo No»,
   «Formulario N°», «Número de declaración», «Referencia de recaudo»). Algunos no tienen.
 
 Además de los 14, la lista desplegable ofrece cuatro clasificaciones auxiliares. Existen
@@ -392,7 +396,7 @@ de IA». No toques `formulario_dian`. Texto de partida:
 > - retenciones_a_favor: retenciones de ICA que LE practicaron al declarante y que restan.
 >   No las confundas con las retenciones que el declarante practicó a terceros.
 > - total_a_pagar: el valor final a pagar de la declaración.
-> - fecha_vencimiento, fecha_presentacion, fecha_pago, radicado.
+> - fecha_vencimiento, fecha_presentacion, radicado.
 > - reteica_terceros: las retenciones de ICA que el declarante practicó a terceros; en un
 >   formulario de retención y autorretención, el total a pagar las incluye. Suelen venir por
 >   actividad (industrial, comercial, de servicios, financiera) o por concepto (compras,

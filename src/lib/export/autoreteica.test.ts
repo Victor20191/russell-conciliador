@@ -97,14 +97,17 @@ describe("Excel de un cargue de AutoReteICA", () => {
     expect(columna("Otros que restan")).toBe(columna("7 Intereses") + 2);
     expect(columna("8 Total a pagar")).toBe(columna("7 Intereses") + 3);
     expect(columna("9 Fecha de vencimiento (Excel)")).toBe(columna("8 Total a pagar") + 1);
+    // La fecha de pago está en pausa: después de la presentación va el radicado.
+    expect(columna("11 Radicado")).toBe(columna("10 Fecha de presentación") + 1);
+    expect((encabezado.values as unknown[]).some((t) => /fecha de pago/i.test(String(t)))).toBe(false);
     expect(enero.getCell(columna("Otros que suman")).value).toBeNull();
     expect(enero.getCell(columna("Otros que restan")).value).toBe(5_000);
     expect(enero.getCell(columna("9 Fecha de vencimiento (Excel)")).value).toEqual(new Date(Date.UTC(2026, 1, 18)));
     expect(enero.getCell(columna("Días (presentación menos vencimiento)")).value).toBe(2);
     expect(enero.getCell(columna("Cuenta en la completitud")).value).toBe("Sí");
-    const inicialCucuta = cuerpo.find((f) => f.getCell(columna("12 Radicado")).value === "042408")!;
+    const inicialCucuta = cuerpo.find((f) => f.getCell(columna("11 Radicado")).value === "042408")!;
     expect(inicialCucuta.getCell(columna("Cuenta en la completitud")).value).toBe("No: la reemplaza una corrección.");
-    const correccion = cuerpo.find((f) => f.getCell(columna("12 Radicado")).value === "051120")!;
+    const correccion = cuerpo.find((f) => f.getCell(columna("11 Radicado")).value === "051120")!;
     expect(correccion.getCell(5).value).toBe("Corrección");
     expect(correccion.getCell(6).value).toBe("042408");
     expect(cuerpo.find((f) => f.getCell(1).value === "Ibagué")!.getCell(columna("Cuenta en la completitud")).value).toBe("No: el municipio está retirado de este cargue.");

@@ -13,7 +13,7 @@
 // rótulo ya estaba homologado a otro campo, el usuario decide: «Actualizar la homologación» o «Solo
 // este documento».
 
-import { esClasificacionIca, nombreClasificacionIca, type ClasificacionIca } from "./campos";
+import { campoPausadoIca, esClasificacionIca, nombreClasificacionIca, type ClasificacionIca } from "./campos";
 import { esRotuloSancion, type OrigenCampoIca } from "./lectura";
 import { distanciaEdicion } from "./municipios";
 
@@ -120,7 +120,11 @@ function porUso(a: HomologacionIca, b: HomologacionIca): number {
  * `homologaciones`: las del municipio y las de otros municipios con la misma llave (las demás no
  * cambian el resultado).
  */
-export function proponerCampoIca(llave: string, campoIa: ClasificacionIca | null, municipioId: number, homologaciones: readonly HomologacionIca[]): PropuestaCampoIca {
+export function proponerCampoIca(llave: string, campoIaLeido: ClasificacionIca | null, municipioId: number, todas: readonly HomologacionIca[]): PropuestaCampoIca {
+  // Un campo en pausa (la fecha de pago) no se propone, ni por homologación ni por la IA.
+  const homologaciones = todas.filter((h) => !campoPausadoIca(h.campo));
+  const campoIa = campoIaLeido && !campoPausadoIca(campoIaLeido) ? campoIaLeido : null;
+
   // 1. Homologación del mismo municipio, exacta: se aplica.
   const propia = homologaciones.find((h) => h.municipioId === municipioId && h.llave === llave);
   if (propia) return { campo: propia.campo, origenCampo: "homologado", comoEn: [] };
