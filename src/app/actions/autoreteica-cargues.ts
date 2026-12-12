@@ -929,24 +929,25 @@ export async function confirmarDeclaracionIca(_prev: ResultadoConfirmacionIca, f
 }
 
 /**
- * «Confirmar las listas»: confirma, una por una, las declaraciones por confirmar del cliente y el año
- * que no tienen nada pendiente: ningún control que impida confirmar, ningún rótulo homologado a otro
- * campo y ninguna confirmada del mismo período por la que haya que preguntar. Las demás quedan y se
- * dice por qué.
+ * «Confirmar seleccionadas»: confirma, una por una, las escogidas en la lista «Por confirmar» (del
+ * cliente y el año del cargue) que no tienen nada pendiente: ningún control, tampoco un aviso, ningún
+ * rótulo homologado a otro campo y ninguna confirmada del mismo período por la que haya que preguntar.
+ * Antes de enviar, la pantalla ya separó las que tienen controles; aquí se vuelven a calcular por si
+ * algo cambió. Las demás quedan por confirmar y se dice por qué.
  */
 export async function confirmarDeclaracionesIca(_prev: ResultadoConfirmacionBloqueIca, formData: FormData): Promise<ResultadoConfirmacionBloqueIca> {
-  const parsed = ConfirmarDeclaracionesIcaSchema.safeParse({ cargueId: formData.get("cargueId") });
+  const parsed = ConfirmarDeclaracionesIcaSchema.safeParse({ cargueId: formData.get("cargueId"), ids: formData.getAll("ids") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   try {
     const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
     if (!acceso.ok) return { ok: false, message: acceso.message };
     const { cargue } = acceso;
     const pendientes = await prisma.declaracionIcaCargada.findMany({
-      where: { clienteId: cargue.clienteId, anio: cargue.anio, estado: "por_confirmar" },
+      where: { id: { in: parsed.data.ids }, clienteId: cargue.clienteId, anio: cargue.anio, estado: "por_confirmar" },
       orderBy: [{ creadoEn: "asc" }, { id: "asc" }],
       select: { id: true },
     });
-    if (pendientes.length === 0) return { ok: false, message: "No hay declaraciones por confirmar." };
+    if (pendientes.length === 0) return { ok: false, message: "Las escogidas ya no están por confirmar. Recarga la página." };
     const user = await getCurrentUser();
     let confirmadas = 0;
     const noConfirmadas: NonNullable<ResultadoConfirmacionBloqueIca["noConfirmadas"]> = [];
@@ -964,6 +965,12 @@ export async function confirmarDeclaracionesIca(_prev: ResultadoConfirmacionBloq
       const bloqueos = impidenConfirmarIca(controles.controles);
       if (bloqueos.length > 0) {
         noConfirmadas.push({ ...fila, motivo: bloqueos.length === 1 ? bloqueos[0]!.mensaje : `${bloqueos.length} puntos por resolver. ${bloqueos[0]!.mensaje}` });
+        continue;
+      }
+      // Con un aviso tampoco: se confirma en «Revisar», viéndola contra su original.
+      if (controles.controles.length > 0) {
+        const n = controles.controles.length;
+        noConfirmadas.push({ ...fila, motivo: `${n === 1 ? "Tiene un aviso" : `Tiene ${n} avisos`}: confírmala en «Revisar». ${controles.controles[0]!.mensaje}` });
         continue;
       }
       const delPeriodo = otrasDelPeriodoIca(estado, r.contexto.otras).filter((o) => o.estado === "confirmado");

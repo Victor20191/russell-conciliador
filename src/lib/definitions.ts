@@ -690,6 +690,8 @@ export const ConfirmarDeclaracionIcaSchema = RevisionDeclaracionIcaSchema.extend
 });
 export const ConfirmarDeclaracionesIcaSchema = z.object({
   cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  /** Las declaraciones escogidas en la lista «Por confirmar». */
+  ids: z.array(z.coerce.number().int().positive({ error: "Declaración inválida." })).min(1, { error: "Escoge al menos una declaración." }).max(1000, { error: "Escoge a lo sumo 1.000 declaraciones." }),
 });
 export const PasarDeclaracionIcaSchema = z.object({
   cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),

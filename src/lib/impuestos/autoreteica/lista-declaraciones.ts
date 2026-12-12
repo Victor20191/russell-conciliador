@@ -92,6 +92,20 @@ export function filtrarDeclaracionesIca<T extends FilaListaIca>(filas: readonly 
   });
 }
 
+/**
+ * Si una de las escogidas se puede confirmar desde la lista: sin nada por resolver y sin avisos. La que
+ * tiene algo, aunque sea un aviso, se confirma una por una en «Revisar», viéndola contra su original.
+ */
+export const confirmableEnBloqueIca = (f: FilaListaIca) => (f.controles ?? []).length === 0;
+
+/** Las escogidas, separadas en las que se confirman desde la lista y las que hay que abrir en «Revisar». */
+export function separarEscogidasIca<T extends FilaListaIca>(filas: readonly T[]): { confirmables: T[]; aRevisar: T[] } {
+  const confirmables: T[] = [];
+  const aRevisar: T[] = [];
+  for (const f of filas) (confirmableEnBloqueIca(f) ? confirmables : aRevisar).push(f);
+  return { confirmables, aRevisar };
+}
+
 /** Las columnas que se ordenan de menor a mayor como números. */
 const NUMERICAS = new Set(["periodo", "controles", "total"]);
 

@@ -276,9 +276,11 @@ ningún cargue).
   estaban a otro campo. Pregunta antes, en este orden: si hay otra confirmada del mismo municipio y
   período, ¿corrección u otro establecimiento (y cuál)?; si un rótulo estaba homologado a otro campo,
   «Actualizar la homologación» o «Solo este documento».
-- **«Confirmar las listas»** (`confirmarDeclaracionesIca`): en el cargue, recalcula cada declaración por
-  confirmar del cliente y el año y confirma las que no tienen nada pendiente ni nada que preguntar; el
-  resumen dice cuántas confirmó y por qué no las demás.
+- **«Confirmar seleccionadas»** (`confirmarDeclaracionesIca`): en el cargue, casillas en «Por
+  confirmar». La ventana separa las escogidas: las que tienen algún control (por resolver o un aviso) se
+  confirman una por una en «Revisar» y se listan con su enlace; las demás se confirman ahí. El servidor
+  recalcula cada una y confirma solo las que no tienen controles ni nada que preguntar; el resumen dice
+  cuántas confirmó y por qué no las demás. (Antes era «Confirmar las listas», sobre todas y con avisos.)
 - **Confirmadas** en el cargue: lista con período, tipo, número, establecimiento, campo 8 y quién y
   cuándo; «Ver» (Revisar en solo lectura) y «Descartar» (`impuestos:eliminar`).
 - **«Homologación de campos ICA»** (`/config/homologacion-ica`, menú «Parametrización»): columnas
@@ -289,7 +291,7 @@ ningún cargue).
   «AutoReteICA › Cargue › Declaraciones › Revisar»; la ruta y las acciones nuevas cuentan en
   `impuestos_municipales` en el reporte para gerencia.
 - **Ayuda en pantalla**: fichas nuevas `impuestos.autoreteica_revisar` y `parametros.homologacion_ica`;
-  la del cargue suma «Revisar», «Confirmar las listas», «Confirmadas» y el estado «Confirmada».
+  la del cargue suma «Revisar», «Confirmar seleccionadas», «Confirmadas» y el estado «Confirmada».
 
 ### Qué impide confirmar y qué solo avisa
 

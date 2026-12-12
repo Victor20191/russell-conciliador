@@ -1,7 +1,7 @@
 "use client";
 
 // Filtros y orden de las listas «Por confirmar» y «Confirmadas» de un cargue de AutoReteICA. Solo
-// cambian lo que se ve: las acciones en bloque («Confirmar las listas») siguen tomando todas.
+// cambian lo que se ve: «Confirmar seleccionadas» toma todas las escogidas, también las que se ocultan.
 
 import { useMemo, useState } from "react";
 import { EncabezadoOrdenable } from "@/components/encabezado-ordenable";

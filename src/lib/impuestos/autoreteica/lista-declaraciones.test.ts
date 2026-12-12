@@ -5,6 +5,7 @@ import {
   hayFiltrosIca,
   opcionesFiltrosIca,
   ordenarDeclaracionesIca,
+  separarEscogidasIca,
   SIN_PERIODO,
   type FilaListaIca,
 } from "./lista-declaraciones";
@@ -100,6 +101,15 @@ describe("ordenarDeclaracionesIca", () => {
 
   it("sin orden, las deja como llegaron", () => {
     expect(ids(ordenarDeclaracionesIca(FILAS, null))).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("separarEscogidasIca", () => {
+  it("desde la lista solo se confirman las que no tienen nada; con un aviso ya van a «Revisar»", () => {
+    const filas = [fila(1, {}), fila(2, { controles: [aviso] }), fila(3, { controles: [bloquea, aviso] }), fila(4, { controles: [] })];
+    const { confirmables, aRevisar } = separarEscogidasIca(filas);
+    expect(confirmables.map((f) => f.id)).toEqual([1, 4]);
+    expect(aRevisar.map((f) => f.id)).toEqual([2, 3]);
   });
 });
 

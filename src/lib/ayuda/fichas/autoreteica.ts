@@ -459,7 +459,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "El período se ordena por el mes en que termina y los controles por lo que impide confirmar y luego por los avisos. Las que no tienen el dato quedan al final. A igual valor, se conserva el orden por municipio y período.",
-                "Los filtros y el orden solo cambian lo que se ve, y se pierden al salir de la pantalla. «Confirmar las listas» toma todas las por confirmar, también las que el filtro oculta.",
+                "Los filtros y el orden solo cambian lo que se ve, y se pierden al salir de la pantalla. Filtrar no suelta lo escogido: «Confirmar seleccionadas» toma todas las escogidas, también las que el filtro oculta.",
                 "Las listas de municipio, tipo y clase aparecen cuando hay más de una opción.",
               ],
             },
@@ -479,13 +479,14 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               regla: REGLAS.verRevisionImpuestos,
             },
             {
-              nombre: "Confirmar las listas",
+              nombre: "Confirmar seleccionadas",
               queHace:
-                "Con confirmación. Recalcula cada declaración por confirmar del cliente y el año con la homologación de hoy y confirma las que no tienen nada pendiente. Al final dice cuántas confirmó y, de las demás, por qué siguen por confirmar.",
+                "Con confirmación. Las declaraciones se escogen con las casillas de la lista; la del encabezado escoge o suelta todas las que se ven. La ventana separa las escogidas: dice cuáles hay que confirmar una por una en «Revisar», con su enlace, y cuáles se pueden confirmar desde aquí, con el botón «Confirmar las N que se pueden». Al final dice cuántas confirmó y, de las demás, por qué siguen por confirmar.",
               regla: REGLAS.cargarImpuestos,
               condiciones: [
-                "No confirma una declaración con algún control que impida confirmar, con un rótulo homologado a otro campo en el municipio o con otra confirmada del mismo municipio y período: esas se confirman en «Revisar», donde se pregunta.",
-                "Cada declaración confirmada guarda su homologación y queda en la bitácora.",
+                "Desde la lista solo se confirma una declaración sin controles: nada por resolver y ningún aviso («Sin observaciones»). La que tiene algo, aunque sea un aviso, se confirma en «Revisar», viéndola contra su original.",
+                "Antes de confirmar, cada una se vuelve a calcular con la homologación de hoy. Sigue por confirmar, y se dice por qué, si le apareció algún control, si un rótulo está homologado a otro campo en el municipio o si hay otra confirmada del mismo municipio y período.",
+                "Cada declaración confirmada guarda su homologación y queda en la bitácora. Al confirmar se sueltan las escogidas; «Limpiar» las suelta sin confirmar.",
               ],
               fuente: { archivo: ACCIONES_CARGUES, funcion: "confirmarDeclaracionesIca" },
             },
@@ -701,8 +702,8 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
       respuesta: "Se conservan, igual que sus causales y la configuración del cliente. El municipio solo deja de esperarse en este cargue; se puede volver a incluir.",
     },
     {
-      pregunta: "¿Por qué «Confirmar las listas» dejó algunas por confirmar?",
-      respuesta: "Porque tienen algo pendiente: un control que impide confirmar, un rótulo homologado a otro campo o una confirmada del mismo período. El resumen dice el motivo de cada una; ábrela en «Revisar».",
+      pregunta: "¿Por qué «Confirmar seleccionadas» no confirmó todas las que escogí?",
+      respuesta: "Porque desde la lista solo se confirman las que no tienen nada: las que tienen algo por resolver o un aviso se confirman una por una en «Revisar», y la ventana dice cuáles. Además, al confirmar se vuelve a calcular cada una: si le apareció un control, un rótulo homologado a otro campo o una confirmada del mismo período, sigue por confirmar y el resumen dice el motivo.",
     },
   ],
   relacionadas: [

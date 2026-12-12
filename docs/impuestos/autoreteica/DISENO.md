@@ -423,8 +423,8 @@ CLIENTE A · Precierre · 31 de agosto de 2026                       [Agregar do
 │ Cartagena    │ Bimestral    │ 4          │ 0             │ [Agregar documentos] │
 │ Ibagué       │ Bimestral    │ —          │ —             │ [Agregar documentos] │  ← configurado, sin documentos
 └──────────────┴──────────────┴────────────┴───────────────┴──────────────────────┘
-Por confirmar (3)                                                [Confirmar las listas]
-  Neiva · Agosto · Inicial         ⚠ El total no cuadra                  [Revisar]
+Por confirmar (3)                              2 escogidas [Confirmar seleccionadas (2)]
+  ☑ Neiva · Agosto · Inicial       ⚠ El total no cuadra                  [Revisar]
   ...
 ```
 

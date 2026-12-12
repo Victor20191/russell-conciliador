@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { Alerta, RotuloNivel } from "@/components/alerta";
 import { useAnunciarPestanaAyuda } from "@/components/ayuda/contexto";
 import { ProgresoCola, useColaLectura } from "@/components/cola-lectura";
@@ -10,6 +10,7 @@ import { EstadoProcesando } from "@/components/estado-procesando";
 import { Icon } from "@/components/icons";
 import { LeyendaAlertas } from "@/components/leyenda-alertas";
 import { Modal } from "@/components/modal";
+import { SeleccionOculta } from "@/components/seleccion-oculta";
 import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { SelectBuscable } from "@/components/select-buscable";
 import { Card, Chip } from "@/components/ui";
@@ -30,6 +31,8 @@ import { ACEPTA_ARCHIVO_FORMULARIO } from "@/lib/impuestos/retencion/archivo-for
 import { DEPARTAMENTOS, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
 import { periodosTardeIca, textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
 import { nivelAlertaControlIca } from "@/lib/impuestos/autoreteica/revision";
+import { separarEscogidasIca } from "@/lib/impuestos/autoreteica/lista-declaraciones";
+import { alternarVisibles, conClaves, estadoSeleccionVisible } from "@/lib/ui/seleccion-filas";
 import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import type {
   CargueIcaVista,
@@ -76,7 +79,6 @@ export default function CargueIcaClient({
   useAnunciarPestanaAyuda(tab);
   const [agregando, setAgregando] = useState<Apertura | null>(null);
   const [descartando, setDescartando] = useState<ParaDescartar | null>(null);
-  const [confirmandoBloque, setConfirmandoBloque] = useState(false);
   const [retirando, setRetirando] = useState<MunicipioParaRetirar | null>(null);
   const activos = cargue.municipios.filter((m) => m.estado === "activo");
   const resumen = cargue.completitud.resumen;
@@ -148,7 +150,6 @@ export default function CargueIcaClient({
           declaraciones={cargue.porConfirmar}
           puedeCargar={puedeCargar}
           onDescartar={(d) => setDescartando({ id: d.id, municipio: d.municipio, periodo: d.periodo, nombreArchivo: d.nombreArchivo, confirmada: false })}
-          onConfirmarListas={() => setConfirmandoBloque(true)}
         />
       )}
 
@@ -171,7 +172,6 @@ export default function CargueIcaClient({
         />
       )}
       {descartando && <DescartarModal declaracion={descartando} onClose={() => setDescartando(null)} />}
-      {confirmandoBloque && <ConfirmarListasModal cargue={cargue} onClose={() => setConfirmandoBloque(false)} />}
       {retirando && <RetirarMunicipioModal cargueId={cargue.id} municipio={retirando} onClose={() => setRetirando(null)} />}
     </div>
   );
@@ -337,17 +337,24 @@ function ListaPorConfirmar({
   declaraciones,
   puedeCargar,
   onDescartar,
-  onConfirmarListas,
 }: {
   cargueId: number;
   declaraciones: DeclaracionPorConfirmarIca[];
   puedeCargar: boolean;
   onDescartar: (d: DeclaracionPorConfirmarIca) => void;
-  onConfirmarListas: () => void;
 }) {
   const [abierta, setAbierta] = useState<number | null>(null);
+  const [seleccion, setSeleccion] = useState<ReadonlySet<number>>(() => new Set());
+  const [confirmando, setConfirmando] = useState(false);
+  // Sin cambio si ya está vacía: no vuelve a pintar la lista.
+  const soltarSeleccion = useCallback(() => setSeleccion((s) => (s.size === 0 ? s : new Set())), []);
   const lista = useListaIca(declaraciones);
   const th = { orden: lista.orden, onOrdenar: lista.ordenar };
+  // Filtrar no suelta lo marcado: la confirmación va sobre todas las escogidas, se vean o no.
+  const escogidas = declaraciones.filter((d) => seleccion.has(d.id));
+  const visibles = lista.visibles.map((d) => d.id);
+  const sel = estadoSeleccionVisible(seleccion, visibles, escogidas.length);
+  const columnas = puedeCargar ? 9 : 8;
   return (
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -355,9 +362,27 @@ function ListaPorConfirmar({
           Por confirmar ({lista.filtrando ? `${lista.visibles.length} de ${declaraciones.length}` : declaraciones.length})
         </h2>
         {puedeCargar && (
-          <button type="button" onClick={onConfirmarListas} className={BOTON_SECUNDARIO} title={lista.filtrando ? "Toma todas las por confirmar, no solo las filtradas" : undefined}>
-            <Icon name="file-check" size={12} /> Confirmar las listas
-          </button>
+          <span className="inline-flex flex-wrap items-center gap-2 text-[12px] text-ink-600">
+            {escogidas.length > 0 && (
+              <>
+                <span>
+                  {escogidas.length === 1 ? "1 escogida" : `${escogidas.length} escogidas`} <SeleccionOculta ocultas={sel.ocultas} />
+                </span>
+                <button type="button" onClick={soltarSeleccion} className="font-semibold text-blue-600 hover:underline">
+                  Limpiar
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              disabled={escogidas.length === 0}
+              onClick={() => setConfirmando(true)}
+              className={BOTON_PRIMARIO}
+              title={escogidas.length === 0 ? "Escoge las declaraciones con las casillas de la lista" : undefined}
+            >
+              <Icon name="file-check" size={12} /> Confirmar seleccionadas{escogidas.length > 0 ? ` (${escogidas.length})` : ""}
+            </button>
+          </span>
         )}
       </div>
       <Card className="overflow-x-auto p-0">
@@ -365,6 +390,21 @@ function ListaPorConfirmar({
         <table className="w-full min-w-[960px] text-[12.5px]">
           <thead>
             <tr className="border-b border-ink-150 bg-ink-50 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+              {puedeCargar && (
+                <th className="w-9 px-3 py-2">
+                  <input
+                    type="checkbox"
+                    aria-label="Escoger todas las que se ven"
+                    title="Escoger todas las que se ven"
+                    checked={sel.todas}
+                    ref={(el) => {
+                      if (el) el.indeterminate = sel.algunas;
+                    }}
+                    disabled={visibles.length === 0}
+                    onChange={() => setSeleccion((s) => alternarVisibles(s, visibles))}
+                  />
+                </th>
+              )}
               <ThOrden etiqueta="Municipio" columna="municipio" {...th} />
               <ThOrden etiqueta="Período" columna="periodo" {...th} />
               <ThOrden etiqueta="Clase" columna="clase" {...th} />
@@ -376,14 +416,16 @@ function ListaPorConfirmar({
             </tr>
           </thead>
           <tbody>
-            {lista.visibles.length === 0 && <SinCoincidencias columnas={8} onLimpiar={lista.limpiar} />}
+            {lista.visibles.length === 0 && <SinCoincidencias columnas={columnas} onLimpiar={lista.limpiar} />}
             {lista.visibles.map((d) => (
               <FilaPorConfirmar
                 key={d.id}
                 cargueId={cargueId}
                 d={d}
+                columnas={columnas}
                 abierta={abierta === d.id}
                 onAlternar={() => setAbierta((a) => (a === d.id ? null : d.id))}
+                escoger={puedeCargar ? { marcada: seleccion.has(d.id), onCambiar: () => setSeleccion((s) => conClaves(s, [d.id], !s.has(d.id))) } : null}
                 puedeDescartar={puedeCargar}
                 onDescartar={() => onDescartar(d)}
               />
@@ -391,6 +433,9 @@ function ListaPorConfirmar({
           </tbody>
         </table>
       </Card>
+      {confirmando && (
+        <ConfirmarSeleccionadasModal cargueId={cargueId} escogidas={escogidas} onClose={() => setConfirmando(false)} onConfirmadas={soltarSeleccion} />
+      )}
     </section>
   );
 }
@@ -398,21 +443,36 @@ function ListaPorConfirmar({
 function FilaPorConfirmar({
   cargueId,
   d,
+  columnas,
   abierta,
   onAlternar,
+  escoger,
   puedeDescartar,
   onDescartar,
 }: {
   cargueId: number;
   d: DeclaracionPorConfirmarIca;
+  columnas: number;
   abierta: boolean;
   onAlternar: () => void;
+  /** La casilla para «Confirmar seleccionadas», o null sin permiso para confirmar. */
+  escoger: { marcada: boolean; onCambiar: () => void } | null;
   puedeDescartar: boolean;
   onDescartar: () => void;
 }) {
   return (
     <>
-      <tr className="border-b border-ink-100 last:border-0 align-top">
+      <tr className={`border-b border-ink-100 last:border-0 align-top ${escoger?.marcada ? "bg-blue-50/60" : ""}`}>
+        {escoger && (
+          <td className="w-9 px-3 py-2">
+            <input
+              type="checkbox"
+              checked={escoger.marcada}
+              onChange={escoger.onCambiar}
+              aria-label={`Escoger ${d.municipio}${d.periodo ? ` · ${d.periodo}` : ""} (${d.nombreArchivo})`}
+            />
+          </td>
+        )}
         <td className="px-3 py-2 font-semibold text-navy-800">{d.municipio}</td>
         <td className="whitespace-nowrap px-3 py-2">{d.periodo ?? <span className="text-err-700">Sin período</span>}</td>
         <td className="px-3 py-2">{d.clase ?? <span className="text-ink-400">—</span>}</td>
@@ -444,7 +504,7 @@ function FilaPorConfirmar({
       </tr>
       {abierta && d.controles.length > 0 && (
         <tr className="border-b border-ink-100 bg-ink-50/60">
-          <td colSpan={8} className="px-3 py-2">
+          <td colSpan={columnas} className="px-3 py-2">
             <ul className="flex flex-col gap-1.5">
               {/* Primero lo que impide confirmar, como en «Revisar». */}
               {[...d.controles.filter((c) => c.nivel === "bloquea"), ...d.controles.filter((c) => c.nivel !== "bloquea")].map((c, i) => (
@@ -565,64 +625,111 @@ function ListaConfirmadas({
   );
 }
 
+/** Municipio, período y archivo de una declaración, en una línea. */
+function NombreDeclaracion({ d }: { d: { municipio: string; periodo: string | null; nombreArchivo: string } }) {
+  return (
+    <span>
+      <span className="font-semibold text-ink-800">{d.municipio}</span>
+      {d.periodo ? ` · ${d.periodo}` : ""} <span className="text-ink-500">({d.nombreArchivo})</span>
+    </span>
+  );
+}
+
 /**
- * «Confirmar las listas»: el servidor recalcula cada una y confirma las que no tienen nada pendiente;
- * las demás quedan por confirmar y se dice por qué.
+ * «Confirmar seleccionadas»: separa las escogidas. Las que tienen algo (por resolver o un aviso) se
+ * confirman una por una en «Revisar», y se dice cuáles; las demás se confirman aquí. El servidor vuelve
+ * a calcular cada una antes de confirmarla y deja por confirmar la que cambió, diciendo por qué.
  */
-function ConfirmarListasModal({ cargue, onClose }: { cargue: CargueIcaVista; onClose: () => void }) {
+function ConfirmarSeleccionadasModal({
+  cargueId,
+  escogidas,
+  onClose,
+  onConfirmadas,
+}: {
+  cargueId: number;
+  escogidas: DeclaracionPorConfirmarIca[];
+  onClose: () => void;
+  /** Suelta la selección cuando se confirmó alguna. */
+  onConfirmadas: () => void;
+}) {
   const router = useRouter();
   const [state, action, enviando] = useActionState<ResultadoConfirmacionBloqueIca, FormData>(confirmarDeclaracionesIca, {});
+  // Lo que se separó al abrir: al confirmar, la lista se recarga y las confirmadas salen de ella.
+  const [{ confirmables, aRevisar }] = useState(() => separarEscogidasIca(escogidas));
   useEffect(() => {
     if (state.message == null) return;
     if ((state.confirmadas ?? 0) > 0) {
       notifySuccess(state.message);
+      onConfirmadas();
       router.refresh();
     } else notifyError(state.message);
-  }, [state, router]);
-  const listas = cargue.porConfirmar.filter((d) => !d.controles.some((c) => c.nivel === "bloquea")).length;
+  }, [state, router, onConfirmadas]);
   const terminado = state.message != null && state.confirmadas != null;
+  const n = confirmables.length;
   return (
-    <Modal open onClose={onClose} title="Confirmar las listas" size="xl" footer={
-      terminado ? undefined : (
-        <button type="submit" form="confirmar-listas-ica" disabled={enviando} className={BOTON_PRIMARIO}>
-          {enviando ? <EstadoProcesando>Confirmando</EstadoProcesando> : <><Icon name="file-check" size={13} /> Confirmar las que no tienen pendientes</>}
+    <Modal open onClose={onClose} title="Confirmar seleccionadas" size="xl" footer={
+      terminado || n === 0 ? undefined : (
+        <button type="submit" form="confirmar-seleccionadas-ica" disabled={enviando} className={BOTON_PRIMARIO}>
+          {enviando ? <EstadoProcesando>Confirmando</EstadoProcesando> : <><Icon name="file-check" size={13} /> {n === 1 ? "Confirmar la que se puede" : `Confirmar las ${n} que se pueden`}</>}
         </button>
       )
     }>
-      <form id="confirmar-listas-ica" action={action} className="flex flex-col gap-3 text-[12.5px] text-ink-700">
-        <input type="hidden" name="cargueId" value={cargue.id} />
-        {!terminado ? (
-          <>
-            <p>
-              Se confirman, una por una, las {cargue.porConfirmar.length} declaraciones por confirmar de {cargue.nombreCliente} de {cargue.anio} que no tienen nada pendiente: ningún
-              control que impida confirmar, ningún rótulo homologado a otro campo y ninguna confirmada del mismo período por la que haya que preguntar.
-            </p>
+      <form id="confirmar-seleccionadas-ica" action={action} className="flex flex-col gap-3 text-[12.5px] text-ink-700">
+        <input type="hidden" name="cargueId" value={cargueId} />
+        {confirmables.map((d) => <input key={d.id} type="hidden" name="ids" value={d.id} />)}
+        {terminado && <Alerta nivel={(state.confirmadas ?? 0) > 0 ? "resuelta" : "informativa"} titulo={state.message} />}
+        {aRevisar.length > 0 && (
+          <Alerta
+            nivel="accion"
+            rotulo="Una por una"
+            titulo={aRevisar.length === 1 ? "Esta hay que confirmarla en «Revisar»" : `Estas ${aRevisar.length} hay que confirmarlas en «Revisar»`}
+          >
+            <p>Tienen algo por resolver o avisos: es obligatorio entrar a cada una, revisarla contra su original y confirmarla allá.</p>
+            <ul className="mt-1.5 flex flex-col gap-1.5">
+              {aRevisar.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <NombreDeclaracion d={d} />
+                  <ResumenControles d={d} />
+                  <Link href={rutaRevisar(cargueId, d.id)} className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline">
+                    <Icon name="edit" size={11} /> Revisar
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Alerta>
+        )}
+        {!terminado && n > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="font-semibold text-ink-800">{n === 1 ? "Esta se puede confirmar" : `Estas ${n} se pueden confirmar`}</span>
+            <ul className="flex flex-col gap-1">
+              {confirmables.map((d) => (
+                <li key={d.id} className="flex items-start gap-2">
+                  <Icon name="check" size={13} stroke={2.4} className="mt-0.5 shrink-0 text-ok-700" />
+                  <NombreDeclaracion d={d} />
+                </li>
+              ))}
+            </ul>
             <p className="text-ink-500">
-
-              Con los controles de hoy, {listas === 1 ? "1 no tiene" : `${listas} no tienen`} nada que impida confirmar. Al confirmar se vuelven a calcular una por una, porque cada confirmación
-              agrega homologación para las siguientes. Cada una guarda su homologación y queda en la bitácora; las demás se revisan en «Revisar».
+              No tienen nada por resolver ni avisos. Al confirmar se vuelven a calcular una por una, porque cada confirmación agrega homologación para las siguientes: si a
+              alguna le aparece algo, sigue por confirmar y se dice por qué. Cada una guarda su homologación y queda en la bitácora.
             </p>
-          </>
-        ) : (
-          <>
-            <Alerta nivel={(state.confirmadas ?? 0) > 0 ? "resuelta" : "informativa"} titulo={state.message} />
-            {(state.noConfirmadas?.length ?? 0) > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span className="font-semibold text-ink-800">Siguen por confirmar</span>
-                <ul className="flex flex-col gap-1">
-                  {state.noConfirmadas!.map((n, i) => (
-                    <li key={`${n.nombreArchivo}-${i}`} className="flex items-start gap-2">
-                      <RotuloNivel nivel="accion" rotulo="Revísala" className="mt-0.5 shrink-0" />
-                      <span>
-                        <span className="font-semibold text-ink-800">{n.municipio}</span>
-                        {n.periodo ? ` · ${n.periodo}` : ""} <span className="text-ink-500">({n.nombreArchivo})</span>: {n.motivo}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
+          </div>
+        )}
+        {!terminado && n === 0 && <Alerta nivel="informativa" titulo="Ninguna de las escogidas se puede confirmar desde aquí." />}
+        {terminado && (state.noConfirmadas?.length ?? 0) > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="font-semibold text-ink-800">Siguen por confirmar</span>
+            <ul className="flex flex-col gap-1">
+              {state.noConfirmadas!.map((x, i) => (
+                <li key={`${x.nombreArchivo}-${i}`} className="flex items-start gap-2">
+                  <RotuloNivel nivel="accion" rotulo="Revísala" className="mt-0.5 shrink-0" />
+                  <span>
+                    <NombreDeclaracion d={x} />: {x.motivo}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </form>
     </Modal>
