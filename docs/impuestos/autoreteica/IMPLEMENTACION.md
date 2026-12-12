@@ -667,3 +667,9 @@ los campos 9 y 14, y no había dónde verlo de una mirada.
 - El municipio elegido se conserva al cambiar de pestaña. Solo pantalla: sin migración ni acciones
   nuevas. La ficha de ayuda describe las dos pestañas y corrige la pregunta frecuente: una confirmada
   que quedó mal se reabre, ya no se descarta.
+
+Después, a pedido del usuario, «Por renglón» abre igual que «Por campo»: con la lista de municipios
+(`MunicipiosHomologados`, compartida por las dos pestañas). Al pulsar uno se ven sus renglones sin la
+columna Municipio, con «Todos los municipios» para volver (`EncabezadoMunicipio`, también en «Por
+campo»). Sin municipio, escribir en el buscador o elegir un campo muestra los renglones de todos los
+municipios que coinciden, con la columna Municipio, para seguir buscando en todos.

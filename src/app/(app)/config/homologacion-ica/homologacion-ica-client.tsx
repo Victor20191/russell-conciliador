@@ -126,7 +126,15 @@ export default function HomologacionIcaClient({
     });
   }
 
-  const columnas = puedeConfigurar ? 9 : 8;
+  // Sin municipio, ni búsqueda, ni campo, las dos pestañas abren con la lista de municipios; con
+  // búsqueda o campo, «Por renglón» busca en todos.
+  const verMunicipios = !municipio && busqueda.trim() === "" && campo === "";
+  const elegido = municipiosConHomologacion.find((m) => String(m.id) === municipio);
+  const nombreElegido = elegido ? `${elegido.nombre} (${elegido.departamento})` : "";
+  const delMunicipio = municipio ? homologaciones.filter((h) => String(h.municipioId) === municipio) : [];
+  const volverAMunicipios = () => elegirMunicipio("");
+  const conColumnaMunicipio = !municipio;
+  const columnas = (puedeConfigurar ? 9 : 8) - (conColumnaMunicipio ? 0 : 1);
   return (
     <Card>
       <CardHeader
@@ -187,29 +195,45 @@ export default function HomologacionIcaClient({
                 <OpcionesCampo />
               </select>
             </label>
-            <PageSizeSelect value={pg.pageSize} onChange={pg.setPageSize} />
+            {!verMunicipios && <PageSizeSelect value={pg.pageSize} onChange={pg.setPageSize} />}
           </>
         )}
       </div>
 
-      {vista === "campo" ? (
-        municipio ? (
-          <ResumenMunicipio
-            homologaciones={homologaciones.filter((h) => String(h.municipioId) === municipio)}
-            puedeConfigurar={puedeConfigurar}
-            onEditar={setEditando}
-            onVerNoSeUsan={verNoSeUsan}
-          />
-        ) : (
-          <MunicipiosPorCampo homologaciones={homologaciones} municipios={municipiosConHomologacion} onElegir={(id) => elegirMunicipio(String(id))} />
-        )
+      {vista === "campo" && municipio ? (
+        <ResumenMunicipio
+          homologaciones={delMunicipio}
+          nombre={nombreElegido}
+          puedeConfigurar={puedeConfigurar}
+          onEditar={setEditando}
+          onVerNoSeUsan={verNoSeUsan}
+          onVolver={volverAMunicipios}
+        />
+      ) : vista === "campo" || verMunicipios ? (
+        <MunicipiosHomologados
+          homologaciones={homologaciones}
+          municipios={municipiosConHomologacion}
+          onElegir={(id) => elegirMunicipio(String(id))}
+          texto={
+            vista === "campo"
+              ? "Elige un municipio para ver a qué renglones va cada campo de su declaración."
+              : "Elige un municipio para ver sus renglones en el orden del formulario. Para buscar en todos los municipios, escribe en el buscador o elige un campo."
+          }
+        />
       ) : (
         <>
+          {municipio && (
+            <EncabezadoMunicipio
+              nombre={nombreElegido}
+              detalle={filtradas.length === delMunicipio.length ? `${delMunicipio.length} renglones, en el orden del formulario` : `${filtradas.length} de ${delMunicipio.length} renglones`}
+              onVolver={volverAMunicipios}
+            />
+          )}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1080px] text-[12.5px]">
               <thead>
                 <tr className="border-b border-ink-100 text-left text-[11px] uppercase tracking-wider text-ink-500">
-                  <th className="px-4 py-2 font-semibold">Municipio</th>
+                  {conColumnaMunicipio && <th className="px-4 py-2 font-semibold">Municipio</th>}
                   <th className="px-4 py-2 font-semibold">Rótulo original</th>
                   <th className="px-4 py-2 font-semibold">Llave</th>
                   <th className="px-4 py-2 font-semibold">Columna</th>
@@ -234,11 +258,13 @@ export default function HomologacionIcaClient({
                   const conCampo = vaACampo(h.campo);
                   return (
                     <tr key={h.id} className="border-b border-ink-50 align-top last:border-0 hover:bg-ink-50">
-                      <td className={`px-4 py-2.5 ${conCampo ? BARRA_CAMPO : ""}`}>
-                        <div className="font-medium text-ink-800">{h.municipio}</div>
-                        <div className="text-[11px] text-ink-400">{h.departamento}</div>
-                      </td>
-                      <td className={`px-4 py-2.5 ${conCampo ? "font-semibold text-ink-900" : "text-ink-400"}`}>
+                      {conColumnaMunicipio && (
+                        <td className={`px-4 py-2.5 ${conCampo ? BARRA_CAMPO : ""}`}>
+                          <div className="font-medium text-ink-800">{h.municipio}</div>
+                          <div className="text-[11px] text-ink-400">{h.departamento}</div>
+                        </td>
+                      )}
+                      <td className={`px-4 py-2.5 ${conCampo ? "font-semibold text-ink-900" : "text-ink-400"} ${conCampo && !conColumnaMunicipio ? BARRA_CAMPO : ""}`}>
                         {h.renglonVisto ? <span className={`font-normal tabular-nums ${conCampo ? "text-ink-500" : "text-ink-400"}`}>{h.renglonVisto} · </span> : null}
                         {h.rotulo}
                         {h.aparicion > 1 && <div className="text-[11px] font-normal text-ink-500">Aparición {h.aparicion} en el documento</div>}
@@ -323,21 +349,37 @@ function BotonEditar({ h, onEditar }: { h: FilaHomologacionIca; onEditar: (h: Fi
   );
 }
 
+/** Arriba de un municipio, en las dos pestañas: volver a la lista de municipios, el nombre y un detalle. */
+function EncabezadoMunicipio({ nombre, detalle, onVolver }: { nombre: string; detalle: string; onVolver: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-3 text-[12px] text-ink-600">
+      <button type="button" onClick={onVolver} className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline">
+        <Icon name="chev-l" size={13} /> Todos los municipios
+      </button>
+      <span className="text-ink-300">/</span>
+      <span className="font-semibold text-ink-800">{nombre}</span>
+      <span>· {detalle}</span>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------------------------
-// Por campo
+// La lista de municipios y «Por campo»
 // ---------------------------------------------------------------------------------------------
 
 const TH = "px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500";
 
-/** «Por campo» sin municipio elegido: cuántos campos tiene cada municipio; al pulsarlo se ve el suyo. */
-function MunicipiosPorCampo({
+/** Lo primero de las dos pestañas: los municipios, cuántos campos tiene cada uno; al pulsarlo se ve el suyo. */
+function MunicipiosHomologados({
   homologaciones,
   municipios,
   onElegir,
+  texto,
 }: {
   homologaciones: FilaHomologacionIca[];
   municipios: { id: number; nombre: string; departamento: string }[];
   onElegir: (id: number) => void;
+  texto: string;
 }) {
   const filas = useMemo(
     () =>
@@ -352,7 +394,7 @@ function MunicipiosPorCampo({
   }
   return (
     <div className="overflow-x-auto">
-      <p className="px-4 pt-3 text-[12px] text-ink-600">Elige un municipio para ver a qué renglones va cada campo de su declaración.</p>
+      <p className="px-4 pt-3 text-[12px] text-ink-600">{texto}</p>
       <table className="mt-2 w-full min-w-[640px] max-w-[960px] text-[12.5px]">
         <thead>
           <tr className="border-y border-ink-100">
@@ -387,17 +429,20 @@ function MunicipiosPorCampo({
 /** «Por campo» de un municipio: los campos de la declaración, como en «Revisar», y sus renglones. */
 function ResumenMunicipio({
   homologaciones,
+  nombre,
   puedeConfigurar,
   onEditar,
   onVerNoSeUsan,
+  onVolver,
 }: {
   homologaciones: FilaHomologacionIca[];
+  nombre: string;
   puedeConfigurar: boolean;
   onEditar: (h: FilaHomologacionIca) => void;
   onVerNoSeUsan: () => void;
+  onVolver: () => void;
 }) {
   const resumen = useMemo(() => resumenHomologacionIca(homologaciones), [homologaciones]);
-  const nombre = homologaciones[0] ? `${homologaciones[0].municipio} (${homologaciones[0].departamento})` : "";
 
   const seccion = (titulo: string, nota: string) => (
     <tr className="border-b border-ink-150 bg-white">
@@ -454,9 +499,10 @@ function ResumenMunicipio({
 
   return (
     <div className="overflow-x-auto">
-      <p className="px-4 pt-3 text-[12px] leading-relaxed text-ink-600">
-        <span className="font-semibold text-ink-800">{nombre}</span> · {resumen.conRenglon} de {resumen.pedidos} campos con renglón. Un campo sin renglón no lo propone esta
-        homologación: en la próxima lectura lo proponen la de otro municipio o la IA, si lo encuentran, y si no, se clasifica en «Revisar» o se marca «No viene».
+      <EncabezadoMunicipio nombre={nombre} detalle={`${resumen.conRenglon} de ${resumen.pedidos} campos con renglón`} onVolver={onVolver} />
+      <p className="px-4 pt-1 text-[11.5px] leading-relaxed text-ink-500">
+        Un campo sin renglón no lo propone esta homologación: en la próxima lectura lo proponen la de otro municipio o la IA, si lo encuentran, y si no, se clasifica en
+        «Revisar» o se marca «No viene».
       </p>
       <table className="mt-2 w-full min-w-[820px] text-[12.5px]">
         <thead>
