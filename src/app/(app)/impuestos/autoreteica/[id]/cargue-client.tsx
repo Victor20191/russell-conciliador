@@ -28,7 +28,7 @@ import type { ActionState } from "@/lib/definitions";
 import { fechaCorteTexto, tipoCorte } from "@/lib/impuestos/impuestos-dian";
 import { ACEPTA_ARCHIVO_FORMULARIO } from "@/lib/impuestos/retencion/archivo-formulario";
 import { DEPARTAMENTOS, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
-import { textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import { periodosTardeIca, textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
 import { nivelAlertaControlIca } from "@/lib/impuestos/autoreteica/revision";
 import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import type {
@@ -42,7 +42,7 @@ import type {
 } from "@/lib/impuestos/autoreteica/pantalla";
 import { ETIQUETA_CLASE_ICA, OPCIONES_CLASE_MUNICIPIO_ICA } from "@/lib/impuestos/autoreteica/pantalla";
 import type { TabCargueIca } from "./tabs";
-import { PestanaCompletitud, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar } from "./completitud-client";
+import { PestanaCompletitud, PestanaOportunidad, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar } from "./completitud-client";
 import { BarraFiltrosIca, SinCoincidencias, ThOrden, useListaIca } from "./filtros-lista";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
@@ -80,6 +80,7 @@ export default function CargueIcaClient({
   const [retirando, setRetirando] = useState<MunicipioParaRetirar | null>(null);
   const activos = cargue.municipios.filter((m) => m.estado === "activo");
   const resumen = cargue.completitud.resumen;
+  const tardias = periodosTardeIca(cargue.valores);
 
   return (
     <div className="flex flex-col gap-4">
@@ -111,6 +112,7 @@ export default function CargueIcaClient({
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Vistas del cargue">
         <Pestana activa={tab === "municipios"} label="Municipios" conteo={activos.length} onClick={() => setTab("municipios")} />
         <Pestana activa={tab === "completitud"} label="Completitud" conteo={resumen.faltan} onClick={() => setTab("completitud")} />
+        <Pestana activa={tab === "oportunidad"} label="Oportunidad" conteo={tardias} onClick={() => setTab("oportunidad")} />
         <Pestana activa={tab === "valores"} label="Valores" onClick={() => setTab("valores")} />
       </div>
 
@@ -125,6 +127,7 @@ export default function CargueIcaClient({
         />
       )}
 
+      {tab === "oportunidad" && <PestanaOportunidad valores={cargue.valores} />}
       {tab === "valores" && <PestanaValores valores={cargue.valores} />}
 
       {tab === "municipios" && cargue.sinIncluir.length > 0 && <SinIncluir cargue={cargue} puedeCargar={puedeCargar} />}

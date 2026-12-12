@@ -329,7 +329,7 @@ con el servidor de desarrollo en la Fase 2.
 | Ruta | Qué es |
 |---|---|
 | `/impuestos/autoreteica` | Listado de cargues y «Nuevo cargue» |
-| `/impuestos/autoreteica/[id]` | El cargue: pestañas «Municipios», «Completitud» y «Valores» |
+| `/impuestos/autoreteica/[id]` | El cargue: pestañas «Municipios», «Completitud», «Oportunidad» y «Valores» |
 | `/impuestos/autoreteica/[id]/declaraciones/[declaracionId]` | «Revisar» una declaración |
 | `/config/municipios-ica` | Pestañas «Municipios», «Por cliente» y «Vencimientos» |
 | `/config/homologacion-ica` | Inventario de homologación |

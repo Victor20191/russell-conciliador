@@ -1,6 +1,6 @@
 "use client";
 
-// Pestañas «Completitud» y «Valores» de un cargue de AutoReteICA, y lo que se hace desde ellas:
+// Pestañas «Completitud», «Oportunidad» y «Valores» de un cargue de AutoReteICA, y lo que se hace desde ellas:
 // registrar o quitar la causal de un período sin declaración, retirar un municipio del cargue (con su
 // motivo) o volver a incluirlo. Los datos ya llegan calculados del servidor (`completitudIca` y
 // `valoresIca`, la misma lógica del listado y del Excel).
@@ -11,7 +11,7 @@ import { Alerta, RotuloNivel } from "@/components/alerta";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
-import { Card } from "@/components/ui";
+import { Card, Chip } from "@/components/ui";
 import {
   quitarPeriodoSinDeclaracionIca,
   registrarPeriodoSinDeclaracionIca,
@@ -26,8 +26,9 @@ import {
   NIVEL_ESTADO_PERIODO_ICA,
   ROTULO_ESTADO_PERIODO_ICA,
   textoCeldaCompletitudIca,
-  textoDiasIca,
+  textoCumplimientoIca,
   type CeldaCompletitudIca,
+  type CumplimientoIca,
   type CompletitudIca,
   type EstadoPeriodoIca,
   type FilaCompletitudIca,
@@ -505,26 +506,91 @@ function CeldasValores({ valores, negrita = false }: { valores: ValoresVistaIca;
   );
 }
 
-export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
+// ---------------------------------------------------------------------------------------------
+// Oportunidad: las fechas de cada período
+// ---------------------------------------------------------------------------------------------
+
+/** A tiempo en verde (ya está bien); tarde informa (no se corrige); sin calendario, en gris. */
+const TONO_CUMPLIMIENTO: Record<CumplimientoIca, "ok" | "info" | "ink"> = { a_tiempo: "ok", tarde: "info", sin_calendario: "ink" };
+
+export function PestanaOportunidad({ valores }: { valores: VistaValoresIca }) {
   if (valores.municipios.length === 0) {
     return <Card className="px-4 py-6 text-[12.5px] text-ink-500">El cargue no tiene municipios activos.</Card>;
   }
-  const columnas = 2 + COLUMNAS_VALORES_ICA.length + 4;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11.5px] text-ink-500">
-        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. «Otros que suman» y «Otros que restan» explican un total distinto de la suma de los campos (por ejemplo, un saldo a favor del período anterior o lo pagado en la declaración que se corrige). Los días son la presentación menos el vencimiento del calendario del municipio: positivo es tarde.
+        Las fechas de las declaraciones confirmadas que cuentan: el vencimiento sale del calendario del municipio (debajo, la fecha límite del formulario si es otra); la presentación, de la última vigente. «A tiempo» es presentada el día del vencimiento o antes; «Tarde», después.
       </p>
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[1880px] text-[12px]">
+        <table className="w-full min-w-[900px] text-[12px]">
           <thead>
             <tr className="border-b border-ink-150 bg-ink-50 text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">
               <th className="px-2 py-2">Período</th>
               <th className="px-2 py-2">Estado</th>
               <th className="px-2 py-2">{numeroCampoIca("fecha_vencimiento")} · Vencimiento</th>
               <th className="px-2 py-2">{numeroCampoIca("fecha_presentacion")} · Presentación</th>
-              <th className="px-2 py-2">Días</th>
+              <th className="px-2 py-2">Cumplimiento</th>
               <th className="px-2 py-2">{numeroCampoIca("radicado")} · Radicado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {valores.municipios.map((m) => (
+              <Fragment key={m.municipioId}>
+                <tr className="border-b border-ink-150 bg-ink-50/60">
+                  <td colSpan={6} className="px-2 py-1.5">
+                    <span className="font-semibold text-navy-800">{m.nombre}</span> <span className="text-[11px] text-ink-500">{m.departamento} · {m.periodicidad}</span>
+                  </td>
+                </tr>
+                {m.periodos.map((p) => (
+                  <tr key={p.mesFinal} className="border-b border-ink-100 align-top">
+                    <td className="whitespace-nowrap px-2 py-1.5 text-ink-700">
+                      {p.etiqueta}
+                      {(p.conCorreccion || p.establecimientos > 1) && (
+                        <div className="text-[10.5px] text-ink-500">{[p.conCorreccion ? "corrección" : null, p.establecimientos > 1 ? `${p.establecimientos} establecimientos` : null].filter(Boolean).join(" · ")}</div>
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <RotuloNivel nivel={NIVEL_ESTADO_PERIODO_ICA[p.estado]} rotulo={ROTULO_ESTADO_PERIODO_ICA[p.estado]} />
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">
+                      {fechaCorta(p.vencimiento) ?? <span className="text-ink-400">Sin calendario</span>}
+                      {p.fechaLimiteLeida && p.fechaLimiteLeida !== p.vencimiento && (
+                        <div className="text-[10.5px] text-ink-400">Formulario: {fechaCorta(p.fechaLimiteLeida)}</div>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{fechaCorta(p.fechaPresentacion) ?? ""}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5">
+                      {p.cumplimiento && <Chip label={textoCumplimientoIca(p.cumplimiento, p.dias)} tone={TONO_CUMPLIMIENTO[p.cumplimiento]} />}
+                    </td>
+                    <td className="px-2 py-1.5 tabular-nums text-ink-600">{p.radicado ?? ""}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+}
+
+export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
+  if (valores.municipios.length === 0) {
+    return <Card className="px-4 py-6 text-[12.5px] text-ink-500">El cargue no tiene municipios activos.</Card>;
+  }
+  const columnas = 2 + COLUMNAS_VALORES_ICA.length;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[11.5px] text-ink-500">
+        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. «Otros que suman» y «Otros que restan» explican un total distinto de la suma de los campos (por ejemplo, un saldo a favor del período anterior o lo pagado en la declaración que se corrige). Las fechas están en la pestaña «Oportunidad».
+      </p>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[1500px] text-[12px]">
+          <thead>
+            <tr className="border-b border-ink-150 bg-ink-50 text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">
+              <th className="px-2 py-2">Período</th>
+              <th className="px-2 py-2">Estado</th>
               {COLUMNAS_VALORES_ICA.map((c) => (
                 <th key={c.columna} className="px-2 py-2 text-right">{c.numero ? `${c.numero} · ` : ""}{c.nombre}</th>
               ))}
@@ -549,26 +615,17 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
                     <td className="px-2 py-1.5">
                       <RotuloNivel nivel={NIVEL_ESTADO_PERIODO_ICA[p.estado]} rotulo={ROTULO_ESTADO_PERIODO_ICA[p.estado]} />
                     </td>
-                    <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">
-                      {fechaCorta(p.vencimiento) ?? ""}
-                      {p.fechaLimiteLeida && p.fechaLimiteLeida !== p.vencimiento && (
-                        <div className="text-[10.5px] text-ink-400">Formulario: {fechaCorta(p.fechaLimiteLeida)}</div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{fechaCorta(p.fechaPresentacion) ?? ""}</td>
-                    <td className={`whitespace-nowrap px-2 py-1.5 ${p.dias != null && p.dias > 0 ? "font-semibold text-ink-900" : "text-ink-600"}`}>{textoDiasIca(p.dias) ?? ""}</td>
-                    <td className="px-2 py-1.5 tabular-nums text-ink-600">{p.radicado ?? ""}</td>
                     <CeldasValores valores={p.valores} />
                   </tr>
                 ))}
                 <tr className="border-b border-ink-200">
-                  <td colSpan={6} className="px-2 py-1.5 font-semibold text-ink-800">Acumulado {m.nombre}</td>
+                  <td colSpan={2} className="px-2 py-1.5 font-semibold text-ink-800">Acumulado {m.nombre}</td>
                   <CeldasValores valores={m.acumulado} negrita />
                 </tr>
               </Fragment>
             ))}
             <tr className="border-t-2 border-navy-700 bg-ink-50">
-              <td colSpan={6} className="px-2 py-2 font-bold text-navy-800">Total del cargue</td>
+              <td colSpan={2} className="px-2 py-2 font-bold text-navy-800">Total del cargue</td>
               <CeldasValores valores={valores.total} negrita />
             </tr>
           </tbody>

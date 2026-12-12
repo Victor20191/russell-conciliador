@@ -610,10 +610,39 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
       ],
     },
     {
+      id: "oportunidad",
+      titulo: "Oportunidad",
+      proposito:
+        "Por municipio activo y período esperado, las fechas de las declaraciones confirmadas que cuentan y si se presentaron a tiempo frente al vencimiento del calendario del municipio. El número de la pestaña son los períodos presentados tarde.",
+      etapas: [
+        {
+          titulo: "Consultar",
+          acciones: [
+            {
+              nombre: "Fechas por período",
+              queHace:
+                "El vencimiento (1, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (2, la última de las vigentes), el cumplimiento y el radicado (3). Con varios establecimientos, la última presentación y todos los radicados; con correcciones, la última.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Las declaraciones por confirmar no cuentan hasta que se confirman.",
+                "Sin vencimiento en el calendario del municipio, la columna dice «Sin calendario»: se carga en Municipios ICA › Vencimientos.",
+              ],
+            },
+            {
+              nombre: "Cumplimiento",
+              queHace:
+                "La presentación frente al vencimiento: «A tiempo» (verde) si se presentó el día del vencimiento o antes, con los días de anticipación; «Tarde» (azul claro, informa) si después, con los días de atraso; «Sin calendario» si se presentó y el municipio no tiene el vencimiento de ese período. Sin fecha de presentación, vacío.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+          ],
+        },
+      ],
+    },
+    {
       id: "valores",
       titulo: "Valores",
       proposito:
-        "Por municipio activo y período esperado, los campos de las declaraciones confirmadas que cuentan, con el acumulado de cada municipio y el total del cargue.",
+        "Por municipio activo y período esperado, los campos de dinero de las declaraciones confirmadas que cuentan, con el acumulado de cada municipio y el total del cargue. Las fechas están en «Oportunidad».",
       etapas: [
         {
           titulo: "Consultar",
@@ -621,19 +650,13 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Valores por período",
               queHace:
-                "Como en «Revisar», primero los datos de la presentación: el vencimiento (1, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (2), los días frente al vencimiento y el radicado (3). Después, los campos de dinero 4 a 11, la ReteICA a terceros y los otros valores que suman o restan para llegar al total, como se guardaron al confirmar. Con varios establecimientos, la suma; con correcciones, la última.",
+                "Los campos de dinero 4 a 11, la ReteICA a terceros y los otros valores que suman o restan para llegar al total, como se guardaron al confirmar y en el orden de «Revisar». Con varios establecimientos, la suma; con correcciones, la última.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
                 "«Otros que suman» y «Otros que restan» son los renglones clasificados así en «Revisar» (otras sanciones, un saldo a favor del período anterior, lo pagado en la declaración que se corrige…): explican un total distinto de la suma de los campos.",
                 "Las declaraciones por confirmar no suman hasta que se confirman.",
               ],
-            },
-            {
-              nombre: "Días",
-              queHace:
-                "La fecha de presentación menos el vencimiento del calendario del municipio: «3 días tarde» si se presentó después, «2 días antes» si antes, «El mismo día». Sin las dos fechas, vacío.",
-              regla: REGLAS.verRevisionImpuestos,
             },
             {
               nombre: "Acumulado y total",

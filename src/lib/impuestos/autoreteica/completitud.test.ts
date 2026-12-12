@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   centavosIca,
   completitudIca,
+  cumplimientoIca,
   diasPresentacionIca,
   numeroComparableIca,
+  periodosTardeIca,
   sumarValoresIca,
   textoCompletosIca,
+  textoCumplimientoIca,
   textoDiasIca,
   textoResumenCompletitudIca,
   valoresIca,
@@ -319,11 +322,25 @@ describe("valores · aritmética exacta y días", () => {
     const ent = entrada([municipio(PEREIRA, "Pereira", "Bimestral")], [a, b], { vencimientos: [{ municipioId: PEREIRA, mesFinal: 2, fecha: "2026-03-12" }] });
     const v = valoresIca(completitudIca(ent), ent.declaraciones);
     const bm1 = v.municipios[0]!.periodos[0]!;
-    expect(bm1).toMatchObject({ vencimiento: "2026-03-12", fechaPresentacion: "2026-03-14", fechaLimiteLeida: "2026-03-12", radicado: "R-1, R-2", dias: 2 });
+    expect(bm1).toMatchObject({ vencimiento: "2026-03-12", fechaPresentacion: "2026-03-14", fechaLimiteLeida: "2026-03-12", radicado: "R-1, R-2", dias: 2, cumplimiento: "tarde" });
     expect(bm1.valores.totalAPagar).toBe("300.00");
+    expect(periodosTardeIca(v)).toBe(1);
     // Los períodos sin confirmadas quedan vacíos.
     expect(v.municipios[0]!.periodos[1]!.valores.totalAPagar).toBeNull();
     expect(v.municipios[0]!.periodos[1]!.dias).toBeNull();
+    expect(v.municipios[0]!.periodos[1]!.cumplimiento).toBeNull();
+  });
+
+  it("oportunidad: a tiempo hasta el día del vencimiento, tarde después, sin calendario si falta el vencimiento", () => {
+    expect(cumplimientoIca("2026-03-12", "2026-03-12")).toBe("a_tiempo");
+    expect(cumplimientoIca("2026-03-10", "2026-03-12")).toBe("a_tiempo");
+    expect(cumplimientoIca("2026-03-13", "2026-03-12")).toBe("tarde");
+    expect(cumplimientoIca("2026-03-13", null)).toBe("sin_calendario");
+    expect(cumplimientoIca(null, "2026-03-12")).toBeNull();
+    expect(textoCumplimientoIca("a_tiempo", 0)).toBe("A tiempo · el mismo día");
+    expect(textoCumplimientoIca("a_tiempo", -2)).toBe("A tiempo · 2 días antes");
+    expect(textoCumplimientoIca("tarde", 1)).toBe("Tarde · 1 día");
+    expect(textoCumplimientoIca("sin_calendario", null)).toBe("Sin calendario");
   });
 
   it("número comparable: sin puntuación ni ceros a la izquierda", () => {

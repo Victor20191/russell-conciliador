@@ -569,6 +569,36 @@ export function diasPresentacionIca(presentacion: string | null, vencimiento: st
 const ultima = (fechas: readonly (string | null)[]) =>
   fechas.filter((f): f is string => Boolean(f)).sort().at(-1) ?? null;
 
+/**
+ * El cumplimiento de la fecha de un período (pestaña «Oportunidad»): «a tiempo» si se presentó el día
+ * del vencimiento o antes, «tarde» si después, y «sin calendario» si se presentó y el municipio no
+ * tiene el vencimiento de ese período en su calendario.
+ */
+export type CumplimientoIca = "a_tiempo" | "tarde" | "sin_calendario";
+
+/** Sin fecha de presentación (o con una fecha que no se entiende), null: no hay qué medir. */
+export function cumplimientoIca(fechaPresentacion: string | null, vencimiento: string | null): CumplimientoIca | null {
+  if (!fechaPresentacion) return null;
+  if (!vencimiento) return "sin_calendario";
+  const dias = diasPresentacionIca(fechaPresentacion, vencimiento);
+  if (dias == null) return null;
+  return dias > 0 ? "tarde" : "a_tiempo";
+}
+
+/** «A tiempo · 2 días antes», «A tiempo · el mismo día», «Tarde · 3 días», «Sin calendario». */
+export function textoCumplimientoIca(cumplimiento: CumplimientoIca, dias: number | null): string {
+  if (cumplimiento === "sin_calendario") return "Sin calendario";
+  if (dias == null) return cumplimiento === "tarde" ? "Tarde" : "A tiempo";
+  const n = Math.abs(dias);
+  const enDias = `${n} ${n === 1 ? "día" : "días"}`;
+  if (cumplimiento === "tarde") return `Tarde · ${enDias}`;
+  return dias === 0 ? "A tiempo · el mismo día" : `A tiempo · ${enDias} antes`;
+}
+
+/** Cuántos períodos de la vista se presentaron después del vencimiento (el número de la pestaña). */
+export const periodosTardeIca = (vista: VistaValoresIca) =>
+  vista.municipios.reduce((n, m) => n + m.periodos.filter((p) => p.cumplimiento === "tarde").length, 0);
+
 export type ValoresPeriodoIca = {
   mesFinal: number;
   etiqueta: string;
@@ -577,17 +607,19 @@ export type ValoresPeriodoIca = {
   conCorreccion: boolean;
   /** Suma de las vigentes; null = sin dato o «No viene». */
   valores: ValoresVistaIca;
-  /** Campo 9: el del calendario del municipio. */
+  /** Campo 1: el del calendario del municipio. */
   vencimiento: string | null;
   /** La fecha límite impresa en el formulario (referencia). */
   fechaLimiteLeida: string | null;
-  /** Campo 10: la última de las vigentes. */
+  /** Campo 2: la última de las vigentes. */
   fechaPresentacion: string | null;
-  /** Campo 11: la última de las vigentes. */
+  /** La fecha de pago (en pausa): la última de las vigentes. */
   fechaPago: string | null;
-  /** Campo 12: los números de las vigentes. */
+  /** Campo 3: los números de las vigentes. */
   radicado: string | null;
   dias: number | null;
+  /** Si se presentó a tiempo frente al vencimiento; null sin fecha de presentación. */
+  cumplimiento: CumplimientoIca | null;
 };
 
 export type ValoresMunicipioIca = {
@@ -625,6 +657,7 @@ export function valoresIca(completitud: CompletitudIca, declaraciones: readonly 
         fechaPago: ultima(vigentes.map((d) => d.fechaPago)),
         radicado: radicados.length > 0 ? radicados.join(", ") : null,
         dias: diasPresentacionIca(fechaPresentacion, celda.vencimiento),
+        cumplimiento: cumplimientoIca(fechaPresentacion, celda.vencimiento),
       };
     });
     return {
