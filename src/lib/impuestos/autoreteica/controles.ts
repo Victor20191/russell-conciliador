@@ -19,6 +19,7 @@ import {
   CLAVES_CAMPOS_REVISION_ICA,
   definicionCampoIca,
   etiquetaCortaCampoIca,
+  numeroCampoIca,
   pideReteicaIca,
   type ClasificacionIca,
   type ClaveCampoRevisionIca,
@@ -80,6 +81,8 @@ export type ContextoControlesIca = {
   vencimientoCalendario?: string | null;
   /** Otras declaraciones no descartadas del mismo municipio, año y período. */
   otrasDelPeriodo?: readonly { numero: string | null; establecimiento: string | null }[];
+  /** Hoy en Colombia (AAAA-MM-DD): una presentación posterior no deja confirmar. Sin él no se compara. */
+  hoy?: string;
 };
 
 export type EvaluacionIca = {
@@ -509,6 +512,12 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
   // Fechas que no se pudieron convertir: quedan vacías.
   if (d.fechaPresentacion && !d.fechaPresentacion.iso) {
     avisa("fecha_presentacion", `La fecha de presentación «${d.fechaPresentacion.texto}» no se pudo convertir: escríbela en «Revisar».`);
+  }
+  // Una declaración presentada no puede tener fecha futura: casi siempre es un error al escribirla
+  // (2610 por 2026).
+  if (d.fechaPresentacion?.iso && ctx.hoy && d.fechaPresentacion.iso > ctx.hoy) {
+    const fecha = d.fechaPresentacion.iso.split("-").reverse().join("/");
+    bloquea("presentacion_futura", `La fecha de presentación (${numeroCampoIca("fecha_presentacion")}) es ${fecha}, posterior a hoy: corrígela en la cabecera.`);
   }
   if (d.fechaLimite && !d.fechaLimite.iso) {
     avisa("fecha_limite", `La fecha límite «${d.fechaLimite.texto}» no se pudo convertir.`);

@@ -271,7 +271,7 @@ describe("el color de cada control en «Revisar» (docs/alertas-niveles.md)", ()
     for (const clave of ["campo_2", "campo_8", "campo_8_varios", "campos_faltantes", "sin_clasificar", "sancion_tipo"]) {
       expect(nivelAlertaControlIca({ clave, nivel: "bloquea" }), clave).toBe("accion");
     }
-    for (const clave of ["municipio", "anio", "periodo", "valor_ilegible"]) expect(nivelAlertaControlIca({ clave, nivel: "bloquea" }), clave).toBe("bloquea");
+    for (const clave of ["municipio", "anio", "periodo", "valor_ilegible", "presentacion_futura"]) expect(nivelAlertaControlIca({ clave, nivel: "bloquea" }), clave).toBe("bloquea");
     for (const clave of ["suma", "dv", "periodo_repetido"]) expect(nivelAlertaControlIca({ clave, nivel: "informativa" }), clave).toBe("informativa");
   });
 

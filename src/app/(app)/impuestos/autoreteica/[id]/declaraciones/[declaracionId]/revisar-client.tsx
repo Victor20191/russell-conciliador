@@ -10,7 +10,13 @@ import { LeyendaAlertas } from "@/components/leyenda-alertas";
 import { Modal } from "@/components/modal";
 import { SelectBuscable } from "@/components/select-buscable";
 import { Card, CardHeader, Chip } from "@/components/ui";
-import { confirmarDeclaracionIca, descartarDeclaracionIca, guardarRevisionDeclaracionIca, pasarDeclaracionIcaAMunicipio } from "@/app/actions/autoreteica-cargues";
+import {
+  confirmarDeclaracionIca,
+  descartarDeclaracionIca,
+  guardarRevisionDeclaracionIca,
+  pasarDeclaracionIcaAMunicipio,
+  reabrirDeclaracionIca,
+} from "@/app/actions/autoreteica-cargues";
 import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { NivelAlerta } from "@/lib/alertas/nivel";
@@ -105,6 +111,7 @@ export default function RevisarDeclaracionIcaClient({
   const [pregunta, setPregunta] = useState<{ r: ResultadoConfirmacionIca; respuestas: Respuestas } | null>(null);
   const [pasando, setPasando] = useState(false);
   const [descartando, setDescartando] = useState(false);
+  const [reabriendo, setReabriendo] = useState(false);
 
   // Guardado automático: unos segundos después del último cambio (los que no son válidos no se
   // aplican, así que lo que hay en pantalla siempre se puede guardar). Uno a la vez; no recarga la
@@ -247,7 +254,9 @@ export default function RevisarDeclaracionIcaClient({
   }
 
   const nBloqueos = bloqueos.length;
-  const puedeDescartar = (porConfirmar && puedeCargar) || (revision.estadoDeclaracion === "confirmado" && puedeEliminar);
+  const puedeDescartar = (porConfirmar && puedeCargar) || (confirmada && puedeEliminar);
+  // Reabre quien puede descartar una confirmada.
+  const puedeReabrir = confirmada && puedeEliminar;
   const municipioErrado = controles.some((c) => c.clave === "municipio");
   const conVistaPrevia = revision.tieneOriginal && revision.tipoArchivo === "imagen";
 
@@ -267,6 +276,13 @@ export default function RevisarDeclaracionIcaClient({
               {revision.confirmadoEn ? ` · confirmada por ${revision.confirmadoPor ?? "—"} el ${fechaHora(revision.confirmadoEn)}` : ""}
               {revision.descartadoEn ? ` · descartada por ${revision.descartadoPor ?? "—"} el ${fechaHora(revision.descartadoEn)}` : ""}
             </span>
+            {revision.reabiertaEn && (
+              <span className="text-[11.5px] text-ink-500">
+                Reabierta por {revision.reabiertaPor ?? "—"} el {fechaHora(revision.reabiertaEn)}
+                {revision.motivoReapertura ? <> · motivo: <span className="text-ink-700">{revision.motivoReapertura}</span></> : null}
+                {porConfirmar ? " · corrígela y vuelve a confirmarla" : ""}
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {editable && (
@@ -284,6 +300,11 @@ export default function RevisarDeclaracionIcaClient({
                 className={BOTON_SECUNDARIO}
               >
                 <Icon name="building" size={12} /> Pasar a otro municipio
+              </button>
+            )}
+            {puedeReabrir && (
+              <button type="button" onClick={() => setReabriendo(true)} className={BOTON_SECUNDARIO}>
+                <Icon name="edit" size={12} /> Reabrir
               </button>
             )}
             {puedeDescartar && (
@@ -353,6 +374,7 @@ export default function RevisarDeclaracionIcaClient({
       )}
       {pasando && <PasarMunicipioModal revision={revision} sucio={sinGuardar} onClose={() => setPasando(false)} />}
       {descartando && <DescartarModal revision={revision} onClose={() => setDescartando(false)} />}
+      {reabriendo && <ReabrirModal revision={revision} onClose={() => setReabriendo(false)} />}
     </div>
   );
 }
@@ -427,6 +449,7 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
   municipio: { id: "ica-cabecera", texto: "Ir a la cabecera" },
   anio: { id: "ica-cabecera", texto: "Ir a la cabecera" },
   periodo: { id: "ica-cabecera", texto: "Ir a la cabecera" },
+  presentacion_futura: { id: "ica-cabecera", texto: "Ir a la cabecera" },
   campo_2: { id: "ica-campos", texto: "Ir a los campos" },
   campo_8: { id: "ica-campos", texto: "Ir a los campos" },
   campos_faltantes: { id: "ica-campos", texto: "Ir a los campos" },
@@ -1256,6 +1279,60 @@ function PasarMunicipioModal({ revision, sucio, onClose }: { revision: RevisionI
           Si el municipio no está en el cargue ni en la configuración del cliente, se agrega a los dos. Los renglones se vuelven a proponer con la homologación del municipio nuevo.
         </p>
         {sucio && <Alerta nivel="accion" rotulo="Cambios sin guardar" titulo="Lo que cambiaste y no guardaste se pierde al pasarla" />}
+      </div>
+    </Modal>
+  );
+}
+
+function ReabrirModal({ revision, onClose }: { revision: RevisionIcaVista; onClose: () => void }) {
+  const router = useRouter();
+  const [motivo, setMotivo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  async function reabrir() {
+    setEnviando(true);
+    const fd = new FormData();
+    fd.set("id", String(revision.id));
+    fd.set("motivo", motivo);
+    try {
+      const r = await reabrirDeclaracionIca({}, fd);
+      if (r.ok) {
+        notifySuccess(r.message ?? "Declaración reabierta.");
+        onClose();
+        router.refresh();
+      } else notifyError(r.message ?? "No se pudo reabrir la declaración.");
+    } catch {
+      notifyError("No se pudo reabrir la declaración. Vuelve a intentarlo.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Reabrir declaración" size="md" footer={
+      <button type="button" disabled={enviando || motivo.trim() === ""} onClick={reabrir} className={BOTON_PRIMARIO}>
+        {enviando ? <EstadoProcesando>Reabriendo</EstadoProcesando> : <><Icon name="edit" size={14} /> Sí, reabrir</>}
+      </button>
+    }>
+      <div className="flex flex-col gap-2 text-[12.5px] text-ink-700">
+        <p>
+          La declaración de <span className="font-semibold text-ink-900">{revision.municipio}</span> ({revision.nombreArchivo}) vuelve a «Por confirmar» con todo lo que tiene: la
+          clasificación de los renglones, lo escrito a mano, los «No viene» y la cabecera. Corriges lo que haga falta y la confirmas de nuevo; el archivo no se vuelve a leer.
+        </p>
+        <p className="text-ink-500">
+          Mientras tanto no cuenta como confirmada en Completitud, Valores, Oportunidad ni en el Excel. La reapertura queda en la declaración y en la bitácora.
+        </p>
+        <label className="flex flex-col gap-1">
+          <span className="text-[11.5px] font-medium text-ink-600">Motivo</span>
+          <textarea
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            maxLength={300}
+            rows={2}
+            placeholder="Por ejemplo: la fecha de presentación quedó mal escrita."
+            className="rounded-md border border-ink-200 px-2 py-1.5 text-[12.5px] outline-none focus:border-blue-400"
+          />
+        </label>
       </div>
     </Modal>
   );

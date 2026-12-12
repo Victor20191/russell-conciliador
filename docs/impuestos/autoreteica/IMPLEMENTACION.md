@@ -322,7 +322,8 @@ ningún cargue).
 - Las acciones de la homologación viven en `autoreteica-homologacion.ts` (el diseño las ponía en
   `autoreteica-configuracion.ts`; se separaron por pedido).
 - En las acciones del cargue se valida el id antes de autorizar, porque el cliente sale del cargue.
-- **Reabrir** una confirmada no está en el diseño y no se construyó: se descarta y se vuelve a cargar.
+- **Reabrir** una confirmada no estaba en el diseño; se agregó después (ver «Ajuste · Reabrir una
+  declaración confirmada»).
 
 ### Archivos
 
@@ -615,3 +616,31 @@ editó en la plataforma, hay que agregarlas a mano.
 Migración `20261212120000_autoreteica_saldos_a_favor`: agrega `saldo_favor_anterior` y
 `saldo_a_favor` (`DECIMAL(18,2)`, nulas) a `declaracion_ica_cargada`. Va antes que el código; aplicarla
 primero no afecta lo desplegado.
+
+## Ajuste · Reabrir una declaración confirmada y presentación futura (12/Dic/2026)
+
+Pedido del usuario: corregir una declaración confirmada sin descartarla y volver a cargarla. El caso
+que lo motivó: una fecha de presentación corregida a mano quedó en 07/09/2610 (por 2026) y se
+confirmó.
+
+- **«Reabrir»** (`reabrirDeclaracionIca`), en «Revisar» de una confirmada, junto a «Descartar», con un
+  motivo obligatorio. La declaración vuelve a «Por confirmar» con todo lo guardado (renglones y su
+  clasificación, lo escrito a mano, los «No viene», la cabecera); no se relee el archivo. Se borran
+  quién y cuándo la confirmó y se guarda la última reapertura (quién, cuándo y por qué), que «Revisar»
+  muestra arriba; en la lista «Por confirmar» dice «Reabierta». Queda en la bitácora («REABRIÓ
+  DECLARACIÓN ICA», con el motivo).
+- **Permiso**: el de descartar una confirmada, `impuestos:eliminar` (Senior, Gerente, Socio y
+  administradores), además del acceso de escritura al cliente.
+- **Mientras está reabierta** no cuenta como confirmada (Completitud, Valores, Oportunidad y el Excel
+  solo toman las confirmadas) y deja de ser la fuente de los «No viene» que se proponen a la siguiente
+  del municipio. Sus valores guardados no se borran: se reescriben al confirmar.
+- **Al confirmar de nuevo**, los mismos controles. La homologación crea las que falten y actualiza las
+  que se elijan, pero no vuelve a sumar usos a las que ya había contado la primera confirmación.
+- **Control nuevo `presentacion_futura`** (impide confirmar, magenta): una fecha de presentación
+  posterior a hoy (Colombia) no se acepta, porque una declaración presentada no puede tener fecha
+  futura. El contexto de los controles lleva `hoy` (en «Revisar» y al leer el archivo); sin él no se
+  compara.
+
+Migración `20261212160000_autoreteica_reabrir_declaracion`: agrega `reabierta_por`,
+`reabierta_por_id`, `reabierta_en` (`TIMESTAMPTZ(3)`) y `motivo_reapertura`, nulas, a
+`declaracion_ica_cargada`. Va antes que el código; aplicarla primero no afecta lo desplegado.

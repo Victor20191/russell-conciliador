@@ -2585,6 +2585,11 @@ model DeclaracionIcaCargada {
   confirmadoEn           DateTime?             @map("confirmado_en") @db.Timestamptz(3)
   descartadoPor          String?               @map("descartado_por")
   descartadoEn           DateTime?             @map("descartado_en") @db.Timestamptz(3)
+  // La última vez que una confirmada volvió a «Por confirmar» para corregirla: quién, cuándo y por qué.
+  reabiertaPor           String?               @map("reabierta_por")
+  reabiertaPorId         Int?                  @map("reabierta_por_id")
+  reabiertaEn            DateTime?             @map("reabierta_en") @db.Timestamptz(3)
+  motivoReapertura       String?               @map("motivo_reapertura")
   creadoEn               DateTime              @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn          DateTime              @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   campos                 CampoDeclaracionIca[]

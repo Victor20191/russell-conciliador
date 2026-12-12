@@ -842,7 +842,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
-            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe y, con una sola sanción, su tipo elegido.",
+            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe, una fecha de presentación (2) que no sea posterior a hoy y, con una sola sanción, su tipo elegido.",
             "Si un rótulo ya estaba homologado a otro campo en el municipio, pregunta: «Actualizar la homologación» (las próximas usan el campo nuevo) o «Solo este documento» (la homologación queda como estaba). En los dos casos la declaración se confirma con lo que se ve.",
             "Si ya hay una confirmada del mismo municipio y período, pregunta si esta es una corrección o de otro establecimiento (y cuál). No pregunta si el tipo ya es «Corrección» o si las dos traen establecimientos distintos.",
             "Corregir valores, el año o el período pide además el permiso para corregir impuestos, también al confirmar.",
@@ -856,11 +856,23 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           condiciones: ["Una confirmada solo la descarta quien tiene el permiso para eliminar en impuestos; la homologación aprendida se conserva."],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "descartarDeclaracionIca" },
         },
+        {
+          nombre: "Reabrir",
+          queHace:
+            "En una confirmada, con un motivo: la declaración vuelve a «Por confirmar» con todo lo que tenía (la clasificación de los renglones, lo escrito a mano, los «No viene» y la cabecera) para corregirla y confirmarla de nuevo, sin volver a cargar el archivo. Arriba dice quién la reabrió, cuándo y por qué, y la reapertura queda en la bitácora.",
+          regla: REGLAS.eliminarImpuestos,
+          condiciones: [
+            "La reabre quien puede descartar una confirmada (el permiso para eliminar en impuestos).",
+            "Mientras está reabierta no cuenta como confirmada: en Completitud, Valores, Oportunidad y el Excel su período queda por confirmar, y en la lista «Por confirmar» dice «Reabierta».",
+            "Al confirmarla de nuevo pasan los mismos controles, y la homologación del municipio no vuelve a contar los renglones que ya había contado.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "reabrirDeclaracionIca" },
+        },
       ],
     },
   ],
   estados: [
-    { etiqueta: "Por confirmar · Confirmada · Descartada", significado: "El estado de la declaración. Solo una por confirmar se puede cambiar." },
+    { etiqueta: "Por confirmar · Confirmada · Descartada", significado: "El estado de la declaración. Solo una por confirmar se puede cambiar; una confirmada se reabre para corregirla." },
     { etiqueta: "Encontrado · Falta · No viene en el formulario · No se pide · No se pedía al confirmar", significado: "El estado de cada uno de los campos de la declaración. «No se pide»: la ReteICA (7) no tiene renglón y no hace falta, porque la clase no es de retención y autorretención. «No se pedía al confirmar»: en una declaración ya confirmada, un campo de dinero que se empezó a pedir después (los saldos a favor, 9 y 14); no cuenta como faltante. «No viene (como el último formulario confirmado del municipio)» es una propuesta: el campo está vacío y en el último formulario confirmado de ese municipio, de cualquier cliente, se marcó «No viene»; se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
   ],
   preguntas: [
@@ -878,7 +890,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
     },
     {
       pregunta: "¿Se puede reabrir una declaración confirmada?",
-      respuesta: "No. Si quedó mal, quien tiene el permiso para eliminar en impuestos la descarta y se vuelve a cargar el archivo.",
+      respuesta: "Sí. Quien tiene el permiso para eliminar en impuestos la abre en «Revisar», pulsa «Reabrir» y escribe el motivo: vuelve a «Por confirmar» con todo lo que tenía, se corrige y se confirma de nuevo, sin volver a cargar el archivo.",
     },
   ],
   relacionadas: [{ label: "Homologación de campos ICA", href: "/config/homologacion-ica", permiso: "impuestos:ver" }],

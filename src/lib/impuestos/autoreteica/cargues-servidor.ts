@@ -374,6 +374,7 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
         claveObjeto: true,
         confirmadoPor: true,
         confirmadoEn: true,
+        reabiertaEn: true,
         controlesJson: true,
         cargadoPor: true,
         creadoEn: true,
@@ -431,6 +432,7 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
       nombreArchivo: d.nombreArchivo,
       tieneOriginal: d.claveObjeto != null,
       controles: (controlesDeHoy.get(d.id) ?? leerControlesGuardados(d.controlesJson)).map((c) => ({ clave: c.clave, nivel: c.nivel, mensaje: c.mensaje })),
+      reabierta: d.reabiertaEn != null,
       cargadoPor: d.cargadoPor,
       creadoEn: d.creadoEn.toISOString(),
     }));

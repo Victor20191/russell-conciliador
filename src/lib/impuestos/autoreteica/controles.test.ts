@@ -26,6 +26,7 @@ import {
   SINCELEJO_Y_DOSQUEBRADAS,
   SOACHA_BM5,
   SOPORTE_DE_PAGO,
+  VALLEDUPAR_BIM1,
   VALLEDUPAR_BIM4,
 } from "./__fixtures__/declaraciones-ica";
 import {
@@ -226,6 +227,24 @@ describe("saldos a favor (9 y 14)", () => {
     });
     // En 0 no dice nada.
     expect(mensajeSaldoAFavorIca(camposDe(declaracion("X", "Y", [...BASE, f("30", "SALDO A FAVOR", "0", "saldo_a_favor"), f("31", "TOTAL A PAGAR", "400.000", "total_a_pagar")])))).toBeNull();
+  });
+});
+
+describe("fecha de presentación posterior a hoy", () => {
+  const VALLEDUPAR = ctx("Valledupar", "Cesar", "Bimestral");
+
+  it("no deja confirmar: casi siempre es un error al escribirla (2610 por 2026)", () => {
+    const e = evaluar(VALLEDUPAR_BIM1, { ...VALLEDUPAR, hoy: "2026-03-19" });
+    expect(control(e, "presentacion_futura")).toEqual({
+      clave: "presentacion_futura",
+      nivel: "bloquea",
+      mensaje: "La fecha de presentación (2) es 20/03/2026, posterior a hoy: corrígela en la cabecera.",
+    });
+  });
+
+  it("el mismo día o antes no dice nada; sin la fecha de hoy no se compara", () => {
+    expect(claves(evaluar(VALLEDUPAR_BIM1, { ...VALLEDUPAR, hoy: "2026-03-20" }))).not.toContain("presentacion_futura");
+    expect(claves(evaluar(VALLEDUPAR_BIM1, VALLEDUPAR))).not.toContain("presentacion_futura");
   });
 });
 

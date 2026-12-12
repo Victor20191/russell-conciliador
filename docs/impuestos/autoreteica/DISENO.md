@@ -384,7 +384,7 @@ cambiar.
 | Crear un cargue; «Agregar documentos», que incluye crear un municipio nuevo en el catálogo y fijar la periodicidad del cliente; confirmar (también en bloque); descartar una por confirmar; pasarla a otro municipio; escribir la fecha de pago; registrar un período sin declaración; retirar un municipio del cargue | `impuestos:cargar` |
 | Corregir a mano un valor o el período leído (como en Retención, donde corregir pide además `editar`) | `impuestos:editar` |
 | Al confirmar, guardar o actualizar la homologación de los renglones | `impuestos:cargar`; queda en la bitácora |
-| Descartar una declaración confirmada; eliminar un cargue | `impuestos:eliminar` |
+| Descartar o reabrir una declaración confirmada; eliminar un cargue | `impuestos:eliminar` |
 | Editar o inactivar municipios del catálogo; editar, agregar o eliminar homologaciones en su menú; cargas masivas de municipios por cliente y de vencimientos | `impuestos:configurar` |
 
 Nota: con esto, los vencimientos los cargan Gerente, Socio y administradores, no el Staff. Si

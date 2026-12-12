@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import prisma from "@/lib/prisma";
 import type { TransactionClient } from "@/lib/concurrency";
-import { fechaCalendarioISO } from "@/lib/fecha-hora";
+import { fechaCalendarioISO, fechaColombiaISO } from "@/lib/fecha-hora";
 import { esClasificacionIca } from "./campos";
 import type { HomologacionIca } from "./homologacion";
 import { esClaseMunicipioIca, LecturaDeclaracionIcaSchema, normalizarLecturaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
@@ -90,6 +90,9 @@ const SELECT_DECLARACION = {
   confirmadoEn: true,
   descartadoPor: true,
   descartadoEn: true,
+  reabiertaPor: true,
+  reabiertaEn: true,
+  motivoReapertura: true,
   creadoEn: true,
   municipio: { select: { id: true, nombre: true, departamento: true, clase: true } },
   campos: { orderBy: { orden: "asc" as const } },
@@ -364,6 +367,7 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
     // El calendario del municipio con la periodicidad elegida y el dígito del NIT del cliente.
     vencimientos: Object.fromEntries(vencimientos.filter((v) => v.periodicidad === periodicidad).map((v) => [v.mesFinal, fechaCalendarioISO(v.fecha)])),
     otras: otras satisfies OtraDeclaracionIca[],
+    hoy: fechaColombiaISO(),
   };
   return { declaracion: d, indice, periodoLeido, leida, guardado, estado, propuestas, contexto, homologaciones };
 }
@@ -415,6 +419,9 @@ export async function cargarRevisionIca(cargueId: number, declaracionId: number)
     confirmadoEn: fechaHora(d.confirmadoEn),
     descartadoPor: d.descartadoPor,
     descartadoEn: fechaHora(d.descartadoEn),
+    reabiertaPor: d.reabiertaPor,
+    reabiertaEn: fechaHora(d.reabiertaEn),
+    motivoReapertura: d.motivoReapertura,
     estado: r.estado,
     propuestas: r.propuestas,
     cabeceraLeida: r.leida.cabecera,

@@ -473,7 +473,10 @@ function FilaPorConfirmar({
             />
           </td>
         )}
-        <td className="px-3 py-2 font-semibold text-navy-800">{d.municipio}</td>
+        <td className="px-3 py-2 font-semibold text-navy-800">
+          {d.municipio}
+          {d.reabierta && <span className="block text-[11px] font-normal text-ink-500" title="Estuvo confirmada y se reabrió para corregirla">Reabierta</span>}
+        </td>
         <td className="whitespace-nowrap px-3 py-2">{d.periodo ?? <span className="text-err-700">Sin período</span>}</td>
         <td className="px-3 py-2">{d.clase ?? <span className="text-ink-400">—</span>}</td>
         <td className="px-3 py-2">{d.tipo}</td>

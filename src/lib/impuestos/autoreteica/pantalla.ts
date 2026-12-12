@@ -146,6 +146,8 @@ export type DeclaracionPorConfirmarIca = {
   nombreArchivo: string;
   tieneOriginal: boolean;
   controles: ControlIcaVista[];
+  /** Estuvo confirmada y se reabrió para corregirla. */
+  reabierta: boolean;
   cargadoPor: string | null;
   /** ISO. */
   creadoEn: string;
@@ -255,6 +257,10 @@ export type RevisionIcaVista = {
   confirmadoEn: string | null;
   descartadoPor: string | null;
   descartadoEn: string | null;
+  /** La última vez que se reabrió (volvió de confirmada a «Por confirmar»): quién, cuándo y por qué. */
+  reabiertaPor: string | null;
+  reabiertaEn: string | null;
+  motivoReapertura: string | null;
   estado: EstadoRevisionIca;
   /** Por confirmar: la propuesta de cada renglón leído, para «Volver a lo propuesto» (también después de guardar). */
   propuestas: PropuestaRenglonIca[];

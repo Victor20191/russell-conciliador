@@ -9,8 +9,9 @@
 //  - «Incluir» los municipios configurados que no están en el cargue, descartar una por confirmar
 //    y eliminar un cargue (las declaraciones quedan: son del cliente y del año).
 //  - «Revisar»: guardar lo revisado, confirmar (también en bloque las que no tienen nada pendiente),
-//    pasar la declaración al municipio correcto y descartar (también una confirmada). Al confirmar se
-//    guarda o actualiza la homologación de cada renglón clasificado del municipio.
+//    pasar la declaración al municipio correcto, descartar (también una confirmada) y reabrir una
+//    confirmada para corregirla. Al confirmar se guarda o actualiza la homologación de cada renglón
+//    clasificado del municipio.
 //  - Completitud (Fase 4): registrar o quitar la causal de un período sin declaración y retirar un
 //    municipio del cargue (con su motivo) o volver a incluirlo.
 //
@@ -18,7 +19,7 @@
 // homologación), pasar a otro municipio, descartar una por confirmar, registrar o quitar la causal de
 // un período y retirar o volver a incluir un municipio, `impuestos:cargar`; corregir un
 // valor leído, escribir uno que no se leyó o cambiar el año o el período, además `impuestos:editar`;
-// descartar una confirmada y eliminar un cargue, `impuestos:eliminar`. Todo exige alcance de
+// descartar o reabrir una confirmada y eliminar un cargue, `impuestos:eliminar`. Todo exige alcance de
 // escritura sobre el cliente y que el módulo «Impuestos municipales» esté publicado para el rol
 // (`autorizarAutoreteica`).
 
@@ -33,12 +34,13 @@ import { iaDisponible } from "@/lib/anthropic";
 import { registrarConsumoIA } from "@/lib/ia/uso";
 import { almacenamientoDisponible, eliminarObjeto, subirObjeto } from "@/lib/storage/objetos";
 import type { TransactionClient } from "@/lib/concurrency";
-import { fechaCalendarioISO, fechaCalendarioPrisma } from "@/lib/fecha-hora";
+import { fechaCalendarioISO, fechaCalendarioPrisma, fechaColombiaISO } from "@/lib/fecha-hora";
 import {
   CargueIcaSchema,
   ConfirmarDeclaracionesIcaSchema,
   ConfirmarDeclaracionIcaSchema,
   DescartarDeclaracionIcaSchema,
+  ReabrirDeclaracionIcaSchema,
   IncluirMunicipioCargueIcaSchema,
   IncluirMunicipiosCargueIcaSchema,
   MunicipioDocumentosIcaSchema,
@@ -452,6 +454,7 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
       periodicidadElegida: periodicidad,
       claseElegida,
       nombreArchivo: archivo.name,
+      hoy: fechaColombiaISO(),
     };
     const leida = await leerDeclaracionIcaConIA(
       { base64: bytes.toString("base64"), mime: tipo.mime },
@@ -798,8 +801,13 @@ async function confirmarEnBD(
         skipDuplicates: true,
       });
     }
+    // Una reabierta ya sumó sus usos la primera vez que se confirmó: no se cuentan dos veces.
+    const yaContada = r.declaracion.reabiertaEn != null;
     for (const i of plan.iguales) {
-      await tx.homologacionCampoIca.update({ where: { id: i.id }, data: { usos: { increment: 1 }, ultimoUsoEn: ahora, renglonVisto: i.renglon.renglon } });
+      await tx.homologacionCampoIca.update({
+        where: { id: i.id },
+        data: { ...(yaContada ? {} : { usos: { increment: 1 } }), ultimoUsoEn: ahora, renglonVisto: i.renglon.renglon },
+      });
     }
     if (actualizar) {
       for (const c of plan.conflictos) {
@@ -1197,6 +1205,58 @@ export async function descartarDeclaracionIca(_prev: ActionState, formData: Form
     return { ok: true, message: "Declaración descartada." };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("descartarDeclaracionIca", e) };
+  }
+}
+
+/**
+ * Reabre una declaración confirmada: vuelve a «Por confirmar» con todo lo que tenía (la clasificación de
+ * los renglones, lo escrito a mano, los «No viene» y la cabecera) para corregirla y confirmarla de nuevo,
+ * sin releer el archivo. Mientras tanto no cuenta como confirmada. La reabre quien puede descartar una
+ * confirmada (`impuestos:eliminar`), con un motivo; queda en la declaración y en la bitácora.
+ */
+export async function reabrirDeclaracionIca(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = ReabrirDeclaracionIcaSchema.safeParse({ id: formData.get("id"), motivo: formData.get("motivo") ?? "" });
+  if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
+  try {
+    const d = await prisma.declaracionIcaCargada.findUnique({
+      where: { id: parsed.data.id },
+      select: { id: true, clienteId: true, estado: true, anio: true, mesFinal: true, periodicidad: true, nombreArchivo: true, municipio: { select: { nombre: true } } },
+    });
+    if (!d) return { ok: false, message: "La declaración ya no existe. Recarga la página." };
+    // Primero el acceso al cliente y al módulo (con su mensaje); después, el permiso para reabrir.
+    const authz = await autorizarAutoreteica("impuestos:cargar", { clientId: d.clienteId, modo: "escritura" });
+    if (!authz.ok) return { ok: false, message: authz.message };
+    const reabrir = await autorizarAutoreteica("impuestos:eliminar", { clientId: d.clienteId, modo: "escritura" });
+    if (!reabrir.ok) return { ok: false, message: "Una declaración confirmada solo la reabre el senior del cliente." };
+    if (d.estado === "por_confirmar") return { ok: true, message: "La declaración ya estaba por confirmar." };
+    if (d.estado !== "confirmado") return { ok: false, message: "Solo se reabre una declaración confirmada." };
+    const user = await getCurrentUser();
+    const { count } = await prisma.declaracionIcaCargada.updateMany({
+      where: { id: d.id, estado: "confirmado" },
+      data: {
+        estado: "por_confirmar",
+        confirmadoPor: null,
+        confirmadoPorId: null,
+        confirmadoEn: null,
+        reabiertaPor: user?.name ?? null,
+        reabiertaPorId: user?.id ?? null,
+        reabiertaEn: new Date(),
+        motivoReapertura: parsed.data.motivo,
+      },
+    });
+    if (count === 0) return { ok: false, message: MENSAJE_CAMBIO };
+    const cliente = await prisma.client.findUnique({ where: { id: d.clienteId }, select: { name: true } });
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: "REABRIÓ DECLARACIÓN ICA",
+      entity: `AutoReteICA · ${cliente?.name ?? `Cliente ${d.clienteId}`} · ${d.municipio.nombre} · ${etiquetaPeriodo(d.mesFinal, d.periodicidad)} ${d.anio}`,
+      detail: `${d.nombreArchivo} · motivo: ${parsed.data.motivo}`,
+      clientId: d.clienteId,
+    });
+    revalidatePath(RUTA, "layout");
+    return { ok: true, message: "Declaración reabierta: corrígela y vuelve a confirmarla." };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("reabrirDeclaracionIca", e) };
   }
 }
 

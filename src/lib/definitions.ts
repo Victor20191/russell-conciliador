@@ -702,6 +702,11 @@ export const DescartarDeclaracionIcaSchema = z.object({
   id: z.coerce.number().int().positive({ error: "Registro inválido." }),
   motivo: z.string().trim().max(300, { error: "El motivo pasa de 300 caracteres." }).default(""),
 });
+// AutoReteICA: reabrir una declaración confirmada (vuelve a «Por confirmar»); el motivo es obligatorio.
+export const ReabrirDeclaracionIcaSchema = z.object({
+  id: z.coerce.number().int().positive({ error: "Registro inválido." }),
+  motivo: z.string().trim().min(1, { error: "Escribe por qué se reabre." }).max(300, { error: "El motivo pasa de 300 caracteres." }),
+});
 // Homologación de campos ICA (Configuración): agregar (municipio, rótulo, columna, aparición y campo)
 // o editar el campo de una existente.
 export const HomologacionIcaSchema = z.object({
