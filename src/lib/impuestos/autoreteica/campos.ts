@@ -18,11 +18,6 @@ export type DefinicionCampoIca = {
   tipo: TipoCampoIca;
   /** Resta para llegar al total (8, 9 y «Otro valor que resta»). */
   resta?: boolean;
-  /**
-   * No se pide: cuenta solo si algún renglón lo alimenta, y sin él no falta nada. Los saldos a favor
-   * (9 y 14), que trae solo una parte de los formularios.
-   */
-  opcional?: boolean;
   /** La aclaración que va debajo del nombre en «Revisar». */
   nota?: string;
   /**
@@ -62,8 +57,7 @@ export const CAMPOS_ICA = [
     nombre: "Menos: saldo a favor del período anterior",
     tipo: "dinero",
     resta: true,
-    opcional: true,
-    nota: "No se pide: cuenta si el formulario lo trae.",
+    nota: "Cuenta si el formulario lo trae.",
   },
   { clave: "sancion_extemporaneidad", numero: "10", nombre: "Sanción por extemporaneidad", tipo: "dinero" },
   { clave: "sancion_correccion", numero: "11", nombre: "Sanción por corrección", tipo: "dinero" },
@@ -74,8 +68,7 @@ export const CAMPOS_ICA = [
     numero: "14",
     nombre: "Saldo a favor de esta declaración",
     tipo: "dinero",
-    opcional: true,
-    nota: "No entra en la suma: es lo que queda cuando lo que resta supera lo que suma. No se pide.",
+    nota: "No entra en la suma: es lo que queda cuando lo que resta supera lo que suma.",
   },
 ] as const satisfies readonly DefinicionCampoIca[];
 
@@ -102,9 +95,6 @@ const POR_CLAVE: ReadonlyMap<string, DefinicionCampoIca> = new Map(CLASIFICACION
 
 /** ¿El campo está en pausa? (hoy, la fecha de pago). */
 export const campoPausadoIca = (clave: string) => POR_CLAVE.get(clave)?.pausado === true;
-
-/** ¿El campo es de los que no se piden (los saldos a favor)? */
-export const campoOpcionalIca = (clave: string) => POR_CLAVE.get(clave)?.opcional === true;
 
 /** Los campos que se muestran y se ofrecen para clasificar: todos menos los que están en pausa. */
 export const CAMPOS_ICA_EN_USO: readonly DefinicionCampoIca[] = CAMPOS_ICA.filter((c) => !campoPausadoIca(c.clave));
@@ -135,8 +125,11 @@ export const CAMPOS_DINERO_ICA: readonly ClaveCampoIca[] = CAMPOS_ICA.filter((c)
  */
 export const CAMPO_RETEICA_ICA = "reteica_terceros" as const;
 
-/** Los campos de dinero que se piden siempre: sin la ReteICA (depende de la clase) ni los saldos a favor. */
-export const CAMPOS_DINERO_PEDIDOS_ICA: readonly ClaveCampoIca[] = CAMPOS_DINERO_ICA.filter((k) => k !== CAMPO_RETEICA_ICA && !campoOpcionalIca(k));
+/**
+ * Los campos de dinero que se piden siempre: todos menos la ReteICA, que depende de la clase. Los
+ * saldos a favor (9 y 14) también: con valor o marcados «No viene en el formulario».
+ */
+export const CAMPOS_DINERO_PEDIDOS_ICA: readonly ClaveCampoIca[] = CAMPOS_DINERO_ICA.filter((k) => k !== CAMPO_RETEICA_ICA);
 
 /** Lo que se muestra en la tabla de campos de «Revisar»: los campos con número. */
 export type ClaveCampoRevisionIca = ClaveCampoIca;

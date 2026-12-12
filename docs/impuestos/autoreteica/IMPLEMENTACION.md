@@ -593,10 +593,17 @@ cortos, como los imprime la mayoría, y tres cambios de fondo:
   le practicaron», 10 y 11 «Sanción por…», 12 «Intereses de mora» y 13 «Total a pagar».
 - **La ReteICA a terceros es el campo 7.** Sigue pidiéndose solo en retención y autorretención; en las
   demás clases sale en «Revisar» como «No se pide». Lo que restaba pasa al 8 y lo demás corre dos.
-- **Dos campos nuevos que no se piden**: 9 «Menos: saldo a favor del período anterior» (resta; antes
-  iba en «Otro valor que resta») y 14 «Saldo a favor de esta declaración» (no entra en la suma; antes
-  iba en «No se usa»). Un 14 que no es lo que resta por encima de lo que suma avisa en azul claro
-  (`saldo_a_favor`), sin impedir confirmar.
+- **Dos campos nuevos**: 9 «Menos: saldo a favor del período anterior» (resta; antes iba en «Otro
+  valor que resta») y 14 «Saldo a favor de esta declaración» (no entra en la suma; antes iba en «No se
+  usa»). Un 14 que no es lo que resta por encima de lo que suma avisa en azul claro (`saldo_a_favor`),
+  sin impedir confirmar.
+- **El 9 y el 14 se piden como los demás** (decisión del usuario, después de la primera versión, en la
+  que no se pedían): sin renglón salen en «Falta» hasta escribirlos o marcarlos «No viene», y entran en
+  «Marcar los que faltan como «No viene»». Así un saldo a favor que el formulario trae no se queda en
+  «No se usa» sin que nadie lo note. En una declaración ya confirmada, el campo de dinero que faltaría
+  es uno que no se pedía al confirmarla: sale «No se pedía al confirmar» y el aviso de campos que
+  faltan no se muestra (`controlesDeConfirmadaIca`). Las declaraciones por confirmar que ya estaban
+  cargadas piden el 9 y el 14 al abrirlas.
 
 Lo guardado usa la clave, no el número: las declaraciones confirmadas, las homologaciones y lo
 marcado «No viene» siguen valiendo. En lo ya confirmado, el saldo a favor anterior quedó en «Otros

@@ -122,12 +122,12 @@ declaración. Lo guardado usa la clave, no el número.
 | 6.3 | `seguridad` | Autorretención de sobretasa de seguridad | Dinero |
 | 7 | `reteica_terceros` | Retenciones practicadas a terceros (ReteICA) | Dinero; se pide solo en retención y autorretención |
 | 8 | `retenciones_a_favor` | Menos: retenciones que le practicaron | Dinero (resta) |
-| 9 | `saldo_favor_anterior` | Menos: saldo a favor del período anterior | Dinero (resta); no se pide |
+| 9 | `saldo_favor_anterior` | Menos: saldo a favor del período anterior | Dinero (resta) |
 | 10 | `sancion_extemporaneidad` | Sanción por extemporaneidad | Dinero |
 | 11 | `sancion_correccion` | Sanción por corrección | Dinero |
 | 12 | `intereses` | Intereses de mora | Dinero |
 | 13 | `total_a_pagar` | Total a pagar | Dinero |
-| 14 | `saldo_a_favor` | Saldo a favor de esta declaración | Dinero; no entra en la suma; no se pide |
+| 14 | `saldo_a_favor` | Saldo a favor de esta declaración | Dinero; no entra en la suma |
 
 Reglas de cada uno:
 
@@ -141,9 +141,9 @@ Reglas de cada uno:
 - **7 ReteICA a terceros**: la parte de ReteICA en formularios mixtos: su total o, si no lo
   hay, la suma de su detalle (Apartadó 19 a 22, columna del valor). Nunca un total que también
   suma la autorretención. Se pide solo cuando la clase es de retención y autorretención.
-- **9 y 14, saldos a favor**: no se piden (los trae una parte de los formularios). El 9 resta;
-  el 14 es lo que queda cuando lo que resta supera lo que suma, y entonces el total a pagar
-  es 0. Un 14 que no es eso se avisa.
+- **9 y 14, saldos a favor**: se piden como los demás campos de dinero: con valor o «No viene»
+  (los trae una parte de los formularios). El 9 resta; el 14 es lo que queda cuando lo que resta
+  supera lo que suma, y entonces el total a pagar es 0. Un 14 que no es eso se avisa.
 - **3 Radicado**: cada municipio lo llama distinto («Radicado», «Consecutivo No»,
   «Formulario N°», «Número de declaración», «Referencia de recaudo»). Algunos no tienen.
 

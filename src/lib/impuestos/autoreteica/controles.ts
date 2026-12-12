@@ -445,7 +445,7 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
   }
 
   // Los demás campos de dinero que se piden (y, en retención y autorretención, la ReteICA a terceros):
-  // con valor o declarados «No viene en el formulario». Los saldos a favor (9 y 14) no se piden.
+  // con valor o declarados «No viene en el formulario».
   const pedidos = CLAVES_CAMPOS_REVISION_ICA.filter((k) => (k === CAMPO_RETEICA_ICA ? pideReteicaIca(d.clase) : (CAMPOS_DINERO_PEDIDOS_ICA as readonly string[]).includes(k)));
   const faltan = pedidos.filter(
     (k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && !ausentes.has(k) && filasDe(d.campos, k).length === 0,

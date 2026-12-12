@@ -40,6 +40,7 @@ import {
   CAMPOS_AUSENTABLES_ICA,
   cambiosDeEstadoIca,
   camposFaltantesIca,
+  controlesDeConfirmadaIca,
   controlesRevisionIca,
   impidenConfirmarIca,
   marcarFaltantesComoAusentesIca,
@@ -91,10 +92,14 @@ export default function RevisarDeclaracionIcaClient({
   const propuestas = revision.propuestas;
   const aplicado = useMemo(() => aplicarCambiosRevisionIca(base, cambios, propuestas), [base, cambios, propuestas]);
   const estado: EstadoRevisionIca = aplicado.ok ? aplicado.estado : base;
-  const { controles, suma } = useMemo(() => controlesRevisionIca(estado, revision.contexto), [estado, revision.contexto]);
+  const confirmada = revision.estadoDeclaracion === "confirmado";
+  const { controles, suma } = useMemo(() => {
+    const r = controlesRevisionIca(estado, revision.contexto);
+    return confirmada ? { ...r, controles: controlesDeConfirmadaIca(r.controles) } : r;
+  }, [estado, revision.contexto, confirmada]);
   const bloqueos = impidenConfirmarIca(controles);
   const vencimiento = estado.cabecera.mesFinal != null ? (revision.contexto.vencimientos[estado.cabecera.mesFinal] ?? null) : null;
-  const resumen = useMemo(() => resumenCamposIca(estado, vencimiento), [estado, vencimiento]);
+  const resumen = useMemo(() => resumenCamposIca(estado, vencimiento, { confirmada }), [estado, vencimiento, confirmada]);
 
   const [enviando, setEnviando] = useState<null | "confirmar">(null);
   const [pregunta, setPregunta] = useState<{ r: ResultadoConfirmacionIca; respuestas: Respuestas } | null>(null);
@@ -328,7 +333,7 @@ export default function RevisarDeclaracionIcaClient({
           </div>
           <SancionUnica estado={estado} editable={editable} cambiar={cambiar} />
           <div id="ica-campos" className="scroll-mt-20">
-            <CamposResumen resumen={resumen} estado={estado} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={revision.estadoDeclaracion === "confirmado"} />
+            <CamposResumen resumen={resumen} estado={estado} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={confirmada} />
           </div>
           <div id="ica-renglones" className="scroll-mt-20">
             <TablaRenglones estado={estado} propuestas={propuestas} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} />
@@ -753,6 +758,8 @@ function EstadoCampo({ c }: { c: CampoResumenIca }) {
       return <Chip label="No viene (como el último formulario confirmado del municipio)" tone="info" />;
     case "no_se_pide":
       return <span className="text-[11.5px] text-ink-500">No se pide</span>;
+    case "no_se_pedia":
+      return <span className="text-[11.5px] text-ink-500">No se pedía al confirmar</span>;
     default:
       return <Chip label="Informativo" tone="info" />;
   }

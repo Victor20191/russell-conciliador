@@ -26,6 +26,7 @@ import { resolverPeriodoIca } from "./periodo";
 import {
   anioCorregidoIca,
   CAMPOS_AUSENTABLES_ICA,
+  controlesDeConfirmadaIca,
   aplicarCambiosRevisionIca,
   aplicarRelacionIca,
   cambiosDeEstadoIca,
@@ -128,7 +129,7 @@ describe("Neiva: el campo 11 pasa al 19 y el mes siguiente llega homologado (§8
     expect(impidenConfirmarIca(despues.controles).map((k) => k.clave)).toEqual(["campos_faltantes"]);
 
     const lista = marcarFaltantesComoAusentesIca(clasificada);
-    expect(lista.ausentes).toEqual(["avisos_tableros", "bomberil", "seguridad", "retenciones_a_favor", "sancion_correccion"]);
+    expect(lista.ausentes).toEqual(["avisos_tableros", "bomberil", "seguridad", "retenciones_a_favor", "saldo_favor_anterior", "sancion_correccion"]);
     expect(bloqueos(lista, CTX_NEIVA)).toEqual([]);
   });
 
@@ -314,7 +315,7 @@ describe("materializar los campos (D7)", () => {
 
   it("Bucaramanga: una fila de la matriz alimenta los campos 2, 3.1 y 3.2; lo que no viene queda en null", () => {
     const e = marcarFaltantesComoAusentesIca(estadoDe(BUCARAMANGA_JULIO, "Mensual"));
-    expect(e.ausentes).toEqual(["base", "seguridad", "intereses"]);
+    expect(e.ausentes).toEqual(["base", "seguridad", "saldo_favor_anterior", "intereses", "saldo_a_favor"]);
     expect(bloqueos(e, ctx("Bucaramanga", "Santander", "Mensual"))).toEqual([]);
     expect(controlesRevisionIca(e, ctx("Bucaramanga", "Santander", "Mensual")).suma).toMatchObject({ esperado: 1577239, total: 1577000, cuadra: true });
     expect(materializarCamposIca(e)).toEqual({
@@ -350,20 +351,20 @@ describe("materializar los campos (D7)", () => {
     expect(camposFaltantesIca(conBomberil)).not.toContain("bomberil");
   });
 
-  it("los saldos a favor (9 y 14) se guardan en valor absoluto, no se piden ni se marcan «No viene»", () => {
+  it("los saldos a favor (9 y 14) se guardan en valor absoluto y se piden como los demás: con valor o «No viene»", () => {
     const armenia = cambiar(estadoDe(ARMENIA_BM1, "Bimestral"), (c) => {
       c.renglones = c.renglones.map((r) => (r.campo === "otro_resta" ? { ...r, campo: "saldo_favor_anterior", aMano: true, valorTexto: "-70.000" } : r));
       c.digitados = [{ campo: "saldo_a_favor", valorTexto: "-5.000" }];
     });
     expect(materializarCamposIca(armenia)).toMatchObject({ saldoFavorAnterior: "70000.00", saldoAFavor: "5000.00", otroResta: null });
-    expect(CAMPOS_AUSENTABLES_ICA).not.toContain("saldo_favor_anterior");
-    expect(CAMPOS_AUSENTABLES_ICA).not.toContain("saldo_a_favor");
+    expect(CAMPOS_AUSENTABLES_ICA).toContain("saldo_favor_anterior");
+    expect(CAMPOS_AUSENTABLES_ICA).toContain("saldo_a_favor");
     const sinSaldos = estadoDe(ARMENIA_BM1, "Bimestral");
-    expect(camposFaltantesIca(sinSaldos)).not.toContain("saldo_favor_anterior");
-    expect(marcarFaltantesComoAusentesIca(sinSaldos).ausentes).not.toContain("saldo_a_favor");
+    expect(camposFaltantesIca(sinSaldos)).toEqual(expect.arrayContaining(["saldo_favor_anterior", "saldo_a_favor"]));
+    expect(marcarFaltantesComoAusentesIca(sinSaldos).ausentes).toEqual(expect.arrayContaining(["saldo_favor_anterior", "saldo_a_favor"]));
   });
 
-  it("el resumen de los campos dice qué se encontró, qué falta, qué no viene y qué no se pide", () => {
+  it("el resumen de los campos dice qué se encontró, qué falta y qué no viene", () => {
     const e = clasificar(estadoDe(NEIVA_ENERO, "Mensual"), { "19": "total_a_pagar", "22": "no_se_usa" });
     const conAusente = { ...e, ausentes: ["bomberil" as const] };
     const resumen = resumenCamposIca(conAusente, "2026-02-20");
@@ -376,13 +377,29 @@ describe("materializar los campos (D7)", () => {
     // Neiva es de retención y autorretención: la ReteICA a terceros se muestra después del 6.3, como en
     // los formularios; primero van los datos de la presentación y después los valores.
     expect(de("reteica_terceros")).toMatchObject({ numero: "7", estado: "encontrado" });
-    // Los saldos a favor no se piden: sin renglón no faltan; Neiva trae el 14 (en 0) y no el 9.
-    expect(de("saldo_favor_anterior").estado).toBe("no_se_pide");
+    // Los saldos a favor se piden: Neiva trae el 14 (en 0) y no el 9, que falta.
+    expect(de("saldo_favor_anterior").estado).toBe("falta");
     expect(de("saldo_a_favor")).toMatchObject({ estado: "encontrado", valor: "0.00", renglones: ["20"] });
     // La fecha de pago está en pausa: no sale, y el radicado es el 3.
     expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3", "4", "5", "6.1", "6.2", "6.3", "7", "8", "9", "10", "11", "12", "13", "14"]);
     expect(de("fecha_pago")).toBeUndefined();
     expect(resumen).toHaveLength(16);
+  });
+
+  it("en una confirmada, lo que faltaría no se pedía al confirmarla: ni «Falta» ni aviso", () => {
+    const e = clasificar(estadoDe(NEIVA_ENERO, "Mensual"), { "19": "total_a_pagar", "22": "no_se_usa" });
+    const conAusente = { ...e, ausentes: ["bomberil" as const] };
+    const resumen = resumenCamposIca(conAusente, "2026-02-20", { confirmada: true });
+    const de = (k: string) => resumen.find((c) => c.clave === k)!;
+    expect(de("saldo_favor_anterior").estado).toBe("no_se_pedia");
+    expect(de("avisos_tableros").estado).toBe("no_se_pedia");
+    expect(de("bomberil").estado).toBe("no_viene");
+    expect(de("saldo_a_favor").estado).toBe("encontrado");
+    // Solo cambian los de dinero: la presentación (2) no impide confirmar y sigue como esté.
+    expect(resumen.filter((c) => c.estado === "falta").map((c) => c.clave)).toEqual(["fecha_presentacion"]);
+    const { controles } = controlesRevisionIca(conAusente, CTX_NEIVA);
+    expect(controles.map((k) => k.clave)).toContain("campos_faltantes");
+    expect(controlesDeConfirmadaIca(controles).map((k) => k.clave)).not.toContain("campos_faltantes");
   });
 });
 

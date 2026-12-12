@@ -792,7 +792,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Los campos de la declaración",
           queHace:
-            "Los campos van en dos secciones. Arriba, «Datos de la presentación»: el vencimiento (1), la presentación (2) y el radicado (3), que no entran en el total. Abajo, «Valores», en el orden de la mayoría de los formularios: la base gravable (4), la autorretención de industria y comercio (5) con sus complementarios (6.1 avisos y tableros, 6.2 sobretasa bomberil, 6.3 sobretasa de seguridad), las retenciones practicadas a terceros o ReteICA (7), lo que resta (8 retenciones que le practicaron y 9 saldo a favor del período anterior), las sanciones (10 por extemporaneidad y 11 por corrección), los intereses de mora (12), el total a pagar (13) y el saldo a favor que deja la declaración (14). Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta, «No viene en el formulario» o «No se pide») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. La ReteICA (7) se pide solo si la clase es «Retención y autorretención», porque allí el total a pagar la incluye. Los saldos a favor (9 y 14) no se piden: cuentan si el formulario los trae. El 14 no entra en la suma: es lo que queda cuando lo que resta supera lo que suma, y el total a pagar queda en 0. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, lo pagado en la declaración que se corrige, una exención…), también aparece, entre el 12 y el 13, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
+            "Los campos van en dos secciones. Arriba, «Datos de la presentación»: el vencimiento (1), la presentación (2) y el radicado (3), que no entran en el total. Abajo, «Valores», en el orden de la mayoría de los formularios: la base gravable (4), la autorretención de industria y comercio (5) con sus complementarios (6.1 avisos y tableros, 6.2 sobretasa bomberil, 6.3 sobretasa de seguridad), las retenciones practicadas a terceros o ReteICA (7), lo que resta (8 retenciones que le practicaron y 9 saldo a favor del período anterior), las sanciones (10 por extemporaneidad y 11 por corrección), los intereses de mora (12), el total a pagar (13) y el saldo a favor que deja la declaración (14). Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta, «No viene en el formulario», «No se pide» o «No se pedía al confirmar») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. La ReteICA (7) se pide solo si la clase es «Retención y autorretención», porque allí el total a pagar la incluye. Los saldos a favor (9 y 14) se piden como los demás: con valor o «No viene». El 14 no entra en la suma: es lo que queda cuando lo que resta supera lo que suma, y el total a pagar queda en 0. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, lo pagado en la declaración que se corrige, una exención…), también aparece, entre el 12 y el 13, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Escribir un valor que no se leyó pide además el permiso para corregir impuestos.",
@@ -800,20 +800,20 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Un saldo a favor (14) que no es lo que resta por encima de lo que suma, o que viene con un total a pagar, se avisa en azul claro: no impide confirmar.",
             "La ReteICA a terceros es el valor (no la base) de las retenciones que el cliente practicó: su total si el formulario lo trae solo, o la suma de su detalle (en Apartadó, los renglones 19 a 22). Un total que suma la autorretención y la retención va en «No se usa».",
             "Lo marcado «No viene» se propone en la siguiente declaración del municipio (de cualquier cliente).",
-            "Los otros que suman o restan no tienen número: no se piden, no se escriben ni se marcan «No viene»; se cambian clasificando sus renglones en la tabla de abajo. Los saldos a favor (9 y 14) y la ReteICA (7) cuando no se pide tampoco se escriben aquí: se alimentan clasificando su renglón.",
+            "Los otros que suman o restan no tienen número: no se piden, no se escriben ni se marcan «No viene»; se cambian clasificando sus renglones en la tabla de abajo. La ReteICA (7) cuando no se pide tampoco se escribe aquí: se alimenta clasificando su renglón.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
         {
           nombre: "Marcar los que faltan como «No viene»",
-          queHace: "De una vez, marca «No viene en el formulario» todos los campos de dinero que faltan, salvo la autorretención (5), la ReteICA a terceros (7) y el total a pagar (13). Los saldos a favor (9 y 14) no se marcan: no se piden.",
+          queHace: "De una vez, marca «No viene en el formulario» todos los campos de dinero que faltan, salvo la autorretención (5), la ReteICA a terceros (7) y el total a pagar (13).",
           regla: REGLAS.cargarImpuestos,
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
         {
           nombre: "Una sola sanción",
           queHace:
-            "Si la declaración trae un solo renglón de sanción con valor, se elige si es de extemporaneidad (8) o por corrección (9). Si el formulario trae marcado el tipo, llega elegido.",
+            "Si la declaración trae un solo renglón de sanción con valor, se elige si es de extemporaneidad (10) o por corrección (11). Si el formulario trae marcado el tipo, llega elegido.",
           regla: REGLAS.cargarImpuestos,
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
@@ -842,7 +842,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
-            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero que se piden (y, en retención y autorretención, la ReteICA a terceros, 7) con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe y, con una sola sanción, su tipo elegido.",
+            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe y, con una sola sanción, su tipo elegido.",
             "Si un rótulo ya estaba homologado a otro campo en el municipio, pregunta: «Actualizar la homologación» (las próximas usan el campo nuevo) o «Solo este documento» (la homologación queda como estaba). En los dos casos la declaración se confirma con lo que se ve.",
             "Si ya hay una confirmada del mismo municipio y período, pregunta si esta es una corrección o de otro establecimiento (y cuál). No pregunta si el tipo ya es «Corrección» o si las dos traen establecimientos distintos.",
             "Corregir valores, el año o el período pide además el permiso para corregir impuestos, también al confirmar.",
@@ -861,7 +861,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   ],
   estados: [
     { etiqueta: "Por confirmar · Confirmada · Descartada", significado: "El estado de la declaración. Solo una por confirmar se puede cambiar." },
-    { etiqueta: "Encontrado · Falta · No viene en el formulario · No se pide", significado: "El estado de cada uno de los campos de la declaración. «No se pide»: el campo no tiene renglón y no hace falta (los saldos a favor, 9 y 14, y la ReteICA, 7, cuando la clase no es de retención y autorretención). «No viene (como el último formulario confirmado del municipio)» es una propuesta: el campo está vacío y en el último formulario confirmado de ese municipio, de cualquier cliente, se marcó «No viene»; se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
+    { etiqueta: "Encontrado · Falta · No viene en el formulario · No se pide · No se pedía al confirmar", significado: "El estado de cada uno de los campos de la declaración. «No se pide»: la ReteICA (7) no tiene renglón y no hace falta, porque la clase no es de retención y autorretención. «No se pedía al confirmar»: en una declaración ya confirmada, un campo de dinero que se empezó a pedir después (los saldos a favor, 9 y 14); no cuenta como faltante. «No viene (como el último formulario confirmado del municipio)» es una propuesta: el campo está vacío y en el último formulario confirmado de ese municipio, de cualquier cliente, se marcó «No viene»; se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
   ],
   preguntas: [
     {

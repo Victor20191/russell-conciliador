@@ -18,7 +18,6 @@ import {
   esClasificacionIca,
   etiquetaCortaCampoIca,
   numeroCampoIca,
-  campoOpcionalIca,
   pideReteicaIca,
   type ClasificacionIca,
   type ClaveCampoRevisionIca,
@@ -101,7 +100,7 @@ export type EstadoRevisionIca = {
 
 /**
  * Los campos que se pueden declarar «No viene en el formulario»: los de dinero que se piden, la ReteICA
- * a terceros (7), la presentación (2) y el radicado (3). Los saldos a favor (9 y 14) no se piden.
+ * a terceros (7), la presentación (2) y el radicado (3).
  */
 export const CAMPOS_AUSENTABLES_ICA: readonly ClaveCampoRevisionIca[] = [...CAMPOS_DINERO_PEDIDOS_ICA, CAMPO_RETEICA_ICA, "fecha_presentacion", "radicado"];
 const AUSENTABLES: ReadonlySet<string> = new Set(CAMPOS_AUSENTABLES_ICA);
@@ -422,6 +421,14 @@ export function controlesRevisionIca(estado: EstadoRevisionIca, ctx: ContextoRev
   );
   return { controles, suma: r.suma };
 }
+
+/**
+ * Los controles de una declaración ya confirmada. Al confirmarla no faltaba ningún campo, así que un
+ * campo de dinero sin renglón ni «No viene» es uno que se empezó a pedir después (los saldos a favor,
+ * 9 y 14): el aviso de campos que faltan no se muestra; en la tabla, ese campo dice «No se pedía al
+ * confirmar».
+ */
+export const controlesDeConfirmadaIca = (controles: readonly ControlIca[]): ControlIca[] => controles.filter((k) => k.clave !== "campos_faltantes");
 
 /** ¿Algo impide confirmar? */
 export const impidenConfirmarIca = (controles: readonly ControlIca[]) => controles.filter((k) => k.nivel === "bloquea");
@@ -794,10 +801,11 @@ export function aplicarRelacionIca(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * «no_se_pide»: sin renglón y no hace falta: los saldos a favor (9 y 14) y la ReteICA a terceros (7)
- * cuando la clase no es de retención y autorretención.
+ * «no_se_pide»: sin renglón y no hace falta: la ReteICA a terceros (7) cuando la clase no es de
+ * retención y autorretención. «no_se_pedia»: en una declaración ya confirmada, un campo de dinero que
+ * se empezó a pedir después de confirmarla (ver `controlesDeConfirmadaIca`).
  */
-export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "no_se_pide" | "informativo";
+export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "no_se_pide" | "no_se_pedia" | "informativo";
 
 export type CampoResumenIca = {
   clave: ClaveResumenIca;
@@ -818,18 +826,22 @@ export type FuenteCampoIca = { renglon: string | null; rotulo: string; columna: 
 /**
  * Los campos con su valor y su estado: encontrado, falta, «No viene en el formulario» o no se pide.
  * El vencimiento (1) sale del calendario de vencimientos del municipio: es informativo. La ReteICA a
- * terceros (7) se pide solo en retención y autorretención, y los saldos a favor (9 y 14) nunca: sin
- * renglón, no se piden. Los otros que suman o restan van antes del total, solo si algún renglón los
- * alimenta.
+ * terceros (7) se pide solo en retención y autorretención. En una declaración ya confirmada, el campo de
+ * dinero que faltaría es uno que no se pedía al confirmarla. Los otros que suman o restan van antes del
+ * total, solo si algún renglón los alimenta.
  */
-export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendario: string | null | undefined): CampoResumenIca[] {
+export function resumenCamposIca(
+  estado: EstadoRevisionIca,
+  vencimientoCalendario: string | null | undefined,
+  opciones: { confirmada?: boolean } = {},
+): CampoResumenIca[] {
   const ausentes = new Set<string>(estado.ausentes);
   const propuestos = new Set<string>(estado.ausentesPropuestos);
   const valores = materializarCamposIca({ ...estado, ausentes: [] });
   const pideReteica = pideReteicaIca(estado.cabecera.clase);
   const alimentado = (k: string) => estado.renglones.some((r) => r.campo === k);
   const claves = CLAVES_RESUMEN_ICA.filter((k) => (k === "otro_suma" || k === "otro_resta" ? alimentado(k) : true));
-  const noSePide = (k: string) => campoOpcionalIca(k) || (k === CAMPO_RETEICA_ICA && !pideReteica);
+  const noSePide = (k: string) => k === CAMPO_RETEICA_ICA && !pideReteica;
   return claves.map((clave) => {
     const def = definicionCampoIca(clave);
     const filas = estado.renglones.filter((r) => r.campo === clave);
@@ -852,6 +864,7 @@ export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendari
     if (filas.length > 0) return { ...comun, estado: "encontrado" as const, valor: columna ? valores[columna] : null };
     if (ausentes.has(clave)) return { ...comun, estado: propuestos.has(clave) ? ("propuesto_no_viene" as const) : ("no_viene" as const), valor: null };
     if (noSePide(clave)) return { ...comun, estado: "no_se_pide" as const, valor: null };
+    if (opciones.confirmada) return { ...comun, estado: "no_se_pedia" as const, valor: null };
     return { ...comun, estado: "falta" as const, valor: null };
   });
 }
