@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest";
 import { f, GIRARDOT_ABRIL, NEIVA_ENERO, VILLAVICENCIO_BIM3 } from "./__fixtures__/declaraciones-ica";
 import {
   aplicarPrecedenciaIca,
+  compararRenglonHomologacionIca,
   etiquetaOrigenCampoIca,
   llavesCasiIgualesIca,
   mensajeConflictoHomologacionIca,
   partesLlaveIca,
   planHomologacionIca,
   proponerCampoIca,
+  resumenHomologacionIca,
   rotulosCasiIgualesIca,
   type HomologacionIca,
+  type HomologacionParaResumenIca,
   type RenglonParaPrecedencia,
 } from "./homologacion";
 import { normalizarDeclaracionIca } from "./lectura";
@@ -194,5 +197,79 @@ describe("al confirmar: plan de la homologación y conflictos", () => {
     const plan = planHomologacionIca([fila], [{ id: 5, llave: fila.llave, campo: "sancion_extemporaneidad" }]);
     expect(plan.conflictos).toEqual([]);
     expect(plan.iguales.map((x) => x.id)).toEqual([5]);
+  });
+});
+
+describe("Homologación de campos ICA: orden del formulario y resumen por campo", () => {
+  const fila = (renglonVisto: string | null, rotulo: string, campo: string, columna: string | null = null, aparicion = 1): HomologacionParaResumenIca => ({
+    renglonVisto,
+    rotulo,
+    llave: llave(rotulo, columna ?? "", aparicion),
+    columna,
+    campo,
+  });
+  // Como el formulario de Apartadó: los renglones en matriz (base gravable y valor) y dos «29».
+  const APARTADO = [
+    fila("30", "TOTAL A PAGAR", "total_a_pagar"),
+    fila("29", "TOTAL SALDO A FAVOR (RENGLÓN 23+24+25+26-27) si resultado menor a cero", "saldo_a_favor", "VALOR"),
+    fila("29", "TOTAL SALDO A FAVOR (RENGLÓN 23+24+25+26-27) si resultado menor a cero", "no_se_usa", "BASE GRAVABLE"),
+    fila("29", "MAS INTERESES DE MORA", "intereses"),
+    fila("27", "MENOS SALDO A FAVOR", "saldo_favor_anterior", "VALOR"),
+    fila("27", "MENOS SALDO A FAVOR", "no_se_usa", "BASE GRAVABLE"),
+    fila("15", "AUTORETENCION POR ACTIVIDAD COMERCIAL", "autorretencion_ica", "VALOR"),
+    fila("15", "AUTORETENCION POR ACTIVIDAD COMERCIAL", "base", "BASE GRAVABLE"),
+    fila("16", "AUTORETENCION POR ACTIVIDAD SERVICIOS", "autorretencion_ica", "VALOR"),
+    fila(null, "FECHA", "fecha_presentacion"),
+    fila(null, "No.", "radicado"),
+  ];
+
+  it("ordena como el formulario: sin número primero, luego por número (2 antes que 10) y en el renglón por rótulo y columna", () => {
+    const orden = [...APARTADO].sort(compararRenglonHomologacionIca).map((h) => `${h.renglonVisto ?? "—"} ${h.rotulo.slice(0, 12)} ${h.columna ?? ""}`.trim());
+    expect(orden).toEqual([
+      "— FECHA",
+      "— No.",
+      "15 AUTORETENCIO BASE GRAVABLE",
+      "15 AUTORETENCIO VALOR",
+      "16 AUTORETENCIO VALOR",
+      "27 MENOS SALDO  BASE GRAVABLE",
+      "27 MENOS SALDO  VALOR",
+      "29 MAS INTERESE",
+      "29 TOTAL SALDO  BASE GRAVABLE",
+      "29 TOTAL SALDO  VALOR",
+      "30 TOTAL A PAGA",
+    ]);
+    expect([fila("10", "B", "base"), fila("2", "A", "base"), fila("6.2", "C", "base"), fila("6.1", "D", "base")].sort(compararRenglonHomologacionIca).map((h) => h.renglonVisto)).toEqual([
+      "2",
+      "6.1",
+      "6.2",
+      "10",
+    ]);
+  });
+
+  it("dice a qué renglones va cada campo, en el orden de «Revisar»", () => {
+    const r = resumenHomologacionIca(APARTADO);
+    expect(r.datos.map((c) => c.numero)).toEqual(["1", "2", "3"]);
+    expect(r.datos.find((c) => c.clave === "fecha_vencimiento")?.renglones).toEqual([]);
+    expect(r.valores.map((c) => c.numero)).toEqual(["4", "5", "6.1", "6.2", "6.3", "7", "8", "9", "10", "11", "12", "13", "14"]);
+    const renglones = (clave: string) => r.valores.find((c) => c.clave === clave)?.renglones.map((h) => `${h.renglonVisto} ${h.columna ?? ""}`.trim());
+    expect(renglones("autorretencion_ica")).toEqual(["15 VALOR", "16 VALOR"]);
+    expect(renglones("saldo_favor_anterior")).toEqual(["27 VALOR"]);
+    expect(renglones("saldo_a_favor")).toEqual(["29 VALOR"]);
+    expect(renglones("intereses")).toEqual(["29"]);
+    expect(renglones("seguridad")).toEqual([]);
+    expect(r.noSeUsan).toBe(2);
+    // 2, 3, 4, 5, 9, 12, 13 y 14 de los 15 con número (el 1 sale del calendario).
+    expect(r.conRenglon).toBe(8);
+    expect(r.pedidos).toBe(15);
+    expect(r.enPausa).toEqual([]);
+  });
+
+  it("los otros que suman o restan salen solo si algún renglón va a ellos, antes del total; un campo en pausa va aparte", () => {
+    const r = resumenHomologacionIca([...APARTADO, fila("26", "OTROS", "otro_resta", "VALOR"), fila(null, "FECHA DE PAGO", "fecha_pago")]);
+    expect(r.valores.map((c) => c.numero || c.clave).slice(-4)).toEqual(["12", "otro_resta", "13", "14"]);
+    expect(r.valores.some((c) => c.clave === "otro_suma")).toBe(false);
+    expect(r.enPausa.map((h) => h.rotulo)).toEqual(["FECHA DE PAGO"]);
+    expect(r.conRenglon).toBe(8);
+    expect(resumenHomologacionIca([]).conRenglon).toBe(0);
   });
 });

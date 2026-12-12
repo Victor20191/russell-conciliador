@@ -644,3 +644,26 @@ confirmó.
 Migración `20261212160000_autoreteica_reabrir_declaracion`: agrega `reabierta_por`,
 `reabierta_por_id`, `reabierta_en` (`TIMESTAMPTZ(3)`) y `motivo_reapertura`, nulas, a
 `declaracion_ica_cargada`. Va antes que el código; aplicarla primero no afecta lo desplegado.
+
+## Ajuste · Homologación de campos ICA en dos pestañas (12/Dic/2026)
+
+Pedido del usuario: ver la homologación de dos formas, renglón por renglón y como un resumen de cómo
+queda cada municipio, parecido a la tabla de campos de «Revisar». El caso que lo motivó: en Apartadó,
+el 27 «Menos saldo a favor» y el 29 «Total saldo a favor» se habían aprendido antes de que existieran
+los campos 9 y 14, y no había dónde verlo de una mirada.
+
+- **«Por renglón»**: la lista de siempre. Los renglones que van a un campo llevan la raya azul a la
+  izquierda y van en negrilla, como en «Revisar»; los de «No se usa», en gris. El inventario se ordena
+  por municipio y, en cada uno, como el formulario (`compararRenglonHomologacionIca`): primero lo que no
+  trae número, luego por número de renglón («2» antes que «10») y en el mismo renglón por rótulo,
+  aparición y columna.
+- **«Por campo»** (`resumenHomologacionIca`): con un municipio elegido, los campos en el orden de
+  «Revisar» (datos de la presentación y valores, el total con su raya) y en cada uno los renglones que
+  van a él, con el lápiz para cambiarlos. «Con renglón» (verde) o «Sin renglón» (azul claro: solo
+  informa; puede que el formulario no lo traiga). El 1 dice «Del calendario de vencimientos». Los otros
+  que suman o restan salen solo si algún renglón va a ellos. Al pie, cuántos van a «No se usa», con un
+  enlace a «Por renglón» filtrado, y los que van a un campo en pausa. Sin municipio, una tabla con
+  cuántos de los 15 campos con número (sin el 1) tiene cada municipio.
+- El municipio elegido se conserva al cambiar de pestaña. Solo pantalla: sin migración ni acciones
+  nuevas. La ficha de ayuda describe las dos pestañas y corrige la pregunta frecuente: una confirmada
+  que quedó mal se reabre, ya no se descarta.

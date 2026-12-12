@@ -477,8 +477,12 @@ Campos leídos                                        [Marcar los que faltan com
   - «Municipios»: lista, agregar, editar e inactivar. Avisa si hay uno parecido.
   - «Por cliente»: cliente, municipio, periodicidad, activo y nota. Carga masiva con plantilla.
   - «Vencimientos»: por cliente, con la plantilla ya llena de sus municipios y períodos del año.
-- `/config/homologacion-ica`: municipio, rótulo, columna, campo, origen, veces usada, quién y
-  cuándo. Filtros por municipio y campo. Editar, agregar y eliminar.
+- `/config/homologacion-ica`, en dos pestañas:
+  - «Por renglón»: municipio, rótulo, columna, campo, origen, veces usada, quién y cuándo, en el orden
+    del formulario; los que van a un campo con la raya azul y en negrilla. Filtros por municipio y
+    campo. Editar, agregar y eliminar.
+  - «Por campo»: cómo queda un municipio, con los campos en el orden de «Revisar» y los renglones que
+    van a cada uno («Con renglón» o «Sin renglón»).
 
 ## Flujos
 

@@ -1,12 +1,12 @@
 import "server-only";
 import prisma from "@/lib/prisma";
-import { partesLlaveIca } from "./homologacion";
+import { compararRenglonHomologacionIca, partesLlaveIca } from "./homologacion";
 import type { FilaHomologacionIca } from "./pantalla";
 
 // Consultas de «Homologación de campos ICA» (/config/homologacion-ica). El inventario es global: un
 // rótulo de un municipio sirve para todos los clientes que declaran allí.
 
-/** Todas las homologaciones, por municipio y rótulo. */
+/** Todas las homologaciones: por municipio y, en cada uno, en el orden del formulario. */
 export async function cargarHomologacionesIca(): Promise<FilaHomologacionIca[]> {
   const filas = await prisma.homologacionCampoIca.findMany({
     select: {
@@ -43,7 +43,7 @@ export async function cargarHomologacionesIca(): Promise<FilaHomologacionIca[]> 
       actualizadoPor: h.actualizadoPor,
       actualizadoEn: h.actualizadoEn.toISOString(),
     }))
-    .sort((a, b) => a.municipio.localeCompare(b.municipio, "es") || a.departamento.localeCompare(b.departamento, "es") || a.llave.localeCompare(b.llave, "es"));
+    .sort((a, b) => a.municipio.localeCompare(b.municipio, "es") || a.departamento.localeCompare(b.departamento, "es") || compararRenglonHomologacionIca(a, b));
 }
 
 /** Los municipios del catálogo (activos e inactivos) para agregar una homologación a mano. */

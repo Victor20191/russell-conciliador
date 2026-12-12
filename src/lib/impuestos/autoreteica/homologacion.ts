@@ -13,7 +13,17 @@
 // rótulo ya estaba homologado a otro campo, el usuario decide: «Actualizar la homologación» o «Solo
 // este documento».
 
-import { campoPausadoIca, esClasificacionIca, nombreClasificacionIca, type ClasificacionIca } from "./campos";
+import {
+  CAMPOS_OTROS_ICA,
+  CLAVES_RESUMEN_ICA,
+  campoPausadoIca,
+  definicionCampoIca,
+  esClasificacionIca,
+  nombreClasificacionIca,
+  type ClasificacionIca,
+  type ClaveResumenIca,
+  type TipoCampoIca,
+} from "./campos";
 import { esRotuloSancion, type OrigenCampoIca } from "./lectura";
 import { distanciaEdicion } from "./municipios";
 
@@ -262,4 +272,71 @@ export function mensajeConflictoHomologacionIca(c: ConflictoHomologacionIca): st
   const nombre = (campo: string) => (esClasificacionIca(campo) ? nombreClasificacionIca(campo) : campo);
   const donde = c.renglon ? `El renglón ${c.renglon} «${c.rotulo}»` : `«${c.rotulo}»`;
   return `${donde}${c.columna ? ` (${c.columna})` : ""} está homologado a «${nombre(c.campoHomologado)}» y aquí va a «${nombre(c.campoDocumento)}».`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Homologación de campos ICA: el orden del formulario y el resumen «Por campo»
+// ---------------------------------------------------------------------------------------------
+
+/** Lo que el orden y el resumen necesitan de una homologación. */
+export type HomologacionParaResumenIca = { rotulo: string; llave: string; columna: string | null; renglonVisto: string | null; campo: string };
+
+/**
+ * El orden del formulario: primero lo que no trae número (la cabecera: fechas, radicado, NIT), por
+ * rótulo; después por número de renglón («2» antes que «10», «6.1» antes que «6.2»). En el mismo
+ * renglón, por rótulo, aparición y columna.
+ */
+export function compararRenglonHomologacionIca(a: HomologacionParaResumenIca, b: HomologacionParaResumenIca): number {
+  const ra = a.renglonVisto?.trim() || null;
+  const rb = b.renglonVisto?.trim() || null;
+  if ((ra == null) !== (rb == null)) return ra == null ? -1 : 1;
+  const porRenglon = ra && rb ? ra.localeCompare(rb, "es", { numeric: true }) : 0;
+  return (
+    porRenglon ||
+    a.rotulo.localeCompare(b.rotulo, "es") ||
+    partesLlaveIca(a.llave).aparicion - partesLlaveIca(b.llave).aparicion ||
+    (a.columna ?? "").localeCompare(b.columna ?? "", "es")
+  );
+}
+
+/** Un campo del resumen y los renglones del municipio que van a él, en el orden del formulario. */
+export type CampoHomologadoIca<T> = { clave: ClaveResumenIca; numero: string; nombre: string; nota?: string; tipo: TipoCampoIca; renglones: T[] };
+
+export type ResumenHomologacionIca<T> = {
+  /** Las fechas y el radicado: no entran en el total. */
+  datos: CampoHomologadoIca<T>[];
+  /** Los valores. Los otros que suman o restan, solo si algún renglón va a ellos. */
+  valores: CampoHomologadoIca<T>[];
+  /** Los renglones que van a un campo en pausa (la fecha de pago). */
+  enPausa: T[];
+  /** Cuántos renglones van a «No se usa». */
+  noSeUsan: number;
+  /** De los campos con número, cuántos tienen renglón. El vencimiento no cuenta: sale del calendario. */
+  conRenglon: number;
+  pedidos: number;
+};
+
+/**
+ * Cómo queda un municipio: a qué renglones va cada campo, en el orden de la tabla de campos de
+ * «Revisar». Recibe las homologaciones de un solo municipio.
+ */
+export function resumenHomologacionIca<T extends HomologacionParaResumenIca>(homologaciones: readonly T[]): ResumenHomologacionIca<T> {
+  const ordenadas = [...homologaciones].sort(compararRenglonHomologacionIca);
+  const porCampo = new Map<string, T[]>();
+  for (const h of ordenadas) porCampo.set(h.campo, [...(porCampo.get(h.campo) ?? []), h]);
+  const otros: readonly string[] = CAMPOS_OTROS_ICA;
+  const campos: CampoHomologadoIca<T>[] = CLAVES_RESUMEN_ICA.filter((k) => !otros.includes(k) || porCampo.has(k)).map((k) => {
+    const d = definicionCampoIca(k);
+    return { clave: k, numero: d.numero, nombre: d.nombre, nota: d.nota, tipo: d.tipo, renglones: porCampo.get(k) ?? [] };
+  });
+  const pedidos = campos.filter((c) => c.numero !== "" && c.clave !== "fecha_vencimiento");
+  const enResumen: readonly string[] = CLAVES_RESUMEN_ICA;
+  return {
+    datos: campos.filter((c) => c.tipo !== "dinero"),
+    valores: campos.filter((c) => c.tipo === "dinero"),
+    enPausa: ordenadas.filter((h) => h.campo !== "no_se_usa" && !enResumen.includes(h.campo)),
+    noSeUsan: ordenadas.filter((h) => h.campo === "no_se_usa").length,
+    conRenglon: pedidos.filter((c) => c.renglones.length > 0).length,
+    pedidos: pedidos.length,
+  };
 }

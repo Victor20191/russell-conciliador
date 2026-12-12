@@ -916,10 +916,26 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
       titulo: "Consultar",
       acciones: [
         {
+          nombre: "Por renglón",
+          queHace:
+            "Cada renglón del formulario y a qué campo va, por municipio y en el orden del formulario (primero lo que no trae número, como las fechas y el radicado). Los que van a un campo llevan la raya azul a la izquierda y van en negrilla; los de «No se usa», en gris. Cada fila muestra el municipio, el rótulo como se vio, la llave, la columna, el campo, el origen («Al confirmar» o «A mano»), cuántas veces se usó y quién y cuándo la actualizó.",
+          regla: REGLAS.verImpuestos,
+        },
+        {
           nombre: "Buscar · Municipio · Campo",
           queHace:
-            "Filtra por rótulo, renglón, columna o quién la actualizó, sin importar tildes ni mayúsculas, y por municipio y campo. Cada fila muestra el municipio, el rótulo como se vio, la llave, la columna, el campo, el origen («Al confirmar» o «A mano»), cuántas veces se usó y quién y cuándo la actualizó.",
+            "En «Por renglón», filtra por rótulo, renglón, columna o quién la actualizó, sin importar tildes ni mayúsculas, y por municipio y campo. El municipio elegido se conserva al cambiar de pestaña.",
           regla: REGLAS.verImpuestos,
+        },
+        {
+          nombre: "Por campo",
+          queHace:
+            "Cómo queda un municipio: los campos de la declaración en el orden de «Revisar» (datos de la presentación y valores) y, en cada uno, los renglones que van a él, con su columna, el origen y cuántas veces se usó. Sin municipio elegido, muestra cuántos campos tienen renglón en cada municipio y se elige uno con su nombre. Al pie, cuántos renglones van a «No se usa», con un enlace que los muestra en «Por renglón».",
+          regla: REGLAS.verImpuestos,
+          condiciones: [
+            "El 1 (vencimiento) sale del calendario de vencimientos, no del formulario.",
+            "Los otros valores que suman o restan solo aparecen si algún renglón va a ellos.",
+          ],
         },
       ],
     },
@@ -935,7 +951,7 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
         },
         {
           nombre: "Editar",
-          queHace: "El lápiz de la fila cambia el campo. El origen pasa a «A mano».",
+          queHace: "El lápiz de la fila («Por renglón») o del renglón («Por campo») cambia el campo. El origen pasa a «A mano».",
           regla: REGLAS.configurarImpuestos,
           fuente: { archivo: ACCIONES_HOMOLOGACION, funcion: "guardarHomologacionIca" },
         },
@@ -952,11 +968,18 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
   estados: [
     { etiqueta: "Al confirmar · A mano", significado: "Si la homologación se aprendió al confirmar una declaración o se agregó o cambió en esta pantalla." },
     { etiqueta: "Veces usada", significado: "Cuántas declaraciones confirmadas del municipio usaron el rótulo con ese campo." },
+    { etiqueta: "Con renglón", significado: "En «Por campo»: algún renglón del municipio va a ese campo, y la próxima lectura lo propone solo." },
+    {
+      etiqueta: "Sin renglón",
+      significado:
+        "En «Por campo»: ningún renglón del municipio va a ese campo. Puede que el formulario no lo traiga; si lo trae, en la próxima lectura lo proponen la homologación de otro municipio o la IA, o se clasifica en «Revisar».",
+    },
   ],
   preguntas: [
     {
       pregunta: "Cambié el campo de un rótulo, ¿se corrigen las declaraciones ya confirmadas?",
-      respuesta: "No: conservan los valores con que se confirmaron. Si una quedó mal, se descarta y se vuelve a cargar.",
+      respuesta:
+        "No: conservan los valores con que se confirmaron. Si una quedó mal, se reabre en «Revisar», se corrige y se confirma de nuevo: al abrirse por confirmar toma la homologación de hoy en los renglones que no se clasificaron a mano.",
     },
   ],
   relacionadas: [

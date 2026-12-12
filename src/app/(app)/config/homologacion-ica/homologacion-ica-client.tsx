@@ -7,13 +7,19 @@ import { EstadoProcesando } from "@/components/estado-procesando";
 import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { PageSizeSelect, PaginationFooter, usePagination } from "@/components/pagination-controls";
+import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { SelectBuscable } from "@/components/select-buscable";
-import { Card, CardHeader } from "@/components/ui";
+import { Card, CardHeader, Chip } from "@/components/ui";
 import { eliminarHomologacionIca, guardarHomologacionIca } from "@/app/actions/autoreteica-homologacion";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { ActionState } from "@/lib/definitions";
 import { CAMPOS_AUXILIARES_ICA, CAMPOS_ICA_EN_USO, campoPausadoIca, esClasificacionIca, nombreClasificacionIca } from "@/lib/impuestos/autoreteica/campos";
-import { ETIQUETA_ORIGEN_HOMOLOGACION_ICA, type OrigenHomologacionIca } from "@/lib/impuestos/autoreteica/homologacion";
+import {
+  ETIQUETA_ORIGEN_HOMOLOGACION_ICA,
+  resumenHomologacionIca,
+  type CampoHomologadoIca,
+  type OrigenHomologacionIca,
+} from "@/lib/impuestos/autoreteica/homologacion";
 import type { FilaHomologacionIca } from "@/lib/impuestos/autoreteica/pantalla";
 import {
   CLASE_BOTON_FILA,
@@ -31,6 +37,18 @@ const nombreCampo = (campo: string) => (esClasificacionIca(campo) ? nombreClasif
 const etiquetaOrigen = (origen: string) => ETIQUETA_ORIGEN_HOMOLOGACION_ICA[origen as OrigenHomologacionIca] ?? origen;
 const fechaHora = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+const vecesUsada = (usos: number) => `usada ${usos} ${usos === 1 ? "vez" : "veces"}`;
+
+/** El renglón va a un campo (los de la declaración o los otros que suman o restan), no a «No se usa». */
+const vaACampo = (campo: string) => campo !== "no_se_usa";
+/** La raya azul oscuro a la izquierda de los renglones que van a un campo, como en «Revisar». */
+const BARRA_CAMPO = "shadow-[inset_3px_0_0_var(--color-navy-700)]";
+
+type Vista = "renglon" | "campo";
+const PESTANAS: { vista: Vista; titulo: string; ayuda: string }[] = [
+  { vista: "renglon", titulo: "Por renglón", ayuda: "Cada renglón del formulario y a qué campo va. Con la raya azul y en negrilla, los que van a un campo." },
+  { vista: "campo", titulo: "Por campo", ayuda: "Cómo queda un municipio: a qué renglones va cada campo de la declaración, como en «Revisar»." },
+];
 
 /** Los campos en uso; uno en pausa solo aparece si es el que ya tiene (para no perderlo al editar). */
 function OpcionesCampo({ actual }: { actual?: string }) {
@@ -57,6 +75,7 @@ export default function HomologacionIcaClient({
   puedeConfigurar: boolean;
 }) {
   const router = useRouter();
+  const [vista, setVista] = useState<Vista>("renglon");
   const [busqueda, setBusqueda] = useState("");
   const [municipio, setMunicipio] = useState("");
   const [campo, setCampo] = useState("");
@@ -70,6 +89,7 @@ export default function HomologacionIcaClient({
     return [...vistos.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   }, [homologaciones]);
 
+  // Llegan en el orden del formulario de cada municipio (homologacion-servidor.ts).
   const filtradas = useMemo(() => {
     const q = textoBusqueda(busqueda);
     return homologaciones.filter((h) => {
@@ -80,6 +100,18 @@ export default function HomologacionIcaClient({
     });
   }, [homologaciones, busqueda, municipio, campo]);
   const pg = usePagination(filtradas, 50);
+
+  const elegirMunicipio = (valor: string) => {
+    setMunicipio(valor);
+    pg.resetToFirstPage();
+  };
+  /** Desde «Por campo»: los renglones del municipio que van a «No se usa», en «Por renglón». */
+  const verNoSeUsan = () => {
+    setBusqueda("");
+    setCampo("no_se_usa");
+    pg.resetToFirstPage();
+    setVista("renglon");
+  };
 
   function eliminar(h: FilaHomologacionIca) {
     const datos = new FormData();
@@ -107,125 +139,144 @@ export default function HomologacionIcaClient({
           ) : undefined
         }
       />
+      <BarraPestanas
+        etiqueta="Cómo se ve la homologación"
+        className="px-4 pt-2"
+        acciones={<p className="max-w-[520px] text-[11px] leading-snug text-ink-500">{PESTANAS.find((p) => p.vista === vista)?.ayuda}</p>}
+      >
+        {PESTANAS.map((p) => (
+          <Pestana key={p.vista} activa={p.vista === vista} onClick={() => setVista(p.vista)} label={p.titulo} title={p.ayuda} />
+        ))}
+      </BarraPestanas>
       <div className="flex flex-wrap items-center gap-3 border-b border-ink-100 px-4 py-3">
-        <div className="flex min-w-[240px] flex-1 items-center gap-2 rounded-md border border-ink-200 bg-white px-3 py-2 text-ink-400 shadow-sm focus-within:border-blue-400">
-          <Icon name="search" size={14} />
-          <input
-            value={busqueda}
-            onChange={(e) => {
-              setBusqueda(e.target.value);
-              pg.resetToFirstPage();
-            }}
-            placeholder="Buscar por rótulo, renglón, columna o quién la actualizó"
-            aria-label="Buscar homologaciones"
-            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink-700 outline-none placeholder:text-ink-400"
-          />
-        </div>
+        {vista === "renglon" && (
+          <div className="flex min-w-[240px] flex-1 items-center gap-2 rounded-md border border-ink-200 bg-white px-3 py-2 text-ink-400 shadow-sm focus-within:border-blue-400">
+            <Icon name="search" size={14} />
+            <input
+              value={busqueda}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                pg.resetToFirstPage();
+              }}
+              placeholder="Buscar por rótulo, renglón, columna o quién la actualizó"
+              aria-label="Buscar homologaciones"
+              className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink-700 outline-none placeholder:text-ink-400"
+            />
+          </div>
+        )}
         <label className="flex items-center gap-1.5 text-[11px] font-medium text-ink-600">
           Municipio
-          <select
-            value={municipio}
-            onChange={(e) => {
-              setMunicipio(e.target.value);
-              pg.resetToFirstPage();
-            }}
-            className={CLASE_FILTRO}
-          >
+          <select value={municipio} onChange={(e) => elegirMunicipio(e.target.value)} className={CLASE_FILTRO}>
             <option value="">Todos</option>
             {municipiosConHomologacion.map((m) => <option key={m.id} value={m.id}>{m.nombre} ({m.departamento})</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-1.5 text-[11px] font-medium text-ink-600">
-          Campo
-          <select
-            value={campo}
-            onChange={(e) => {
-              setCampo(e.target.value);
-              pg.resetToFirstPage();
-            }}
-            className={`${CLASE_FILTRO} max-w-[260px]`}
-          >
-            <option value="">Todos</option>
-            <OpcionesCampo />
-          </select>
-        </label>
-        <PageSizeSelect value={pg.pageSize} onChange={pg.setPageSize} />
+        {vista === "renglon" && (
+          <>
+            <label className="flex items-center gap-1.5 text-[11px] font-medium text-ink-600">
+              Campo
+              <select
+                value={campo}
+                onChange={(e) => {
+                  setCampo(e.target.value);
+                  pg.resetToFirstPage();
+                }}
+                className={`${CLASE_FILTRO} max-w-[260px]`}
+              >
+                <option value="">Todos</option>
+                <OpcionesCampo />
+              </select>
+            </label>
+            <PageSizeSelect value={pg.pageSize} onChange={pg.setPageSize} />
+          </>
+        )}
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1080px] text-[12.5px]">
-          <thead>
-            <tr className="border-b border-ink-100 text-left text-[11px] uppercase tracking-wider text-ink-500">
-              <th className="px-4 py-2 font-semibold">Municipio</th>
-              <th className="px-4 py-2 font-semibold">Rótulo original</th>
-              <th className="px-4 py-2 font-semibold">Llave</th>
-              <th className="px-4 py-2 font-semibold">Columna</th>
-              <th className="px-4 py-2 font-semibold">Campo</th>
-              <th className="px-4 py-2 font-semibold">Origen</th>
-              <th className="px-4 py-2 text-right font-semibold">Veces usada</th>
-              <th className="px-4 py-2 font-semibold">Quién y cuándo</th>
-              {puedeConfigurar && <th className="px-4 py-2 text-right font-semibold">Acciones</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {pg.pageItems.length === 0 && (
-              <tr>
-                <td colSpan={columnas} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
-                  {homologaciones.length === 0
-                    ? "Todavía no hay homologaciones: se aprenden al confirmar declaraciones en AutoReteICA."
-                    : "Ninguna homologación coincide con los filtros."}
-                </td>
-              </tr>
-            )}
-            {pg.pageItems.map((h) => (
-              <tr key={h.id} className="border-b border-ink-50 align-top last:border-0 hover:bg-ink-50">
-                <td className="px-4 py-2.5">
-                  <div className="font-medium text-ink-800">{h.municipio}</div>
-                  <div className="text-[11px] text-ink-400">{h.departamento}</div>
-                </td>
-                <td className="px-4 py-2.5 text-ink-800">
-                  {h.renglonVisto ? <span className="tabular-nums text-ink-500">{h.renglonVisto} · </span> : null}
-                  {h.rotulo}
-                  {h.aparicion > 1 && <div className="text-[11px] text-ink-500">Aparición {h.aparicion} en el documento</div>}
-                </td>
-                <td className="max-w-[220px] break-words px-4 py-2.5 text-[11px] text-ink-500">{h.llave}</td>
-                <td className="px-4 py-2.5 text-ink-600">{h.columna ?? <span className="text-ink-400">—</span>}</td>
-                <td className="px-4 py-2.5 font-medium text-navy-800">{nombreCampo(h.campo)}</td>
-                <td className="px-4 py-2.5 text-ink-600">{etiquetaOrigen(h.origen)}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{h.usos}</td>
-                <td className="px-4 py-2.5 text-[11.5px] text-ink-500">
-                  {h.actualizadoPor ?? "—"} · {fechaHora(h.actualizadoEn)}
-                  {h.ultimoUsoEn && <div>Último uso: {fechaHora(h.ultimoUsoEn)}</div>}
-                </td>
-                {puedeConfigurar && (
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setEditando(h)}
-                        title="Cambiar el campo"
-                        aria-label={`Editar la homologación de ${h.rotulo} en ${h.municipio}`}
-                        className={`${CLASE_BOTON_FILA} border-ink-200 bg-white text-ink-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800`}
-                      >
-                        <Icon name="edit" size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEliminando(h)}
-                        title="Eliminar"
-                        aria-label={`Eliminar la homologación de ${h.rotulo} en ${h.municipio}`}
-                        className={`${CLASE_BOTON_FILA} border-ink-200 bg-white text-ink-600 hover:border-err-300 hover:bg-err-50 hover:text-err-700`}
-                      >
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </div>
-                  </td>
+
+      {vista === "campo" ? (
+        municipio ? (
+          <ResumenMunicipio
+            homologaciones={homologaciones.filter((h) => String(h.municipioId) === municipio)}
+            puedeConfigurar={puedeConfigurar}
+            onEditar={setEditando}
+            onVerNoSeUsan={verNoSeUsan}
+          />
+        ) : (
+          <MunicipiosPorCampo homologaciones={homologaciones} municipios={municipiosConHomologacion} onElegir={(id) => elegirMunicipio(String(id))} />
+        )
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1080px] text-[12.5px]">
+              <thead>
+                <tr className="border-b border-ink-100 text-left text-[11px] uppercase tracking-wider text-ink-500">
+                  <th className="px-4 py-2 font-semibold">Municipio</th>
+                  <th className="px-4 py-2 font-semibold">Rótulo original</th>
+                  <th className="px-4 py-2 font-semibold">Llave</th>
+                  <th className="px-4 py-2 font-semibold">Columna</th>
+                  <th className="px-4 py-2 font-semibold">Campo</th>
+                  <th className="px-4 py-2 font-semibold">Origen</th>
+                  <th className="px-4 py-2 text-right font-semibold">Veces usada</th>
+                  <th className="px-4 py-2 font-semibold">Quién y cuándo</th>
+                  {puedeConfigurar && <th className="px-4 py-2 text-right font-semibold">Acciones</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {pg.pageItems.length === 0 && (
+                  <tr>
+                    <td colSpan={columnas} className="px-4 py-10 text-center text-[12.5px] text-ink-400">
+                      {homologaciones.length === 0
+                        ? "Todavía no hay homologaciones: se aprenden al confirmar declaraciones en AutoReteICA."
+                        : "Ninguna homologación coincide con los filtros."}
+                    </td>
+                  </tr>
                 )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <PaginationFooter rangeLabel={pg.rangeLabel} currentPage={pg.page} totalPages={pg.totalPages} onPageChange={pg.setPage} />
+                {pg.pageItems.map((h) => {
+                  const conCampo = vaACampo(h.campo);
+                  return (
+                    <tr key={h.id} className="border-b border-ink-50 align-top last:border-0 hover:bg-ink-50">
+                      <td className={`px-4 py-2.5 ${conCampo ? BARRA_CAMPO : ""}`}>
+                        <div className="font-medium text-ink-800">{h.municipio}</div>
+                        <div className="text-[11px] text-ink-400">{h.departamento}</div>
+                      </td>
+                      <td className={`px-4 py-2.5 ${conCampo ? "font-semibold text-ink-900" : "text-ink-400"}`}>
+                        {h.renglonVisto ? <span className={`font-normal tabular-nums ${conCampo ? "text-ink-500" : "text-ink-400"}`}>{h.renglonVisto} · </span> : null}
+                        {h.rotulo}
+                        {h.aparicion > 1 && <div className="text-[11px] font-normal text-ink-500">Aparición {h.aparicion} en el documento</div>}
+                      </td>
+                      <td className={`max-w-[220px] break-words px-4 py-2.5 text-[11px] ${conCampo ? "text-ink-500" : "text-ink-400"}`}>{h.llave}</td>
+                      <td className={`px-4 py-2.5 ${conCampo ? "text-ink-600" : "text-ink-400"}`}>{h.columna ?? <span className="text-ink-400">—</span>}</td>
+                      <td className={`px-4 py-2.5 ${conCampo ? "font-semibold text-navy-800" : "text-ink-400"}`}>{nombreCampo(h.campo)}</td>
+                      <td className="px-4 py-2.5 text-ink-600">{etiquetaOrigen(h.origen)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{h.usos}</td>
+                      <td className="px-4 py-2.5 text-[11.5px] text-ink-500">
+                        {h.actualizadoPor ?? "—"} · {fechaHora(h.actualizadoEn)}
+                        {h.ultimoUsoEn && <div>Último uso: {fechaHora(h.ultimoUsoEn)}</div>}
+                      </td>
+                      {puedeConfigurar && (
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center justify-end gap-1">
+                            <BotonEditar h={h} onEditar={setEditando} />
+                            <button
+                              type="button"
+                              onClick={() => setEliminando(h)}
+                              title="Eliminar"
+                              aria-label={`Eliminar la homologación de ${h.rotulo} en ${h.municipio}`}
+                              className={`${CLASE_BOTON_FILA} border-ink-200 bg-white text-ink-600 hover:border-err-300 hover:bg-err-50 hover:text-err-700`}
+                            >
+                              <Icon name="trash" size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <PaginationFooter rangeLabel={pg.rangeLabel} currentPage={pg.page} totalPages={pg.totalPages} onPageChange={pg.setPage} />
+        </>
+      )}
 
       {editando && <HomologacionModal homologacion={editando === "nueva" ? null : editando} municipios={municipios} onClose={() => setEditando(null)} />}
 
@@ -244,7 +295,7 @@ export default function HomologacionIcaClient({
           <div className="flex flex-col gap-2 text-[12.5px] leading-relaxed text-ink-600">
             <p>
               Se elimina la homologación de <span className="font-semibold text-ink-800">«{eliminando.rotulo}»</span>
-              {eliminando.columna ? ` (${eliminando.columna})` : ""} en {eliminando.municipio} a <span className="font-semibold text-ink-800">{nombreCampo(eliminando.campo)}</span> (usada {eliminando.usos} {eliminando.usos === 1 ? "vez" : "veces"}).
+              {eliminando.columna ? ` (${eliminando.columna})` : ""} en {eliminando.municipio} a <span className="font-semibold text-ink-800">{nombreCampo(eliminando.campo)}</span> ({vecesUsada(eliminando.usos)}).
             </p>
             <p>
               Las declaraciones ya confirmadas no cambian. Desde ahora ese rótulo se propone como lo digan otros municipios o la IA, y vuelve a aprenderse al confirmar la próxima
@@ -254,6 +305,195 @@ export default function HomologacionIcaClient({
         </Modal>
       )}
     </Card>
+  );
+}
+
+/** El lápiz de una homologación: cambia el campo. */
+function BotonEditar({ h, onEditar }: { h: FilaHomologacionIca; onEditar: (h: FilaHomologacionIca) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onEditar(h)}
+      title="Cambiar el campo"
+      aria-label={`Editar la homologación de ${h.rotulo}${h.columna ? ` (${h.columna})` : ""} en ${h.municipio}`}
+      className={`${CLASE_BOTON_FILA} border-ink-200 bg-white text-ink-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800`}
+    >
+      <Icon name="edit" size={14} />
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Por campo
+// ---------------------------------------------------------------------------------------------
+
+const TH = "px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500";
+
+/** «Por campo» sin municipio elegido: cuántos campos tiene cada municipio; al pulsarlo se ve el suyo. */
+function MunicipiosPorCampo({
+  homologaciones,
+  municipios,
+  onElegir,
+}: {
+  homologaciones: FilaHomologacionIca[];
+  municipios: { id: number; nombre: string; departamento: string }[];
+  onElegir: (id: number) => void;
+}) {
+  const filas = useMemo(
+    () =>
+      municipios.map((m) => {
+        const propias = homologaciones.filter((h) => h.municipioId === m.id);
+        return { ...m, renglones: propias.length, resumen: resumenHomologacionIca(propias) };
+      }),
+    [homologaciones, municipios],
+  );
+  if (filas.length === 0) {
+    return <p className="px-4 py-10 text-center text-[12.5px] text-ink-400">Todavía no hay homologaciones: se aprenden al confirmar declaraciones en AutoReteICA.</p>;
+  }
+  return (
+    <div className="overflow-x-auto">
+      <p className="px-4 pt-3 text-[12px] text-ink-600">Elige un municipio para ver a qué renglones va cada campo de su declaración.</p>
+      <table className="mt-2 w-full min-w-[640px] max-w-[960px] text-[12.5px]">
+        <thead>
+          <tr className="border-y border-ink-100">
+            <th className={TH}>Municipio</th>
+            <th className={`${TH} text-right`}>Campos con renglón</th>
+            <th className={`${TH} text-right`}>Renglones homologados</th>
+            <th className={`${TH} text-right`}>Van a «No se usa»</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((m) => (
+            <tr key={m.id} className="border-b border-ink-50 last:border-0 hover:bg-ink-50">
+              <td className="px-4 py-2.5">
+                <button type="button" onClick={() => onElegir(m.id)} className="text-left font-medium text-blue-700 hover:underline">
+                  {m.nombre}
+                </button>
+                <div className="text-[11px] text-ink-400">{m.departamento}</div>
+              </td>
+              <td className="px-4 py-2.5 text-right tabular-nums text-ink-800">
+                {m.resumen.conRenglon} de {m.resumen.pedidos}
+              </td>
+              <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{m.renglones}</td>
+              <td className="px-4 py-2.5 text-right tabular-nums text-ink-500">{m.resumen.noSeUsan}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** «Por campo» de un municipio: los campos de la declaración, como en «Revisar», y sus renglones. */
+function ResumenMunicipio({
+  homologaciones,
+  puedeConfigurar,
+  onEditar,
+  onVerNoSeUsan,
+}: {
+  homologaciones: FilaHomologacionIca[];
+  puedeConfigurar: boolean;
+  onEditar: (h: FilaHomologacionIca) => void;
+  onVerNoSeUsan: () => void;
+}) {
+  const resumen = useMemo(() => resumenHomologacionIca(homologaciones), [homologaciones]);
+  const nombre = homologaciones[0] ? `${homologaciones[0].municipio} (${homologaciones[0].departamento})` : "";
+
+  const seccion = (titulo: string, nota: string) => (
+    <tr className="border-b border-ink-150 bg-white">
+      <th colSpan={3} scope="colgroup" className="px-4 pb-1.5 pt-3 text-left font-normal">
+        <span className="text-[12px] font-semibold text-navy-800">{titulo}</span> <span className="text-[11px] text-ink-500">· {nota}</span>
+      </th>
+    </tr>
+  );
+  const fila = (c: CampoHomologadoIca<FilaHomologacionIca>) => {
+    const esTotal = c.clave === "total_a_pagar";
+    const delCalendario = c.clave === "fecha_vencimiento";
+    return (
+      <tr key={c.clave} className={`align-top ${esTotal ? "border-t-2 border-navy-700 bg-ink-50" : "border-b border-ink-100 last:border-0"}`}>
+        <td className="w-[34%] px-4 py-2">
+          {c.numero && <span className="font-semibold text-navy-800">{c.numero}</span>} <span className={esTotal ? "font-bold text-navy-800" : "text-ink-700"}>{c.nombre}</span>
+          {c.nota && <span className="block text-[11px] text-ink-500">{c.nota}</span>}
+        </td>
+        <td className="whitespace-nowrap px-4 py-2">
+          {delCalendario ? (
+            <span className="text-[11.5px] text-ink-500">Del calendario de vencimientos</span>
+          ) : c.renglones.length > 0 ? (
+            <Chip label="Con renglón" tone="ok" />
+          ) : (
+            <Chip label="Sin renglón" tone="info" />
+          )}
+        </td>
+        <td className="px-4 py-2">
+          {c.renglones.length === 0 ? (
+            <span className="text-ink-400">—</span>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {c.renglones.map((h) => (
+                <li key={h.id} className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="break-words">
+                      {h.renglonVisto && <span className="tabular-nums text-ink-500">{h.renglonVisto} · </span>}
+                      <span className="font-semibold text-ink-900">{h.rotulo}</span>
+                      {h.columna && <span className="text-ink-600"> · columna {h.columna}</span>}
+                      {h.aparicion > 1 && <span className="text-ink-600"> · aparición {h.aparicion}</span>}
+                    </div>
+                    <div className="text-[11px] text-ink-500">
+                      {etiquetaOrigen(h.origen)} · {vecesUsada(h.usos)}
+                    </div>
+                  </div>
+                  {puedeConfigurar && <BotonEditar h={h} onEditar={onEditar} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  return (
+    <div className="overflow-x-auto">
+      <p className="px-4 pt-3 text-[12px] leading-relaxed text-ink-600">
+        <span className="font-semibold text-ink-800">{nombre}</span> · {resumen.conRenglon} de {resumen.pedidos} campos con renglón. Un campo sin renglón no lo propone esta
+        homologación: en la próxima lectura lo proponen la de otro municipio o la IA, si lo encuentran, y si no, se clasifica en «Revisar» o se marca «No viene».
+      </p>
+      <table className="mt-2 w-full min-w-[820px] text-[12.5px]">
+        <thead>
+          <tr className="border-y border-ink-150 bg-ink-50">
+            <th className={TH}>Campo</th>
+            <th className={`${TH} w-[150px]`}>Estado</th>
+            <th className={TH}>Renglón del formulario</th>
+          </tr>
+        </thead>
+        <tbody>
+          {seccion("Datos de la presentación", "fechas y radicado: no entran en el total")}
+          {resumen.datos.map(fila)}
+        </tbody>
+        <tbody className="border-t border-ink-150">
+          {seccion("Valores", "suman o restan para llegar al total a pagar")}
+          {resumen.valores.map(fila)}
+        </tbody>
+      </table>
+      {(resumen.noSeUsan > 0 || resumen.enPausa.length > 0) && (
+        <div className="flex flex-col gap-1 border-t border-ink-100 px-4 py-2.5 text-[11.5px] text-ink-500">
+          {resumen.noSeUsan > 0 && (
+            <p>
+              {resumen.noSeUsan === 1 ? "1 renglón va" : `${resumen.noSeUsan} renglones van`} a «No se usa»:{" "}
+              <button type="button" onClick={onVerNoSeUsan} className="font-medium text-blue-700 hover:underline">
+                verlos en «Por renglón»
+              </button>
+              .
+            </p>
+          )}
+          {resumen.enPausa.length > 0 && (
+            <p>
+              Van a un campo en pausa: {resumen.enPausa.map((h) => `${h.renglonVisto ? `${h.renglonVisto} · ` : ""}«${h.rotulo}» (${nombreCampo(h.campo)})`).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
