@@ -663,6 +663,11 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               queHace: "Debajo de cada municipio, la suma de sus períodos; al final, el total del cargue (los municipios retirados no entran).",
               regla: REGLAS.verRevisionImpuestos,
             },
+            {
+              nombre: "Pantalla completa",
+              queHace: "Abre la tabla de valores en toda la pantalla, con los títulos fijos al desplazarse. Se sale con el mismo botón o con Esc.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
           ],
         },
       ],

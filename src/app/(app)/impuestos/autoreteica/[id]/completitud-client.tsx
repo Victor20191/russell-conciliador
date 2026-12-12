@@ -12,6 +12,7 @@ import { EstadoProcesando } from "@/components/estado-procesando";
 import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { Card, Chip } from "@/components/ui";
+import { BotonPantallaCompleta, CLASE_TARJETA, claseScrollTabla, propsRegionPantallaCompleta, usePantallaCompletaTabla } from "@/components/tabla-pantalla-completa";
 import {
   quitarPeriodoSinDeclaracionIca,
   registrarPeriodoSinDeclaracionIca,
@@ -575,7 +576,11 @@ export function PestanaOportunidad({ valores }: { valores: VistaValoresIca }) {
   );
 }
 
+/** Los títulos quedan fijos al desplazarse en pantalla completa. */
+const TITULO_FIJO_VALORES = "sticky top-0 z-10 bg-ink-50 px-2 py-2 shadow-[inset_0_-1px_0_var(--color-ink-150)]";
+
 export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
+  const { pantallaCompleta, alternar } = usePantallaCompletaTabla();
   if (valores.municipios.length === 0) {
     return <Card className="px-4 py-6 text-[12.5px] text-ink-500">El cargue no tiene municipios activos.</Card>;
   }
@@ -585,14 +590,20 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
       <p className="text-[11.5px] text-ink-500">
         Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. «Otros que suman» y «Otros que restan» explican un total distinto de la suma de los campos (por ejemplo, un saldo a favor del período anterior o lo pagado en la declaración que se corrige). Las fechas están en la pestaña «Oportunidad».
       </p>
-      <Card className="overflow-x-auto p-0">
+      {/* Región propia (no `<Card>`): en pantalla completa ocupa el viewport y solo la tabla se desplaza. */}
+      <div role="region" aria-label="Valores por municipio y período" {...propsRegionPantallaCompleta(pantallaCompleta, CLASE_TARJETA)}>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ink-100 bg-white px-3 py-2">
+          <span className="text-[12px] font-semibold text-navy-800">Valores por municipio y período</span>
+          <BotonPantallaCompleta activa={pantallaCompleta} onToggle={alternar} />
+        </div>
+        <div className={claseScrollTabla(pantallaCompleta, null)}>
         <table className="w-full min-w-[1500px] text-[12px]">
           <thead>
-            <tr className="border-b border-ink-150 bg-ink-50 text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">
-              <th className="px-2 py-2">Período</th>
-              <th className="px-2 py-2">Estado</th>
+            <tr className="text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">
+              <th className={TITULO_FIJO_VALORES}>Período</th>
+              <th className={TITULO_FIJO_VALORES}>Estado</th>
               {COLUMNAS_VALORES_ICA.map((c) => (
-                <th key={c.columna} className="px-2 py-2 text-right">{c.numero ? `${c.numero} · ` : ""}{c.nombre}</th>
+                <th key={c.columna} className={`${TITULO_FIJO_VALORES} text-right`}>{c.numero ? `${c.numero} · ` : ""}{c.nombre}</th>
               ))}
             </tr>
           </thead>
@@ -630,7 +641,8 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
             </tr>
           </tbody>
         </table>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }
