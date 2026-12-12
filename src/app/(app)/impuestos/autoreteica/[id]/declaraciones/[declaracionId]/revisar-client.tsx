@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alerta, RotuloNivel } from "@/components/alerta";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { Icon } from "@/components/icons";
@@ -47,6 +47,7 @@ import {
   type CambiosRevisionIca,
   type CampoResumenIca,
   type EstadoRevisionIca,
+  type PropuestaRenglonIca,
   type RenglonRevisionIca,
 } from "@/lib/impuestos/autoreteica/revision";
 
@@ -61,6 +62,10 @@ type Cabecera = CambiosRevisionIca["cabecera"];
 type Respuestas = { conflictos?: "actualizar" | "solo_documento"; relacion?: "correccion" | "establecimiento"; establecimiento?: string };
 
 const pesos = (v: string | number | null) => (v == null ? "—" : `$ ${formatoPesosIca(Number(v))}`);
+/** Cuánto se espera después del último cambio para guardar solo. */
+const PAUSA_GUARDADO_MS = 2000;
+const horaCorta = (d: Date) => d.toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit" });
+
 const fechaHora = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 
@@ -81,23 +86,114 @@ export default function RevisarDeclaracionIcaClient({
   const base = revision.estado;
   const inicial = useMemo(() => cambiosDeEstadoIca(base), [base]);
   const [cambios, setCambios] = useState<CambiosRevisionIca>(inicial);
-  const aplicado = useMemo(() => aplicarCambiosRevisionIca(base, cambios), [base, cambios]);
+  const propuestas = revision.propuestas;
+  const aplicado = useMemo(() => aplicarCambiosRevisionIca(base, cambios, propuestas), [base, cambios, propuestas]);
   const estado: EstadoRevisionIca = aplicado.ok ? aplicado.estado : base;
   const { controles, suma } = useMemo(() => controlesRevisionIca(estado, revision.contexto), [estado, revision.contexto]);
   const bloqueos = impidenConfirmarIca(controles);
   const vencimiento = estado.cabecera.mesFinal != null ? (revision.contexto.vencimientos[estado.cabecera.mesFinal] ?? null) : null;
   const resumen = useMemo(() => resumenCamposIca(estado, vencimiento), [estado, vencimiento]);
-  const sucio = JSON.stringify(cambios) !== JSON.stringify(inicial);
 
-  const [enviando, setEnviando] = useState<null | "guardar" | "confirmar">(null);
+  const [enviando, setEnviando] = useState<null | "confirmar">(null);
   const [pregunta, setPregunta] = useState<{ r: ResultadoConfirmacionIca; respuestas: Respuestas } | null>(null);
   const [pasando, setPasando] = useState(false);
   const [descartando, setDescartando] = useState(false);
 
+  // Guardado automático: unos segundos después del último cambio (los que no son válidos no se
+  // aplican, así que lo que hay en pantalla siempre se puede guardar). Uno a la vez; no recarga la
+  // página, para no mover lo que se está escribiendo.
+  const json = JSON.stringify(cambios);
+  const [guardadoJson, setGuardadoJson] = useState(() => JSON.stringify(inicial));
+  const [fase, setFase] = useState<"listo" | "guardando" | "error">("listo");
+  const [guardadoEn, setGuardadoEn] = useState<Date | null>(null);
+  const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
+  const sinGuardar = editable && json !== guardadoJson;
+  const pausado = enviando != null || pasando || descartando;
+  const actual = useRef(json);
+  const ultimoGuardado = useRef(guardadoJson);
+  const enVuelo = useRef<Promise<boolean> | null>(null);
+  const conError = useRef(false);
+  const terminada = useRef(false);
+  const pausadoRef = useRef(pausado);
+  useEffect(() => {
+    actual.current = json;
+    pausadoRef.current = pausado;
+  });
+
+  /** Guarda lo que hay en pantalla si cambió desde lo último guardado; espera al que esté en curso. */
+  const guardarAhora = useCallback(async (): Promise<boolean> => {
+    while (enVuelo.current) await enVuelo.current;
+    const enPantalla = actual.current;
+    if (enPantalla === ultimoGuardado.current) return true;
+    const vuelo = (async () => {
+      setFase("guardando");
+      let mensaje: string;
+      try {
+        const fd = new FormData();
+        fd.set("cargueId", String(revision.cargueId));
+        fd.set("id", String(revision.id));
+        fd.set("cambios", enPantalla);
+        const r = await guardarRevisionDeclaracionIca({}, fd);
+        if (r.ok) {
+          ultimoGuardado.current = enPantalla;
+          conError.current = false;
+          setGuardadoJson(enPantalla);
+          setGuardadoEn(new Date());
+          setErrorGuardado(null);
+          setFase("listo");
+          return true;
+        }
+        mensaje = r.message ?? "No se pudo guardar.";
+      } catch {
+        mensaje = "No se pudo guardar: revisa la conexión.";
+      }
+      // El aviso sale una vez; mientras siga fallando, lo dice el encabezado.
+      if (!conError.current) notifyError(`${mensaje} Lo que cambiaste sigue en pantalla.`);
+      conError.current = true;
+      setErrorGuardado(mensaje);
+      setFase("error");
+      return false;
+    })();
+    enVuelo.current = vuelo;
+    try {
+      return await vuelo;
+    } finally {
+      if (enVuelo.current === vuelo) enVuelo.current = null;
+    }
+  }, [revision.cargueId, revision.id]);
+
+  // Cada cambio reinicia la espera. Tras un error no se reintenta solo hasta el siguiente cambio
+  // (o «Reintentar»), para no repetir el mismo error cada dos segundos.
+  useEffect(() => {
+    if (!sinGuardar || pausado) return;
+    const t = setTimeout(() => void guardarAhora(), PAUSA_GUARDADO_MS);
+    return () => clearTimeout(t);
+  }, [json, sinGuardar, pausado, guardarAhora]);
+
+  // Al salir de la página (un enlace de la aplicación) con algo por guardar, se guarda ya.
+  useEffect(
+    () => () => {
+      if (!terminada.current && !pausadoRef.current && actual.current !== ultimoGuardado.current) void guardarAhora();
+    },
+    [guardarAhora],
+  );
+
+  // Cerrar o recargar la pestaña con algo por guardar: el diálogo del navegador.
+  const porGuardar = sinGuardar || fase === "guardando";
+  useEffect(() => {
+    if (!porGuardar) return;
+    const alCerrar = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", alCerrar);
+    return () => window.removeEventListener("beforeunload", alCerrar);
+  }, [porGuardar]);
+
   /** Aplica un cambio solo si es válido (lo que no lo es, se dice y no se aplica). */
   const cambiar = (f: (c: CambiosRevisionIca) => CambiosRevisionIca): boolean => {
     const nuevos = f(cambios);
-    const r = aplicarCambiosRevisionIca(base, nuevos);
+    const r = aplicarCambiosRevisionIca(base, nuevos, propuestas);
     if (!r.ok) {
       notifyError(r.message);
       return false;
@@ -117,23 +213,10 @@ export default function RevisarDeclaracionIcaClient({
     return fd;
   };
 
-  async function guardar() {
-    setEnviando("guardar");
-    try {
-      const r = await guardarRevisionDeclaracionIca({}, datos());
-      if (r.ok) {
-        notifySuccess(r.message ?? "Revisión guardada.");
-        router.refresh();
-      } else notifyError(r.message ?? "No se pudo guardar la revisión.");
-    } catch {
-      notifyError("No se pudo guardar la revisión. Vuelve a intentarlo.");
-    } finally {
-      setEnviando(null);
-    }
-  }
-
   async function confirmar(respuestas: Respuestas) {
     setEnviando("confirmar");
+    // Confirmar lleva lo que hay en pantalla; solo se espera a que termine el guardado en curso.
+    while (enVuelo.current) await enVuelo.current;
     let r: ResultadoConfirmacionIca;
     try {
       r = await confirmarDeclaracionIca({}, datos({ conflictos: respuestas.conflictos ?? "", relacion: respuestas.relacion ?? "", establecimiento: respuestas.establecimiento ?? "" }));
@@ -142,6 +225,7 @@ export default function RevisarDeclaracionIcaClient({
     }
     setEnviando(null);
     if (r.ok) {
+      terminada.current = true;
       setPregunta(null);
       notifySuccess(r.message ?? "Declaración confirmada.");
       router.push(`/impuestos/autoreteica/${revision.cargueId}`);
@@ -170,7 +254,6 @@ export default function RevisarDeclaracionIcaClient({
               <span className="text-ink-600">
                 {revision.municipio} <span className="text-ink-400">({revision.departamento})</span>
               </span>
-              {editable && sucio && <RotuloNivel nivel="accion" rotulo="Cambios sin guardar" />}
             </div>
             <span className="text-[11.5px] text-ink-500">
               Leída por {revision.cargadoPor ?? "—"} el {fechaHora(revision.creadoEn)} con {revision.modeloLectura}
@@ -179,19 +262,26 @@ export default function RevisarDeclaracionIcaClient({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {editable && (
+              <IndicadorGuardado fase={fase} sinGuardar={sinGuardar} guardadoEn={guardadoEn} error={errorGuardado} onReintentar={() => void guardarAhora()} />
+            )}
             {editable && revision.municipiosParaPasar.length > 0 && (
-              <button type="button" onClick={() => setPasando(true)} disabled={enviando != null} className={BOTON_SECUNDARIO}>
+              <button
+                type="button"
+                onClick={async () => {
+                  // Lo que se cambió se guarda antes de pasarla.
+                  await guardarAhora();
+                  setPasando(true);
+                }}
+                disabled={enviando != null}
+                className={BOTON_SECUNDARIO}
+              >
                 <Icon name="building" size={12} /> Pasar a otro municipio
               </button>
             )}
             {puedeDescartar && (
               <button type="button" onClick={() => setDescartando(true)} disabled={enviando != null} className={BOTON_SECUNDARIO}>
                 <Icon name="trash" size={12} /> Descartar
-              </button>
-            )}
-            {editable && (
-              <button type="button" onClick={guardar} disabled={enviando != null || !sucio} className={BOTON_SECUNDARIO} title={sucio ? undefined : "No hay cambios por guardar"}>
-                {enviando === "guardar" ? <EstadoProcesando>Guardando</EstadoProcesando> : <><Icon name="check" size={12} /> Guardar sin confirmar</>}
               </button>
             )}
             {editable && (
@@ -239,7 +329,7 @@ export default function RevisarDeclaracionIcaClient({
             <CamposResumen resumen={resumen} estado={estado} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={revision.estadoDeclaracion === "confirmado"} />
           </div>
           <div id="ica-renglones" className="scroll-mt-20">
-            <TablaRenglones estado={estado} base={base} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} />
+            <TablaRenglones estado={estado} propuestas={propuestas} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} />
           </div>
           {revision.corregidoAMano && !porConfirmar && <CorreccionesGuardadas revision={revision} />}
         </div>
@@ -254,7 +344,7 @@ export default function RevisarDeclaracionIcaClient({
           onClose={() => setPregunta(null)}
         />
       )}
-      {pasando && <PasarMunicipioModal revision={revision} sucio={sucio} onClose={() => setPasando(false)} />}
+      {pasando && <PasarMunicipioModal revision={revision} sucio={sinGuardar} onClose={() => setPasando(false)} />}
       {descartando && <DescartarModal revision={revision} onClose={() => setDescartando(false)} />}
     </div>
   );
@@ -804,23 +894,54 @@ const CLASE_VALOR_CON_CAMPO = `${conTexto("text-ink-900", "disabled:text-ink-900
 const CLASE_NO_SE_USA = conTexto("text-ink-400", "disabled:text-ink-400");
 const CLASE_SELECT_CON_CAMPO = `${conTexto("text-navy-800", "disabled:text-navy-800").replace("border-ink-200", "border-navy-400")} font-semibold`;
 
+/** Junto a los botones: si lo cambiado ya quedó guardado, se está guardando o no se pudo. */
+function IndicadorGuardado({
+  fase,
+  sinGuardar,
+  guardadoEn,
+  error,
+  onReintentar,
+}: {
+  fase: "listo" | "guardando" | "error";
+  sinGuardar: boolean;
+  guardadoEn: Date | null;
+  error: string | null;
+  onReintentar: () => void;
+}) {
+  const clase = "inline-flex items-center gap-1.5 text-[11.5px]";
+  if (fase === "guardando") return <span className={`${clase} text-ink-500`}><EstadoProcesando>Guardando</EstadoProcesando></span>;
+  // Si tras el error lo que hay en pantalla volvió a ser lo guardado, no queda nada pendiente.
+  if (fase === "error" && sinGuardar) {
+    return (
+      <span className={clase} title={error ?? undefined}>
+        <RotuloNivel nivel="accion" rotulo="Sin guardar" />
+        <button type="button" onClick={onReintentar} className="font-semibold text-blue-600 hover:underline">Reintentar</button>
+      </span>
+    );
+  }
+  if (sinGuardar) return <span className={`${clase} text-ink-500`}>Por guardar…</span>;
+  if (guardadoEn) return <span className={`${clase} text-ink-500`}><Icon name="check" size={12} /> Guardado a las {horaCorta(guardadoEn)}</span>;
+  return <span className={`${clase} text-ink-400`}>Los cambios se guardan solos</span>;
+}
+
 function TablaRenglones({
   estado,
-  base,
+  propuestas,
   cambios,
   editable,
   puedeEditar,
   cambiar,
 }: {
   estado: EstadoRevisionIca;
-  base: EstadoRevisionIca;
+  /** La propuesta de cada renglón sin lo que eligió el usuario: «Volver a lo propuesto». */
+  propuestas: readonly PropuestaRenglonIca[];
   cambios: CambiosRevisionIca;
   editable: boolean;
   puedeEditar: boolean;
   cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean;
 }) {
   const [filtro, setFiltro] = useState<Filtro>("todos");
-  const propuestos = new Map(base.renglones.map((r) => [r.orden, r]));
+  const propuestos = new Map(propuestas.map((p) => [p.orden, p]));
   const textoDe = new Map(cambios.renglones.map((r) => [r.orden, r.valorTexto]));
   const leidos = estado.renglones.filter((r) => !r.digitado);
   const totalConCampo = leidos.filter((r) => vaACampo(r.campo)).length;

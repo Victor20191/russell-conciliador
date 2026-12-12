@@ -319,6 +319,21 @@ export function prepararEstadoIca(estado: EstadoRevisionIca, municipioId: number
   return { ...estado, renglones };
 }
 
+/** Lo que se propone para un renglón leído sin contar lo que eligió el usuario («Volver a lo propuesto»). */
+export type PropuestaRenglonIca = { orden: number; campo: ClasificacionIca | null; origenCampo: OrigenCampoIca | null; comoEn: string[] };
+
+/**
+ * La propuesta de cada renglón leído (homologación, parecido, otro municipio o IA, y la sanción
+ * marcada), también de los que el usuario ya clasificó y guardó: así «Volver a lo propuesto» sirve
+ * después de guardar.
+ */
+export function propuestasRenglonesIca(estado: EstadoRevisionIca, municipioId: number, homologaciones: readonly HomologacionIca[]): PropuestaRenglonIca[] {
+  const sinUsuario = { ...estado, renglones: estado.renglones.map((r) => (!r.digitado && r.origenCampo === "usuario" ? { ...r, origenCampo: null } : r)) };
+  return prepararEstadoIca(sinUsuario, municipioId, homologaciones)
+    .renglones.filter((r) => !r.digitado)
+    .map((r) => ({ orden: r.orden, campo: r.campo, origenCampo: r.origenCampo, comoEn: r.comoEn }));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Controles
 // ---------------------------------------------------------------------------------------------
@@ -481,10 +496,16 @@ const limpio = (s: string | null | undefined, max: number) => {
 
 /**
  * Aplica los cambios de la pantalla al estado (el del servidor: manda en lo que el usuario no tocó).
- * Devuelve el estado nuevo o el motivo por el que no se pueden aplicar.
+ * Un renglón que se devuelve a lo propuesto («aMano» en falso) y estaba guardado como del usuario
+ * toma su propuesta. Devuelve el estado nuevo o el motivo por el que no se pueden aplicar.
  */
-export function aplicarCambiosRevisionIca(estado: EstadoRevisionIca, cambios: CambiosRevisionIca): { ok: true; estado: EstadoRevisionIca } | { ok: false; message: string } {
+export function aplicarCambiosRevisionIca(
+  estado: EstadoRevisionIca,
+  cambios: CambiosRevisionIca,
+  propuestas: readonly PropuestaRenglonIca[] = [],
+): { ok: true; estado: EstadoRevisionIca } | { ok: false; message: string } {
   const porOrden = new Map(cambios.renglones.map((r) => [r.orden, r]));
+  const propuestaDe = new Map(propuestas.map((p) => [p.orden, p]));
   const leidos = estado.renglones.filter((r) => !r.digitado);
   for (const orden of porOrden.keys()) {
     if (!leidos.some((r) => r.orden === orden)) return { ok: false, message: "La declaración cambió mientras la revisabas. Recarga la página." };
@@ -492,14 +513,15 @@ export function aplicarCambiosRevisionIca(estado: EstadoRevisionIca, cambios: Ca
   const renglones: RenglonRevisionIca[] = leidos.map((r) => {
     const c = porOrden.get(r.orden);
     if (!c) return r;
-    const campo = c.aMano ? c.campo : r.campo;
-    const origenCampo: OrigenCampoIca | null = c.aMano ? "usuario" : r.origenCampo;
+    const p = !c.aMano && r.origenCampo === "usuario" ? propuestaDe.get(r.orden) : undefined;
+    const campo = c.aMano ? c.campo : p ? p.campo : r.campo;
+    const origenCampo: OrigenCampoIca | null = c.aMano ? "usuario" : p ? p.origenCampo : r.origenCampo;
     const valorTexto = c.valorTexto.trim() === (r.valorTexto ?? "").trim() ? r.valorTexto : c.valorTexto.trim().slice(0, 60);
     return {
       ...r,
       campo,
       origenCampo,
-      comoEn: c.aMano ? [] : r.comoEn,
+      comoEn: c.aMano ? [] : p ? p.comoEn : r.comoEn,
       valorTexto,
       valor: valorDeTexto(campo, valorTexto),
       corregido: r.valorLeido != null && valorTexto.trim() !== r.valorLeido.trim(),

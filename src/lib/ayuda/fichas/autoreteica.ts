@@ -470,7 +470,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Los colores son los de «Revisar»: magenta si hay que corregir un dato (municipio, año, período o un valor que no es un importe), ámbar si se resuelve eligiendo (clasificar un renglón, marcar «No viene», el tipo de la sanción) y azul claro el aviso.",
-                "Lo que se cambia en «Revisar» y no se guarda no cuenta aquí.",
+                "Lo que se cambia en «Revisar» cuenta aquí cuando se guarda: se guarda solo a los pocos segundos.",
               ],
             },
             {
@@ -695,7 +695,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   antesDeEmpezar: [
     "El recuadro de arriba separa lo que «Impide confirmar» de los «Avisos», que no lo impiden. Cada punto que impide confirmar trae un enlace «Ir a …» a la sección donde se resuelve: la cabecera, los campos, los campos leídos o la sanción.",
     "Los colores dicen qué hacer: magenta, corregir un dato (municipio, año, período o un valor que no es un importe); ámbar, elegir aquí mismo (clasificar un renglón, marcar «No viene», el tipo de la sanción); azul claro, solo informa.",
-    "Lo que cambias no se guarda hasta «Guardar sin confirmar» o «Confirmar». Mientras tanto se ve «Cambios sin guardar».",
+    "Lo que cambias se guarda solo, unos segundos después del último cambio; junto a los botones se ve «Por guardar…», «Guardando» o «Guardado a las …». La declaración sigue por confirmar hasta «Confirmar».",
     "Una declaración confirmada o descartada se abre sin cambios.",
   ],
   etapas: [
@@ -749,7 +749,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "La columna Origen dice de dónde salió el campo: «Homologado» (el municipio ya lo tenía), «Parecido a lo homologado» (un rótulo casi igual del municipio: es solo una propuesta), «Como en …» (otros municipios lo tienen homologado y coinciden), «Propuesto por la IA», «A mano» o «Sin identificar».",
-            "Lo que eliges a mano no lo cambia la homologación; «Volver a lo propuesto» lo deshace.",
+            "Lo que eliges a mano no lo cambia la homologación; «Volver a lo propuesto» lo deshace, también después de guardado.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
@@ -793,9 +793,17 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
       titulo: "Guardar y confirmar",
       acciones: [
         {
-          nombre: "Guardar sin confirmar",
-          queHace: "Guarda la clasificación, las correcciones, lo que no viene y la cabecera, y la declaración sigue por confirmar. Queda en la bitácora.",
+          nombre: "Guardado automático",
+          queHace:
+            "Unos segundos después del último cambio se guardan solos la clasificación, las correcciones, lo que no viene y la cabecera; la declaración sigue por confirmar. No hay botón para guardar.",
           regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Solo se guarda lo que se puede aplicar: un cambio que no es válido se avisa y no llega a la pantalla.",
+            "Si no se puede guardar (la conexión, o un cambio que pide el permiso para corregir impuestos), se avisa una vez y junto a los botones queda «Sin guardar» con «Reintentar»; lo cambiado sigue en pantalla.",
+            "Antes de «Pasar a otro municipio» se guarda lo pendiente. Cerrar o recargar la pestaña con algo por guardar pide confirmación al navegador; salir con un enlace de la aplicación lo guarda.",
+            "La propuesta «No viene (como la anterior del municipio)» se acepta con el primer guardado.",
+            "En la bitácora queda una vez cada 30 minutos por persona y declaración, con lo cambiado frente a lo leído; cambiar el año o el período queda siempre.",
+          ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
         {

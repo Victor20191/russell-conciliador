@@ -6,7 +6,7 @@
 import type { CompletitudIca, VistaValoresIca } from "./completitud";
 import type { ConflictoHomologacionIca } from "./homologacion";
 import type { TipoParecido } from "./municipios";
-import type { CabeceraRevisionIca, ContextoRevisionIca, CorreccionesIca, EstadoRevisionIca, ValoresConfirmadosIca } from "./revision";
+import type { CabeceraRevisionIca, ContextoRevisionIca, CorreccionesIca, EstadoRevisionIca, PropuestaRenglonIca, ValoresConfirmadosIca } from "./revision";
 
 /** Un cliente de la cartera de quien consulta. */
 export type ClienteOpcionIca = { id: number; name: string; nit: string };
@@ -256,6 +256,8 @@ export type RevisionIcaVista = {
   descartadoPor: string | null;
   descartadoEn: string | null;
   estado: EstadoRevisionIca;
+  /** Por confirmar: la propuesta de cada renglón leído, para «Volver a lo propuesto» (también después de guardar). */
+  propuestas: PropuestaRenglonIca[];
   /** La cabecera como se leyó: marca lo corregido a mano. */
   cabeceraLeida: CabeceraRevisionIca;
   contexto: ContextoRevisionIca;

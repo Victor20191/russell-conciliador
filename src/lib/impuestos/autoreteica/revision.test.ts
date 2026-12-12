@@ -38,6 +38,7 @@ import {
   impidenConfirmarIca,
   leerControlesJsonIca,
   leerAusentesGuardados,
+  propuestasRenglonesIca,
   leerCorreccionesIca,
   nivelAlertaControlIca,
   marcarFaltantesComoAusentesIca,
@@ -507,6 +508,37 @@ describe("lo corregido a mano", () => {
     c.renglones = c.renglones.map((r) => (r.orden === 5 ? { ...r, campo: "otro_suma", aMano: false } : r));
     const r = aplicarCambiosRevisionIca(e, c);
     expect(r.ok && r.estado.renglones.find((x) => x.orden === 5)!.campo).toBe("no_se_usa");
+  });
+
+  it("«Volver a lo propuesto» también sirve después de guardar: el renglón toma su propuesta", () => {
+    const e = estadoDe(NEIVA_ENERO, "Mensual");
+    const leido = e.renglones.find((x) => x.orden === 5)!;
+    // El usuario lo clasifica y se guarda: queda como suyo.
+    const guardado = cambiar(e, (c) => {
+      c.renglones = c.renglones.map((r) => (r.orden === 5 ? { ...r, campo: "otro_suma", aMano: true } : r));
+    });
+    expect(guardado.renglones.find((x) => x.orden === 5)).toMatchObject({ campo: "otro_suma", origenCampo: "usuario" });
+    const propuestas = propuestasRenglonesIca(guardado, 0, []);
+    expect(propuestas.find((p) => p.orden === 5)).toMatchObject({ campo: leido.campo, origenCampo: leido.origenCampo });
+    expect(propuestas.every((p) => p.origenCampo !== "usuario")).toBe(true);
+    // Vuelve a lo propuesto sobre lo guardado.
+    const c = cambiosDeEstadoIca(guardado);
+    c.renglones = c.renglones.map((r) => (r.orden === 5 ? { ...r, aMano: false } : r));
+    const r = aplicarCambiosRevisionIca(guardado, c, propuestas);
+    expect(r.ok && r.estado.renglones.find((x) => x.orden === 5)).toMatchObject({ campo: leido.campo, origenCampo: leido.origenCampo });
+    // Sin las propuestas se quedaría lo del usuario.
+    const sinPropuestas = aplicarCambiosRevisionIca(guardado, c);
+    expect(sinPropuestas.ok && sinPropuestas.estado.renglones.find((x) => x.orden === 5)!.origenCampo).toBe("usuario");
+  });
+
+  it("la propuesta de un renglón que el usuario cambió sigue la homologación del municipio", () => {
+    const e = estadoDe(NEIVA_ENERO, "Mensual", 1);
+    const llave = e.renglones.find((x) => x.orden === 5)!.llave;
+    const guardado = cambiar(e, (c) => {
+      c.renglones = c.renglones.map((r) => (r.orden === 5 ? { ...r, campo: "otro_suma", aMano: true } : r));
+    });
+    const homologada: HomologacionIca = { municipioId: 1, municipio: "Neiva", llave, campo: "otro_resta", usos: 2 };
+    expect(propuestasRenglonesIca(guardado, 1, [homologada]).find((p) => p.orden === 5)).toMatchObject({ campo: "otro_resta", origenCampo: "homologado" });
   });
 });
 

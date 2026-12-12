@@ -21,9 +21,11 @@ import {
   leerAusentesGuardados,
   leerControlesJsonIca,
   prepararEstadoIca,
+  propuestasRenglonesIca,
   type ContextoRevisionIca,
   type EstadoRevisionIca,
   type OtraDeclaracionIca,
+  type PropuestaRenglonIca,
   type ValoresConfirmadosIca,
 } from "./revision";
 
@@ -210,6 +212,8 @@ export type RevisionServidorIca = {
   guardado: EstadoRevisionIca;
   /** Lo que se revisa: por confirmar, con la homologación vigente; si no, lo guardado. */
   estado: EstadoRevisionIca;
+  /** Por confirmar: la propuesta de cada renglón leído, aunque el usuario lo haya clasificado. */
+  propuestas: PropuestaRenglonIca[];
   contexto: ContextoRevisionIca;
   homologaciones: HomologacionIca[];
 };
@@ -345,6 +349,7 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
     anioCorregido: anioCorregidoIca(d.corregidoAMano),
   });
   const estado = porConfirmar ? prepararEstadoIca(guardado, d.municipioId, homologaciones) : guardado;
+  const propuestas = porConfirmar ? propuestasRenglonesIca(guardado, d.municipioId, homologaciones) : [];
   const contexto: ContextoRevisionIca = {
     nitCliente: cargue.nitCliente,
     municipio: { nombre: d.municipio.nombre, departamento: d.municipio.departamento },
@@ -358,7 +363,7 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
     vencimientos: Object.fromEntries(vencimientos.filter((v) => v.periodicidad === periodicidad).map((v) => [v.mesFinal, fechaCalendarioISO(v.fecha)])),
     otras: otras satisfies OtraDeclaracionIca[],
   };
-  return { declaracion: d, indice, periodoLeido, leida, guardado, estado, contexto, homologaciones };
+  return { declaracion: d, indice, periodoLeido, leida, guardado, estado, propuestas, contexto, homologaciones };
 }
 
 /** Los municipios del catálogo a los que se puede pasar la declaración: primero los que coinciden con lo leído. */
@@ -409,6 +414,7 @@ export async function cargarRevisionIca(cargueId: number, declaracionId: number)
     descartadoPor: d.descartadoPor,
     descartadoEn: fechaHora(d.descartadoEn),
     estado: r.estado,
+    propuestas: r.propuestas,
     cabeceraLeida: r.leida.cabecera,
     contexto: r.contexto,
     valores,

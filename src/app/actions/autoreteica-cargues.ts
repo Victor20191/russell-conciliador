@@ -616,7 +616,7 @@ async function revisionConAlcance(cargueId: number, declaracionId: number) {
  * que no se leyó o cambiar el año o el período exige además `impuestos:editar` (como en Retención).
  */
 async function aplicarConPermiso(r: RevisionServidorIca, cambios: CambiosRevisionIca, clienteId: number) {
-  const aplicado = aplicarCambiosRevisionIca(r.estado, cambios);
+  const aplicado = aplicarCambiosRevisionIca(r.estado, cambios, r.propuestas);
   if (!aplicado.ok) return aplicado;
   const motivos = cambiosQueExigenEditarIca(r.guardado, aplicado.estado);
   if (motivos.length > 0) {
@@ -693,7 +693,17 @@ function detalleRevision(antes: EstadoRevisionIca, despues: EstadoRevisionIca, m
   return partes.length > 0 ? partes.join(" · ") : "sin cambios en los renglones";
 }
 
-/** Guarda lo revisado sin confirmar: la clasificación, las correcciones, lo que no viene y la cabecera. */
+/** Cada cuánto queda en la bitácora el guardado de una revisión (se guarda sola mientras se revisa). */
+const MINUTOS_ENTRE_AUDITORIAS_GUARDADO_ICA = 30;
+
+/**
+ * Guarda lo revisado sin confirmar: la clasificación, las correcciones, lo que no viene y la cabecera.
+ * «Revisar» la llama sola unos segundos después de cada cambio, así que:
+ *   · la bitácora lo anota una vez cada 30 minutos por persona y declaración (con lo cambiado frente a
+ *     lo leído), salvo los cambios que piden el permiso para corregir, que se anotan siempre;
+ *   · no revalida la ruta: hacerlo volvería a pintar «Revisar» mientras se escribe. Las demás
+ *     pantallas del cargue se arman al abrirlas.
+ */
 export async function guardarRevisionDeclaracionIca(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = RevisionDeclaracionIcaSchema.safeParse({ cargueId: formData.get("cargueId"), id: formData.get("id"), cambios: formData.get("cambios") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
@@ -712,14 +722,22 @@ export async function guardarRevisionDeclaracionIca(_prev: ActionState, formData
       await escribirRenglones(tx, r, estado);
     }, OPCIONES_TRANSACCION);
     const user = await getCurrentUser();
-    await logAudit({
-      user: user?.name ?? "Sistema",
-      action: "GUARDÓ REVISIÓN DE DECLARACIÓN ICA",
-      entity: entidadDeclaracion(cargue.nombreCliente, r.declaracion.municipio.nombre, estado, cargue.anio),
-      detail: `${r.declaracion.nombreArchivo} · ${detalleRevision(r.estado, estado, motivos)}`,
-      clientId: cargue.clienteId,
-    });
-    revalidatePath(RUTA, "layout");
+    const quien = user?.name ?? "Sistema";
+    const accion = "GUARDÓ REVISIÓN DE DECLARACIÓN ICA";
+    const entidad = entidadDeclaracion(cargue.nombreCliente, r.declaracion.municipio.nombre, estado, cargue.anio);
+    const desde = new Date(Date.now() - MINUTOS_ENTRE_AUDITORIAS_GUARDADO_ICA * 60_000);
+    const reciente =
+      motivos.length === 0 &&
+      (await prisma.auditEntry.findFirst({ where: { clientId: cargue.clienteId, action: accion, entity: entidad, user: quien, createdAt: { gte: desde } }, select: { id: true } })) != null;
+    if (!reciente) {
+      await logAudit({
+        user: quien,
+        action: accion,
+        entity: entidad,
+        detail: `${r.declaracion.nombreArchivo} · ${detalleRevision(r.leida, estado, motivos)}`,
+        clientId: cargue.clienteId,
+      });
+    }
     const pendientes = impidenConfirmarIca(controles.controles).length;
     return { ok: true, message: pendientes ? `Revisión guardada. Quedan ${pendientes} punto(s) por resolver antes de confirmar.` : "Revisión guardada: ya se puede confirmar." };
   } catch (e) {
