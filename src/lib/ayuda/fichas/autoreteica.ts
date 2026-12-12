@@ -829,7 +829,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Solo se guarda lo que se puede aplicar: un cambio que no es válido se avisa y no llega a la pantalla.",
             "Si no se puede guardar (la conexión, o un cambio que pide el permiso para corregir impuestos), se avisa una vez y junto a los botones queda «Sin guardar» con «Reintentar»; lo cambiado sigue en pantalla.",
             "Antes de «Pasar a otro municipio» se guarda lo pendiente. Cerrar o recargar la pestaña con algo por guardar pide confirmación al navegador; salir con un enlace de la aplicación lo guarda.",
-            "La propuesta «No viene (como la anterior del municipio)» se acepta con el primer guardado.",
+            "La propuesta «No viene (como el último formulario confirmado del municipio)» se acepta con el primer guardado.",
             "En la bitácora queda una vez cada 30 minutos por persona y declaración, con lo cambiado frente a lo leído; cambiar el año o el período queda siempre.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
@@ -859,7 +859,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   ],
   estados: [
     { etiqueta: "Por confirmar · Confirmada · Descartada", significado: "El estado de la declaración. Solo una por confirmar se puede cambiar." },
-    { etiqueta: "Encontrado · Falta · No viene en el formulario", significado: "El estado de cada uno de los campos de la declaración. «No viene (como la anterior del municipio)» es una propuesta: se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
+    { etiqueta: "Encontrado · Falta · No viene en el formulario", significado: "El estado de cada uno de los campos de la declaración. «No viene (como el último formulario confirmado del municipio)» es una propuesta: el campo está vacío y en el último formulario confirmado de ese municipio, de cualquier cliente, se marcó «No viene»; se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
   ],
   preguntas: [
     {

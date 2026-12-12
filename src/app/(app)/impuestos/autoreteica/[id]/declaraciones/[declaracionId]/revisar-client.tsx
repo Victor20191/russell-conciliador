@@ -749,7 +749,7 @@ function EstadoCampo({ c }: { c: CampoResumenIca }) {
     case "no_viene":
       return <Chip label="No viene en el formulario" tone="ink" />;
     case "propuesto_no_viene":
-      return <Chip label="No viene (como la anterior del municipio)" tone="info" />;
+      return <Chip label="No viene (como el último formulario confirmado del municipio)" tone="info" />;
     default:
       return <Chip label="Informativo" tone="info" />;
   }
