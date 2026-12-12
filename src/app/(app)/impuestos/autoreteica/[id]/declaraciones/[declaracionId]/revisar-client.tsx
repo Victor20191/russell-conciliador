@@ -24,6 +24,7 @@ import {
   definicionCampoIca,
   esClasificacionIca,
   etiquetaCortaCampoIca,
+  numeroCampoIca,
   nombreClasificacionIca,
   type ClasificacionIca,
   type ClaveCampoRevisionIca,
@@ -433,7 +434,7 @@ const irASeccion = (id: string) => document.getElementById(id)?.scrollIntoView({
 
 const CLASE_ENLACE_CONTROL = "shrink-0 text-[11.5px] font-semibold text-blue-600 hover:underline";
 
-/** Municipios ICA › Vencimientos con el municipio, el cliente y el año del cargue (de ahí sale el campo 9). */
+/** Municipios ICA › Vencimientos con el municipio, el cliente y el año del cargue (de ahí sale el campo 1, el vencimiento). */
 const hrefVencimientosIca = (revision: RevisionIcaVista) =>
   hrefMunicipiosIca({ pestana: "vencimientos", clienteId: revision.clienteId, anio: revision.anioCargue, municipioId: revision.municipioId });
 
@@ -645,17 +646,17 @@ function CabeceraRevision({
             )}
           </div>
         </Fila>
-        <Fila etiqueta="Número (11)" leido={distinto(leida.numero, c.numero) ? leida.numero : undefined}>
+        <Fila etiqueta={`Número (${numeroCampoIca("radicado")})`} leido={distinto(leida.numero, c.numero) ? leida.numero : undefined}>
           <input value={k.numero ?? ""} onChange={(e) => setCabecera("numero", e.target.value || null)} disabled={!editable} maxLength={60} className={`${CLASE_CAMPO} max-w-[240px]`} aria-label="Número o radicado" />
         </Fila>
         <Fila etiqueta="Establecimiento" leido={distinto(leida.establecimiento, c.establecimiento) ? leida.establecimiento : undefined}>
           <input value={k.establecimiento ?? ""} onChange={(e) => setCabecera("establecimiento", e.target.value || null)} disabled={!editable} maxLength={120} placeholder="Solo si el cliente declara por establecimiento" className={`${CLASE_CAMPO} max-w-[320px]`} aria-label="Establecimiento" />
         </Fila>
-        <Fila etiqueta="Presentación (10)" leido={distinto(leida.fechaPresentacion?.iso, c.fechaPresentacion?.iso) ? (leida.fechaPresentacion?.iso ?? leida.fechaPresentacion?.texto ?? null) : undefined}
+        <Fila etiqueta={`Presentación (${numeroCampoIca("fecha_presentacion")})`} leido={distinto(leida.fechaPresentacion?.iso, c.fechaPresentacion?.iso) ? (leida.fechaPresentacion?.iso ?? leida.fechaPresentacion?.texto ?? null) : undefined}
           nota={c.fechaPresentacion && !c.fechaPresentacion.iso ? `Impresa: «${c.fechaPresentacion.texto}» (no es una fecha válida)` : undefined}>
           <input type="date" value={k.fechaPresentacion ?? ""} onChange={(e) => setCabecera("fechaPresentacion", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px]`} aria-label="Fecha de presentación" />
         </Fila>
-        <Fila etiqueta="Vencimiento (9)" nota={c.fechaLimite ? `El formulario dice: ${c.fechaLimite.iso ?? c.fechaLimite.texto}` : undefined}>
+        <Fila etiqueta={`Vencimiento (${numeroCampoIca("fecha_vencimiento")})`} nota={c.fechaLimite ? `El formulario dice: ${c.fechaLimite.iso ?? c.fechaLimite.texto}` : undefined}>
           {c.mesFinal == null ? (
             <span className="pt-1.5 text-ink-800">—</span>
           ) : revision.contexto.vencimientos[c.mesFinal] ? (
@@ -788,6 +789,71 @@ function CamposResumen({
   };
   const quitarEscrito = (k: ClaveCampoRevisionIca) => cambiar((c) => ({ ...c, digitados: c.digitados.filter((d) => d.campo !== k) }));
 
+  // Dos secciones: las fechas y el radicado (no suman al total) arriba; los valores en pesos abajo.
+  const datos = resumen.filter((c) => definicionCampoIca(c.clave).tipo !== "dinero");
+  const valores = resumen.filter((c) => definicionCampoIca(c.clave).tipo === "dinero");
+  const seccion = (titulo: string, nota: string) => (
+    <tr className="border-b border-ink-150 bg-white">
+      <th colSpan={editable ? 5 : 4} scope="colgroup" className="px-3 pb-1.5 pt-3 text-left font-normal">
+        <span className="text-[12px] font-semibold text-navy-800">{titulo}</span> <span className="text-[11px] text-ink-500">· {nota}</span>
+      </th>
+    </tr>
+  );
+  const fila = (c: CampoResumenIca) => {
+    const escrito = estado.renglones.find((r) => r.digitado && r.campo === c.clave);
+    const def = definicionCampoIca(c.clave);
+    // Los otros que suman o restan solo se muestran: no se piden, ni se escriben, ni se marcan «No viene».
+    const pedido = esCampoRevisionIca(c.clave) ? c.clave : null;
+    return (
+      <tr key={c.clave} className="border-b border-ink-100 align-top last:border-0">
+        <td className="px-3 py-2">
+          <span className="font-semibold text-navy-800">{c.numero}</span> <span className="text-ink-700">{c.nombre}</span>
+          {c.clave === CAMPO_RETEICA_ICA && <span className="block text-[11px] text-ink-500">En retención y autorretención, el total a pagar la incluye.</span>}
+          {!pedido && (
+            <span className="block text-[11px] text-ink-500">
+              No es de los 14: {c.clave === "otro_resta" ? "se resta" : "se suma"} para llegar al total a pagar.
+            </span>
+          )}
+        </td>
+        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
+        <td className="px-3 py-2"><EstadoCampo c={c} /></td>
+        <td className="px-3 py-2 text-[11.5px] text-ink-500">
+          {c.clave === "fecha_vencimiento" ? "Calendario de vencimientos del municipio" : c.clave === "fecha_pago" ? "La escribe quien revisa" : <DeDondeSale c={c} />}
+        </td>
+        {editable && (
+          <td className="px-3 py-2">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {pedido && c.estado === "falta" && dinero.has(pedido) && puedeEditar && (
+                <>
+                  <input
+                    value={escritos[pedido] ?? ""}
+                    onChange={(e) => setEscritos((x) => ({ ...x, [pedido]: e.target.value }))}
+                    placeholder="Valor"
+                    maxLength={60}
+                    className={`${CLASE_CAMPO} w-32`}
+                    aria-label={`Valor del campo ${c.numero}`}
+                  />
+                  <button type="button" onClick={() => escribir(pedido)} className={BOTON_SECUNDARIO}>Escribir</button>
+                </>
+              )}
+              {pedido && c.estado === "falta" && ausentable(pedido) && (
+                <button type="button" onClick={() => noViene(pedido, true)} className={BOTON_SECUNDARIO}>No viene</button>
+              )}
+              {pedido && (c.estado === "no_viene" || c.estado === "propuesto_no_viene") && (
+                <button type="button" onClick={() => noViene(pedido, false)} className={BOTON_SECUNDARIO}>Sí viene</button>
+              )}
+              {pedido && escrito && puedeEditar && (
+                <button type="button" onClick={() => quitarEscrito(pedido)} className={BOTON_SECUNDARIO}>
+                  <Icon name="x" size={11} /> Quitar lo escrito
+                </button>
+              )}
+            </div>
+          </td>
+        )}
+      </tr>
+    );
+  };
+
   return (
     <Card className="overflow-x-auto p-0">
       <CardHeader
@@ -810,66 +876,20 @@ function CamposResumen({
             {editable && <th className={TH}><span className="sr-only">Acciones</span></th>}
           </tr>
         </thead>
-        <tbody>
-          {resumen.map((c) => {
-            const escrito = estado.renglones.find((r) => r.digitado && r.campo === c.clave);
-            const def = definicionCampoIca(c.clave);
-            // Los otros que suman o restan solo se muestran: no se piden, ni se escriben, ni se marcan «No viene».
-            const pedido = esCampoRevisionIca(c.clave) ? c.clave : null;
-            return (
-              <tr key={c.clave} className="border-b border-ink-100 align-top last:border-0">
-                <td className="px-3 py-2">
-                  <span className="font-semibold text-navy-800">{c.numero}</span> <span className="text-ink-700">{c.nombre}</span>
-                  {c.clave === CAMPO_RETEICA_ICA && <span className="block text-[11px] text-ink-500">En retención y autorretención, el total a pagar la incluye.</span>}
-                  {!pedido && (
-                    <span className="block text-[11px] text-ink-500">
-                      No es de los 14: {c.clave === "otro_resta" ? "se resta" : "se suma"} para llegar al total a pagar.
-                    </span>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
-                <td className="px-3 py-2"><EstadoCampo c={c} /></td>
-                <td className="px-3 py-2 text-[11.5px] text-ink-500">
-                  {c.clave === "fecha_vencimiento" ? "Calendario de vencimientos del municipio" : c.clave === "fecha_pago" ? "La escribe quien revisa" : <DeDondeSale c={c} />}
-                </td>
-                {editable && (
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      {pedido && c.estado === "falta" && dinero.has(pedido) && puedeEditar && (
-                        <>
-                          <input
-                            value={escritos[pedido] ?? ""}
-                            onChange={(e) => setEscritos((x) => ({ ...x, [pedido]: e.target.value }))}
-                            placeholder="Valor"
-                            maxLength={60}
-                            className={`${CLASE_CAMPO} w-32`}
-                            aria-label={`Valor del campo ${c.numero}`}
-                          />
-                          <button type="button" onClick={() => escribir(pedido)} className={BOTON_SECUNDARIO}>Escribir</button>
-                        </>
-                      )}
-                      {pedido && c.estado === "falta" && ausentable(pedido) && (
-                        <button type="button" onClick={() => noViene(pedido, true)} className={BOTON_SECUNDARIO}>No viene</button>
-                      )}
-                      {pedido && (c.estado === "no_viene" || c.estado === "propuesto_no_viene") && (
-                        <button type="button" onClick={() => noViene(pedido, false)} className={BOTON_SECUNDARIO}>Sí viene</button>
-                      )}
-                      {pedido && escrito && puedeEditar && (
-                        <button type="button" onClick={() => quitarEscrito(pedido)} className={BOTON_SECUNDARIO}>
-                          <Icon name="x" size={11} /> Quitar lo escrito
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                )}
-              </tr>
-            );
-          })}
+        {datos.length > 0 && (
+          <tbody>
+            {seccion("Datos de la presentación", "fechas y radicado: no entran en el total")}
+            {datos.map(fila)}
+          </tbody>
+        )}
+        <tbody className="border-t border-ink-150">
+          {seccion("Valores", "suman o restan para llegar al total a pagar")}
+          {valores.map(fila)}
         </tbody>
       </table>
       {editable && (
         <p className="border-t border-ink-100 px-4 py-2 text-[11.5px] text-ink-500">
-          Un campo de dinero que no está en el formulario se marca «No viene» (el 2, el 8 y la ReteICA, uno por uno); el que sí está se clasifica en la tabla de abajo
+          Un campo de dinero que no está en el formulario se marca «No viene» (el {numeroCampoIca("autorretencion_ica")}, el {numeroCampoIca("total_a_pagar")} y la ReteICA, uno por uno); el que sí está se clasifica en la tabla de abajo
           {puedeEditar ? " o se escribe aquí" : ""}. Lo marcado «No viene» se propone en la siguiente declaración del municipio.
         </p>
       )}

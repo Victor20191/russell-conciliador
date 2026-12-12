@@ -2467,7 +2467,7 @@ model ClienteMunicipioIca {
   @@map("cliente_municipio_ica")
 }
 
-/// Calendario de vencimientos de ICA de un municipio (campo 9): la fecha de cada período según la
+/// Calendario de vencimientos de ICA de un municipio (campo 1): la fecha de cada período según la
 /// periodicidad y el último dígito del NIT, sin el de verificación. Es del municipio: cada cliente
 /// toma la de su periodicidad y su dígito. Un período se carga con sus 10 dígitos.
 model VencimientoMunicipioIca {
@@ -2538,7 +2538,7 @@ model DeclaracionIcaCargada {
   periodicidad           String?               @map("periodicidad") // la del formulario: Mensual | Bimestral
   clase                  String?               @map("clase") // auto | rete_auto | ica
   tipo                   String                @default("inicial") @map("tipo") // inicial | correccion
-  numero                 String?               @map("numero") // campo 12: radicado o n.º de formulario
+  numero                 String?               @map("numero") // campo 3: radicado o n.º de formulario
   numeroCorregido        String?               @map("numero_corregido")
   establecimiento        String?               @map("establecimiento") // nombre, placa o matrícula
   estado                 String                @default("por_confirmar") @map("estado") // por_confirmar | confirmado | descartado
@@ -2548,9 +2548,9 @@ model DeclaracionIcaCargada {
   nitLeido               String?               @map("nit_leido")
   dvLeido                String?               @map("dv_leido")
   razonSocial            String?               @map("razon_social")
-  fechaPresentacion      DateTime?             @map("fecha_presentacion") @db.Date // campo 10
-  fechaLimiteLeida       DateTime?             @map("fecha_limite_leida") @db.Date // referencia del campo 9
-  fechaPago              DateTime?             @map("fecha_pago") @db.Date // campo 11: lo escribe el usuario
+  fechaPresentacion      DateTime?             @map("fecha_presentacion") @db.Date // campo 2
+  fechaLimiteLeida       DateTime?             @map("fecha_limite_leida") @db.Date // referencia del campo 1
+  fechaPago              DateTime?             @map("fecha_pago") @db.Date // fecha de pago: en pausa
   // D7: suma de cada campo al confirmar. null = sin confirmar o declarado «No viene».
   base                   Decimal?              @map("base") @db.Decimal(18, 2)
   autorretencionIca      Decimal?              @map("autorretencion_ica") @db.Decimal(18, 2)

@@ -13,7 +13,7 @@ import { LecturaDeclaracionIcaSchema, normalizarLecturaIca, type LecturaCrudaIca
 /**
  * Lectura de una declaración municipal de ICA con Claude, desde el PDF (como documento: la IA ve la
  * página como imagen) o desde una imagen. Cascada: primero el modelo rápido; si la lectura se
- * rechaza, si algo que una lectura mejor corregiría impide confirmar (año, período, campos 2 y 8)
+ * rechaza, si algo que una lectura mejor corregiría impide confirmar (año, período, autorretención y total a pagar)
  * o si la suma no cuadra, relee con el modelo capaz y se queda con la mejor. No guarda nada.
  *
  * Una respuesta cortada (`stop_reason: "max_tokens"`), una negativa (`"refusal"`) o una salida que

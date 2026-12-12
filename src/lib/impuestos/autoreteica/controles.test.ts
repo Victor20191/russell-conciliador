@@ -82,7 +82,7 @@ describe("suma de los campos frente al total (tolerancia 1.000)", () => {
     ["Girardot (solo ReteICA)", GIRARDOT_ABRIL, 47000],
     ["Apartadó B4", APARTADO_B4, 3914000],
     ["Piedecuesta (columna E en «No se usa»)", PIEDECUESTA_AGOSTO, 284000],
-    ["Palmira (campo 2 = 20 + 22, con centavos)", PALMIRA_AGOSTO, 398000],
+    ["Palmira (campo 5 = 20 + 22, con centavos)", PALMIRA_AGOSTO, 398000],
   ])("%s cuadra", (_caso, d, total) => {
     const suma = sumaDeclaracionIca(camposDe(d));
     expect(suma).toMatchObject({ esperado: total, total, diferencia: 0, cuadra: true });
@@ -137,7 +137,7 @@ describe("total en 0 (Neiva y Bogotá)", () => {
 });
 
 describe("autorretención en 0 (Girardot)", () => {
-  it("no bloquea por el campo 2: avisa que solo trae ReteICA", () => {
+  it("no bloquea por el campo 5: avisa que solo trae ReteICA", () => {
     const e = evaluar(GIRARDOT_ABRIL, ctx("Girardot", "Cundinamarca", "Mensual"));
     expect(control(e, "solo_reteica")).toEqual({ clave: "solo_reteica", nivel: "informativa", mensaje: MENSAJE_SOLO_RETEICA });
     expect(claves(e)).not.toContain("campo_2");
@@ -145,7 +145,7 @@ describe("autorretención en 0 (Girardot)", () => {
     expect(e.periodo).toEqual({ mesFinal: 4, periodicidad: "Mensual", origen: "texto" });
   });
 
-  it("sin ningún renglón de autorretención, falta el campo 2 y se relee", () => {
+  it("sin ningún renglón de autorretención, falta el campo 5 y se relee", () => {
     const e = evaluar(reclasificar(GIRARDOT_ABRIL, { "5": "no_se_usa" }), ctx("Girardot", "Cundinamarca", "Mensual"));
     expect(control(e, "campo_2")).toMatchObject({ nivel: "bloquea", releer: true });
   });
@@ -190,7 +190,7 @@ describe("doble conteo", () => {
   });
 });
 
-describe("campo 8", () => {
+describe("campo 11", () => {
   it("Valledupar: el total en más de un renglón no deja confirmar", () => {
     const e = evaluar(VALLEDUPAR_BIM4, ctx("Valledupar", "Cesar", "Bimestral"));
     expect(control(e, "campo_8_varios")).toEqual({ clave: "campo_8_varios", nivel: "bloquea", mensaje: MENSAJE_TOTAL_VARIOS, releer: true });
@@ -216,7 +216,7 @@ describe("campo 8", () => {
     expect(control(e, "campo_8_varios")!.nivel).toBe("bloquea");
   });
 
-  it("sin total, falta el campo 8", () => {
+  it("sin total, falta el campo 11", () => {
     const e = evaluar(reclasificar(SOACHA_BM5, { "27": "no_se_usa" }), ctx("Soacha", "Cundinamarca", "Bimestral"));
     expect(control(e, "campo_8")).toMatchObject({ nivel: "bloquea", releer: true });
   });
@@ -333,7 +333,7 @@ describe("año, período y fechas", () => {
 describe("campos que faltan y renglones sin clasificar", () => {
   it("pide los campos de dinero que no llegaron, salvo los marcados «No viene en el formulario»", () => {
     const e = evaluar(SOACHA_BM5, ctx("Soacha", "Cundinamarca", "Bimestral"));
-    expect(control(e, "campos_faltantes")!.mensaje).toBe("Faltan los campos 1, 3.3, ReteICA, 5, 6 y 7: escribe su valor o márcalos «No viene en el formulario».");
+    expect(control(e, "campos_faltantes")!.mensaje).toBe("Faltan los campos 4, 6.3, ReteICA, 8, 9 y 10: escribe su valor o márcalos «No viene en el formulario».");
     const conAusentes = evaluar(
       SOACHA_BM5,
       ctx("Soacha", "Cundinamarca", "Bimestral", { ausentes: ["base", "sancion_extemporaneidad", "sancion_correccion", "intereses", "seguridad", "reteica_terceros"] }),
@@ -344,7 +344,7 @@ describe("campos que faltan y renglones sin clasificar", () => {
 
   it("la ReteICA a terceros solo se pide en los formularios de retención y autorretención", () => {
     const soloAuto = evaluar({ ...SOACHA_BM5, clase: "auto" }, ctx("Soacha", "Cundinamarca", "Bimestral"));
-    expect(control(soloAuto, "campos_faltantes")!.mensaje).toBe("Faltan los campos 1, 3.3, 5, 6 y 7: escribe su valor o márcalos «No viene en el formulario».");
+    expect(control(soloAuto, "campos_faltantes")!.mensaje).toBe("Faltan los campos 4, 6.3, 8, 9 y 10: escribe su valor o márcalos «No viene en el formulario».");
   });
 
   it("un renglón con valor sin clasificar no deja confirmar; uno en 0, sí", () => {

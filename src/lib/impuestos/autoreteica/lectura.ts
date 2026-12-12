@@ -137,7 +137,7 @@ export type DeclaracionLeidaIca = {
   numero: string | null;
   /** Campo 10. */
   fechaPresentacion: FechaLeidaIca | null;
-  /** Referencia del campo 9 (manda el calendario de vencimientos del municipio). */
+  /** Referencia del campo 1 (manda el calendario de vencimientos del municipio). */
   fechaLimite: FechaLeidaIca | null;
   campos: CampoLeidoIca[];
 };

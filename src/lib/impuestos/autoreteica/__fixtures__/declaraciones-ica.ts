@@ -285,7 +285,7 @@ export const BOGOTA_BIM4 = declaracion(
   { clase: "ica", tituloFormulario: "Declaración del impuesto de industria y comercio", periodoImpreso: "BIMESTRE 4", periodicidad: "Bimestral" },
 );
 
-/** Palmira, agosto: campo 2 = 20 + 22; ReteICA = 16 + 18; el 24 suma retención y autorretención. */
+/** Palmira, agosto: campo 5 = 20 + 22; ReteICA = 16 + 18; el 24 suma retención y autorretención. */
 export const PALMIRA_AGOSTO = declaracion(
   "ALCALDÍA DE PALMIRA",
   "Valle del Cauca",
@@ -437,8 +437,8 @@ export const VALLEDUPAR_BIM1 = declaracion(
 );
 
 /**
- * Bucaramanga, mensual: matriz de cuatro columnas; la fila «5+6+7» alimenta los campos 2 (IND Y
- * CIO), 6.1 (S. BOMB) y 6.2 (AVISOS Y TABL). Sin base, intereses ni radicado; valores sin redondear
+ * Bucaramanga, mensual: matriz de cuatro columnas; la fila «5+6+7» alimenta los campos 5 (IND Y
+ * CIO), 6.2 (S. BOMB) y 6.1 (AVISOS Y TABL). Sin base, intereses ni radicado; valores sin redondear
  * y total redondeado a miles (cifras inventadas).
  */
 export const BUCARAMANGA_JULIO = declaracion(

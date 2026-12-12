@@ -168,9 +168,9 @@ const sumaFilas = (filas: readonly CampoLeidoIca[]) => filas.reduce((s, c) => s 
 const red = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Total esperado = 2 + 3.1 + 3.2 + 3.3 + ReteICA a terceros − 4 + 5 + 6 + 7 + otros que suman − otros
+ * Total esperado = 5 + 6.1 + 6.2 + 6.3 + ReteICA a terceros − 7 + 8 + 9 + 10 + otros que suman − otros
  * que restan. Lo que resta se toma en valor absoluto (algunos formularios lo imprimen negativo). Si
- * el esperado es negativo, el total correcto es 0. null si el campo 8 no tiene exactamente un renglón.
+ * el esperado es negativo, el total correcto es 0. null si el total a pagar no tiene exactamente un renglón.
  */
 export function sumaDeclaracionIca(campos: readonly CampoLeidoIca[]): SumaIca | null {
   const total = filasDe(campos, "total_a_pagar");
@@ -332,7 +332,7 @@ const CAMPOS_CON_IMPORTE: ReadonlySet<string> = new Set<string>([...CAMPOS_DINER
 
 /**
  * El único renglón de sanciones con valor mayor que 0, si lo hay: el usuario elige si es de
- * extemporaneidad (5) o por corrección (6). Con dos o más renglones de sanción no se pregunta.
+ * extemporaneidad o por corrección. Con dos o más renglones de sanción no se pregunta.
  */
 export function sancionUnicaIca(campos: readonly CampoLeidoIca[]): CampoLeidoIca | null {
   const sanciones = campos.filter((c) => esRotuloSancion(c.rotulo) && (c.campo == null || definicionCampoIca(c.campo).tipo === "dinero"));
@@ -403,25 +403,25 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
   const claseDistinta = mensajeClaseIca(d.clase, ctx.claseElegida);
   if (claseDistinta) avisa("clase", claseDistinta);
 
-  // Campo 2: falta si ningún renglón lo alimenta; en 0 es válido.
+  // La autorretención: falta si ningún renglón la alimenta; en 0 es válida.
   const auto = filasDe(d.campos, "autorretencion_ica");
   if (auto.length === 0) {
-    if (!ausentes.has("autorretencion_ica")) bloquea("campo_2", "Falta el campo 2 (autorretención): ningún renglón lo alimenta.", true);
+    if (!ausentes.has("autorretencion_ica")) bloquea("campo_2", `Falta el campo ${etiquetaCortaCampoIca("autorretencion_ica")} (autorretención): ningún renglón lo alimenta.`, true);
   } else if (sumaFilas(auto) === 0) {
     avisa("solo_reteica", MENSAJE_SOLO_RETEICA);
   }
 
-  // Campo 8: exactamente un renglón.
+  // El total a pagar: exactamente un renglón.
   const total = filasDe(d.campos, "total_a_pagar");
   if (total.length === 0) {
-    if (!ausentes.has("total_a_pagar")) bloquea("campo_8", "Falta el campo 8 (total a pagar): ningún renglón lo alimenta.", true);
+    if (!ausentes.has("total_a_pagar")) bloquea("campo_8", `Falta el campo ${etiquetaCortaCampoIca("total_a_pagar")} (total a pagar): ningún renglón lo alimenta.`, true);
   } else if (total.length > 1) {
     bloquea("campo_8_varios", MENSAJE_TOTAL_VARIOS, true);
   }
 
   // Los demás campos de dinero (y, en retención y autorretención, la ReteICA a terceros): con valor o
   // declarados «No viene en el formulario».
-  // En el orden de «Revisar»: la ReteICA va después del 3.3, solo si la clase la pide.
+  // En el orden de «Revisar»: la ReteICA va después del 6.3, solo si la clase la pide.
   const pedidos = CLAVES_CAMPOS_REVISION_ICA.filter((k) => (k === CAMPO_RETEICA_ICA ? pideReteicaIca(d.clase) : (CAMPOS_DINERO_ICA as readonly string[]).includes(k)));
   const faltan = pedidos.filter(
     (k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && !ausentes.has(k) && filasDe(d.campos, k).length === 0,
@@ -458,10 +458,10 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     );
   }
 
-  // Una sola sanción con valor: el usuario elige 3 o 4, salvo que el formulario traiga el tipo marcado.
+  // Una sola sanción con valor: el usuario elige extemporaneidad o corrección, salvo que el formulario traiga el tipo marcado.
   const sancion = sancionUnicaIca(d.campos);
   if (sancion && !sancionUnicaResuelta(sancion, d.tipoSancionMarcado)) {
-    bloquea("sancion_tipo", `Hay una sola sanción (${formatoPesosIca(valorDe(sancion))}): elige si es de extemporaneidad (5) o por corrección (6).`);
+    bloquea("sancion_tipo", `Hay una sola sanción (${formatoPesosIca(valorDe(sancion))}): elige si es de extemporaneidad (${etiquetaCortaCampoIca("sancion_extemporaneidad")}) o por corrección (${etiquetaCortaCampoIca("sancion_correccion")}).`);
   }
 
   // Suma, total en 0 y doble conteo.

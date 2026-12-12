@@ -113,7 +113,7 @@ function homologar(e: EstadoRevisionIca, municipioId: number, municipio: string,
   return [...previas, ...plan.nuevas.map((r) => ({ municipioId, municipio, llave: r.llave, campo: r.campo!, usos: 1 }))];
 }
 
-describe("Neiva: el campo 8 pasa al 19 y el mes siguiente llega homologado (§8)", () => {
+describe("Neiva: el campo 11 pasa al 19 y el mes siguiente llega homologado (§8)", () => {
   it("enero: la IA propone el 22 (0) y no cuadra; con el 19 cuadra; lo que falta se marca de una vez", () => {
     const leida = estadoDe(NEIVA_ENERO, "Mensual", NEIVA);
     const antes = controlesRevisionIca(leida, CTX_NEIVA);
@@ -220,7 +220,7 @@ describe("recalcular los controles tras clasificar", () => {
     expect(despues.renglones.find((r) => r.renglon === "19")).toMatchObject({ origenCampo: "usuario" });
   });
 
-  it("el campo 8 en dos renglones bloquea; pasar uno a «No se usa» lo resuelve", () => {
+  it("el campo 11 en dos renglones bloquea; pasar uno a «No se usa» lo resuelve", () => {
     const e = estadoDe(VALLEDUPAR_BIM4, "Bimestral");
     expect(bloqueos(e, CTX_VALLEDUPAR)).toContain("campo_8_varios");
     expect(bloqueos(clasificar(e, { "32": "no_se_usa", "35": "no_se_usa" }), CTX_VALLEDUPAR)).not.toContain("campo_8_varios");
@@ -273,7 +273,7 @@ describe("el color de cada control en «Revisar» (docs/alertas-niveles.md)", ()
     for (const clave of ["suma", "dv", "periodo_repetido"]) expect(nivelAlertaControlIca({ clave, nivel: "informativa" }), clave).toBe("informativa");
   });
 
-  it("Neiva enero recién leída: el campo 2 y el sin clasificar piden elegir; nada exige corregir un dato", () => {
+  it("Neiva enero recién leída: el campo 5 y el sin clasificar piden elegir; nada exige corregir un dato", () => {
     const e = estadoDe(NEIVA_ENERO, "Mensual");
     const niveles = impidenConfirmarIca(controlesRevisionIca(e, CTX_NEIVA).controles).map(nivelAlertaControlIca);
     expect(niveles.length).toBeGreaterThan(0);
@@ -306,7 +306,7 @@ describe("sanción única (Neiva septiembre)", () => {
 });
 
 describe("materializar los 14 campos (D7)", () => {
-  it("Palmira: el campo 2 suma los renglones 20 y 22", () => {
+  it("Palmira: el campo 5 suma los renglones 20 y 22", () => {
     const e = estadoDe(PALMIRA_AGOSTO, "Mensual");
     expect(materializarCamposIca(e)).toMatchObject({ autorretencionIca: "337000.00", reteicaTerceros: "61000.00", totalAPagar: "398000.00", base: null });
   });
@@ -357,11 +357,11 @@ describe("materializar los 14 campos (D7)", () => {
     expect(de("avisos_tableros").estado).toBe("falta");
     expect(de("fecha_vencimiento")).toMatchObject({ estado: "informativo", valor: "2026-02-20" });
     expect(de("radicado")).toMatchObject({ estado: "encontrado", valor: "260100012345" });
-    // Neiva es de retención y autorretención: la ReteICA a terceros se muestra después del 3.3, como en
-    // los formularios; el orden es el de la mayoría de ellos.
+    // Neiva es de retención y autorretención: la ReteICA a terceros se muestra después del 6.3, como en
+    // los formularios; primero van los datos de la presentación y después los valores.
     expect(de("reteica_terceros").estado).toBe("encontrado");
-    // La fecha de pago está en pausa: no sale, y el radicado es el 11.
-    expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3.1", "3.2", "3.3", "reteica_terceros", "4", "5", "6", "7", "8", "9", "10", "11"]);
+    // La fecha de pago está en pausa: no sale, y el radicado es el 3.
+    expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3", "4", "5", "6.1", "6.2", "6.3", "reteica_terceros", "7", "8", "9", "10", "11"]);
     expect(de("fecha_pago")).toBeUndefined();
     expect(resumen).toHaveLength(14);
   });
@@ -488,7 +488,7 @@ describe("lo corregido a mano", () => {
       c.digitados = [{ campo: "bomberil", valorTexto: "1.000" }];
       c.cabecera.mesFinal = 2;
     });
-    expect(cambiosQueExigenEditarIca(e, corregido)).toEqual(["el valor del renglón 17", "el valor escrito del campo 3.2", "el período"]);
+    expect(cambiosQueExigenEditarIca(e, corregido)).toEqual(["el valor del renglón 17", "el valor escrito del campo 6.2", "el período"]);
     // Volver a guardar lo mismo no exige nada.
     expect(cambiosQueExigenEditarIca(corregido, corregido)).toEqual([]);
   });

@@ -58,12 +58,12 @@ muestra la página 1 de cada PDF como imagen. El script quedó fuera del reposit
    control compara solo el de la entidad.
 2. **Varios renglones repiten el total.** En Valledupar 1.802.000 aparece en los renglones 30, 32,
    33, 35 y 36. En Barranquilla se repite en el 26, el 27 y el 29, y en Riohacha en el 27, el 28,
-   el 31 y el 32. El campo 8 se toma de **un solo renglón** y el resto queda en «No se usa».
+   el 31 y el 32. El campo 11 (total a pagar) se toma de **un solo renglón** y el resto queda en «No se usa».
 3. **Los totales mezclan autorretención y retención a terceros.** En Apartadó, el renglón 23
    («Total de retenciones practicadas») incluye la autorretención. En Palmira, el 23 suma las bases
    de las dos y el 24 suma los dos valores. El control de doble conteo es necesario, no opcional.
 4. **La autorretención puede venir en 0.** Girardot, abril: autorretención 0 y solo ReteICA. El
-   campo 2 en 0 es válido si tiene renglón. «Falta el campo 2» significa que ningún renglón lo
+   campo 5 en 0 es válido si tiene renglón. «Falta el campo 5» significa que ningún renglón lo
    alimenta.
 5. **«Total a pagar» en 0 no es solo de Neiva y Villavicencio.** En Bogotá el 27 sale en 0
    («Presentada sin pago») y el valor está en el 25. El aviso «total en 0 y la autorretención no»
@@ -141,7 +141,7 @@ model ClienteMunicipioIca {
   @@map("cliente_municipio_ica")
 }
 
-/// Fecha de vencimiento por cliente, municipio y período (campo 9). Sale del Excel del cliente.
+/// Fecha de vencimiento por cliente, municipio y período (campo 1). Sale del Excel del cliente.
 model VencimientoIca {
   id          Int      @id @default(autoincrement()) @map("id")
   clienteId   Int      @map("cliente_id")
@@ -199,7 +199,7 @@ model DeclaracionIcaCargada {
   periodicidad      String?   @map("periodicidad")     // la del formulario: Mensual | Bimestral
   clase             String?   @map("clase")            // auto | rete_auto | ica
   tipo              String    @default("inicial") @map("tipo") // inicial | correccion
-  numero            String?   @map("numero")           // campo 12: radicado o n.º de formulario
+  numero            String?   @map("numero")           // campo 3: radicado o n.º de formulario
   numeroCorregido   String?   @map("numero_corregido")
   establecimiento   String?   @map("establecimiento")  // nombre, placa o matrícula
   estado            String    @default("por_confirmar") @map("estado") // por_confirmar | confirmado | descartado
@@ -209,8 +209,8 @@ model DeclaracionIcaCargada {
   nitLeido          String?   @map("nit_leido")
   dvLeido           String?   @map("dv_leido")
   razonSocial       String?   @map("razon_social")
-  fechaPresentacion DateTime? @map("fecha_presentacion") @db.Date // campo 10
-  fechaLimiteLeida  DateTime? @map("fecha_limite_leida") @db.Date // referencia del campo 9
+  fechaPresentacion DateTime? @map("fecha_presentacion") @db.Date // campo 2
+  fechaLimiteLeida  DateTime? @map("fecha_limite_leida") @db.Date // referencia del campo 1
   fechaPago         DateTime? @map("fecha_pago") @db.Date         // en pausa: no se muestra hasta definir el pago
   // D7: suma de cada campo al confirmar. null = sin confirmar o declarado «No viene».
   base                   Decimal? @map("base") @db.Decimal(18, 2)
@@ -454,18 +454,18 @@ Neiva · Agosto de 2026 · Retención y autorretención · Inicial · N.º 26020
 │                          │ │ Año        ✓ 2026      Período [ Agosto ▾ ]                │
 │                          │ │ Presentada ✓ sello «Recibida» 15/09/2026                  │
 │                          │ ├──────────────── Los 14 campos ───────────────────────────┤
-│                          │ │ 1  Base ................ 100.000.000  ← 15 (Base)        │
-│                          │ │ 2  Autorretención ICA ...... 400.000  ← 17               │
-│                          │ │ 3.2 Bomberil .......... No viene en el formulario         │
-│                          │ │ 5/6 Sanción ................ 100.000  ⚠ elige el tipo    │
-│                          │ │ 8  Total a pagar ........... 500.000  ← 19 (Homologado)  │
-│                          │ │ 9  Vencimiento 30/09/2026 (Excel) · formulario 30/09     │
+│                          │ │ 1  Vencimiento 30/09/2026 (Excel) · formulario 30/09     │
+│                          │ │ 4  Base ................ 100.000.000  ← 15 (Base)        │
+│                          │ │ 5  Autorretención ICA ...... 400.000  ← 17               │
+│                          │ │ 6.2 Bomberil .......... No viene en el formulario         │
+│                          │ │ 8/9 Sanción ................ 100.000  ⚠ elige el tipo    │
+│                          │ │ 11 Total a pagar ........... 500.000  ← 19 (Homologado)  │
 │                          │ │ ✓ La suma cuadra: 400.000 + 100.000 = 500.000             │
 └──────────────────────────┘ └───────────────────────────────────────────────────────────┘
 Campos leídos                                        [Marcar los que faltan como «No viene»]
 │ Renglón │ Rótulo                          │ Columna │ Valor       │ Campo           │ Origen             │
-│ 15      │ TOTAL AUTORRETENCIONES          │ Base    │ 100.000.000 │ [1 Base      ▾] │ Como en Villavicencio │
-│ 19      │ TOTAL SALDO A CARGO             │         │ 500.000     │ [8 Total     ▾] │ Homologado         │
+│ 15      │ TOTAL AUTORRETENCIONES          │ Base    │ 100.000.000 │ [4 Base      ▾] │ Como en Villavicencio │
+│ 19      │ TOTAL SALDO A CARGO             │         │ 500.000     │ [11 Total    ▾] │ Homologado         │
 │ 22      │ TOTAL A PAGAR (Renglón 20+21)   │         │ 0           │ [No se usa   ▾] │ Homologado         │
 ```
 

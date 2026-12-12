@@ -1,7 +1,7 @@
 /**
  * AutoReteICA · calendario de vencimientos (puro, sin BD).
  *
- * El vencimiento (campo 9) es del MUNICIPIO: cada municipio publica, por periodicidad y período, una
+ * El vencimiento (campo 1) es del MUNICIPIO: cada municipio publica, por periodicidad y período, una
  * fecha para cada último dígito del NIT. Un municipio puede tener las dos tablas, la mensual y la
  * bimestral. El cliente toma la fecha del calendario de su municipio con la periodicidad del
  * municipio en el cargue y el último dígito de su NIT sin el de verificación (MEDIPIEL, 811041214 → 4).

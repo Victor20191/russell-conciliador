@@ -20,6 +20,7 @@
 
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import { mesesPorPeriodo, periodosEsperados } from "@/lib/impuestos/periodicidad";
+import { numeroCampoIca } from "./campos";
 import { esMesFinalValido, esPeriodicidadIca, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio } from "./municipios";
 import type { ColumnaValorIca, ValoresConfirmadosIca } from "./revision";
 
@@ -83,7 +84,7 @@ export type CausalSinDeclaracionIca = {
   registradoEn: string;
 };
 
-/** El vencimiento (campo 9) de un municipio y período: el del calendario del municipio para el dígito del NIT del cliente. */
+/** El vencimiento (campo 1) de un municipio y período: el del calendario del municipio para el dígito del NIT del cliente. */
 export type VencimientoCompletitudIca = { municipioId: number; mesFinal: number; fecha: string };
 
 export type EntradaCompletitudIca = {
@@ -153,7 +154,7 @@ export type CeldaCompletitudIca = {
   conCorreccion: boolean;
   causal: CausalSinDeclaracionIca | null;
   declaraciones: DeclaracionDelPeriodoIca[];
-  /** Campo 9, del calendario del municipio (AAAA-MM-DD). */
+  /** Campo 1, del calendario del municipio (AAAA-MM-DD). */
   vencimiento: string | null;
 };
 
@@ -515,24 +516,25 @@ export function sumarValoresIca(valores: readonly (string | null | undefined)[])
 }
 
 /**
- * Las columnas de la vista de valores y del Excel, en el orden de «Revisar»: los campos de dinero 1 a
- * 8, la ReteICA a terceros (después del 3.3) y los otros valores que suman o restan para llegar al
- * total (saldo a favor anterior, valor pagado en la que se corrige, otras sanciones…), antes del 8.
+ * Las columnas de la vista de valores y del Excel, en el orden de «Revisar»: los campos de dinero 4 a
+ * 11, la ReteICA a terceros (después del 6.3) y los otros valores que suman o restan para llegar al
+ * total (saldo a favor anterior, valor pagado en la que se corrige, otras sanciones…), antes del 11.
+ * El número sale de la definición del campo.
  */
 export const COLUMNAS_VALORES_ICA = [
-  { columna: "base", numero: "1", nombre: "Base" },
-  { columna: "autorretencionIca", numero: "2", nombre: "Autorretención" },
-  { columna: "avisosTableros", numero: "3.1", nombre: "Avisos y tableros" },
-  { columna: "bomberil", numero: "3.2", nombre: "Bomberil" },
-  { columna: "seguridad", numero: "3.3", nombre: "Seguridad" },
+  { columna: "base", numero: numeroCampoIca("base"), nombre: "Base" },
+  { columna: "autorretencionIca", numero: numeroCampoIca("autorretencion_ica"), nombre: "Autorretención" },
+  { columna: "avisosTableros", numero: numeroCampoIca("avisos_tableros"), nombre: "Avisos y tableros" },
+  { columna: "bomberil", numero: numeroCampoIca("bomberil"), nombre: "Bomberil" },
+  { columna: "seguridad", numero: numeroCampoIca("seguridad"), nombre: "Seguridad" },
   { columna: "reteicaTerceros", numero: "", nombre: "ReteICA a terceros" },
-  { columna: "retencionesAFavor", numero: "4", nombre: "Retenciones a favor" },
-  { columna: "sancionExtemporaneidad", numero: "5", nombre: "Sanción extemporaneidad" },
-  { columna: "sancionCorreccion", numero: "6", nombre: "Sanción corrección" },
-  { columna: "intereses", numero: "7", nombre: "Intereses" },
+  { columna: "retencionesAFavor", numero: numeroCampoIca("retenciones_a_favor"), nombre: "Retenciones a favor" },
+  { columna: "sancionExtemporaneidad", numero: numeroCampoIca("sancion_extemporaneidad"), nombre: "Sanción extemporaneidad" },
+  { columna: "sancionCorreccion", numero: numeroCampoIca("sancion_correccion"), nombre: "Sanción corrección" },
+  { columna: "intereses", numero: numeroCampoIca("intereses"), nombre: "Intereses" },
   { columna: "otroSuma", numero: "", nombre: "Otros que suman" },
   { columna: "otroResta", numero: "", nombre: "Otros que restan" },
-  { columna: "totalAPagar", numero: "8", nombre: "Total a pagar" },
+  { columna: "totalAPagar", numero: numeroCampoIca("total_a_pagar"), nombre: "Total a pagar" },
 ] as const satisfies readonly { columna: ColumnaValorIca; numero: string; nombre: string }[];
 
 export type ColumnaVistaValoresIca = (typeof COLUMNAS_VALORES_ICA)[number]["columna"];
@@ -554,7 +556,7 @@ export function diasEntreFechasIca(desde: string, hasta: string): number | null 
 }
 
 /**
- * Días de la presentación frente al vencimiento del Excel (campo 9): presentación − vencimiento.
+ * Días de la presentación frente al vencimiento del Excel (campo 1): presentación − vencimiento.
  * Positivo = se presentó después del vencimiento (tarde); 0 = el mismo día; negativo = antes. Sin
  * vencimiento del Excel o sin presentación, null (la fecha límite leída del formulario es solo
  * referencia y no se usa).

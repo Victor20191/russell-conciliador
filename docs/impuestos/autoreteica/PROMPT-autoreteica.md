@@ -101,31 +101,33 @@ justo la lectura que falla (sección 4). Para ver un PDF de verdad, ábrelo como
 ## 3. Los 14 campos
 
 Nombres visibles tal como los pidió el usuario. La lista desplegable los muestra en este
-orden y con su número. El orden es el de la mayoría de los formularios de la muestra (42 de
-retención o autorretención, revisados el 11/Dic/2026): la autorretención con sus complementarios
-(avisos antes que bomberil y la seguridad al final), lo que resta antes de las sanciones, y las
-sanciones antes de los intereses. Lo guardado usa la clave, no el número.
+orden y con su número. Primero los datos de la presentación (vencimiento, presentación y
+radicado, del 1 al 3), que no entran en el total; después los valores, del 4 al 11, en el orden
+de la mayoría de los formularios de la muestra (42 de retención o autorretención, revisados el
+11/Dic/2026): la autorretención con sus complementarios (avisos antes que bomberil y la
+seguridad al final), lo que resta antes de las sanciones, y las sanciones antes de los
+intereses. Lo guardado usa la clave, no el número.
 
 | N.º | Clave | Nombre visible | Tipo |
 |---|---|---|---|
-| 1 | `base` | Total base de las autorretenciones / Total ingresos netos gravables del período | Dinero |
-| 2 | `autorretencion_ica` | Valor de autorretención de industria y comercio | Dinero |
-| 3.1 | `avisos_tableros` | Impuesto de avisos y tableros | Dinero |
-| 3.2 | `bomberil` | Autorretención sobretasa bomberil | Dinero |
-| 3.3 | `seguridad` | Autorretención sobretasa de seguridad | Dinero |
-| 4 | `retenciones_a_favor` | Menos retenciones que le practicaron a favor | Dinero (resta) |
-| 5 | `sancion_extemporaneidad` | Sanciones extemporaneidad | Dinero |
-| 6 | `sancion_correccion` | Sanciones por corrección | Dinero |
-| 7 | `intereses` | Intereses | Dinero |
-| 8 | `total_a_pagar` | Saldo a pagar. Total a pagar | Dinero |
-| 9 | `fecha_vencimiento` | Fecha de vencimiento | Fecha |
-| 10 | `fecha_presentacion` | Fecha de presentación | Fecha |
-| 11 | `radicado` | Radicado | Texto |
+| 1 | `fecha_vencimiento` | Fecha de vencimiento | Fecha |
+| 2 | `fecha_presentacion` | Fecha de presentación | Fecha |
 | — | `fecha_pago` | Fecha de pago (en pausa) | Fecha |
+| 3 | `radicado` | Radicado | Texto |
+| 4 | `base` | Total base de las autorretenciones / Total ingresos netos gravables del período | Dinero |
+| 5 | `autorretencion_ica` | Valor de autorretención de industria y comercio | Dinero |
+| 6.1 | `avisos_tableros` | Impuesto de avisos y tableros | Dinero |
+| 6.2 | `bomberil` | Autorretención sobretasa bomberil | Dinero |
+| 6.3 | `seguridad` | Autorretención sobretasa de seguridad | Dinero |
+| 7 | `retenciones_a_favor` | Menos retenciones que le practicaron a favor | Dinero (resta) |
+| 8 | `sancion_extemporaneidad` | Sanciones extemporaneidad | Dinero |
+| 9 | `sancion_correccion` | Sanciones por corrección | Dinero |
+| 10 | `intereses` | Intereses | Dinero |
+| 11 | `total_a_pagar` | Saldo a pagar. Total a pagar | Dinero |
 
 Reglas de cada uno:
 
-- **9 Vencimiento**: manda el Excel de vencimientos del cliente (Fase 1). Si el formulario
+- **1 Vencimiento**: manda el Excel de vencimientos del cliente (Fase 1). Si el formulario
   trae una fecha límite, se muestra al lado como referencia y se avisa cuando no coinciden.
 - **Fecha de pago, en pausa**: ningún formulario de la muestra la trae como renglón (solo
   sellos o tirillas del banco en tres de ellos). Mientras se define cómo se registra el pago,
@@ -180,7 +182,7 @@ escaneado, pero se lee bien como imagen.
 
 ### Dónde viene cada campo (número de renglón, o rótulo si no hay número)
 
-| Municipio | 1 Base | 2 Auto ICA | Sanciones (5 y 6) | 7 Int. | 3.2 Bomb. | 3.1 Avisos | 4 Le practicaron | ReteICA terceros | 8 Total |
+| Municipio | 4 Base | 5 Auto ICA | Sanciones (8 y 9) | 10 Int. | 6.2 Bomb. | 6.1 Avisos | 7 Le practicaron | ReteICA terceros | 11 Total |
 |---|---|---|---|---|---|---|---|---|---|
 | Medellín | Σ col. 13 (sin total) | 16 | 17 ext., 18 corr. | 19 | — | — | — | — | 22 (20 es el subtotal) |
 | Envigado | 19.2 | 19.3 (sin redondear) | 20.1 (una, con «tipo») | 21 | — | — | — | — | 23 |
@@ -207,7 +209,7 @@ escaneado, pero se lee bien como imagen.
 | Sincelejo (ICA) | 16 | 20 | 31 (una) | 37 | 23 | 21 | 27 | — | 38 |
 | Bogotá (ICA) | 16 | 17 | 22 (una, con código) | 26 | — | 18 | 21 | — | **25** (27 sale en 0: «presentada sin pago») |
 
-- **3.3 Sobretasa de seguridad** solo existe en Sincelejo (renglón 24).
+- **6.3 Sobretasa de seguridad** solo existe en Sincelejo (renglón 24).
 - **Comprobado contra la imagen el 10/Dic/2026**: todos, salvo Villavicencio, Santa Marta,
   Sincelejo y Dosquebradas, que salen del texto. De Jamundí no se ve qué son los renglones
   16 y 17. La tabla sigue siendo una guía, **no datos para precargar**.
@@ -457,15 +459,15 @@ Lógica pura en `src/lib/impuestos/autoreteica/`, probada sin IA.
   descartarlo. Si el documento no permite saber el municipio, solo avisa.
 - El año no es el del cargue.
 - No se sabe el período.
-- Falta el campo 2 o el 8.
+- Falta el campo 5 (autorretención) o el 11 (total a pagar).
 - Un campo de dinero sin valor y sin declarar «No viene en el formulario».
 - Un renglón con valor distinto de 0 sin clasificar.
-- Un solo renglón de sanciones con valor mayor que 0: el usuario elige si es 3 o 4.
+- Un solo renglón de sanciones con valor mayor que 0: el usuario elige si es de extemporaneidad (8) o por corrección (9).
 
 **Avisan**
 
-- **El total no cuadra.** Total esperado = 2 + 3.1 + 3.2 + 3.3 + ReteICA a terceros − 4 + 5 +
-  6 + 7 + otros que suman − otros que restan. Tolerancia de $1.000 (los formularios
+- **El total no cuadra.** Total esperado = 5 + 6.1 + 6.2 + 6.3 + ReteICA a terceros − 7 + 8 +
+  9 + 10 + otros que suman − otros que restan. Tolerancia de $1.000 (los formularios
   redondean a miles). Si el esperado es negativo, el total a pagar correcto es 0. Mensaje:
   «La suma de los campos no da el total a pagar: revisa si falta un renglón de
   autorretención o si el total está en otro renglón».
@@ -620,7 +622,7 @@ las demás salen del texto (las de Neiva enero, Villavicencio y Sincelejo, dos v
 
 | Caso | Qué debe pasar |
 |---|---|
-| Neiva, enero (MEDIPIEL) | Base 208.179.000; autorretención 833.000; ReteICA a terceros 15.000. La IA propone el 22 «TOTAL A PAGAR» (0): avisa que no cuadra. El usuario pasa el campo 8 al 19 «TOTAL SALDO A CARGO» (848.000) y cuadra. El siguiente mes de Neiva ya llega homologado |
+| Neiva, enero (MEDIPIEL) | Base 208.179.000; autorretención 833.000; ReteICA a terceros 15.000. La IA propone el 22 «TOTAL A PAGAR» (0): avisa que no cuadra. El usuario pasa el campo 11 al 19 «TOTAL SALDO A CARGO» (848.000) y cuadra. El siguiente mes de Neiva ya llega homologado |
 | Villavicencio, BIM 3 (BOSI) | Mismo formato que Neiva: se propone «como en Neiva». Base 927.235.000; autorretención y total 5.563.000 (renglón 20) |
 | Barranquilla, BM1 (MEDIPIEL) | 23.055.000 + avisos 3.458.000 + bomberil 692.000 + ReteICA 278.000 − le practicaron 3.867.000 = 23.616.000. Tres copias: se lee una. El renglón 24 viene negativo. Si se asigna también el 21 (27.205.000 = 17 + 19 + 20), avisa doble conteo. El total se repite en 26, 27 y 29: solo uno va al campo 8 |
 | Cartagena, BM4 (MEDIPIEL) | Autorretención 5.428.000 + ReteICA 21.000 − le retuvieron 2.183.000 = 3.266.000. La base es el renglón 11 (724.665.000), no el 12. El archivo no dice municipio en el nombre, y el bloque del contribuyente dice «Medellín» (su dirección): el municipio se toma del encabezado. Cargado en Cartago, no deja confirmar |
@@ -629,7 +631,7 @@ las demás salen del texto (las de Neiva enero, Villavicencio y Sincelejo, dos v
 | Pereira, BM1 (MEDIPIEL) | Códigos en vez de números: C4 377,000 + C5 avisos 57,000 + C6 bomberil 21,000 = E5 455,000. C3 (376,603, sin redondear) va a «No se usa» |
 | Soacha, BM5 (MEDIPIEL) | 214,000 + avisos 32,000 + bomberil 3,000 − le practicaron (20) 146,000 = 103,000 |
 | Magangué, BM2 (MEDIPIEL) | Escaneado. 1.356.000 + avisos 203.000 + bomberil 81.000 = 1.640.000. Del 28 al 31 se repiten en «Pagos»: la llave del rótulo los distingue |
-| Girardot, abril (MEDIPIEL) | Autorretención (5) en 0 y ReteICA (9) 47.000 = 47.000. No bloquea por el campo 2: avisa que solo trae ReteICA. «SANCIÓN» aparece en el 11 y el 14 |
+| Girardot, abril (MEDIPIEL) | Autorretención (5) en 0 y ReteICA (9) 47.000 = 47.000. No bloquea por el campo 5: avisa que solo trae ReteICA. «SANCIÓN» aparece en el 11 y el 14 |
 | Apartadó, B4 (MEDIPIEL) | 3.659.000 + ReteICA (21) 255.000 = 3.914.000. El 23 suma retención y autorretención: si se asigna a ReteICA, avisa doble conteo. Sin radicado («No.: 0») |
 | Piedecuesta, agosto (MEDIPIEL) | Mensual; la X del período solo se ve en la imagen. Campo 2 = 11 (284,000). La columna E (283,575) va a «No se usa» |
 | Bogotá, BIM 4 (BOSI) | Declaración de ICA: 4,442,000 − le practicaron 1,551,000 = 2,891,000 en el 25. El 27 sale en 0 («presentada sin pago»): avisa total en 0 |
@@ -640,8 +642,8 @@ las demás salen del texto (las de Neiva enero, Villavicencio y Sincelejo, dos v
 | Sincelejo, BIM 3 (BOSI) | Único con sobretasa de seguridad (renglón 24, en 0). 2.047.000 + 307.000 + 102.000 = 2.456.000 |
 | Bello, BIM 4 (BOSI) | Sin números de renglón ni radicado: 2.824.000 + 424.000 + 130.000 = 3.378.000. Fecha en letras |
 | Itagüí, BIM 4 (BOSI) | Tabla por columnas, sin redondear: autorretención 7,392,425 + ReteICA 2,029,455 = 9,421,880 |
-| Palmira, agosto (MEDIPIEL) | Sin total de autorretención: campo 2 = renglones 20 + 22. `$337,000.00` + ReteICA `$61,000.00` = `$398,000.00` |
-| Bucaramanga (mensual) | Matriz de cuatro columnas: una fila alimenta los campos 2, 3.1 y 3.2. Sin base, sin intereses, sin radicado. Valores sin redondear y total redondeado a miles |
+| Palmira, agosto (MEDIPIEL) | Sin total de autorretención: campo 5 = renglones 20 + 22. `$337,000.00` + ReteICA `$61,000.00` = `$398,000.00` |
+| Bucaramanga (mensual) | Matriz de cuatro columnas: una fila alimenta los campos 5, 6.1 y 6.2. Sin base, sin intereses, sin radicado. Valores sin redondear y total redondeado a miles |
 | Neiva, septiembre (BOSI) | «18 MAS SANCIONES 262.000»: sanción única con valor, el usuario elige. 365.000 + 262.000 = 627.000 |
 | Pereira, BM1 (MEDIPIEL), completitud | Cinco declaraciones del mismo bimestre, una por establecimiento: todas cuentan y se suman. Rótulos solo en la imagen |
 | Soporte de pago | Rechazado con su mensaje, sin guardarse |
@@ -658,7 +660,7 @@ de la homologación; suma por campo y doble conteo; municipio parecido al agrega
 - **Soportes de pago, cruce contable y cierre en firme**: los define el usuario después.
 - **Bogotá**: el propio cliente duda si aplica. ¿Se acepta su declaración de ICA aquí?
 - **Sobretasa bomberil o avisos dentro del mismo renglón de autorretención**: no se vio,
-  pero puede pasar. ¿Se deja en el campo 2?
+  pero puede pasar. ¿Se deja en el campo 5?
 - **Corte del 15 de diciembre** de la autorretención del sexto bimestre en Medellín y
   Envigado frente a un corte a 31 de diciembre.
 - **Periodicidad que cambia dentro del año** (Barranquilla, Sincelejo y Valledupar: mensual

@@ -34,6 +34,7 @@ import {
   type ValoresVistaIca,
   type VistaValoresIca,
 } from "@/lib/impuestos/autoreteica/completitud";
+import { numeroCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import { nombreMes } from "@/lib/impuestos/autoreteica/municipios";
 import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
 
@@ -520,13 +521,13 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
             <tr className="border-b border-ink-150 bg-ink-50 text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">
               <th className="px-2 py-2">Período</th>
               <th className="px-2 py-2">Estado</th>
+              <th className="px-2 py-2">{numeroCampoIca("fecha_vencimiento")} · Vencimiento</th>
+              <th className="px-2 py-2">{numeroCampoIca("fecha_presentacion")} · Presentación</th>
+              <th className="px-2 py-2">Días</th>
+              <th className="px-2 py-2">{numeroCampoIca("radicado")} · Radicado</th>
               {COLUMNAS_VALORES_ICA.map((c) => (
                 <th key={c.columna} className="px-2 py-2 text-right">{c.numero ? `${c.numero} · ` : ""}{c.nombre}</th>
               ))}
-              <th className="px-2 py-2">9 · Vencimiento</th>
-              <th className="px-2 py-2">10 · Presentación</th>
-              <th className="px-2 py-2">Días</th>
-              <th className="px-2 py-2">11 · Radicado</th>
             </tr>
           </thead>
           <tbody>
@@ -548,7 +549,6 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
                     <td className="px-2 py-1.5">
                       <RotuloNivel nivel={NIVEL_ESTADO_PERIODO_ICA[p.estado]} rotulo={ROTULO_ESTADO_PERIODO_ICA[p.estado]} />
                     </td>
-                    <CeldasValores valores={p.valores} />
                     <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">
                       {fechaCorta(p.vencimiento) ?? ""}
                       {p.fechaLimiteLeida && p.fechaLimiteLeida !== p.vencimiento && (
@@ -558,19 +558,18 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
                     <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{fechaCorta(p.fechaPresentacion) ?? ""}</td>
                     <td className={`whitespace-nowrap px-2 py-1.5 ${p.dias != null && p.dias > 0 ? "font-semibold text-ink-900" : "text-ink-600"}`}>{textoDiasIca(p.dias) ?? ""}</td>
                     <td className="px-2 py-1.5 tabular-nums text-ink-600">{p.radicado ?? ""}</td>
+                    <CeldasValores valores={p.valores} />
                   </tr>
                 ))}
                 <tr className="border-b border-ink-200">
-                  <td colSpan={2} className="px-2 py-1.5 font-semibold text-ink-800">Acumulado {m.nombre}</td>
+                  <td colSpan={6} className="px-2 py-1.5 font-semibold text-ink-800">Acumulado {m.nombre}</td>
                   <CeldasValores valores={m.acumulado} negrita />
-                  <td colSpan={4} />
                 </tr>
               </Fragment>
             ))}
             <tr className="border-t-2 border-navy-700 bg-ink-50">
-              <td colSpan={2} className="px-2 py-2 font-bold text-navy-800">Total del cargue</td>
+              <td colSpan={6} className="px-2 py-2 font-bold text-navy-800">Total del cargue</td>
               <CeldasValores valores={valores.total} negrita />
-              <td colSpan={4} />
             </tr>
           </tbody>
         </table>

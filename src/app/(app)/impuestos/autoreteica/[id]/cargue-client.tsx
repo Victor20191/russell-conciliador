@@ -21,6 +21,7 @@ import {
   prepararMunicipioCargueIca,
 } from "@/app/actions/autoreteica-cargues";
 import { notifyActionState, notifyError, notifySuccess } from "@/lib/client-notifications";
+import { numeroCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
 import { resumenCola } from "@/lib/cola-lectura";
 import type { ActionState } from "@/lib/definitions";
@@ -522,7 +523,7 @@ function ListaConfirmadas({
               <ThOrden etiqueta="Período" columna="periodo" {...th} />
               <ThOrden etiqueta="Tipo" columna="tipo" {...th} />
               <ThOrden etiqueta="Número" columna="numero" {...th} />
-              <ThOrden etiqueta="Total a pagar (8)" columna="total" numerica {...th} />
+              <ThOrden etiqueta={`Total a pagar (${numeroCampoIca("total_a_pagar")})`} columna="total" numerica {...th} />
               <ThOrden etiqueta="Confirmada" columna="confirmada" {...th} />
               <th className="px-3 py-2"><span className="sr-only">Acciones</span></th>
             </tr>
