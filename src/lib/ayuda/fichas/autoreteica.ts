@@ -745,7 +745,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Campos leídos",
           queHace:
-            "Todos los renglones que leyó la IA, con su renglón, rótulo, columna, sección y valor, y la lista para elegir a qué campo va cada uno: los campos de la declaración con su número y cuatro más (ReteICA a terceros, otro valor que suma, otro que resta y «No se usa»). La fecha de pago no está en la lista: el pago se registrará aparte. Un campo puede sumar varios renglones. El filtro muestra solo los que tienen valor o los que tienen valor y no tienen campo.",
+            "Todos los renglones que leyó la IA, con su renglón, rótulo, columna, sección y valor, y la lista para elegir a qué campo va cada uno: los campos de la declaración con su número y cuatro más (ReteICA a terceros, otro valor que suma, otro que resta y «No se usa»). La fecha de pago no está en la lista: el pago se registrará aparte. Un campo puede sumar varios renglones. Los que van a un campo llevan una barra azul oscuro a la izquierda y el rótulo, el valor y el campo en negrita; los de «No se usa» van en gris, y los que tienen valor y no tienen campo, en ámbar. El filtro muestra solo los que tienen valor, solo los que van a un campo o los que tienen valor y no tienen campo.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "La columna Origen dice de dónde salió el campo: «Homologado» (el municipio ya lo tenía), «Parecido a lo homologado» (un rótulo casi igual del municipio: es solo una propuesta), «Como en …» (otros municipios lo tienen homologado y coinciden), «Propuesto por la IA», «A mano» o «Sin identificar».",

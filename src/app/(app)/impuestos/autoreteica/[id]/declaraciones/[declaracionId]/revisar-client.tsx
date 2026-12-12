@@ -792,7 +792,17 @@ function CamposResumen({
 // ---------------------------------------------------------------------------------------------
 
 const TONO_ORIGEN: Record<OrigenCampoIca, "ok" | "warn" | "info" | "ai" | "blue"> = { homologado: "ok", parecido: "warn", otro_municipio: "info", ia: "ai", usuario: "blue" };
-type Filtro = "todos" | "con_valor" | "sin_clasificar";
+type Filtro = "todos" | "con_valor" | "con_campo" | "sin_clasificar";
+
+/** El renglón va a un campo (los de la declaración, la ReteICA o los otros que suman o restan). */
+const vaACampo = (campo: string | null) => campo != null && campo !== "no_se_usa";
+/** La barra azul oscuro a la izquierda de los renglones que van a un campo (sin mover el texto). */
+const BARRA_CAMPO = "shadow-[inset_3px_0_0_var(--color-navy-700)]";
+/** CLASE_CAMPO con otro color de texto: agregar una segunda clase de color no la pisa (manda el orden del CSS). */
+const conTexto = (texto: string, deshabilitado: string) => CLASE_CAMPO.replace("text-ink-700", texto).replace("disabled:text-ink-500", deshabilitado);
+const CLASE_VALOR_CON_CAMPO = `${conTexto("text-ink-900", "disabled:text-ink-900")} font-semibold`;
+const CLASE_NO_SE_USA = conTexto("text-ink-400", "disabled:text-ink-400");
+const CLASE_SELECT_CON_CAMPO = `${conTexto("text-navy-800", "disabled:text-navy-800").replace("border-ink-200", "border-navy-400")} font-semibold`;
 
 function TablaRenglones({
   estado,
@@ -813,7 +823,10 @@ function TablaRenglones({
   const propuestos = new Map(base.renglones.map((r) => [r.orden, r]));
   const textoDe = new Map(cambios.renglones.map((r) => [r.orden, r.valorTexto]));
   const leidos = estado.renglones.filter((r) => !r.digitado);
-  const visibles = leidos.filter((r) => (filtro === "con_valor" ? r.valor != null && r.valor !== 0 : filtro === "sin_clasificar" ? r.campo == null && r.valor != null && r.valor !== 0 : true));
+  const totalConCampo = leidos.filter((r) => vaACampo(r.campo)).length;
+  const visibles = leidos.filter((r) =>
+    filtro === "con_valor" ? r.valor != null && r.valor !== 0 : filtro === "con_campo" ? vaACampo(r.campo) : filtro === "sin_clasificar" ? r.campo == null && r.valor != null && r.valor !== 0 : true,
+  );
   const setRenglon = (orden: number, f: (r: CambiosRevisionIca["renglones"][number]) => CambiosRevisionIca["renglones"][number]) =>
     cambiar((c) => ({ ...c, renglones: c.renglones.map((r) => (r.orden === orden ? f(r) : r)) }));
 
@@ -825,10 +838,22 @@ function TablaRenglones({
           <select value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)} className={`${CLASE_CAMPO} w-auto`} aria-label="Filtrar renglones">
             <option value="todos">Todos los renglones</option>
             <option value="con_valor">Solo con valor</option>
+            <option value="con_campo">Solo los que van a un campo ({totalConCampo})</option>
             <option value="sin_clasificar">Con valor y sin campo</option>
           </select>
         }
       />
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ink-100 px-4 py-1.5 text-[11.5px] text-ink-500">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="inline-block h-3.5 w-[3px] rounded-sm bg-navy-700" />
+          Va a un campo
+        </span>
+        <span className="text-ink-400">En gris: «No se usa»</span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="inline-block h-3 w-3 rounded-sm bg-warn-100" />
+          Con valor y sin campo
+        </span>
+      </p>
       {/* Anchos fijos: el valor es lo que más se revisa y no debe quedar aplastado; el rótulo toma
           lo que sobra y parte su texto en varias líneas. */}
       <table className="w-full min-w-[1380px] table-fixed text-[12.5px]">
@@ -863,14 +888,16 @@ function TablaRenglones({
             const aMano = r.origenCampo === "usuario";
             const puedeVolver = aMano && propuesto != null && propuesto.origenCampo !== "usuario";
             const sinCampoConValor = r.campo == null && r.valor != null && r.valor !== 0;
+            const conCampo = vaACampo(r.campo);
+            const noSeUsa = r.campo === "no_se_usa";
             // Como el control «valor_ilegible»: «No se usa» puede llevar texto (razón social, ciudad).
             const ilegible = r.campo != null && r.campo !== "no_se_usa" && definicionCampoIca(r.campo).tipo === "dinero" && r.valor == null && r.valorTexto.trim() !== "";
             return (
               <tr key={r.orden} className={`border-b border-ink-100 align-top last:border-0 ${sinCampoConValor ? "bg-warn-100" : ""}`}>
-                <td className="break-words px-3 py-2 tabular-nums text-ink-600">{r.renglon ?? "—"}</td>
-                <td className="break-words px-3 py-2 text-ink-800">{r.rotulo}</td>
-                <td className="break-words px-3 py-2 text-ink-600">{r.columna ?? ""}</td>
-                <td className="break-words px-3 py-2 text-[11.5px] text-ink-500">{r.seccion ?? ""}</td>
+                <td className={`break-words px-3 py-2 tabular-nums ${noSeUsa ? "text-ink-400" : "text-ink-600"} ${conCampo ? BARRA_CAMPO : ""}`}>{r.renglon ?? "—"}</td>
+                <td className={`break-words px-3 py-2 ${noSeUsa ? "text-ink-400" : conCampo ? "font-semibold text-ink-900" : "text-ink-800"}`}>{r.rotulo}</td>
+                <td className={`break-words px-3 py-2 ${noSeUsa ? "text-ink-400" : "text-ink-600"}`}>{r.columna ?? ""}</td>
+                <td className={`break-words px-3 py-2 text-[11.5px] ${noSeUsa ? "text-ink-400" : "text-ink-500"}`}>{r.seccion ?? ""}</td>
                 <td className="px-3 py-2 text-right">
                   {editable && puedeEditar ? (
                     <input
@@ -878,11 +905,11 @@ function TablaRenglones({
                       onChange={(e) => setRenglon(r.orden, (x) => ({ ...x, valorTexto: e.target.value }))}
                       maxLength={60}
                       title={textoDe.get(r.orden) ?? r.valorTexto}
-                      className={`${CLASE_CAMPO} text-right tabular-nums ${ilegible ? "border-err-700" : ""}`}
+                      className={`${conCampo ? CLASE_VALOR_CON_CAMPO : noSeUsa ? CLASE_NO_SE_USA : CLASE_CAMPO} text-right tabular-nums ${ilegible ? "border-err-700" : ""}`}
                       aria-label={`Valor del renglón ${r.renglon ?? r.rotulo}`}
                     />
                   ) : (
-                    <span className="break-words tabular-nums text-ink-800">{r.valorTexto || "—"}</span>
+                    <span className={`break-words tabular-nums ${conCampo ? "font-semibold text-ink-900" : noSeUsa ? "text-ink-400" : "text-ink-800"}`}>{r.valorTexto || "—"}</span>
                   )}
                   {r.corregido && <div className="mt-0.5 text-[11px] text-ink-500">Leído: {r.valorLeido ?? "—"}</div>}
                   {ilegible && <div className="mt-0.5 text-[11px] text-err-700">No es un importe</div>}
@@ -895,7 +922,7 @@ function TablaRenglones({
                       setRenglon(r.orden, (x) => ({ ...x, campo: esClasificacionIca(v) ? v : null, aMano: true }));
                     }}
                     disabled={!editable}
-                    className={CLASE_CAMPO}
+                    className={conCampo ? CLASE_SELECT_CON_CAMPO : noSeUsa ? CLASE_NO_SE_USA : CLASE_CAMPO}
                     aria-label={`Campo del renglón ${r.renglon ?? r.rotulo}`}
                   >
                     <option value="">Sin clasificar</option>
