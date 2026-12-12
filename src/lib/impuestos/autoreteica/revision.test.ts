@@ -126,7 +126,7 @@ describe("Neiva: el campo 8 pasa al 19 y el mes siguiente llega homologado (§8)
     expect(impidenConfirmarIca(despues.controles).map((k) => k.clave)).toEqual(["campos_faltantes"]);
 
     const lista = marcarFaltantesComoAusentesIca(clasificada);
-    expect(lista.ausentes).toEqual(["sancion_correccion", "bomberil", "avisos_tableros", "seguridad", "retenciones_a_favor"]);
+    expect(lista.ausentes).toEqual(["avisos_tableros", "bomberil", "seguridad", "retenciones_a_favor", "sancion_correccion"]);
     expect(bloqueos(lista, CTX_NEIVA)).toEqual([]);
   });
 
@@ -310,9 +310,9 @@ describe("materializar los 14 campos (D7)", () => {
     expect(materializarCamposIca(e)).toMatchObject({ autorretencionIca: "337000.00", reteicaTerceros: "61000.00", totalAPagar: "398000.00", base: null });
   });
 
-  it("Bucaramanga: una fila de la matriz alimenta los campos 2, 6.1 y 6.2; lo que no viene queda en null", () => {
+  it("Bucaramanga: una fila de la matriz alimenta los campos 2, 3.1 y 3.2; lo que no viene queda en null", () => {
     const e = marcarFaltantesComoAusentesIca(estadoDe(BUCARAMANGA_JULIO, "Mensual"));
-    expect(e.ausentes).toEqual(["base", "intereses", "seguridad"]);
+    expect(e.ausentes).toEqual(["base", "seguridad", "intereses"]);
     expect(bloqueos(e, ctx("Bucaramanga", "Santander", "Mensual"))).toEqual([]);
     expect(controlesRevisionIca(e, ctx("Bucaramanga", "Santander", "Mensual")).suma).toMatchObject({ esperado: 1577239, total: 1577000, cuadra: true });
     expect(materializarCamposIca(e)).toEqual({
@@ -356,9 +356,10 @@ describe("materializar los 14 campos (D7)", () => {
     expect(de("avisos_tableros").estado).toBe("falta");
     expect(de("fecha_vencimiento")).toMatchObject({ estado: "informativo", valor: "2026-02-20" });
     expect(de("radicado")).toMatchObject({ estado: "encontrado", valor: "260100012345" });
-    // Neiva es de retención y autorretención: la ReteICA a terceros se muestra antes del 8.
+    // Neiva es de retención y autorretención: la ReteICA a terceros se muestra después del 3.3, como en
+    // los formularios; el orden es el de la mayoría de ellos.
     expect(de("reteica_terceros").estado).toBe("encontrado");
-    expect(resumen.map((c) => c.clave).slice(8, 11)).toEqual(["retenciones_a_favor", "reteica_terceros", "total_a_pagar"]);
+    expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3.1", "3.2", "3.3", "reteica_terceros", "4", "5", "6", "7", "8", "9", "10", "11", "12"]);
     expect(resumen).toHaveLength(15);
   });
 });
@@ -420,7 +421,7 @@ describe("la ReteICA a terceros con los 14 campos (retención y autorretención)
 describe("los otros que suman o restan en la tabla de campos", () => {
   const CTX_APARTADO = ctx("Apartadó", "Antioquia", "Bimestral");
 
-  it("solo se muestran si algún renglón los alimenta, después de la ReteICA y antes del 8", () => {
+  it("solo se muestran si algún renglón los alimenta, después del 7 y antes del 8", () => {
     const sinOtros = resumenCamposIca(estadoDe(APARTADO_B4, "Bimestral"), null).map((c) => c.clave);
     expect(sinOtros).not.toContain("otro_suma");
     expect(sinOtros).not.toContain("otro_resta");
@@ -433,7 +434,7 @@ describe("los otros que suman o restan en la tabla de campos", () => {
     const e = estadoDe({ ...APARTADO_B4, campos }, "Bimestral");
     const resumen = resumenCamposIca(e, null);
     const claves = resumen.map((c) => c.clave);
-    expect(claves.slice(claves.indexOf("reteica_terceros"), claves.indexOf("total_a_pagar") + 1)).toEqual(["reteica_terceros", "otro_resta", "total_a_pagar"]);
+    expect(claves.slice(claves.indexOf("intereses"), claves.indexOf("total_a_pagar") + 1)).toEqual(["intereses", "otro_resta", "total_a_pagar"]);
     expect(resumen.find((c) => c.clave === "otro_resta")).toMatchObject({ estado: "encontrado", valor: "100000.00", renglones: ["27"], numero: "" });
     expect(controlesRevisionIca(e, CTX_APARTADO).suma).toMatchObject({ esperado: 3814000, total: 3814000, cuadra: true });
     // No es de los 14: no se pide ni se cuenta como faltante.
@@ -484,7 +485,7 @@ describe("lo corregido a mano", () => {
       c.digitados = [{ campo: "bomberil", valorTexto: "1.000" }];
       c.cabecera.mesFinal = 2;
     });
-    expect(cambiosQueExigenEditarIca(e, corregido)).toEqual(["el valor del renglón 17", "el valor escrito del campo 6.1", "el período"]);
+    expect(cambiosQueExigenEditarIca(e, corregido)).toEqual(["el valor del renglón 17", "el valor escrito del campo 3.2", "el período"]);
     // Volver a guardar lo mismo no exige nada.
     expect(cambiosQueExigenEditarIca(corregido, corregido)).toEqual([]);
   });

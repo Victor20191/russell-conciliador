@@ -88,12 +88,15 @@ describe("Excel de un cargue de AutoReteICA", () => {
     const enero = cuerpo.find((f) => f.getCell(1).value === "Neiva" && f.getCell(3).value === "Enero")!;
     expect(enero.getCell(columna("1 Base")).value).toBe(208_179_000);
     expect(enero.getCell(columna("8 Total a pagar")).value).toBe(848_000);
-    expect(enero.getCell(columna("3 Sanción extemporaneidad")).value).toBeNull(); // «No viene» queda vacío
+    expect(enero.getCell(columna("5 Sanción extemporaneidad")).value).toBeNull(); // «No viene» queda vacío
     expect(enero.getCell(columna("ReteICA a terceros")).value).toBe(15_000);
-    // Los otros que suman o restan van después de la ReteICA, antes de la fecha límite del formulario.
-    expect(columna("Otros que suman")).toBe(columna("ReteICA a terceros") + 1);
-    expect(columna("Otros que restan")).toBe(columna("ReteICA a terceros") + 2);
-    expect(columna("Fecha límite del formulario")).toBe(columna("ReteICA a terceros") + 3);
+    // El orden de «Revisar»: la ReteICA después del 3.3 y los otros que suman o restan entre el 7 y el 8.
+    expect(columna("ReteICA a terceros")).toBe(columna("3.3 Seguridad") + 1);
+    expect(columna("4 Retenciones a favor")).toBe(columna("ReteICA a terceros") + 1);
+    expect(columna("Otros que suman")).toBe(columna("7 Intereses") + 1);
+    expect(columna("Otros que restan")).toBe(columna("7 Intereses") + 2);
+    expect(columna("8 Total a pagar")).toBe(columna("7 Intereses") + 3);
+    expect(columna("9 Fecha de vencimiento (Excel)")).toBe(columna("8 Total a pagar") + 1);
     expect(enero.getCell(columna("Otros que suman")).value).toBeNull();
     expect(enero.getCell(columna("Otros que restan")).value).toBe(5_000);
     expect(enero.getCell(columna("9 Fecha de vencimiento (Excel)")).value).toEqual(new Date(Date.UTC(2026, 1, 18)));

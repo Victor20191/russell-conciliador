@@ -456,8 +456,8 @@ Neiva · Agosto de 2026 · Retención y autorretención · Inicial · N.º 26020
 │                          │ ├──────────────── Los 14 campos ───────────────────────────┤
 │                          │ │ 1  Base ................ 100.000.000  ← 15 (Base)        │
 │                          │ │ 2  Autorretención ICA ...... 400.000  ← 17               │
-│                          │ │ 3/4 Sanción ................ 100.000  ⚠ elige el tipo    │
-│                          │ │ 6.1 Bomberil .......... No viene en el formulario         │
+│                          │ │ 3.2 Bomberil .......... No viene en el formulario         │
+│                          │ │ 5/6 Sanción ................ 100.000  ⚠ elige el tipo    │
 │                          │ │ 8  Total a pagar ........... 500.000  ← 19 (Homologado)  │
 │                          │ │ 9  Vencimiento 30/09/2026 (Excel) · formulario 30/09     │
 │                          │ │ ✓ La suma cuadra: 400.000 + 100.000 = 500.000             │

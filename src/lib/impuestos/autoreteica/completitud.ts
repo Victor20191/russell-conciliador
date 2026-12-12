@@ -515,24 +515,24 @@ export function sumarValoresIca(valores: readonly (string | null | undefined)[])
 }
 
 /**
- * Las columnas de la vista de valores: los campos de dinero 1 a 8, la ReteICA a terceros y los otros
- * valores que suman o restan para llegar al total (saldo a favor anterior, valor pagado en la que se
- * corrige, otras sanciones…), que explican un total distinto de la suma de los campos.
+ * Las columnas de la vista de valores y del Excel, en el orden de «Revisar»: los campos de dinero 1 a
+ * 8, la ReteICA a terceros (después del 3.3) y los otros valores que suman o restan para llegar al
+ * total (saldo a favor anterior, valor pagado en la que se corrige, otras sanciones…), antes del 8.
  */
 export const COLUMNAS_VALORES_ICA = [
   { columna: "base", numero: "1", nombre: "Base" },
   { columna: "autorretencionIca", numero: "2", nombre: "Autorretención" },
-  { columna: "sancionExtemporaneidad", numero: "3", nombre: "Sanción extemporaneidad" },
-  { columna: "sancionCorreccion", numero: "4", nombre: "Sanción corrección" },
-  { columna: "intereses", numero: "5", nombre: "Intereses" },
-  { columna: "bomberil", numero: "6.1", nombre: "Bomberil" },
-  { columna: "avisosTableros", numero: "6.2", nombre: "Avisos y tableros" },
-  { columna: "seguridad", numero: "6.3", nombre: "Seguridad" },
-  { columna: "retencionesAFavor", numero: "7", nombre: "Retenciones a favor" },
-  { columna: "totalAPagar", numero: "8", nombre: "Total a pagar" },
+  { columna: "avisosTableros", numero: "3.1", nombre: "Avisos y tableros" },
+  { columna: "bomberil", numero: "3.2", nombre: "Bomberil" },
+  { columna: "seguridad", numero: "3.3", nombre: "Seguridad" },
   { columna: "reteicaTerceros", numero: "", nombre: "ReteICA a terceros" },
+  { columna: "retencionesAFavor", numero: "4", nombre: "Retenciones a favor" },
+  { columna: "sancionExtemporaneidad", numero: "5", nombre: "Sanción extemporaneidad" },
+  { columna: "sancionCorreccion", numero: "6", nombre: "Sanción corrección" },
+  { columna: "intereses", numero: "7", nombre: "Intereses" },
   { columna: "otroSuma", numero: "", nombre: "Otros que suman" },
   { columna: "otroResta", numero: "", nombre: "Otros que restan" },
+  { columna: "totalAPagar", numero: "8", nombre: "Total a pagar" },
 ] as const satisfies readonly { columna: ColumnaValorIca; numero: string; nombre: string }[];
 
 export type ColumnaVistaValoresIca = (typeof COLUMNAS_VALORES_ICA)[number]["columna"];

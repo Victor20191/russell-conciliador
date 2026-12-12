@@ -1,30 +1,32 @@
 // Los 14 campos de AutoReteICA y las 4 clasificaciones auxiliares (PROMPT §3) — puro, sin BD.
 //
-// La lista desplegable de cada renglón leído los muestra en este orden y con su número. Un campo
-// puede alimentarse de varios renglones (se suman); un renglón va a un solo campo.
+// La lista desplegable de cada renglón leído los muestra en este orden y con su número. El orden es
+// el de la mayoría de los formularios: la autorretención con sus complementarios (avisos, bomberil,
+// seguridad), lo que resta, las sanciones, los intereses y el total. Un campo puede alimentarse de
+// varios renglones (se suman); un renglón va a un solo campo. Lo guardado usa la clave, no el número.
 
 export type TipoCampoIca = "dinero" | "fecha" | "texto";
 
 export type DefinicionCampoIca = {
   clave: string;
-  /** Número visible: «1», «6.1», «12». Vacío en las auxiliares. */
+  /** Número visible: «1», «3.1», «12». Vacío en las auxiliares. */
   numero: string;
   nombre: string;
   tipo: TipoCampoIca;
-  /** Resta para llegar al total (campo 7 y «Otro valor que resta»). */
+  /** Resta para llegar al total (campo 4 y «Otro valor que resta»). */
   resta?: boolean;
 };
 
 export const CAMPOS_ICA = [
   { clave: "base", numero: "1", nombre: "Total base de las autorretenciones / Total ingresos netos gravables del período", tipo: "dinero" },
   { clave: "autorretencion_ica", numero: "2", nombre: "Valor de autorretención de industria y comercio", tipo: "dinero" },
-  { clave: "sancion_extemporaneidad", numero: "3", nombre: "Sanciones extemporaneidad", tipo: "dinero" },
-  { clave: "sancion_correccion", numero: "4", nombre: "Sanciones por corrección", tipo: "dinero" },
-  { clave: "intereses", numero: "5", nombre: "Intereses", tipo: "dinero" },
-  { clave: "bomberil", numero: "6.1", nombre: "Autorretención sobretasa bomberil", tipo: "dinero" },
-  { clave: "avisos_tableros", numero: "6.2", nombre: "Impuesto de avisos y tableros", tipo: "dinero" },
-  { clave: "seguridad", numero: "6.3", nombre: "Autorretención sobretasa de seguridad", tipo: "dinero" },
-  { clave: "retenciones_a_favor", numero: "7", nombre: "Menos retenciones que le practicaron a favor", tipo: "dinero", resta: true },
+  { clave: "avisos_tableros", numero: "3.1", nombre: "Impuesto de avisos y tableros", tipo: "dinero" },
+  { clave: "bomberil", numero: "3.2", nombre: "Autorretención sobretasa bomberil", tipo: "dinero" },
+  { clave: "seguridad", numero: "3.3", nombre: "Autorretención sobretasa de seguridad", tipo: "dinero" },
+  { clave: "retenciones_a_favor", numero: "4", nombre: "Menos retenciones que le practicaron a favor", tipo: "dinero", resta: true },
+  { clave: "sancion_extemporaneidad", numero: "5", nombre: "Sanciones extemporaneidad", tipo: "dinero" },
+  { clave: "sancion_correccion", numero: "6", nombre: "Sanciones por corrección", tipo: "dinero" },
+  { clave: "intereses", numero: "7", nombre: "Intereses", tipo: "dinero" },
   { clave: "total_a_pagar", numero: "8", nombre: "Saldo a pagar. Total a pagar", tipo: "dinero" },
   { clave: "fecha_vencimiento", numero: "9", nombre: "Fecha de vencimiento", tipo: "fecha" },
   { clave: "fecha_presentacion", numero: "10", nombre: "Fecha de presentación", tipo: "fecha" },
@@ -73,18 +75,19 @@ export const CAMPOS_DINERO_ICA: readonly ClaveCampoIca[] = CAMPOS_ICA.filter((c)
 
 /**
  * La ReteICA a terceros: en un formulario de retención y autorretención el total a pagar la incluye,
- * así que en «Revisar» se muestra y se pide con los 14 campos (entre el 7 y el 8).
+ * así que en «Revisar» se muestra y se pide con los 14 campos, con los complementarios (después del 3.3,
+ * antes del 4), como la trae la mayoría de los formularios.
  */
 export const CAMPO_RETEICA_ICA = "reteica_terceros" as const;
 
 /** Lo que se muestra en la tabla de campos de «Revisar»: los 14 y la ReteICA a terceros. */
 export type ClaveCampoRevisionIca = ClaveCampoIca | typeof CAMPO_RETEICA_ICA;
 
-/** Los campos de la tabla de «Revisar», en su orden: la ReteICA va antes del total a pagar. */
+/** Los campos de la tabla de «Revisar», en su orden: la ReteICA va después del 3.3 (seguridad). */
 export const CLAVES_CAMPOS_REVISION_ICA = [
-  ...CLAVES_CAMPOS_ICA.slice(0, CLAVES_CAMPOS_ICA.indexOf("total_a_pagar")),
+  ...CLAVES_CAMPOS_ICA.slice(0, CLAVES_CAMPOS_ICA.indexOf("seguridad") + 1),
   CAMPO_RETEICA_ICA,
-  ...CLAVES_CAMPOS_ICA.slice(CLAVES_CAMPOS_ICA.indexOf("total_a_pagar")),
+  ...CLAVES_CAMPOS_ICA.slice(CLAVES_CAMPOS_ICA.indexOf("seguridad") + 1),
 ] as [ClaveCampoRevisionIca, ...ClaveCampoRevisionIca[]];
 
 export const esCampoRevisionIca = (k: string): k is ClaveCampoRevisionIca => (CLAVES_CAMPOS_REVISION_ICA as readonly string[]).includes(k);
@@ -109,14 +112,14 @@ export const CLAVES_RESUMEN_ICA: readonly ClaveResumenIca[] = [
 /** ¿La clase del formulario pide la ReteICA a terceros? Solo la de retención y autorretención. */
 export const pideReteicaIca = (clase: string | null | undefined) => clase === "rete_auto";
 
-/** Cómo se nombra un campo en una lista corta: su número («6.1») o «ReteICA» para la de terceros. */
+/** Cómo se nombra un campo en una lista corta: su número («3.1») o «ReteICA» para la de terceros. */
 export function etiquetaCortaCampoIca(clave: ClasificacionIca): string {
   return clave === CAMPO_RETEICA_ICA ? "ReteICA" : definicionCampoIca(clave).numero || definicionCampoIca(clave).nombre;
 }
 
 /**
- * Lo que suma para llegar al total a pagar (PROMPT §6.4): 2 + 6.1 + 6.2 + 6.3 + 3 + 4 + 5 + ReteICA a
- * terceros + otros que suman. Los que restan van en `CAMPOS_QUE_RESTAN_ICA`.
+ * Lo que suma para llegar al total a pagar (PROMPT §6.4): 2 + 3.1 + 3.2 + 3.3 + ReteICA a terceros +
+ * 5 + 6 + 7 + otros que suman. Los que restan van en `CAMPOS_QUE_RESTAN_ICA`.
  */
 export const CAMPOS_QUE_SUMAN_ICA: readonly ClasificacionIca[] = [
   "autorretencion_ica",

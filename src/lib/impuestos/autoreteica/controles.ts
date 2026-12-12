@@ -15,6 +15,7 @@ import {
   CAMPOS_DINERO_ICA,
   CAMPOS_QUE_RESTAN_ICA,
   CAMPOS_QUE_SUMAN_ICA,
+  CLAVES_CAMPOS_REVISION_ICA,
   definicionCampoIca,
   etiquetaCortaCampoIca,
   pideReteicaIca,
@@ -167,7 +168,7 @@ const sumaFilas = (filas: readonly CampoLeidoIca[]) => filas.reduce((s, c) => s 
 const red = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Total esperado = 2 + 6.1 + 6.2 + 6.3 + 3 + 4 + 5 − 7 + ReteICA a terceros + otros que suman − otros
+ * Total esperado = 2 + 3.1 + 3.2 + 3.3 + ReteICA a terceros − 4 + 5 + 6 + 7 + otros que suman − otros
  * que restan. Lo que resta se toma en valor absoluto (algunos formularios lo imprimen negativo). Si
  * el esperado es negativo, el total correcto es 0. null si el campo 8 no tiene exactamente un renglón.
  */
@@ -331,7 +332,7 @@ const CAMPOS_CON_IMPORTE: ReadonlySet<string> = new Set<string>([...CAMPOS_DINER
 
 /**
  * El único renglón de sanciones con valor mayor que 0, si lo hay: el usuario elige si es de
- * extemporaneidad (3) o por corrección (4). Con dos o más renglones de sanción no se pregunta.
+ * extemporaneidad (5) o por corrección (6). Con dos o más renglones de sanción no se pregunta.
  */
 export function sancionUnicaIca(campos: readonly CampoLeidoIca[]): CampoLeidoIca | null {
   const sanciones = campos.filter((c) => esRotuloSancion(c.rotulo) && (c.campo == null || definicionCampoIca(c.campo).tipo === "dinero"));
@@ -420,7 +421,8 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
 
   // Los demás campos de dinero (y, en retención y autorretención, la ReteICA a terceros): con valor o
   // declarados «No viene en el formulario».
-  const pedidos: ClaveCampoRevisionIca[] = pideReteicaIca(d.clase) ? [...CAMPOS_DINERO_ICA.slice(0, -1), CAMPO_RETEICA_ICA, ...CAMPOS_DINERO_ICA.slice(-1)] : [...CAMPOS_DINERO_ICA];
+  // En el orden de «Revisar»: la ReteICA va después del 3.3, solo si la clase la pide.
+  const pedidos = CLAVES_CAMPOS_REVISION_ICA.filter((k) => (k === CAMPO_RETEICA_ICA ? pideReteicaIca(d.clase) : (CAMPOS_DINERO_ICA as readonly string[]).includes(k)));
   const faltan = pedidos.filter(
     (k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && !ausentes.has(k) && filasDe(d.campos, k).length === 0,
   );
@@ -459,7 +461,7 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
   // Una sola sanción con valor: el usuario elige 3 o 4, salvo que el formulario traiga el tipo marcado.
   const sancion = sancionUnicaIca(d.campos);
   if (sancion && !sancionUnicaResuelta(sancion, d.tipoSancionMarcado)) {
-    bloquea("sancion_tipo", `Hay una sola sanción (${formatoPesosIca(valorDe(sancion))}): elige si es de extemporaneidad (3) o por corrección (4).`);
+    bloquea("sancion_tipo", `Hay una sola sanción (${formatoPesosIca(valorDe(sancion))}): elige si es de extemporaneidad (5) o por corrección (6).`);
   }
 
   // Suma, total en 0 y doble conteo.

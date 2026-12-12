@@ -368,7 +368,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los 14 campos, la ReteICA a terceros, los otros valores que suman o restan, el vencimiento, los días frente a él y si cuenta en la completitud).",
+            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los 14 campos, la ReteICA a terceros y los otros valores que suman o restan en el orden de «Revisar», el vencimiento, los días frente a él y si cuenta en la completitud).",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -621,7 +621,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Valores por período",
               queHace:
-                "Los campos de dinero 1 a 8, la ReteICA a terceros y los otros valores que suman o restan para llegar al total, como se guardaron al confirmar; el vencimiento (9, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
+                "Los campos de dinero 1 a 8, la ReteICA a terceros y los otros valores que suman o restan para llegar al total, como se guardaron al confirmar y en el orden de «Revisar»; el vencimiento (9, del calendario del municipio, con la fecha límite del formulario debajo si es otra), la presentación (10), el pago (11) y el radicado (12). Con varios establecimientos, la suma; con correcciones, la última.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
@@ -763,7 +763,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Los 14 campos",
           queHace:
-            "Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. Si la clase es «Retención y autorretención», antes del 8 aparece también la ReteICA a terceros, porque el total a pagar la incluye: se pide como los campos de dinero. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, un saldo a favor del período anterior, lo pagado en la declaración que se corrige…), también aparece antes del 8, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
+            "Los campos van en el orden de la mayoría de los formularios: la base, la autorretención con sus complementarios (3.1 avisos y tableros, 3.2 bomberil, 3.3 seguridad), lo que resta (4), las sanciones (5 y 6), los intereses (7) y el total a pagar (8); después, las fechas y el radicado (9 a 12). Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta o «No viene en el formulario») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. Si la clase es «Retención y autorretención», después del 3.3 aparece también la ReteICA a terceros, porque el total a pagar la incluye: se pide como los campos de dinero. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, un saldo a favor del período anterior, lo pagado en la declaración que se corrige…), también aparece, entre el 7 y el 8, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Escribir un valor que no se leyó pide además el permiso para corregir impuestos.",
@@ -783,7 +783,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Una sola sanción",
           queHace:
-            "Si la declaración trae un solo renglón de sanción con valor, se elige si es de extemporaneidad (3) o por corrección (4). Si el formulario trae marcado el tipo, llega elegido.",
+            "Si la declaración trae un solo renglón de sanción con valor, se elige si es de extemporaneidad (5) o por corrección (6). Si el formulario trae marcado el tipo, llega elegido.",
           regla: REGLAS.cargarImpuestos,
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
