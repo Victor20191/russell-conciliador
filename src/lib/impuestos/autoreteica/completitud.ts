@@ -517,24 +517,26 @@ export function sumarValoresIca(valores: readonly (string | null | undefined)[])
 
 /**
  * Las columnas de la vista de valores y del Excel, en el orden de «Revisar»: los campos de dinero 4 a
- * 11, la ReteICA a terceros (después del 6.3) y los otros valores que suman o restan para llegar al
- * total (saldo a favor anterior, valor pagado en la que se corrige, otras sanciones…), antes del 11.
- * El número sale de la definición del campo.
+ * 12, los otros valores que suman o restan para llegar al total (lo pagado en la declaración que se
+ * corrige, otras sanciones, exenciones…), el total a pagar (13) y el saldo a favor (14). El número sale
+ * de la definición del campo.
  */
 export const COLUMNAS_VALORES_ICA = [
-  { columna: "base", numero: numeroCampoIca("base"), nombre: "Base" },
+  { columna: "base", numero: numeroCampoIca("base"), nombre: "Base gravable" },
   { columna: "autorretencionIca", numero: numeroCampoIca("autorretencion_ica"), nombre: "Autorretención" },
   { columna: "avisosTableros", numero: numeroCampoIca("avisos_tableros"), nombre: "Avisos y tableros" },
   { columna: "bomberil", numero: numeroCampoIca("bomberil"), nombre: "Bomberil" },
   { columna: "seguridad", numero: numeroCampoIca("seguridad"), nombre: "Seguridad" },
-  { columna: "reteicaTerceros", numero: "", nombre: "ReteICA a terceros" },
-  { columna: "retencionesAFavor", numero: numeroCampoIca("retenciones_a_favor"), nombre: "Retenciones a favor" },
-  { columna: "sancionExtemporaneidad", numero: numeroCampoIca("sancion_extemporaneidad"), nombre: "Sanción extemporaneidad" },
-  { columna: "sancionCorreccion", numero: numeroCampoIca("sancion_correccion"), nombre: "Sanción corrección" },
-  { columna: "intereses", numero: numeroCampoIca("intereses"), nombre: "Intereses" },
+  { columna: "reteicaTerceros", numero: numeroCampoIca("reteica_terceros"), nombre: "ReteICA a terceros" },
+  { columna: "retencionesAFavor", numero: numeroCampoIca("retenciones_a_favor"), nombre: "Retenciones que le practicaron" },
+  { columna: "saldoFavorAnterior", numero: numeroCampoIca("saldo_favor_anterior"), nombre: "Saldo a favor anterior" },
+  { columna: "sancionExtemporaneidad", numero: numeroCampoIca("sancion_extemporaneidad"), nombre: "Sanción por extemporaneidad" },
+  { columna: "sancionCorreccion", numero: numeroCampoIca("sancion_correccion"), nombre: "Sanción por corrección" },
+  { columna: "intereses", numero: numeroCampoIca("intereses"), nombre: "Intereses de mora" },
   { columna: "otroSuma", numero: "", nombre: "Otros que suman" },
   { columna: "otroResta", numero: "", nombre: "Otros que restan" },
   { columna: "totalAPagar", numero: numeroCampoIca("total_a_pagar"), nombre: "Total a pagar" },
+  { columna: "saldoAFavor", numero: numeroCampoIca("saldo_a_favor"), nombre: "Saldo a favor" },
 ] as const satisfies readonly { columna: ColumnaValorIca; numero: string; nombre: string }[];
 
 export type ColumnaVistaValoresIca = (typeof COLUMNAS_VALORES_ICA)[number]["columna"];

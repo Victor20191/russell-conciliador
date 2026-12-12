@@ -10,6 +10,7 @@
 import {
   CAMPO_RETEICA_ICA,
   CAMPOS_DINERO_ICA,
+  CAMPOS_DINERO_PEDIDOS_ICA,
   CLAVES_CAMPOS_REVISION_ICA,
   CLAVES_RESUMEN_ICA,
   CAMPOS_QUE_RESTAN_ICA,
@@ -17,6 +18,7 @@ import {
   esClasificacionIca,
   etiquetaCortaCampoIca,
   numeroCampoIca,
+  campoOpcionalIca,
   pideReteicaIca,
   type ClasificacionIca,
   type ClaveCampoRevisionIca,
@@ -84,7 +86,7 @@ export type CabeceraRevisionIca = {
   fechaPresentacion: FechaLeidaIca | null;
   /** Referencia del campo 1 (manda el calendario de vencimientos del municipio). */
   fechaLimite: FechaLeidaIca | null;
-  /** Campo 11: lo escribe el usuario (AAAA-MM-DD). */
+  /** La fecha de pago (en pausa): la escribe el usuario (AAAA-MM-DD). */
   fechaPago: string | null;
 };
 
@@ -97,11 +99,14 @@ export type EstadoRevisionIca = {
   ausentesPropuestos: ClaveCampoRevisionIca[];
 };
 
-/** Los campos que se pueden declarar «No viene en el formulario»: los de dinero, la ReteICA a terceros, la presentación (2) y el radicado (3). */
-export const CAMPOS_AUSENTABLES_ICA: readonly ClaveCampoRevisionIca[] = [...CAMPOS_DINERO_ICA, CAMPO_RETEICA_ICA, "fecha_presentacion", "radicado"];
+/**
+ * Los campos que se pueden declarar «No viene en el formulario»: los de dinero que se piden, la ReteICA
+ * a terceros (7), la presentación (2) y el radicado (3). Los saldos a favor (9 y 14) no se piden.
+ */
+export const CAMPOS_AUSENTABLES_ICA: readonly ClaveCampoRevisionIca[] = [...CAMPOS_DINERO_PEDIDOS_ICA, CAMPO_RETEICA_ICA, "fecha_presentacion", "radicado"];
 const AUSENTABLES: ReadonlySet<string> = new Set(CAMPOS_AUSENTABLES_ICA);
 
-/** La autorretención (5), el total a pagar (11) y la ReteICA a terceros no se marcan en bloque: se buscan o se marcan uno por uno. */
+/** La autorretención (5), el total a pagar (13) y la ReteICA a terceros (7) no se marcan en bloque: se buscan o se marcan uno por uno. */
 const NO_SE_MARCAN_EN_BLOQUE: ReadonlySet<string> = new Set(["autorretencion_ica", "total_a_pagar", CAMPO_RETEICA_ICA]);
 
 const ordenCampo = (k: string) => (CLAVES_CAMPOS_REVISION_ICA as readonly string[]).indexOf(k);
@@ -273,9 +278,9 @@ function normalizarAusentes(estado: EstadoRevisionIca, ausentes: readonly string
   return ordenarCampos(ausentes.filter((k): k is ClaveCampoRevisionIca => AUSENTABLES.has(k) && !campoPresenteIca(estado, k as ClaveCampoRevisionIca)));
 }
 
-/** Los campos de dinero que se piden: del 4 al 11 y, en retención y autorretención, la ReteICA a terceros. */
+/** Los campos de dinero que se piden: del 4 al 13 sin el 7 ni el 9 y, en retención y autorretención, la ReteICA a terceros (7). */
 export function camposDineroPedidosIca(clase: string | null | undefined): ClaveCampoRevisionIca[] {
-  return pideReteicaIca(clase) ? ordenarCampos([...CAMPOS_DINERO_ICA, CAMPO_RETEICA_ICA]) : [...CAMPOS_DINERO_ICA];
+  return pideReteicaIca(clase) ? ordenarCampos([...CAMPOS_DINERO_PEDIDOS_ICA, CAMPO_RETEICA_ICA]) : [...CAMPOS_DINERO_PEDIDOS_ICA];
 }
 
 /** Los campos de dinero que se piden, sin renglón y sin declarar «No viene en el formulario». */
@@ -286,7 +291,7 @@ export function camposFaltantesIca(estado: EstadoRevisionIca): ClaveCampoRevisio
 
 /**
  * «Marcar los que faltan como No viene»: todos los campos de dinero que faltan, salvo la autorretención
- * (5), el total a pagar (11) y la ReteICA a terceros, que se buscan en la lectura o se marcan uno por uno.
+ * (5), el total a pagar (13) y la ReteICA a terceros (7), que se buscan en la lectura o se marcan uno por uno.
  */
 export function marcarFaltantesComoAusentesIca(estado: EstadoRevisionIca): EstadoRevisionIca {
   const nuevos = camposFaltantesIca(estado).filter((k) => !NO_SE_MARCAN_EN_BLOQUE.has(k));
@@ -533,8 +538,8 @@ export function aplicarCambiosRevisionIca(
   const vistos = new Set<string>();
   let siguiente = Math.max(0, ...estado.renglones.map((r) => r.orden)) + 1;
   for (const d of cambios.digitados) {
-    if (!(CAMPOS_DINERO_ICA as readonly string[]).includes(d.campo) && d.campo !== CAMPO_RETEICA_ICA) {
-      return { ok: false, message: `Solo se escriben a mano los campos de dinero (${numeroCampoIca("base")} a ${numeroCampoIca("total_a_pagar")}) y la ReteICA a terceros.` };
+    if (!(CAMPOS_DINERO_ICA as readonly string[]).includes(d.campo)) {
+      return { ok: false, message: `Solo se escriben a mano los campos de dinero (${numeroCampoIca("base")} a ${numeroCampoIca("saldo_a_favor")}).` };
     }
     if (vistos.has(d.campo)) return { ok: false, message: `El campo ${etiquetaCortaCampoIca(d.campo)} viene dos veces.` };
     vistos.add(d.campo);
@@ -716,6 +721,8 @@ export const COLUMNA_DE_CAMPO_ICA = {
   retenciones_a_favor: "retencionesAFavor",
   total_a_pagar: "totalAPagar",
   reteica_terceros: "reteicaTerceros",
+  saldo_favor_anterior: "saldoFavorAnterior",
+  saldo_a_favor: "saldoAFavor",
   otro_suma: "otroSuma",
   otro_resta: "otroResta",
 } as const satisfies Partial<Record<ClasificacionIca, string>>;
@@ -724,11 +731,13 @@ export type ColumnaValorIca = (typeof COLUMNA_DE_CAMPO_ICA)[keyof typeof COLUMNA
 /** Las sumas de cada campo con dos decimales («337000.00»); null = sin renglones o «No viene». */
 export type ValoresConfirmadosIca = Record<ColumnaValorIca, string | null>;
 
-const RESTAN: ReadonlySet<string> = new Set(CAMPOS_QUE_RESTAN_ICA);
+/** Se guardan en valor absoluto: lo que resta y el saldo a favor (14). */
+const EN_VALOR_ABSOLUTO: ReadonlySet<string> = new Set([...CAMPOS_QUE_RESTAN_ICA, "saldo_a_favor"]);
 
 /**
  * D7: la suma de los renglones de cada campo, en centavos para no arrastrar el error binario. Lo que
- * resta (7 y «Otro valor que resta») se guarda en valor absoluto, como se suma en el control del total.
+ * resta (8, 9 y «Otro valor que resta») y el saldo a favor (14) se guardan en valor absoluto, como se
+ * suman en el control del total.
  */
 export function materializarCamposIca(estado: EstadoRevisionIca): ValoresConfirmadosIca {
   const ausentes = new Set<string>(estado.ausentes);
@@ -739,7 +748,7 @@ export function materializarCamposIca(estado: EstadoRevisionIca): ValoresConfirm
       salida[columna] = null;
       continue;
     }
-    const centavos = filas.reduce((s, r) => s + Math.round((RESTAN.has(campo) ? Math.abs(r.valor ?? 0) : (r.valor ?? 0)) * 100), 0);
+    const centavos = filas.reduce((s, r) => s + Math.round((EN_VALOR_ABSOLUTO.has(campo) ? Math.abs(r.valor ?? 0) : (r.valor ?? 0)) * 100), 0);
     salida[columna] = (centavos / 100).toFixed(2);
   }
   return salida;
@@ -781,10 +790,14 @@ export function aplicarRelacionIca(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Los 14 campos, como se muestran
+// Los campos, como se muestran
 // ---------------------------------------------------------------------------------------------
 
-export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "informativo";
+/**
+ * «no_se_pide»: sin renglón y no hace falta: los saldos a favor (9 y 14) y la ReteICA a terceros (7)
+ * cuando la clase no es de retención y autorretención.
+ */
+export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "no_se_pide" | "informativo";
 
 export type CampoResumenIca = {
   clave: ClaveResumenIca;
@@ -803,11 +816,11 @@ export type CampoResumenIca = {
 export type FuenteCampoIca = { renglon: string | null; rotulo: string; columna: string | null; escrito: boolean };
 
 /**
- * Los 14 campos con su valor y su estado: encontrado, falta o «No viene en el formulario». El
- * vencimiento (1) sale del calendario de vencimientos del municipio: es informativo. La
- * ReteICA a terceros va antes del 7 cuando la clase es de retención y autorretención (o si algún
- * renglón la alimenta o se marcó «No viene»); los otros que suman o restan, después de ella, solo si
- * algún renglón los alimenta (no se piden).
+ * Los campos con su valor y su estado: encontrado, falta, «No viene en el formulario» o no se pide.
+ * El vencimiento (1) sale del calendario de vencimientos del municipio: es informativo. La ReteICA a
+ * terceros (7) se pide solo en retención y autorretención, y los saldos a favor (9 y 14) nunca: sin
+ * renglón, no se piden. Los otros que suman o restan van antes del total, solo si algún renglón los
+ * alimenta.
  */
 export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendario: string | null | undefined): CampoResumenIca[] {
   const ausentes = new Set<string>(estado.ausentes);
@@ -815,10 +828,8 @@ export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendari
   const valores = materializarCamposIca({ ...estado, ausentes: [] });
   const pideReteica = pideReteicaIca(estado.cabecera.clase);
   const alimentado = (k: string) => estado.renglones.some((r) => r.campo === k);
-  const claves = CLAVES_RESUMEN_ICA.filter((k) => {
-    if (k === "otro_suma" || k === "otro_resta") return alimentado(k);
-    return k !== CAMPO_RETEICA_ICA || pideReteica || ausentes.has(k) || alimentado(k);
-  });
+  const claves = CLAVES_RESUMEN_ICA.filter((k) => (k === "otro_suma" || k === "otro_resta" ? alimentado(k) : true));
+  const noSePide = (k: string) => campoOpcionalIca(k) || (k === CAMPO_RETEICA_ICA && !pideReteica);
   return claves.map((clave) => {
     const def = definicionCampoIca(clave);
     const filas = estado.renglones.filter((r) => r.campo === clave);
@@ -840,6 +851,7 @@ export function resumenCamposIca(estado: EstadoRevisionIca, vencimientoCalendari
     const columna = COLUMNA_DE_CAMPO_ICA[clave as keyof typeof COLUMNA_DE_CAMPO_ICA];
     if (filas.length > 0) return { ...comun, estado: "encontrado" as const, valor: columna ? valores[columna] : null };
     if (ausentes.has(clave)) return { ...comun, estado: propuestos.has(clave) ? ("propuesto_no_viene" as const) : ("no_viene" as const), valor: null };
+    if (noSePide(clave)) return { ...comun, estado: "no_se_pide" as const, valor: null };
     return { ...comun, estado: "falta" as const, valor: null };
   });
 }

@@ -67,6 +67,8 @@ const SELECT_DECLARACION_COMPLETITUD = {
   retencionesAFavor: true,
   totalAPagar: true,
   reteicaTerceros: true,
+  saldoFavorAnterior: true,
+  saldoAFavor: true,
   otroSuma: true,
   otroResta: true,
   nombreArchivo: true,

@@ -37,6 +37,7 @@ import { convertirImporte, formatoPesosIca } from "@/lib/impuestos/autoreteica/n
 import { ETIQUETA_CLASE_ICA, type ResultadoConfirmacionIca, type RevisionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
 import {
   aplicarCambiosRevisionIca,
+  CAMPOS_AUSENTABLES_ICA,
   cambiosDeEstadoIca,
   camposFaltantesIca,
   controlesRevisionIca,
@@ -716,7 +717,7 @@ function SancionUnica({ estado, editable, cambiar }: { estado: EstadoRevisionIca
 }
 
 // ---------------------------------------------------------------------------------------------
-// Los campos de la declaración (los 14 sin los que están en pausa)
+// Los campos de la declaración (sin los que están en pausa)
 // ---------------------------------------------------------------------------------------------
 
 /** Cada renglón que alimenta el campo, con su rótulo y su columna como están en el formulario. */
@@ -750,6 +751,8 @@ function EstadoCampo({ c }: { c: CampoResumenIca }) {
       return <Chip label="No viene en el formulario" tone="ink" />;
     case "propuesto_no_viene":
       return <Chip label="No viene (como el último formulario confirmado del municipio)" tone="info" />;
+    case "no_se_pide":
+      return <span className="text-[11.5px] text-ink-500">No se pide</span>;
     default:
       return <Chip label="Informativo" tone="info" />;
   }
@@ -773,8 +776,8 @@ function CamposResumen({
   const [escritos, setEscritos] = useState<Record<string, string>>({});
   const faltantes = camposFaltantesIca(estado);
   const enBloque = faltantes.filter((k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && k !== CAMPO_RETEICA_ICA);
-  const dinero = new Set<string>([...CAMPOS_DINERO_ICA, CAMPO_RETEICA_ICA]);
-  const ausentable = (k: ClaveCampoRevisionIca) => dinero.has(k) || k === "fecha_presentacion" || k === "radicado";
+  const dinero = new Set<string>(CAMPOS_DINERO_ICA);
+  const ausentable = (k: ClaveCampoRevisionIca) => CAMPOS_AUSENTABLES_ICA.includes(k);
 
   const noViene = (k: ClaveCampoRevisionIca, si: boolean) => cambiar((c) => ({ ...c, ausentes: si ? [...c.ausentes.filter((a) => a !== k), k] : c.ausentes.filter((a) => a !== k) }));
   const escribir = (k: ClaveCampoRevisionIca) => {
@@ -810,12 +813,7 @@ function CamposResumen({
       <tr key={c.clave} className={`align-top ${esTotal ? "border-t-2 border-navy-700 bg-ink-50" : "border-b border-ink-100 last:border-0"}`}>
         <td className="px-3 py-2">
           <span className="font-semibold text-navy-800">{c.numero}</span> <span className={esTotal ? "font-bold text-navy-800" : "text-ink-700"}>{c.nombre}</span>
-          {c.clave === CAMPO_RETEICA_ICA && <span className="block text-[11px] text-ink-500">En retención y autorretención, el total a pagar la incluye.</span>}
-          {!pedido && (
-            <span className="block text-[11px] text-ink-500">
-              No es de los 14: {c.clave === "otro_resta" ? "se resta" : "se suma"} para llegar al total a pagar.
-            </span>
-          )}
+          {def.nota && <span className="block text-[11px] text-ink-500">{def.nota}</span>}
         </td>
         <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${esTotal ? "font-bold text-navy-800" : "text-ink-800"}`}>{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
         <td className="px-3 py-2"><EstadoCampo c={c} /></td>
@@ -891,7 +889,7 @@ function CamposResumen({
       </table>
       {editable && (
         <p className="border-t border-ink-100 px-4 py-2 text-[11.5px] text-ink-500">
-          Un campo de dinero que no está en el formulario se marca «No viene» (el {numeroCampoIca("autorretencion_ica")}, el {numeroCampoIca("total_a_pagar")} y la ReteICA, uno por uno); el que sí está se clasifica en la tabla de abajo
+          Un campo de dinero que no está en el formulario se marca «No viene» (el {numeroCampoIca("autorretencion_ica")}, el {numeroCampoIca(CAMPO_RETEICA_ICA)} y el {numeroCampoIca("total_a_pagar")}, uno por uno); el que sí está se clasifica en la tabla de abajo
           {puedeEditar ? " o se escribe aquí" : ""}. Lo marcado «No viene» se propone en la siguiente declaración del municipio.
         </p>
       )}
@@ -906,7 +904,7 @@ function CamposResumen({
 const TONO_ORIGEN: Record<OrigenCampoIca, "ok" | "warn" | "info" | "ai" | "blue"> = { homologado: "ok", parecido: "warn", otro_municipio: "info", ia: "ai", usuario: "blue" };
 type Filtro = "todos" | "con_valor" | "con_campo" | "sin_clasificar";
 
-/** El renglón va a un campo (los de la declaración, la ReteICA o los otros que suman o restan). */
+/** El renglón va a un campo (los de la declaración o los otros que suman o restan). */
 const vaACampo = (campo: string | null) => campo != null && campo !== "no_se_usa";
 /** La barra azul oscuro a la izquierda de los renglones que van a un campo (sin mover el texto). */
 const BARRA_CAMPO = "shadow-[inset_3px_0_0_var(--color-navy-700)]";

@@ -98,15 +98,16 @@ Contexto de ICA ya investigado: [Bitácora ICA](https://claude.ai/artifact/TfhDh
 **No uses `pdftotext` para decidir cómo se lee un formulario.** Sirve para ojear, pero es
 justo la lectura que falla (sección 4). Para ver un PDF de verdad, ábrelo como imagen.
 
-## 3. Los 14 campos
+## 3. Los campos
 
-Nombres visibles tal como los pidió el usuario. La lista desplegable los muestra en este
-orden y con su número. Primero los datos de la presentación (vencimiento, presentación y
-radicado, del 1 al 3), que no entran en el total; después los valores, del 4 al 11, en el orden
-de la mayoría de los formularios de la muestra (42 de retención o autorretención, revisados el
-11/Dic/2026): la autorretención con sus complementarios (avisos antes que bomberil y la
-seguridad al final), lo que resta antes de las sanciones, y las sanciones antes de los
-intereses. Lo guardado usa la clave, no el número.
+Nombres visibles como los imprime la mayoría de los formularios (los de 27 municipios de
+MEDIPIEL y BOSI, revisados el 12/Dic/2026, decisión del usuario). La lista desplegable los
+muestra en este orden y con su número. Primero los datos de la presentación (vencimiento,
+presentación y radicado, del 1 al 3), que no entran en el total; después los valores, del 4 al
+14, en el orden de la mayoría de los formularios: la autorretención con sus complementarios
+(avisos antes que bomberil y la seguridad al final), la ReteICA a terceros, lo que resta antes
+de las sanciones, las sanciones antes de los intereses, el total y el saldo a favor que deja la
+declaración. Lo guardado usa la clave, no el número.
 
 | N.º | Clave | Nombre visible | Tipo |
 |---|---|---|---|
@@ -114,16 +115,19 @@ intereses. Lo guardado usa la clave, no el número.
 | 2 | `fecha_presentacion` | Fecha de presentación | Fecha |
 | — | `fecha_pago` | Fecha de pago (en pausa) | Fecha |
 | 3 | `radicado` | Radicado | Texto |
-| 4 | `base` | Total base de las autorretenciones / Total ingresos netos gravables del período | Dinero |
-| 5 | `autorretencion_ica` | Valor de autorretención de industria y comercio | Dinero |
+| 4 | `base` | Base gravable (en la declaración de ICA, el total de ingresos netos gravables) | Dinero |
+| 5 | `autorretencion_ica` | Autorretención de industria y comercio (en la declaración de ICA, el impuesto) | Dinero |
 | 6.1 | `avisos_tableros` | Autorretención de avisos y tableros | Dinero |
-| 6.2 | `bomberil` | Autorretención sobretasa bomberil | Dinero |
-| 6.3 | `seguridad` | Autorretención sobretasa de seguridad | Dinero |
-| 7 | `retenciones_a_favor` | Menos retenciones que le practicaron a favor | Dinero (resta) |
-| 8 | `sancion_extemporaneidad` | Sanciones extemporaneidad | Dinero |
-| 9 | `sancion_correccion` | Sanciones por corrección | Dinero |
-| 10 | `intereses` | Intereses | Dinero |
-| 11 | `total_a_pagar` | Saldo a pagar. Total a pagar | Dinero |
+| 6.2 | `bomberil` | Autorretención de sobretasa bomberil | Dinero |
+| 6.3 | `seguridad` | Autorretención de sobretasa de seguridad | Dinero |
+| 7 | `reteica_terceros` | Retenciones practicadas a terceros (ReteICA) | Dinero; se pide solo en retención y autorretención |
+| 8 | `retenciones_a_favor` | Menos: retenciones que le practicaron | Dinero (resta) |
+| 9 | `saldo_favor_anterior` | Menos: saldo a favor del período anterior | Dinero (resta); no se pide |
+| 10 | `sancion_extemporaneidad` | Sanción por extemporaneidad | Dinero |
+| 11 | `sancion_correccion` | Sanción por corrección | Dinero |
+| 12 | `intereses` | Intereses de mora | Dinero |
+| 13 | `total_a_pagar` | Total a pagar | Dinero |
+| 14 | `saldo_a_favor` | Saldo a favor de esta declaración | Dinero; no entra en la suma; no se pide |
 
 Reglas de cada uno:
 
@@ -134,18 +138,23 @@ Reglas de cada uno:
   no sale en «Revisar», en la vista de valores ni en el Excel, no se ofrece para clasificar y
   ni la IA ni las homologaciones la proponen. La clave y la columna `fecha_pago` se
   conservan, para que lo ya guardado no falle y retomarla sea solo volver a mostrarla.
-- **11 Radicado**: cada municipio lo llama distinto («Radicado», «Consecutivo No»,
+- **7 ReteICA a terceros**: la parte de ReteICA en formularios mixtos: su total o, si no lo
+  hay, la suma de su detalle (Apartadó 19 a 22, columna del valor). Nunca un total que también
+  suma la autorretención. Se pide solo cuando la clase es de retención y autorretención.
+- **9 y 14, saldos a favor**: no se piden (los trae una parte de los formularios). El 9 resta;
+  el 14 es lo que queda cuando lo que resta supera lo que suma, y entonces el total a pagar
+  es 0. Un 14 que no es eso se avisa.
+- **3 Radicado**: cada municipio lo llama distinto («Radicado», «Consecutivo No»,
   «Formulario N°», «Número de declaración», «Referencia de recaudo»). Algunos no tienen.
 
-Además de los 14, la lista desplegable ofrece cuatro clasificaciones auxiliares. Existen
+Además de los campos, la lista desplegable ofrece tres clasificaciones auxiliares. Existen
 para que **ningún renglón con valor quede sin clasificar a la vista** y para poder
 comprobar el total:
 
 | Clave | Nombre visible | Para qué |
 |---|---|---|
-| `reteica_terceros` | Retenciones practicadas a terceros (ReteICA) | La parte de ReteICA en formularios mixtos: su total o, si no lo hay, la suma de su detalle (Apartadó 19 a 22, columna del valor). Nunca un total que también suma la autorretención. En «Revisar» se muestra y se pide con los 14 campos cuando la clase es de retención y autorretención |
 | `otro_suma` | Otro valor que suma al total | Otras sanciones (inexactitud, no declarar), anticipos |
-| `otro_resta` | Otro valor que resta del total | Saldo a favor del período anterior, valor pagado en la declaración que se corrige, exenciones |
+| `otro_resta` | Otro valor que resta del total | Valor pagado en la declaración que se corrige, exenciones, descuentos o beneficios tributarios, devoluciones de retenciones |
 | `no_se_usa` | No se usa | Subtotales, totales que suman autorretención y retención, detalle por actividad cuyo total ya se clasificó, ingresos brutos, datos informativos |
 
 Un campo puede alimentarse de **varios renglones, y se suman** (Palmira no trae total de
@@ -412,9 +421,13 @@ de IA». No toques `formulario_dian`. Texto de partida:
 >   practicaron al declarante (retenciones_a_favor) ni un total que suma la autorretención con
 >   las retenciones practicadas a terceros (por ejemplo «total de retenciones practicadas a
 >   título de industria y comercio», cuando incluye la autorretención): ese va en no_se_usa.
+> - saldo_favor_anterior: el saldo a favor de la declaración o del período anterior que se
+>   resta en esta.
+> - saldo_a_favor: el saldo a favor que deja ESTA declaración cuando lo que resta supera lo que
+>   suma. No es el del período anterior.
 > - otro_suma, otro_resta: otros valores que suman o restan para llegar al total (otras
->   sanciones, saldo a favor del período anterior, valor pagado en la declaración que se
->   corrige, exenciones).
+>   sanciones, valor pagado en la declaración que se corrige, exenciones, descuentos o
+>   beneficios tributarios, devoluciones de retenciones).
 > - no_se_usa: subtotales, totales que suman la autorretención con la retención, el detalle
 >   por actividad cuyo total ya se clasificó, ingresos brutos y datos informativos.
 >
@@ -466,9 +479,10 @@ Lógica pura en `src/lib/impuestos/autoreteica/`, probada sin IA.
 
 **Avisan**
 
-- **El total no cuadra.** Total esperado = 5 + 6.1 + 6.2 + 6.3 + ReteICA a terceros − 7 + 8 +
-  9 + 10 + otros que suman − otros que restan. Tolerancia de $1.000 (los formularios
-  redondean a miles). Si el esperado es negativo, el total a pagar correcto es 0. Mensaje:
+- **El total no cuadra.** Total esperado = 5 + 6.1 + 6.2 + 6.3 + 7 − 8 − 9 + 10 + 11 + 12 +
+  otros que suman − otros que restan. Tolerancia de $1.000 (los formularios redondean a
+  miles). Si el esperado es negativo, el total a pagar correcto es 0 y la diferencia es el
+  saldo a favor (14); un 14 distinto se avisa. Mensaje:
   «La suma de los campos no da el total a pagar: revisa si falta un renglón de
   autorretención o si el total está en otro renglón».
 - El total a pagar es 0 y la autorretención no (el caso de Neiva y Villavicencio).

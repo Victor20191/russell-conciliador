@@ -8,7 +8,7 @@ import { excelAutoreteica, libroAutoreteica } from "./autoreteica";
 
 const VACIOS: ValoresConfirmadosIca = {
   base: null, autorretencionIca: null, sancionExtemporaneidad: null, sancionCorreccion: null, intereses: null, bomberil: null,
-  avisosTableros: null, seguridad: null, retencionesAFavor: null, totalAPagar: null, reteicaTerceros: null, otroSuma: null, otroResta: null,
+  avisosTableros: null, seguridad: null, retencionesAFavor: null, totalAPagar: null, reteicaTerceros: null, saldoFavorAnterior: null, saldoAFavor: null, otroSuma: null, otroResta: null,
 };
 
 const municipio = (municipioId: number, nombre: string, periodicidad: string, extra: Partial<MunicipioCargueCompletitudIca> = {}): MunicipioCargueCompletitudIca => ({
@@ -86,20 +86,23 @@ describe("Excel de un cargue de AutoReteICA", () => {
     const cuerpo = todas.filter((f) => f.number > encabezado.number);
     expect(cuerpo).toHaveLength(6);
     const enero = cuerpo.find((f) => f.getCell(1).value === "Neiva" && f.getCell(3).value === "Enero")!;
-    expect(enero.getCell(columna("4 Base")).value).toBe(208_179_000);
-    expect(enero.getCell(columna("11 Total a pagar")).value).toBe(848_000);
-    expect(enero.getCell(columna("8 Sanción extemporaneidad")).value).toBeNull(); // «No viene» queda vacío
-    expect(enero.getCell(columna("ReteICA a terceros")).value).toBe(15_000);
-    // El orden de «Revisar»: la ReteICA después del 6.3 y los otros que suman o restan entre el 10 y el 11.
-    expect(columna("ReteICA a terceros")).toBe(columna("6.3 Seguridad") + 1);
-    expect(columna("7 Retenciones a favor")).toBe(columna("ReteICA a terceros") + 1);
-    expect(columna("Otros que suman")).toBe(columna("10 Intereses") + 1);
-    expect(columna("Otros que restan")).toBe(columna("10 Intereses") + 2);
-    expect(columna("11 Total a pagar")).toBe(columna("10 Intereses") + 3);
+    expect(enero.getCell(columna("4 Base gravable")).value).toBe(208_179_000);
+    expect(enero.getCell(columna("13 Total a pagar")).value).toBe(848_000);
+    expect(enero.getCell(columna("10 Sanción por extemporaneidad")).value).toBeNull(); // «No viene» queda vacío
+    expect(enero.getCell(columna("7 ReteICA a terceros")).value).toBe(15_000);
+    // El orden de «Revisar»: la ReteICA (7) después del 6.3, los otros que suman o restan entre el 12 y
+    // el 13, y el saldo a favor (14) al final.
+    expect(columna("7 ReteICA a terceros")).toBe(columna("6.3 Seguridad") + 1);
+    expect(columna("8 Retenciones que le practicaron")).toBe(columna("7 ReteICA a terceros") + 1);
+    expect(columna("9 Saldo a favor anterior")).toBe(columna("8 Retenciones que le practicaron") + 1);
+    expect(columna("Otros que suman")).toBe(columna("12 Intereses de mora") + 1);
+    expect(columna("Otros que restan")).toBe(columna("12 Intereses de mora") + 2);
+    expect(columna("13 Total a pagar")).toBe(columna("12 Intereses de mora") + 3);
+    expect(columna("14 Saldo a favor")).toBe(columna("13 Total a pagar") + 1);
     // Como en «Revisar», los datos de la presentación van antes que los valores.
     expect(columna("1 Fecha de vencimiento (Excel)")).toBe(columna("Estado") + 1);
-    expect(columna("4 Base")).toBe(columna("Días (presentación menos vencimiento)") + 1);
-    expect(columna("Cuenta en la completitud")).toBe(columna("11 Total a pagar") + 1);
+    expect(columna("4 Base gravable")).toBe(columna("Días (presentación menos vencimiento)") + 1);
+    expect(columna("Cuenta en la completitud")).toBe(columna("14 Saldo a favor") + 1);
     // La fecha de pago está en pausa: después de la presentación va el radicado.
     expect(columna("3 Radicado")).toBe(columna("2 Fecha de presentación") + 1);
     expect((encabezado.values as unknown[]).some((t) => /fecha de pago/i.test(String(t)))).toBe(false);

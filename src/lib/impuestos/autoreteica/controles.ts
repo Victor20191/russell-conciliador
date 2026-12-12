@@ -13,6 +13,7 @@ import { dvNit, nitCoincide, nucleoNit } from "@/lib/nit";
 import {
   CAMPO_RETEICA_ICA,
   CAMPOS_DINERO_ICA,
+  CAMPOS_DINERO_PEDIDOS_ICA,
   CAMPOS_QUE_RESTAN_ICA,
   CAMPOS_QUE_SUMAN_ICA,
   CLAVES_CAMPOS_REVISION_ICA,
@@ -168,19 +169,43 @@ const sumaFilas = (filas: readonly CampoLeidoIca[]) => filas.reduce((s, c) => s 
 const red = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Total esperado = 5 + 6.1 + 6.2 + 6.3 + ReteICA a terceros − 7 + 8 + 9 + 10 + otros que suman − otros
- * que restan. Lo que resta se toma en valor absoluto (algunos formularios lo imprimen negativo). Si
- * el esperado es negativo, el total correcto es 0. null si el total a pagar no tiene exactamente un renglón.
+ * Lo que suma menos lo que resta: 5 + 6.1 + 6.2 + 6.3 + 7 − 8 − 9 + 10 + 11 + 12 + otros que suman −
+ * otros que restan. Lo que resta se toma en valor absoluto (algunos formularios lo imprimen negativo).
+ * El saldo a favor (14) no entra.
+ */
+function sumaMenosRestaIca(campos: readonly CampoLeidoIca[]): number {
+  const suma = CAMPOS_QUE_SUMAN_ICA.reduce((s, k) => s + sumaFilas(filasDe(campos, k)), 0);
+  const resta = CAMPOS_QUE_RESTAN_ICA.reduce((s, k) => s + filasDe(campos, k).reduce((r, c) => r + Math.abs(valorDe(c)), 0), 0);
+  return red(suma - resta);
+}
+
+/**
+ * Total esperado = lo que suma menos lo que resta (`sumaMenosRestaIca`). Si da negativo, el total
+ * correcto es 0 y la diferencia es el saldo a favor (14). null si el total a pagar no tiene exactamente un renglón.
  */
 export function sumaDeclaracionIca(campos: readonly CampoLeidoIca[]): SumaIca | null {
   const total = filasDe(campos, "total_a_pagar");
   if (total.length !== 1 || total[0]!.valor == null) return null;
-  const suma = CAMPOS_QUE_SUMAN_ICA.reduce((s, k) => s + sumaFilas(filasDe(campos, k)), 0);
-  const resta = CAMPOS_QUE_RESTAN_ICA.reduce((s, k) => s + filasDe(campos, k).reduce((r, c) => r + Math.abs(valorDe(c)), 0), 0);
-  const esperado = red(Math.max(0, suma - resta));
+  const esperado = red(Math.max(0, sumaMenosRestaIca(campos)));
   const valorTotal = total[0]!.valor;
   const diferencia = red(valorTotal - esperado);
   return { esperado, total: valorTotal, diferencia, cuadra: Math.abs(diferencia) <= TOLERANCIA_SUMA_ICA };
+}
+
+/**
+ * El saldo a favor (14), si algún renglón lo alimenta, debe ser lo que resta por encima de lo que suma.
+ * El aviso cuando no lo es; null si cuadra o si no hay saldo a favor.
+ */
+export function mensajeSaldoAFavorIca(campos: readonly CampoLeidoIca[]): string | null {
+  const filas = filasDe(campos, "saldo_a_favor");
+  const leido = red(filas.reduce((s, c) => s + Math.abs(valorDe(c)), 0));
+  if (leido === 0) return null;
+  const esperado = red(Math.max(0, -sumaMenosRestaIca(campos)));
+  if (Math.abs(leido - esperado) <= TOLERANCIA_SUMA_ICA) return null;
+  const n = etiquetaCortaCampoIca("saldo_a_favor");
+  return esperado === 0
+    ? `El saldo a favor (${n}) es ${formatoPesosIca(leido)}, pero lo que resta no supera lo que suma: revisa si va en otro campo o si falta un renglón que resta.`
+    : `El saldo a favor (${n}) es ${formatoPesosIca(leido)}; lo que resta menos lo que suma da ${formatoPesosIca(esperado)}: revisa la clasificación.`;
 }
 
 const nombreRenglon = (c: CampoLeidoIca) => (c.renglon ? `renglón ${c.renglon}` : `«${c.rotulo}»`) + (c.columna ? ` (${c.columna})` : "");
@@ -327,7 +352,7 @@ function rechazoDelDocumento(lectura: LecturaIca): string | null {
 const etiquetaPeriodoCorta = (mesFinal: number, periodicidad: PeriodicidadIca | null) =>
   periodicidad ? etiquetaMesFinal(periodicidad, mesFinal) : nombreMes(mesFinal);
 
-/** Los campos con importe: los de dinero de los 14 y las auxiliares que suman o restan. */
+/** Los campos con importe: los de dinero (4 a 14) y las auxiliares que suman o restan. */
 const CAMPOS_CON_IMPORTE: ReadonlySet<string> = new Set<string>([...CAMPOS_DINERO_ICA, ...CAMPOS_QUE_SUMAN_ICA, ...CAMPOS_QUE_RESTAN_ICA]);
 
 /**
@@ -419,10 +444,9 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     bloquea("campo_8_varios", MENSAJE_TOTAL_VARIOS, true);
   }
 
-  // Los demás campos de dinero (y, en retención y autorretención, la ReteICA a terceros): con valor o
-  // declarados «No viene en el formulario».
-  // En el orden de «Revisar»: la ReteICA va después del 6.3, solo si la clase la pide.
-  const pedidos = CLAVES_CAMPOS_REVISION_ICA.filter((k) => (k === CAMPO_RETEICA_ICA ? pideReteicaIca(d.clase) : (CAMPOS_DINERO_ICA as readonly string[]).includes(k)));
+  // Los demás campos de dinero que se piden (y, en retención y autorretención, la ReteICA a terceros):
+  // con valor o declarados «No viene en el formulario». Los saldos a favor (9 y 14) no se piden.
+  const pedidos = CLAVES_CAMPOS_REVISION_ICA.filter((k) => (k === CAMPO_RETEICA_ICA ? pideReteicaIca(d.clase) : (CAMPOS_DINERO_PEDIDOS_ICA as readonly string[]).includes(k)));
   const faltan = pedidos.filter(
     (k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && !ausentes.has(k) && filasDe(d.campos, k).length === 0,
   );
@@ -470,6 +494,8 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     const pista = pistaSumaIca(d.campos, suma);
     avisa("suma", `${MENSAJE_SUMA_NO_CUADRA} Esperado ${formatoPesosIca(suma.esperado)}; total leído ${formatoPesosIca(suma.total)}.${pista ? ` ${pista}` : ""}`, true);
   }
+  const saldo = mensajeSaldoAFavorIca(d.campos);
+  if (auto.length > 0 && saldo) avisa("saldo_a_favor", saldo);
   if (total.length === 1 && valorDe(total[0]!) === 0 && sumaFilas(auto) > 0) {
     avisa("total_cero", "El total a pagar está en 0 y la autorretención no: revisa si el valor a pagar está en otro renglón.");
   }

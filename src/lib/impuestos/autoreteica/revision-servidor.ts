@@ -71,6 +71,8 @@ const SELECT_DECLARACION = {
   retencionesAFavor: true,
   totalAPagar: true,
   reteicaTerceros: true,
+  saldoFavorAnterior: true,
+  saldoAFavor: true,
   otroSuma: true,
   otroResta: true,
   camposAusentes: true,

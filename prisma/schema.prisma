@@ -2563,6 +2563,8 @@ model DeclaracionIcaCargada {
   retencionesAFavor      Decimal?              @map("retenciones_a_favor") @db.Decimal(18, 2)
   totalAPagar            Decimal?              @map("total_a_pagar") @db.Decimal(18, 2)
   reteicaTerceros        Decimal?              @map("reteica_terceros") @db.Decimal(18, 2)
+  saldoFavorAnterior     Decimal?              @map("saldo_favor_anterior") @db.Decimal(18, 2) // campo 9: resta
+  saldoAFavor            Decimal?              @map("saldo_a_favor") @db.Decimal(18, 2) // campo 14: no entra en la suma
   otroSuma               Decimal?              @map("otro_suma") @db.Decimal(18, 2)
   otroResta              Decimal?              @map("otro_resta") @db.Decimal(18, 2)
   camposAusentes         Json?                 @map("campos_ausentes") // claves declaradas «No viene en el formulario»

@@ -25,6 +25,7 @@ import type { PeriodicidadIca } from "./municipios";
 import { resolverPeriodoIca } from "./periodo";
 import {
   anioCorregidoIca,
+  CAMPOS_AUSENTABLES_ICA,
   aplicarCambiosRevisionIca,
   aplicarRelacionIca,
   cambiosDeEstadoIca,
@@ -206,7 +207,7 @@ describe("Valledupar: la homologación resiste el cambio de numeración (§8)", 
     expect(bim4.renglones.find((r) => r.renglon === "35")).toMatchObject({ campo: "no_se_usa", origenCampo: "homologado" });
     const r = controlesRevisionIca(bim4, CTX_VALLEDUPAR);
     expect(r.suma).toMatchObject({ esperado: 1802000, cuadra: true });
-    expect(materializarCamposIca(bim4)).toMatchObject({ autorretencionIca: "1999000.00", avisosTableros: "300000.00", retencionesAFavor: "497000.00", otroResta: "0.00", totalAPagar: "1802000.00" });
+    expect(materializarCamposIca(bim4)).toMatchObject({ autorretencionIca: "1999000.00", avisosTableros: "300000.00", retencionesAFavor: "497000.00", saldoFavorAnterior: "0.00", totalAPagar: "1802000.00" });
   });
 });
 
@@ -305,7 +306,7 @@ describe("sanción única (Neiva septiembre)", () => {
   });
 });
 
-describe("materializar los 14 campos (D7)", () => {
+describe("materializar los campos (D7)", () => {
   it("Palmira: el campo 5 suma los renglones 20 y 22", () => {
     const e = estadoDe(PALMIRA_AGOSTO, "Mensual");
     expect(materializarCamposIca(e)).toMatchObject({ autorretencionIca: "337000.00", reteicaTerceros: "61000.00", totalAPagar: "398000.00", base: null });
@@ -328,6 +329,8 @@ describe("materializar los 14 campos (D7)", () => {
       retencionesAFavor: "0.00",
       totalAPagar: "1577000.00",
       reteicaTerceros: "120450.00",
+      saldoFavorAnterior: null,
+      saldoAFavor: null,
       otroSuma: null,
       otroResta: null,
     });
@@ -347,7 +350,20 @@ describe("materializar los 14 campos (D7)", () => {
     expect(camposFaltantesIca(conBomberil)).not.toContain("bomberil");
   });
 
-  it("el resumen de los 14 campos dice qué se encontró, qué falta y qué no viene", () => {
+  it("los saldos a favor (9 y 14) se guardan en valor absoluto, no se piden ni se marcan «No viene»", () => {
+    const armenia = cambiar(estadoDe(ARMENIA_BM1, "Bimestral"), (c) => {
+      c.renglones = c.renglones.map((r) => (r.campo === "otro_resta" ? { ...r, campo: "saldo_favor_anterior", aMano: true, valorTexto: "-70.000" } : r));
+      c.digitados = [{ campo: "saldo_a_favor", valorTexto: "-5.000" }];
+    });
+    expect(materializarCamposIca(armenia)).toMatchObject({ saldoFavorAnterior: "70000.00", saldoAFavor: "5000.00", otroResta: null });
+    expect(CAMPOS_AUSENTABLES_ICA).not.toContain("saldo_favor_anterior");
+    expect(CAMPOS_AUSENTABLES_ICA).not.toContain("saldo_a_favor");
+    const sinSaldos = estadoDe(ARMENIA_BM1, "Bimestral");
+    expect(camposFaltantesIca(sinSaldos)).not.toContain("saldo_favor_anterior");
+    expect(marcarFaltantesComoAusentesIca(sinSaldos).ausentes).not.toContain("saldo_a_favor");
+  });
+
+  it("el resumen de los campos dice qué se encontró, qué falta, qué no viene y qué no se pide", () => {
     const e = clasificar(estadoDe(NEIVA_ENERO, "Mensual"), { "19": "total_a_pagar", "22": "no_se_usa" });
     const conAusente = { ...e, ausentes: ["bomberil" as const] };
     const resumen = resumenCamposIca(conAusente, "2026-02-20");
@@ -359,11 +375,14 @@ describe("materializar los 14 campos (D7)", () => {
     expect(de("radicado")).toMatchObject({ estado: "encontrado", valor: "260100012345" });
     // Neiva es de retención y autorretención: la ReteICA a terceros se muestra después del 6.3, como en
     // los formularios; primero van los datos de la presentación y después los valores.
-    expect(de("reteica_terceros").estado).toBe("encontrado");
+    expect(de("reteica_terceros")).toMatchObject({ numero: "7", estado: "encontrado" });
+    // Los saldos a favor no se piden: sin renglón no faltan; Neiva trae el 14 (en 0) y no el 9.
+    expect(de("saldo_favor_anterior").estado).toBe("no_se_pide");
+    expect(de("saldo_a_favor")).toMatchObject({ estado: "encontrado", valor: "0.00", renglones: ["20"] });
     // La fecha de pago está en pausa: no sale, y el radicado es el 3.
-    expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3", "4", "5", "6.1", "6.2", "6.3", "reteica_terceros", "7", "8", "9", "10", "11"]);
+    expect(resumen.map((c) => c.numero || c.clave)).toEqual(["1", "2", "3", "4", "5", "6.1", "6.2", "6.3", "7", "8", "9", "10", "11", "12", "13", "14"]);
     expect(de("fecha_pago")).toBeUndefined();
-    expect(resumen).toHaveLength(14);
+    expect(resumen).toHaveLength(16);
   });
 });
 
@@ -379,7 +398,7 @@ describe("guardar con textos largos leídos", () => {
   });
 });
 
-describe("la ReteICA a terceros con los 14 campos (retención y autorretención)", () => {
+describe("la ReteICA a terceros (7, retención y autorretención)", () => {
   const CTX_APARTADO = ctx("Apartadó", "Antioquia", "Bimestral");
   const de = (e: EstadoRevisionIca, k: string) => resumenCamposIca(e, null).find((c) => c.clave === k);
 
@@ -411,28 +430,28 @@ describe("la ReteICA a terceros con los 14 campos (retención y autorretención)
     expect(controlesRevisionIca(escrita, CTX_APARTADO).suma).toMatchObject({ esperado: 3914000, cuadra: true });
   });
 
-  it("en un formulario de solo autorretención no se muestra ni se pide", () => {
+  it("en un formulario de solo autorretención no se pide: se muestra como «No se pide»", () => {
     const e = cambiar(clasificar(estadoDe(APARTADO_B4, "Bimestral"), { "19": "no_se_usa", "21": "no_se_usa" }), (c) => {
       c.cabecera.clase = "auto";
     });
-    expect(de(e, "reteica_terceros")).toBeUndefined();
+    expect(de(e, "reteica_terceros")).toMatchObject({ numero: "7", estado: "no_se_pide" });
     expect(camposFaltantesIca(e)).not.toContain("reteica_terceros");
-    expect(resumenCamposIca(e, null)).toHaveLength(13);
+    expect(resumenCamposIca(e, null)).toHaveLength(16);
   });
 });
 
 describe("los otros que suman o restan en la tabla de campos", () => {
   const CTX_APARTADO = ctx("Apartadó", "Antioquia", "Bimestral");
 
-  it("solo se muestran si algún renglón los alimenta, después del 7 y antes del 8", () => {
+  it("solo se muestran si algún renglón los alimenta, después del 12 y antes del total a pagar", () => {
     const sinOtros = resumenCamposIca(estadoDe(APARTADO_B4, "Bimestral"), null).map((c) => c.clave);
     expect(sinOtros).not.toContain("otro_suma");
     expect(sinOtros).not.toContain("otro_resta");
 
-    // Un saldo a favor del período anterior que baja el total a pagar.
+    // Un beneficio tributario que baja el total a pagar.
     const campos = [
       ...APARTADO_B4.campos.map((c) => (c.campoPropuesto === "total_a_pagar" ? { ...c, valor: "3.814.000" } : c)),
-      { renglon: "27", rotulo: "MENOS SALDO A FAVOR", columna: "VALOR", seccion: "C. LIQUIDACIÓN PRIVADA", valor: "100.000", campoPropuesto: "otro_resta" as const },
+      { renglon: "27", rotulo: "MENOS BENEFICIO TRIBUTARIO", columna: "VALOR", seccion: "C. LIQUIDACIÓN PRIVADA", valor: "100.000", campoPropuesto: "otro_resta" as const },
     ];
     const e = estadoDe({ ...APARTADO_B4, campos }, "Bimestral");
     const resumen = resumenCamposIca(e, null);
@@ -440,7 +459,7 @@ describe("los otros que suman o restan en la tabla de campos", () => {
     expect(claves.slice(claves.indexOf("intereses"), claves.indexOf("total_a_pagar") + 1)).toEqual(["intereses", "otro_resta", "total_a_pagar"]);
     expect(resumen.find((c) => c.clave === "otro_resta")).toMatchObject({ estado: "encontrado", valor: "100000.00", renglones: ["27"], numero: "" });
     expect(controlesRevisionIca(e, CTX_APARTADO).suma).toMatchObject({ esperado: 3814000, total: 3814000, cuadra: true });
-    // No es de los 14: no se pide ni se cuenta como faltante.
+    // No tiene número: no se pide ni se cuenta como faltante.
     expect(camposFaltantesIca(e)).not.toContain("otro_resta");
   });
 });

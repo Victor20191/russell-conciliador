@@ -582,3 +582,29 @@ desplegado.
 - Probar en pantalla, con declaraciones reales confirmadas: la matriz, registrar y quitar una causal,
   retirar y volver a incluir un municipio, la vista de valores y el Excel.
 - La release minor (la prepara quien encarga, con permiso del usuario) y su publicación en Novedades.
+
+## Ajuste · Nombres de los campos y saldos a favor (12/Dic/2026)
+
+Con los formularios de 27 municipios de MEDIPIEL y BOSI a la vista, el usuario aprobó nombres más
+cortos, como los imprime la mayoría, y tres cambios de fondo:
+
+- **Nombres**: 4 «Base gravable», 5 «Autorretención de industria y comercio» (con una nota para la
+  declaración de ICA en los dos), 6.2 y 6.3 «Autorretención de sobretasa…», 8 «Menos: retenciones que
+  le practicaron», 10 y 11 «Sanción por…», 12 «Intereses de mora» y 13 «Total a pagar».
+- **La ReteICA a terceros es el campo 7.** Sigue pidiéndose solo en retención y autorretención; en las
+  demás clases sale en «Revisar» como «No se pide». Lo que restaba pasa al 8 y lo demás corre dos.
+- **Dos campos nuevos que no se piden**: 9 «Menos: saldo a favor del período anterior» (resta; antes
+  iba en «Otro valor que resta») y 14 «Saldo a favor de esta declaración» (no entra en la suma; antes
+  iba en «No se usa»). Un 14 que no es lo que resta por encima de lo que suma avisa en azul claro
+  (`saldo_a_favor`), sin impedir confirmar.
+
+Lo guardado usa la clave, no el número: las declaraciones confirmadas, las homologaciones y lo
+marcado «No viene» siguen valiendo. En lo ya confirmado, el saldo a favor anterior quedó en «Otros
+que restan» y las columnas nuevas quedan vacías; las homologaciones de un municipio que mandaban ese
+renglón a «Otro valor que resta» siguen proponiéndolo hasta cambiarlas en Homologación de campos ICA.
+El prompt de fábrica de la IA conoce las dos clasificaciones nuevas; si el prompt de AutoReteICA se
+editó en la plataforma, hay que agregarlas a mano.
+
+Migración `20261212120000_autoreteica_saldos_a_favor`: agrega `saldo_favor_anterior` y
+`saldo_a_favor` (`DECIMAL(18,2)`, nulas) a `declaracion_ica_cargada`. Va antes que el código; aplicarla
+primero no afecta lo desplegado.

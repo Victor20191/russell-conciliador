@@ -35,6 +35,8 @@ const SIN_VALORES: ValoresConfirmadosIca = {
   retencionesAFavor: null,
   totalAPagar: null,
   reteicaTerceros: null,
+  saldoFavorAnterior: null,
+  saldoAFavor: null,
   otroSuma: null,
   otroResta: null,
 };

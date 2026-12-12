@@ -37,6 +37,7 @@ import {
   evaluarLecturaIca,
   leerControlesGuardados,
   lecturaIgualOMejor,
+  mensajeSaldoAFavorIca,
   MENSAJE_SOLO_RETEICA,
   MENSAJE_SOPORTE_PAGO,
   MENSAJE_TOTAL_VARIOS,
@@ -190,7 +191,45 @@ describe("doble conteo", () => {
   });
 });
 
-describe("campo 11", () => {
+describe("saldos a favor (9 y 14)", () => {
+  const BASE = [f("17", "AUTORRETENCIÓN", "500.000", "autorretencion_ica"), f("23", "MENOS RETENCIONES QUE LE PRACTICARON", "100.000", "retenciones_a_favor")] as const;
+
+  it("el saldo a favor del período anterior (9) resta, aunque venga negativo", () => {
+    const d = declaracion("X", "Y", [...BASE, f("25", "MENOS SALDO A FAVOR BIMESTRE ANTERIOR", "-150.000", "saldo_favor_anterior"), f("31", "TOTAL A PAGAR", "250.000", "total_a_pagar")]);
+    expect(sumaDeclaracionIca(camposDe(d))).toMatchObject({ esperado: 250000, cuadra: true });
+  });
+
+  it("el saldo a favor de la declaración (14) no entra en la suma: cuadra si es lo que resta de más", () => {
+    const d = declaracion("X", "Y", [
+      ...BASE,
+      f("25", "MENOS SALDO A FAVOR BIMESTRE ANTERIOR", "700.000", "saldo_favor_anterior"),
+      f("30", "SALDO A FAVOR", "300.000", "saldo_a_favor"),
+      f("31", "TOTAL A PAGAR", "0", "total_a_pagar"),
+    ]);
+    expect(sumaDeclaracionIca(camposDe(d))).toMatchObject({ esperado: 0, total: 0, cuadra: true });
+    expect(mensajeSaldoAFavorIca(camposDe(d))).toBeNull();
+    const e = evaluar(d, NEIVA);
+    expect(claves(e)).not.toContain("saldo_a_favor");
+    // No se piden: sin renglón no faltan.
+    expect(control(evaluar(declaracion("X", "Y", [...BASE, f("31", "TOTAL A PAGAR", "400.000", "total_a_pagar")]), NEIVA), "campos_faltantes")?.mensaje ?? "").not.toMatch(/\b(9|14)\b/);
+  });
+
+  it("un saldo a favor que no es lo que resta de más avisa, sin impedir confirmar", () => {
+    const distinto = camposDe(declaracion("X", "Y", [...BASE, f("25", "MENOS SALDO ANTERIOR", "700.000", "saldo_favor_anterior"), f("30", "SALDO A FAVOR", "250.000", "saldo_a_favor"), f("31", "TOTAL A PAGAR", "0", "total_a_pagar")]));
+    expect(mensajeSaldoAFavorIca(distinto)).toBe("El saldo a favor (14) es 250.000; lo que resta menos lo que suma da 300.000: revisa la clasificación.");
+    const conTotal = declaracion("X", "Y", [...BASE, f("30", "SALDO A FAVOR", "400.000", "saldo_a_favor"), f("31", "TOTAL A PAGAR", "400.000", "total_a_pagar")]);
+    const e = evaluar(conTotal, NEIVA);
+    expect(control(e, "saldo_a_favor")).toEqual({
+      clave: "saldo_a_favor",
+      nivel: "informativa",
+      mensaje: "El saldo a favor (14) es 400.000, pero lo que resta no supera lo que suma: revisa si va en otro campo o si falta un renglón que resta.",
+    });
+    // En 0 no dice nada.
+    expect(mensajeSaldoAFavorIca(camposDe(declaracion("X", "Y", [...BASE, f("30", "SALDO A FAVOR", "0", "saldo_a_favor"), f("31", "TOTAL A PAGAR", "400.000", "total_a_pagar")])))).toBeNull();
+  });
+});
+
+describe("campo 13 (total a pagar)", () => {
   it("Valledupar: el total en más de un renglón no deja confirmar", () => {
     const e = evaluar(VALLEDUPAR_BIM4, ctx("Valledupar", "Cesar", "Bimestral"));
     expect(control(e, "campo_8_varios")).toEqual({ clave: "campo_8_varios", nivel: "bloquea", mensaje: MENSAJE_TOTAL_VARIOS, releer: true });
@@ -333,7 +372,7 @@ describe("año, período y fechas", () => {
 describe("campos que faltan y renglones sin clasificar", () => {
   it("pide los campos de dinero que no llegaron, salvo los marcados «No viene en el formulario»", () => {
     const e = evaluar(SOACHA_BM5, ctx("Soacha", "Cundinamarca", "Bimestral"));
-    expect(control(e, "campos_faltantes")!.mensaje).toBe("Faltan los campos 4, 6.3, ReteICA, 8, 9 y 10: escribe su valor o márcalos «No viene en el formulario».");
+    expect(control(e, "campos_faltantes")!.mensaje).toBe("Faltan los campos 4, 6.3, 7, 10, 11 y 12: escribe su valor o márcalos «No viene en el formulario».");
     const conAusentes = evaluar(
       SOACHA_BM5,
       ctx("Soacha", "Cundinamarca", "Bimestral", { ausentes: ["base", "sancion_extemporaneidad", "sancion_correccion", "intereses", "seguridad", "reteica_terceros"] }),
@@ -344,7 +383,7 @@ describe("campos que faltan y renglones sin clasificar", () => {
 
   it("la ReteICA a terceros solo se pide en los formularios de retención y autorretención", () => {
     const soloAuto = evaluar({ ...SOACHA_BM5, clase: "auto" }, ctx("Soacha", "Cundinamarca", "Bimestral"));
-    expect(control(soloAuto, "campos_faltantes")!.mensaje).toBe("Faltan los campos 4, 6.3, 8, 9 y 10: escribe su valor o márcalos «No viene en el formulario».");
+    expect(control(soloAuto, "campos_faltantes")!.mensaje).toBe("Faltan los campos 4, 6.3, 10, 11 y 12: escribe su valor o márcalos «No viene en el formulario».");
   });
 
   it("un renglón con valor sin clasificar no deja confirmar; uno en 0, sí", () => {

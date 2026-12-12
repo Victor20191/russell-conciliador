@@ -186,7 +186,7 @@ describe("al confirmar: plan de la homologación y conflictos", () => {
     expect(plan.iguales.map((x) => x.id)).toEqual([10]);
     expect(plan.conflictos).toHaveLength(1);
     expect(plan.conflictos[0]).toMatchObject({ id: 11, campoHomologado: "no_se_usa", campoDocumento: "total_a_pagar" });
-    expect(mensajeConflictoHomologacionIca(plan.conflictos[0]!)).toBe("El renglón 22 «TOTAL A PAGAR» está homologado a «No se usa» y aquí va a «11 · Saldo a pagar. Total a pagar».");
+    expect(mensajeConflictoHomologacionIca(plan.conflictos[0]!)).toBe("El renglón 22 «TOTAL A PAGAR» está homologado a «No se usa» y aquí va a «13 · Total a pagar».");
   });
 
   it("la sanción en el 3 o en el 4 no es conflicto: el tipo se elige en cada documento", () => {

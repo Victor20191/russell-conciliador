@@ -153,8 +153,8 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   const vencimientos = new Map(datos.vencimientos.map((v) => [`${v.municipioId}|${v.mesFinal}`, v.fecha]));
 
   // Como en «Revisar» y en la vista de valores: primero los datos de la presentación (1 a 3, con la
-  // fecha límite leída y los días) y después los valores; los que no tienen número (la ReteICA a
-  // terceros y los otros que suman o restan) van en su lugar, sin número.
+  // fecha límite leída y los días) y después los valores; los que no tienen número (los otros que
+  // suman o restan) van en su lugar, antes del total.
   const dinero = COLUMNAS_VALORES_ICA;
   const encabezado = ws.addRow([
     "Municipio",

@@ -257,7 +257,7 @@ export function planHomologacionIca(renglones: readonly RenglonParaHomologar[], 
   return plan;
 }
 
-/** «Total a pagar (11) en vez de No se usa»: el conflicto en palabras. */
+/** «Total a pagar (13) en vez de No se usa»: el conflicto en palabras. */
 export function mensajeConflictoHomologacionIca(c: ConflictoHomologacionIca): string {
   const nombre = (campo: string) => (esClasificacionIca(campo) ? nombreClasificacionIca(campo) : campo);
   const donde = c.renglon ? `El renglón ${c.renglon} «${c.rotulo}»` : `«${c.rotulo}»`;

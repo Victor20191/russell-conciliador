@@ -588,7 +588,7 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11.5px] text-ink-500">
-        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. «Otros que suman» y «Otros que restan» explican un total distinto de la suma de los campos (por ejemplo, un saldo a favor del período anterior o lo pagado en la declaración que se corrige). Las fechas están en la pestaña «Oportunidad».
+        Valores en pesos de las declaraciones confirmadas que cuentan: con correcciones, la última; con varios establecimientos, la suma. Lo que el formulario no trae queda vacío. «Otros que suman» y «Otros que restan» explican un total distinto de la suma de los campos (por ejemplo, lo pagado en la declaración que se corrige o una exención). El saldo a favor (14) no entra en la suma. Las fechas están en la pestaña «Oportunidad».
       </p>
       {/* Región propia (no `<Card>`): en pantalla completa ocupa el viewport y solo la tabla se desplaza. */}
       <div role="region" aria-label="Valores por municipio y período" {...propsRegionPantallaCompleta(pantallaCompleta, CLASE_TARJETA)}>
@@ -597,7 +597,7 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
           <BotonPantallaCompleta activa={pantallaCompleta} onToggle={alternar} />
         </div>
         <div className={claseScrollTabla(pantallaCompleta, null)}>
-        <table className="w-full min-w-[1500px] text-[12px]">
+        <table className="w-full min-w-[1800px] text-[12px]">
           <thead>
             <tr className="text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500">
               <th className={TITULO_FIJO_VALORES}>Período</th>
