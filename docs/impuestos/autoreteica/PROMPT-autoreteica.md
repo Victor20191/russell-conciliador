@@ -116,7 +116,7 @@ intereses. Lo guardado usa la clave, no el número.
 | 3 | `radicado` | Radicado | Texto |
 | 4 | `base` | Total base de las autorretenciones / Total ingresos netos gravables del período | Dinero |
 | 5 | `autorretencion_ica` | Valor de autorretención de industria y comercio | Dinero |
-| 6.1 | `avisos_tableros` | Impuesto de avisos y tableros | Dinero |
+| 6.1 | `avisos_tableros` | Autorretención de avisos y tableros | Dinero |
 | 6.2 | `bomberil` | Autorretención sobretasa bomberil | Dinero |
 | 6.3 | `seguridad` | Autorretención sobretasa de seguridad | Dinero |
 | 7 | `retenciones_a_favor` | Menos retenciones que le practicaron a favor | Dinero (resta) |

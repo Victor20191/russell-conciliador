@@ -30,7 +30,7 @@ export const CAMPOS_ICA = [
   { clave: "radicado", numero: "3", nombre: "Radicado", tipo: "texto" },
   { clave: "base", numero: "4", nombre: "Total base de las autorretenciones / Total ingresos netos gravables del período", tipo: "dinero" },
   { clave: "autorretencion_ica", numero: "5", nombre: "Valor de autorretención de industria y comercio", tipo: "dinero" },
-  { clave: "avisos_tableros", numero: "6.1", nombre: "Impuesto de avisos y tableros", tipo: "dinero" },
+  { clave: "avisos_tableros", numero: "6.1", nombre: "Autorretención de avisos y tableros", tipo: "dinero" },
   { clave: "bomberil", numero: "6.2", nombre: "Autorretención sobretasa bomberil", tipo: "dinero" },
   { clave: "seguridad", numero: "6.3", nombre: "Autorretención sobretasa de seguridad", tipo: "dinero" },
   { clave: "retenciones_a_favor", numero: "7", nombre: "Menos retenciones que le practicaron a favor", tipo: "dinero", resta: true },
