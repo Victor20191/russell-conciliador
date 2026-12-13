@@ -629,6 +629,11 @@ export const IncluirMunicipiosCargueIcaSchema = z.object({
 export const RegistroIcaIdSchema = z.object({
   id: z.coerce.number().int().positive({ error: "Registro inválido." }),
 });
+// AutoReteICA: borrar toda la homologación de un municipio; `cantidad` es la que se vio en pantalla.
+export const BorrarHomologacionMunicipioIcaSchema = z.object({
+  municipioId: z.coerce.number().int().positive({ error: "Municipio inválido." }),
+  cantidad: z.coerce.number().int().min(0, { error: "Cantidad inválida." }),
+});
 // ---- AutoReteICA · Fase 3: «Revisar», confirmar y homologar ----
 // Lo que manda «Revisar»: la cabecera, el campo y el valor de cada renglón leído (con `aMano` si lo
 // eligió el usuario), los valores escritos para campos que no se leyeron y los «No viene». La acción

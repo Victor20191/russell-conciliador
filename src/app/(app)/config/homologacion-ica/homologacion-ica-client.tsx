@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useEffectEvent, useMemo, useState, useTransition } from "react";
+import { useActionState, useCallback, useEffect, useEffectEvent, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alerta } from "@/components/alerta";
 import { EstadoProcesando } from "@/components/estado-procesando";
@@ -10,7 +10,7 @@ import { PageSizeSelect, PaginationFooter, usePagination } from "@/components/pa
 import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { SelectBuscable } from "@/components/select-buscable";
 import { Card, CardHeader, Chip } from "@/components/ui";
-import { eliminarHomologacionIca, guardarHomologacionIca } from "@/app/actions/autoreteica-homologacion";
+import { borrarHomologacionMunicipioIca, eliminarHomologacionIca, guardarHomologacionIca } from "@/app/actions/autoreteica-homologacion";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { ActionState } from "@/lib/definitions";
 import { CAMPOS_AUXILIARES_ICA, CAMPOS_ICA_EN_USO, campoPausadoIca, esClasificacionIca, nombreClasificacionIca } from "@/lib/impuestos/autoreteica/campos";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/impuestos/autoreteica/homologacion";
 import type { FilaHomologacionIca } from "@/lib/impuestos/autoreteica/pantalla";
 import {
+  CLASE_BOTON,
   CLASE_BOTON_FILA,
   CLASE_BOTON_PELIGRO,
   CLASE_BOTON_PRIMARIO,
@@ -32,6 +33,8 @@ import {
 } from "../municipios-ica/componentes";
 
 type MunicipioOpcion = { id: number; nombre: string; departamento: string; activo: boolean };
+/** Un municipio de la lista, con su homologación: lo que se borra con «Borrar homologación». */
+type MunicipioHomologadoIca = { id: number; nombre: string; departamento: string; renglones: number; resumen: ReturnType<typeof resumenHomologacionIca> };
 
 const nombreCampo = (campo: string) => (esClasificacionIca(campo) ? nombreClasificacionIca(campo) : campo);
 const etiquetaOrigen = (origen: string) => ETIQUETA_ORIGEN_HOMOLOGACION_ICA[origen as OrigenHomologacionIca] ?? origen;
@@ -81,6 +84,8 @@ export default function HomologacionIcaClient({
   const [campo, setCampo] = useState("");
   const [editando, setEditando] = useState<FilaHomologacionIca | "nueva" | null>(null);
   const [eliminando, setEliminando] = useState<FilaHomologacionIca | null>(null);
+  const [borrando, setBorrando] = useState<MunicipioHomologadoIca | null>(null);
+  const cerrarBorrado = useCallback(() => setBorrando(null), []);
   const [enProceso, startTransition] = useTransition();
 
   const municipiosConHomologacion = useMemo(() => {
@@ -214,6 +219,7 @@ export default function HomologacionIcaClient({
           homologaciones={homologaciones}
           municipios={municipiosConHomologacion}
           onElegir={(id) => elegirMunicipio(String(id))}
+          onBorrar={puedeConfigurar ? setBorrando : null}
           texto={
             vista === "campo"
               ? "Elige un municipio para ver a qué renglones va cada campo de su declaración."
@@ -306,6 +312,8 @@ export default function HomologacionIcaClient({
 
       {editando && <HomologacionModal homologacion={editando === "nueva" ? null : editando} municipios={municipios} onClose={() => setEditando(null)} />}
 
+      {borrando && <BorrarHomologacionMunicipioModal municipio={borrando} onClose={cerrarBorrado} />}
+
       {eliminando && (
         <Modal
           open
@@ -374,16 +382,19 @@ function MunicipiosHomologados({
   homologaciones,
   municipios,
   onElegir,
+  onBorrar,
   texto,
 }: {
   homologaciones: FilaHomologacionIca[];
   municipios: { id: number; nombre: string; departamento: string }[];
   onElegir: (id: number) => void;
+  /** «Borrar homologación» del municipio; null sin permiso para configurar. */
+  onBorrar: ((m: MunicipioHomologadoIca) => void) | null;
   texto: string;
 }) {
   const filas = useMemo(
     () =>
-      municipios.map((m) => {
+      municipios.map((m): MunicipioHomologadoIca => {
         const propias = homologaciones.filter((h) => h.municipioId === m.id);
         return { ...m, renglones: propias.length, resumen: resumenHomologacionIca(propias) };
       }),
@@ -402,6 +413,11 @@ function MunicipiosHomologados({
             <th className={`${TH} text-right`}>Campos con renglón</th>
             <th className={`${TH} text-right`}>Renglones homologados</th>
             <th className={`${TH} text-right`}>Van a «No se usa»</th>
+            {onBorrar && (
+              <th className={TH}>
+                <span className="sr-only">Acciones</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -418,11 +434,66 @@ function MunicipiosHomologados({
               </td>
               <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{m.renglones}</td>
               <td className="px-4 py-2.5 text-right tabular-nums text-ink-500">{m.resumen.noSeUsan}</td>
+              {onBorrar && (
+                <td className="px-4 py-2 text-right">
+                  <button type="button" onClick={() => onBorrar(m)} className={`${CLASE_BOTON} whitespace-nowrap py-1 text-[12px]`} title={`Borra los ${m.renglones} renglones homologados de ${m.nombre}`}>
+                    <Icon name="trash" size={12} /> Borrar homologación
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * «Borrar homologación» de un municipio, con confirmación: borra todos sus renglones, que desaparecen de
+ * las dos pestañas. Las declaraciones confirmadas no cambian.
+ */
+function BorrarHomologacionMunicipioModal({ municipio, onClose }: { municipio: MunicipioHomologadoIca; onClose: () => void }) {
+  const router = useRouter();
+  const [state, action, enviando] = useActionState<ActionState, FormData>(borrarHomologacionMunicipioIca, {});
+  useEffect(() => {
+    if (state.message == null) return;
+    if (state.ok) {
+      notifySuccess(state.message);
+      onClose();
+      router.refresh();
+    } else notifyError(state.message);
+  }, [state, onClose, router]);
+  const n = municipio.renglones;
+  const { conRenglon, pedidos, noSeUsan } = municipio.resumen;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Borrar la homologación de ${municipio.nombre}`}
+      size="md"
+      footer={
+        <button type="submit" form="borrar-homologacion-municipio-ica" disabled={enviando} className={`ml-auto inline-flex items-center gap-1.5 ${CLASE_BOTON_PELIGRO}`}>
+          {enviando ? <EstadoProcesando>Borrando</EstadoProcesando> : <><Icon name="trash" size={13} /> {n === 1 ? "Sí, borrar el renglón" : `Sí, borrar los ${n} renglones`}</>}
+        </button>
+      }
+    >
+      <form id="borrar-homologacion-municipio-ica" action={action} className="flex flex-col gap-2 text-[12.5px] leading-relaxed text-ink-600">
+        <input type="hidden" name="municipioId" value={municipio.id} />
+        <input type="hidden" name="cantidad" value={n} />
+        <p>
+          Se borra{n === 1 ? " el renglón homologado" : `n los ${n} renglones homologados`} de <span className="font-semibold text-ink-800">{municipio.nombre}</span> ({municipio.departamento}):{" "}
+          {conRenglon} de {pedidos} campos con renglón y {noSeUsan} {noSeUsan === 1 ? "renglón que va" : "renglones que van"} a «No se usa».
+        </p>
+        <p className="font-semibold text-err-700">
+          Se borra de las dos pestañas: el municipio desaparece de «Renglones del formulario» y de «Campos de la declaración». No se puede deshacer.
+        </p>
+        <p>
+          Las declaraciones ya confirmadas no cambian. Desde ahora sus rótulos se proponen como lo digan otros municipios o la IA, también en las declaraciones del municipio que
+          estén por confirmar (lo clasificado a mano en «Revisar» se conserva), y se vuelven a aprender al confirmar. La bitácora guarda cada renglón con su campo.
+        </p>
+      </form>
+    </Modal>
   );
 }
 

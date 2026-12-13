@@ -927,7 +927,7 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
   id: "parametros.homologacion_ica",
   titulo: "Homologación de campos ICA",
   proposito:
-    "Qué rótulo de cada municipio va a qué campo de AutoReteICA. Se aprende al confirmar las declaraciones y sirve para todos los clientes que declaran en el municipio: la próxima lectura lo propone sola. Todos consultan; editan, agregan y eliminan quienes configuran Impuestos.",
+    "Qué rótulo de cada municipio va a qué campo de AutoReteICA. Se aprende al confirmar las declaraciones y sirve para todos los clientes que declaran en el municipio: la próxima lectura lo propone sola. Todos consultan; editan, agregan, eliminan y borran la de un municipio quienes configuran Impuestos.",
   antesDeEmpezar: [
     "Cada rótulo se guarda por su llave: el rótulo sin tildes, sin el número del renglón y sin la fórmula, más la columna (en los formularios en matriz) y cuántas veces se repite en el documento. Así resiste los cambios de numeración.",
     "Editar o eliminar una homologación no cambia las declaraciones ya confirmadas: sus valores quedaron guardados. Aplica a las que se lean o se abran por confirmar desde ese momento.",
@@ -982,6 +982,18 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
             "La papelera de la fila, con confirmación. Desde ahí ese rótulo se propone como lo digan otros municipios o la IA, y vuelve a aprenderse al confirmar la siguiente declaración del municipio.",
           regla: REGLAS.configurarImpuestos,
           fuente: { archivo: ACCIONES_HOMOLOGACION, funcion: "eliminarHomologacionIca" },
+        },
+        {
+          nombre: "Borrar homologación",
+          queHace:
+            "En la lista de municipios de las dos pestañas, con confirmación: borra todos los renglones homologados del municipio, que desaparecen de «Renglones del formulario» y de «Campos de la declaración». La ventana dice cuántos son y que no se puede deshacer.",
+          regla: REGLAS.configurarImpuestos,
+          condiciones: [
+            "Las declaraciones ya confirmadas no cambian. Desde ahí los rótulos del municipio se proponen como lo digan otros municipios o la IA, también en sus declaraciones por confirmar (lo clasificado a mano en «Revisar» se conserva), y se vuelven a aprender al confirmar.",
+            "Si entretanto se aprendió o se borró algún renglón del municipio, no borra nada y pide recargar.",
+            "La bitácora guarda cada renglón borrado con su campo.",
+          ],
+          fuente: { archivo: ACCIONES_HOMOLOGACION, funcion: "borrarHomologacionMunicipioIca" },
         },
       ],
     },

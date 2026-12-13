@@ -770,3 +770,21 @@ Pedido del usuario: al retirar Envigado del cargue, sus declaraciones seguían e
 - Un municipio retirado antes de este cambio conserva sus declaraciones: para descartarlas, volver a
   incluirlo y retirarlo otra vez. En «Completitud», cada retirado dice cuántas declaraciones del año
   le quedan sin descartar (o «sin declaraciones del año»).
+
+## Ajuste · «Borrar homologación» de un municipio (13/Dic/2026)
+
+Pedido del usuario: borrar la memoria de lo homologado de un municipio, advirtiendo que se borra de las
+dos pestañas.
+
+- En la lista de municipios de `/config/homologacion-ica` (la misma en «Renglones del formulario» y
+  en «Campos de la declaración»), quien tiene `impuestos:configurar` ve «Borrar homologación» en
+  cada municipio. La ventana dice cuántos renglones se borran (campos con renglón y «No se usa»),
+  que desaparecen de las dos pestañas y que no se puede deshacer; el botón rojo dice «Sí, borrar los
+  N renglones».
+- Acción `borrarHomologacionMunicipioIca` (`BorrarHomologacionMunicipioIcaSchema`: municipio y la
+  cantidad vista en pantalla): si el municipio tiene otra cantidad de renglones, no borra nada y pide
+  recargar. Borra con `deleteMany` por los ids leídos.
+- Bitácora «BORRÓ LA HOMOLOGACIÓN ICA DEL MUNICIPIO», con cada renglón: «rótulo» (columna) → campo
+  (veces usada), para poder reconstruirla a mano si hiciera falta.
+- Las confirmadas no cambian. Al abrir una por confirmar del municipio, la precedencia propone desde
+  otros municipios o la IA; lo clasificado a mano («usuario») se conserva.

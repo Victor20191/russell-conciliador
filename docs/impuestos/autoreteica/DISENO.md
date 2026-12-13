@@ -487,6 +487,8 @@ Campos leídos                                        [Marcar los que faltan com
   - «Renglones del formulario»: rótulo, columna, campo, origen, veces usada, quién y cuándo, en el orden del
     formulario; los que van a un campo con la raya azul y en negrilla. Filtros por municipio y campo;
     sin municipio, buscar o elegir un campo busca en todos. Editar, agregar y eliminar.
+  - En la lista de municipios (las dos pestañas), «Borrar homologación» borra todos los renglones
+    del municipio, con confirmación (`impuestos:configurar`).
   - «Campos de la declaración»: cómo queda un municipio, con los campos en el orden de «Revisar» y los renglones que
     van a cada uno («Con renglón» o «Sin renglón»).
 
