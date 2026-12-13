@@ -749,3 +749,24 @@ ventana con la lista de las escogidas y «Sí, descartar las N».
 - Cada descarte queda en la bitácora como «DESCARTÓ DECLARACIÓN ICA», con «con «Descartar
   seleccionadas»» en el detalle.
 - Las confirmadas se siguen descartando una por una en «Confirmadas» (piden `impuestos:eliminar`).
+
+## Ajuste · Retirar descarta las declaraciones del municipio (13/Dic/2026)
+
+Pedido del usuario: al retirar Envigado del cargue, sus declaraciones seguían en «Por confirmar» y en
+«Confirmadas». Se le presentó la opción de solo ocultarlas en el cargue y prefirió descartarlas.
+
+- `retirarMunicipioCargueIca`, en una transacción, marca el municipio «retirado» y descarta todas
+  sus declaraciones del cliente y el año sin descartar (por confirmar y confirmadas), cada una con
+  `updateMany({ id, estado })`: si una cambió entretanto, no se retira nada.
+- Con confirmadas pide además `impuestos:eliminar` (la misma regla que descartarlas una por una);
+  sin él, devuelve el motivo. El modal lo anticipa: con el permiso, un aviso ámbar dice cuántas se
+  descartan («Retirar y descartar sus N declaraciones», botón rojo); sin él, el aviso es magenta y el
+  botón no se habilita. Los conteos salen de `cargue.municipios` (documentos y por confirmar).
+- Bitácora: el retiro dice cuántas se descartaron (por confirmar y confirmadas), y cada declaración
+  queda como «DESCARTÓ DECLARACIÓN ICA» con «al retirar el municipio del cargue · motivo: …».
+- Las declaraciones son del cliente y el año: también dejan el otro cargue del año. «Volver a
+  incluir» no las devuelve (se cargan otra vez). Las causales, la homologación aprendida y la
+  configuración del cliente no cambian.
+- Un municipio retirado antes de este cambio conserva sus declaraciones: para descartarlas, volver a
+  incluirlo y retirarlo otra vez. En «Completitud», cada retirado dice cuántas declaraciones del año
+  le quedan sin descartar (o «sin declaraciones del año»).

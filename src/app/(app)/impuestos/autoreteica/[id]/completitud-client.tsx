@@ -57,6 +57,8 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 
 /** Un municipio para retirar del cargue. */
 export type MunicipioParaRetirar = { municipioId: number; nombre: string; departamento: string };
+/** Lo que se descarta al retirarlo: sus declaraciones del año sin descartar. */
+export type RetiroMunicipioIca = MunicipioParaRetirar & { porConfirmar: number; confirmadas: number };
 
 // ---------------------------------------------------------------------------------------------
 // Completitud
@@ -235,14 +237,14 @@ function MunicipiosRetirados({ cargueId, completitud, puedeCargar }: { cargueId:
   const n = completitud.retirados.length;
   return (
     <Alerta nivel="informativa" titulo={n === 1 ? "1 municipio retirado de este cargue" : `${n} municipios retirados de este cargue`}>
-      <p className="mb-1.5 text-ink-600">No se esperan en este cargue ni entran en los totales. Sus declaraciones y la configuración del cliente no cambian.</p>
+      <p className="mb-1.5 text-ink-600">No se esperan en este cargue ni entran en los totales. Retirar un municipio descarta sus declaraciones del año; sus causales y la configuración del cliente no cambian.</p>
       <ul className="flex flex-col gap-1.5">
         {completitud.retirados.map((r) => (
           <li key={r.municipioId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
               <span className="font-semibold text-ink-800">{r.nombre}</span> <span className="text-ink-500">({r.departamento}) · {r.periodicidad}</span>
               {r.motivo ? ` · Motivo: ${r.motivo}` : ""}
-              <span className="text-ink-500"> · {r.retiradoPor ?? "—"} · {fechaHora(r.retiradoEn)} · {plural(r.documentos, "documento", "documentos")} del año</span>
+              <span className="text-ink-500"> · {r.retiradoPor ?? "—"} · {fechaHora(r.retiradoEn)} · {r.documentos > 0 ? `${plural(r.documentos, "declaración", "declaraciones")} del año sin descartar` : "sin declaraciones del año"}</span>
             </span>
             {puedeCargar && <VolverAIncluir cargueId={cargueId} municipioId={r.municipioId} />}
           </li>
@@ -430,7 +432,18 @@ function QuitarCausal({ cargueId, municipioId, mesFinal, onQuitada }: { cargueId
 // Retirar un municipio del cargue y volver a incluirlo
 // ---------------------------------------------------------------------------------------------
 
-export function RetirarMunicipioModal({ cargueId, municipio, onClose }: { cargueId: number; municipio: MunicipioParaRetirar; onClose: () => void }) {
+export function RetirarMunicipioModal({
+  cargueId,
+  municipio,
+  puedeEliminar,
+  onClose,
+}: {
+  cargueId: number;
+  municipio: RetiroMunicipioIca;
+  /** Descartar confirmadas pide el permiso para eliminar en impuestos. */
+  puedeEliminar: boolean;
+  onClose: () => void;
+}) {
   const [state, action, enviando] = useActionState<ActionState, FormData>(retirarMunicipioCargueIca, {});
   const [motivo, setMotivo] = useState("");
   useEffect(() => {
@@ -439,6 +452,8 @@ export function RetirarMunicipioModal({ cargueId, municipio, onClose }: { cargue
   useEffect(() => {
     if (state.ok) onClose();
   }, [state, onClose]);
+  const total = municipio.porConfirmar + municipio.confirmadas;
+  const bloqueado = municipio.confirmadas > 0 && !puedeEliminar;
   return (
     <Modal
       open
@@ -446,8 +461,25 @@ export function RetirarMunicipioModal({ cargueId, municipio, onClose }: { cargue
       title={`Retirar ${municipio.nombre} de este cargue`}
       size="md"
       footer={
-        <button type="submit" form="retirar-municipio-ica" disabled={enviando || motivo.trim() === ""} className={BOTON_PRIMARIO}>
-          {enviando ? <EstadoProcesando>Retirando</EstadoProcesando> : "Retirar del cargue"}
+        <button
+          type="submit"
+          form="retirar-municipio-ica"
+          disabled={enviando || bloqueado || motivo.trim() === ""}
+          className={
+            total > 0
+              ? "inline-flex items-center gap-1.5 rounded-md bg-err-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-err-400 disabled:opacity-60"
+              : BOTON_PRIMARIO
+          }
+        >
+          {enviando ? (
+            <EstadoProcesando>Retirando</EstadoProcesando>
+          ) : total > 0 ? (
+            <>
+              <Icon name="trash" size={14} /> {total === 1 ? "Retirar y descartar su declaración" : `Retirar y descartar sus ${total} declaraciones`}
+            </>
+          ) : (
+            "Retirar del cargue"
+          )}
         </button>
       }
     >
@@ -457,8 +489,26 @@ export function RetirarMunicipioModal({ cargueId, municipio, onClose }: { cargue
         <p>
           <span className="font-semibold text-ink-900">{municipio.nombre}</span> ({municipio.departamento}) deja de esperarse en este cargue y sale de los totales de la completitud.
         </p>
+        {total > 0 ? (
+          <Alerta
+            nivel={bloqueado ? "bloquea" : "accion"}
+            titulo={
+              total === 1
+                ? `También se descarta su declaración del año (${municipio.confirmadas === 1 ? "confirmada" : "por confirmar"}).`
+                : `También se descartan sus ${total} declaraciones del año: ${[municipio.porConfirmar > 0 ? `${municipio.porConfirmar} por confirmar` : null, municipio.confirmadas > 0 ? plural(municipio.confirmadas, "confirmada", "confirmadas") : null].filter(Boolean).join(" y ")}.`
+            }
+          >
+            <p>
+              Las declaraciones son del cliente y el año: también dejan de contar en el otro cargue del año (precierre o cierre). Si se vuelve a incluir el municipio, no regresan: hay que
+              cargar los archivos otra vez. La homologación aprendida se conserva.
+            </p>
+            {bloqueado && <p className="mt-1 font-semibold">Hay confirmadas: solo el senior del cliente las descarta, y con ellas retira el municipio.</p>}
+          </Alerta>
+        ) : (
+          <p className="text-ink-500">No tiene declaraciones del año.</p>
+        )}
         <p className="text-ink-500">
-          No se borran sus declaraciones ni sus causales, y la configuración del cliente no cambia: si tampoco debe esperarse en los próximos cargues, desactívalo en Configuración › Municipios ICA. Se puede volver a incluir.
+          Sus causales no se borran y la configuración del cliente no cambia: si tampoco debe esperarse en los próximos cargues, desactívalo en Configuración › Municipios ICA. Se puede volver a incluir.
         </p>
         <label className="flex flex-col gap-1">
           <span className="font-semibold text-ink-700">Motivo</span>

@@ -1420,8 +1420,11 @@ export async function quitarPeriodoSinDeclaracionIca(_prev: ActionState, formDat
 }
 
 /**
- * Retira un municipio de ESTE cargue, con su motivo: deja de esperarse y sale de los totales de la
- * completitud. No borra declaraciones ni causales ni cambia la configuración del cliente.
+ * Retira un municipio de ESTE cargue, con su motivo: deja de esperarse, sale de los totales de la
+ * completitud y se descartan sus declaraciones del año (por confirmar y confirmadas), que son del
+ * cliente y el año: también salen del otro cargue del año. Si hay confirmadas, pide además
+ * `impuestos:eliminar`, como descartarlas una por una. No borra las causales ni cambia la
+ * configuración del cliente. Todo va en una transacción: si una declaración cambió, no se retira.
  */
 export async function retirarMunicipioCargueIca(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = RetirarMunicipioCargueIcaSchema.safeParse({
@@ -1438,21 +1441,68 @@ export async function retirarMunicipioCargueIca(_prev: ActionState, formData: Fo
     if (!m) return { ok: false, message: "El municipio ya no está en este cargue. Recarga la página." };
     const nombre = nombreCompletoMunicipio(m.municipio);
     if (m.estado !== "activo") return { ok: true, message: `${nombre} ya estaba retirado de este cargue.` };
-    const user = await getCurrentUser();
-    const { count } = await prisma.cargueIcaMunicipio.updateMany({
-      where: { id: m.id, estado: "activo" },
-      data: { estado: "retirado", motivoRetiro: parsed.data.motivo, retiradoPor: user?.name ?? null, retiradoEn: new Date() },
+    const declaraciones = await prisma.declaracionIcaCargada.findMany({
+      where: { clienteId: cargue.clienteId, anio: cargue.anio, municipioId: parsed.data.municipioId, estado: { in: ["por_confirmar", "confirmado"] } },
+      orderBy: [{ mesFinal: "asc" }, { id: "asc" }],
+      select: { id: true, estado: true, anio: true, mesFinal: true, periodicidad: true, nombreArchivo: true },
     });
-    if (count === 0) return { ok: false, message: "El municipio cambió mientras tanto. Recarga la página." };
+    const confirmadas = declaraciones.filter((d) => d.estado === "confirmado").length;
+    const porConfirmar = declaraciones.length - confirmadas;
+    if (confirmadas > 0) {
+      const eliminar = await autorizarAutoreteica("impuestos:eliminar", { clientId: cargue.clienteId, modo: "escritura" });
+      if (!eliminar.ok) {
+        return {
+          ok: false,
+          message: `${nombre} tiene ${confirmadas === 1 ? "una declaración confirmada" : `${confirmadas} declaraciones confirmadas`}: solo el senior del cliente las descarta, y con ellas retira el municipio.`,
+        };
+      }
+    }
+    const user = await getCurrentUser();
+    const ahora = new Date();
+    try {
+      await prisma.$transaction(async (tx) => {
+        const { count } = await tx.cargueIcaMunicipio.updateMany({
+          where: { id: m.id, estado: "activo" },
+          data: { estado: "retirado", motivoRetiro: parsed.data.motivo, retiradoPor: user?.name ?? null, retiradoEn: ahora },
+        });
+        if (count === 0) throw new DeclaracionCambio();
+        for (const d of declaraciones) {
+          const r = await tx.declaracionIcaCargada.updateMany({
+            where: { id: d.id, estado: d.estado },
+            data: { estado: "descartado", descartadoPor: user?.name ?? null, descartadoEn: ahora },
+          });
+          if (r.count === 0) throw new DeclaracionCambio();
+        }
+      });
+    } catch (e) {
+      if (e instanceof DeclaracionCambio) return { ok: false, message: `${nombre} o alguna de sus declaraciones cambió mientras tanto. Recarga la página.` };
+      throw e;
+    }
+    const descartadas =
+      declaraciones.length === 0
+        ? "no tenía declaraciones del año"
+        : `se ${declaraciones.length === 1 ? "descartó 1 declaración" : `descartaron ${declaraciones.length} declaraciones`} del año (${porConfirmar} por confirmar, ${confirmadas} confirmadas)`;
     await logAudit({
       user: user?.name ?? "Sistema",
       action: "RETIRÓ MUNICIPIO DE CARGUE AUTORETEICA",
       entity: entidadCargue(cargue),
-      detail: `${nombre} (${m.periodicidad}) · motivo: ${parsed.data.motivo} · las declaraciones y la configuración del cliente no cambian`,
+      detail: `${nombre} (${m.periodicidad}) · motivo: ${parsed.data.motivo} · ${descartadas} · las causales y la configuración del cliente no cambian`,
       clientId: cargue.clienteId,
     });
+    for (const d of declaraciones) {
+      await logAudit({
+        user: user?.name ?? "Sistema",
+        action: "DESCARTÓ DECLARACIÓN ICA",
+        entity: `AutoReteICA · ${cargue.nombreCliente} · ${m.municipio.nombre} · ${etiquetaPeriodo(d.mesFinal, d.periodicidad)} ${d.anio}`,
+        detail: [d.nombreArchivo, d.estado === "confirmado" ? "estaba confirmada" : "estaba por confirmar", `al retirar el municipio del cargue · motivo: ${parsed.data.motivo}`].join(" · "),
+        clientId: cargue.clienteId,
+      });
+    }
     revalidatePath(RUTA, "layout");
-    return { ok: true, message: `${nombre} quedó retirado de este cargue.` };
+    return {
+      ok: true,
+      message: `${nombre} quedó retirado de este cargue${declaraciones.length === 0 ? "" : ` y ${declaraciones.length === 1 ? "su declaración quedó descartada" : `sus ${declaraciones.length} declaraciones quedaron descartadas`}`}.`,
+    };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("retirarMunicipioCargueIca", e) };
   }

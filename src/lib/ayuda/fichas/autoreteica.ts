@@ -393,17 +393,19 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Retirar",
               queHace:
-                "Pide el motivo, en un modal. El municipio deja de esperarse en este cargue y sale de los totales de la completitud. También se retira desde la pestaña «Completitud».",
+                "Pide el motivo, en un modal. El municipio deja de esperarse en este cargue, sale de los totales de la completitud y se descartan sus declaraciones del año, por confirmar y confirmadas: el modal dice cuántas. También se retira desde la pestaña «Completitud».",
               regla: REGLAS.cargarImpuestos,
               condiciones: [
-                "No borra sus declaraciones ni sus causales, y no cambia la configuración del cliente: para que tampoco se espere en los próximos cargues, se desactiva en Configuración › Municipios ICA.",
-                "Queda en la bitácora con el motivo.",
+                "Si tiene declaraciones confirmadas, retirarlo pide además el permiso para eliminar en impuestos, como descartarlas una por una; sin él, el modal lo dice y no deja retirarlo.",
+                "Las declaraciones son del cliente y el año: también dejan de contar en el otro cargue del año (precierre o cierre). Si se vuelve a incluir el municipio no regresan: se cargan los archivos otra vez. La homologación aprendida se conserva.",
+                "No borra sus causales ni cambia la configuración del cliente: para que tampoco se espere en los próximos cargues, se desactiva en Configuración › Municipios ICA.",
+                "Queda en la bitácora con el motivo y cuántas declaraciones se descartaron, y cada descarte por aparte.",
               ],
               fuente: { archivo: ACCIONES_CARGUES, funcion: "retirarMunicipioCargueIca" },
             },
             {
               nombre: "Volver a incluir",
-              queHace: "En un municipio retirado: vuelve a esperarse en el cargue con su periodicidad, y su motivo de retiro se borra. También desde la pestaña «Completitud».",
+              queHace: "En un municipio retirado: vuelve a esperarse en el cargue con su periodicidad, y su motivo de retiro se borra. Las declaraciones descartadas al retirarlo no regresan: se cargan otra vez con «Agregar documentos». También desde la pestaña «Completitud».",
               regla: REGLAS.cargarImpuestos,
               fuente: { archivo: ACCIONES_CARGUES, funcion: "volverAIncluirMunicipioCargueIca" },
             },
@@ -585,7 +587,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             },
             {
               nombre: "Municipios retirados",
-              queHace: "Se listan aparte, con el motivo, quién los retiró y cuándo; no entran en los totales. «Volver a incluir» los trae de nuevo.",
+              queHace: "Se listan aparte, con el motivo, quién los retiró y cuándo, y cuántas declaraciones del año les quedan sin descartar; no entran en los totales. «Volver a incluir» los trae de nuevo.",
               regla: REGLAS.verRevisionImpuestos,
             },
           ],
@@ -614,7 +616,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             },
             {
               nombre: "Retirar del cargue",
-              queHace: "Bajo el nombre del municipio: pide el motivo y el municipio deja de esperarse en este cargue, como «Retirar» en la pestaña «Municipios».",
+              queHace: "Bajo el nombre del municipio: pide el motivo, el municipio deja de esperarse en este cargue y se descartan sus declaraciones del año, como «Retirar» en la pestaña «Municipios».",
               regla: REGLAS.cargarImpuestos,
               fuente: { archivo: ACCIONES_CARGUES, funcion: "retirarMunicipioCargueIca" },
             },
@@ -712,7 +714,8 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
     },
     {
       pregunta: "¿Qué pasa con las declaraciones si retiro un municipio del cargue?",
-      respuesta: "Se conservan, igual que sus causales y la configuración del cliente. El municipio solo deja de esperarse en este cargue; se puede volver a incluir.",
+      respuesta:
+        "Se descartan todas las del año, por confirmar y confirmadas (las confirmadas piden el permiso para eliminar en impuestos). Como son del cliente y el año, también dejan de contar en el otro cargue del año. Las causales y la configuración del cliente se conservan. El municipio se puede volver a incluir, pero sus declaraciones no regresan: se cargan otra vez.",
     },
     {
       pregunta: "¿Por qué «Confirmar seleccionadas» no confirmó todas las que escogí?",

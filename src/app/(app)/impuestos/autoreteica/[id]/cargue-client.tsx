@@ -46,7 +46,7 @@ import type {
 } from "@/lib/impuestos/autoreteica/pantalla";
 import { ETIQUETA_CLASE_ICA, OPCIONES_CLASE_MUNICIPIO_ICA } from "@/lib/impuestos/autoreteica/pantalla";
 import type { TabCargueIca } from "./tabs";
-import { PestanaCompletitud, PestanaOportunidad, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar } from "./completitud-client";
+import { PestanaCompletitud, PestanaOportunidad, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar, type RetiroMunicipioIca } from "./completitud-client";
 import { BarraFiltrosIca, SinCoincidencias, ThOrden, useListaIca } from "./filtros-lista";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
@@ -80,7 +80,13 @@ export default function CargueIcaClient({
   useAnunciarPestanaAyuda(tab);
   const [agregando, setAgregando] = useState<Apertura | null>(null);
   const [descartando, setDescartando] = useState<ParaDescartar | null>(null);
-  const [retirando, setRetirando] = useState<MunicipioParaRetirar | null>(null);
+  const [retirando, setRetirando] = useState<RetiroMunicipioIca | null>(null);
+  // Lo que se descarta al retirar: sus declaraciones del año sin descartar, por confirmar y confirmadas.
+  const retirar = (m: MunicipioParaRetirar) => {
+    const x = cargue.municipios.find((c) => c.municipioId === m.municipioId);
+    const porConfirmar = x?.porConfirmar ?? 0;
+    setRetirando({ ...m, porConfirmar, confirmadas: Math.max(0, (x?.documentos ?? 0) - porConfirmar) });
+  };
   const activos = cargue.municipios.filter((m) => m.estado === "activo");
   const resumen = cargue.completitud.resumen;
   const tardias = periodosTardeIca(cargue.valores);
@@ -126,7 +132,7 @@ export default function CargueIcaClient({
           hrefVencimientos={hrefMunicipiosIca({ pestana: "vencimientos", clienteId: cargue.clienteId, anio: cargue.anio })}
           puedeCargar={puedeCargar}
           onAgregar={(municipioId) => setAgregando({ municipioId })}
-          onRetirar={setRetirando}
+          onRetirar={retirar}
         />
       )}
 
@@ -141,7 +147,7 @@ export default function CargueIcaClient({
           municipios={cargue.municipios}
           puedeCargar={puedeCargar}
           onAgregar={(municipioId) => setAgregando({ municipioId })}
-          onRetirar={setRetirando}
+          onRetirar={retirar}
         />
       )}
 
@@ -173,7 +179,7 @@ export default function CargueIcaClient({
         />
       )}
       {descartando && <DescartarModal declaracion={descartando} onClose={() => setDescartando(null)} />}
-      {retirando && <RetirarMunicipioModal cargueId={cargue.id} municipio={retirando} onClose={() => setRetirando(null)} />}
+      {retirando && <RetirarMunicipioModal cargueId={cargue.id} municipio={retirando} puedeEliminar={puedeEliminar} onClose={() => setRetirando(null)} />}
     </div>
   );
 }
