@@ -447,12 +447,16 @@ el inventario de homologación: la comparación la hace el código.
 En este orden, y la pantalla muestra de dónde salió cada propuesta:
 
 1. **Homologación del mismo municipio**: se aplica. Rótulo «Homologado».
-2. **Homologación del mismo rótulo en otros municipios**, si todas coinciden: se propone.
+2. **Casi igual a una del mismo municipio** (ruido de escaneo) o, si la IA leyó el renglón
+   **sin rótulo**, la del mismo número de renglón y columna en el municipio: se propone.
+   Rótulo «Parecido a lo homologado». Caso real: Envigado BM3 y BM4 traen 19.2 y 19.3 sin
+   rótulo; el BM5 los trae con rótulo.
+3. **Homologación del mismo rótulo en otros municipios**, si todas coinciden: se propone.
    Rótulo «Como en Neiva». Sirve porque varios municipios usan el mismo proveedor
    (Neiva y Villavicencio; Riohacha, Santa Marta, Sincelejo y Valledupar; Pereira,
-   Dosquebradas, Jamundí y Soacha).
-3. **Propuesta de la IA**. Rótulo «Propuesto por la IA».
-4. Nada: «Sin identificar».
+   Dosquebradas, Jamundí y Soacha). Un renglón sin rótulo no se propone desde otro municipio.
+4. **Propuesta de la IA**. Rótulo «Propuesto por la IA».
+5. Nada: «Sin identificar».
 
 La llave del rótulo es el rótulo normalizado (sin tildes, mayúsculas ni puntuación) **sin
 el número de renglón y sin la fórmula entre paréntesis**, más la columna. Así resiste los

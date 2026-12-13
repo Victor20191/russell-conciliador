@@ -171,9 +171,9 @@ function leidaDeGuardado(d: DeclaracionGuardadaIca, indice: number): Declaracion
 export async function homologacionesParaLlavesIca(db: Db, municipioId: number, llaves: readonly string[]): Promise<HomologacionIca[]> {
   const filas = await db.homologacionCampoIca.findMany({
     where: { OR: [{ municipioId }, ...(llaves.length > 0 ? [{ llave: { in: [...new Set(llaves)] } }] : [])] },
-    select: { municipioId: true, llave: true, campo: true, usos: true, municipio: { select: { nombre: true } } },
+    select: { municipioId: true, llave: true, campo: true, usos: true, renglonVisto: true, municipio: { select: { nombre: true } } },
   });
-  return filas.flatMap((h) => (esClasificacionIca(h.campo) ? [{ municipioId: h.municipioId, municipio: h.municipio.nombre, llave: h.llave, campo: h.campo, usos: h.usos }] : []));
+  return filas.flatMap((h) => (esClasificacionIca(h.campo) ? [{ municipioId: h.municipioId, municipio: h.municipio.nombre, llave: h.llave, campo: h.campo, usos: h.usos, renglon: h.renglonVisto }] : []));
 }
 
 /** Lo declarado «No viene» en la última declaración confirmada del municipio, de cualquier cliente. */
@@ -275,7 +275,7 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
   const [homologaciones, ultimasConfirmadas, delCargue, delCliente, vencimientos, otras] = await Promise.all([
     db.homologacionCampoIca.findMany({
       where: { OR: [{ municipioId: { in: municipioIds } }, ...(todasLasLlaves.length > 0 ? [{ llave: { in: todasLasLlaves } }] : [])] },
-      select: { municipioId: true, llave: true, campo: true, usos: true, municipio: { select: { nombre: true } } },
+      select: { municipioId: true, llave: true, campo: true, usos: true, renglonVisto: true, municipio: { select: { nombre: true } } },
     }),
     // La última confirmada de cada municipio (`distinct` se queda con la primera según el orden).
     sinAusentesGuardados.length > 0
@@ -296,7 +296,7 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
   ]);
 
   const homologacionesIca: HomologacionIca[] = homologaciones.flatMap((h) =>
-    esClasificacionIca(h.campo) ? [{ municipioId: h.municipioId, municipio: h.municipio.nombre, llave: h.llave, campo: h.campo, usos: h.usos }] : [],
+    esClasificacionIca(h.campo) ? [{ municipioId: h.municipioId, municipio: h.municipio.nombre, llave: h.llave, campo: h.campo, usos: h.usos, renglon: h.renglonVisto }] : [],
   );
   const ausentesPorMunicipio = new Map(ultimasConfirmadas.map((u) => [u.municipioId, leerAusentesGuardados(u.camposAusentes) ?? []]));
   const periodicidadDe = (lista: readonly { municipioId: number; periodicidad: string }[], municipioId: number) => lista.find((p) => p.municipioId === municipioId)?.periodicidad;

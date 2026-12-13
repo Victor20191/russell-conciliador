@@ -4,9 +4,12 @@
 //   1. La homologación del mismo municipio, con la llave exacta: se aplica («Homologado»).
 //   2. Una homologación del mismo municipio casi igual (el rótulo llegó con ruido de escaneo): se
 //      propone, nunca se aplica («Parecido a lo homologado»).
-//   3. La del mismo rótulo en otros municipios, si todas coinciden: se propone («Como en Neiva»).
-//   4. La propuesta de la IA («Propuesto por la IA»).
-//   5. Nada: «Sin identificar».
+//   3. Si la IA leyó el renglón sin rótulo (o la homologación es de un renglón sin rótulo), la del
+//      mismo número de renglón y columna en el mismo municipio: se propone, igual que la casi igual.
+//   4. La del mismo rótulo en otros municipios, si todas coinciden: se propone («Como en Neiva»). Un
+//      renglón sin rótulo no se propone desde otro municipio: su número no dice lo mismo allá.
+//   5. La propuesta de la IA («Propuesto por la IA»).
+//   6. Nada: «Sin identificar».
 // Lo que el usuario clasificó a mano y los valores que escribió no se tocan.
 //
 // Al confirmar, cada renglón clasificado guarda o actualiza la homologación de su municipio. Si el
@@ -25,7 +28,7 @@ import {
   type TipoCampoIca,
 } from "./campos";
 import type { OrigenCampoIca } from "./lectura";
-import { distanciaEdicion } from "./municipios";
+import { distanciaEdicion, normalizarTextoMunicipio } from "./municipios";
 
 export const ORIGENES_HOMOLOGACION_ICA = ["confirmacion", "manual"] as const;
 export type OrigenHomologacionIca = (typeof ORIGENES_HOMOLOGACION_ICA)[number];
@@ -43,11 +46,15 @@ export type HomologacionIca = {
   llave: string;
   campo: ClasificacionIca;
   usos: number;
+  /** El último número de renglón visto con esta llave («19.2»): reconoce el renglón si llega sin rótulo. */
+  renglon?: string | null;
 };
 
 /** Lo que la precedencia necesita de un renglón. */
 export type RenglonParaPrecedencia = {
   llave: string;
+  /** El número o código del renglón en el formulario («19.2»). */
+  renglon?: string | null;
   campo: ClasificacionIca | null;
   origenCampo: OrigenCampoIca | null;
   /** Lo que propuso la IA para el renglón (null si nada). */
@@ -106,6 +113,26 @@ export function rotulosCasiIgualesIca(a: string, b: string): boolean {
 /** Los rótulos que no son texto del formulario (sin rótulo: el código del renglón) no se comparan por parecido. */
 const sinRotuloPropio = (rotulo: string) => rotulo === "SIN ROTULO" || rotulo.startsWith("RENGLON ");
 
+/** El código de renglón de una llave sin rótulo («RENGLON 19 2» da «19 2») o, si tiene rótulo, el renglón dado. */
+function codigoRenglonIca(rotuloDeLlave: string, renglon: string | null | undefined): string {
+  return rotuloDeLlave.startsWith("RENGLON ") ? rotuloDeLlave.slice("RENGLON ".length) : normalizarTextoMunicipio(renglon);
+}
+
+/**
+ * ¿La homologación es del mismo renglón que esta llave, cuando a una de las dos le falta el rótulo? El
+ * mismo número de renglón y la misma columna. Con rótulo en las dos, manda el rótulo: el número cambia
+ * cuando el municipio renumera su formulario.
+ */
+export function mismoRenglonSinRotuloIca(llave: string, renglon: string | null | undefined, h: Pick<HomologacionIca, "llave" | "renglon">): boolean {
+  if (llave === h.llave) return false;
+  const pa = partesLlaveIca(llave);
+  const ph = partesLlaveIca(h.llave);
+  if (pa.columna !== ph.columna) return false;
+  if (!sinRotuloPropio(pa.rotulo) && !sinRotuloPropio(ph.rotulo)) return false;
+  const a = codigoRenglonIca(pa.rotulo, renglon);
+  return a !== "" && a === codigoRenglonIca(ph.rotulo, h.renglon);
+}
+
 /** ¿Dos llaves distintas son casi iguales? La misma columna y aparición, y el rótulo casi igual. */
 export function llavesCasiIgualesIca(a: string, b: string): boolean {
   if (a === b) return false;
@@ -128,9 +155,15 @@ function porUso(a: HomologacionIca, b: HomologacionIca): number {
 /**
  * La propuesta de campo para una llave en un municipio, sin mirar lo que hizo el usuario.
  * `homologaciones`: las del municipio y las de otros municipios con la misma llave (las demás no
- * cambian el resultado).
+ * cambian el resultado). `renglon`: el número del renglón leído, para reconocerlo si llegó sin rótulo.
  */
-export function proponerCampoIca(llave: string, campoIaLeido: ClasificacionIca | null, municipioId: number, todas: readonly HomologacionIca[]): PropuestaCampoIca {
+export function proponerCampoIca(
+  llave: string,
+  campoIaLeido: ClasificacionIca | null,
+  municipioId: number,
+  todas: readonly HomologacionIca[],
+  renglon?: string | null,
+): PropuestaCampoIca {
   // Un campo en pausa (la fecha de pago) no se propone, ni por homologación ni por la IA.
   const homologaciones = todas.filter((h) => !campoPausadoIca(h.campo));
   const campoIa = campoIaLeido && !campoPausadoIca(campoIaLeido) ? campoIaLeido : null;
@@ -146,8 +179,16 @@ export function proponerCampoIca(llave: string, campoIaLeido: ClasificacionIca |
     if (campos.size === 1) return { campo: parecidas[0]!.campo, origenCampo: "parecido", comoEn: [] };
   }
 
-  // 3. El mismo rótulo en otros municipios, si todas coinciden: se propone.
-  const otras = homologaciones.filter((h) => h.municipioId !== municipioId && h.llave === llave);
+  // 3. Sin rótulo: el mismo número de renglón y columna en el mismo municipio, si todas coinciden.
+  const delRenglon = homologaciones.filter((h) => h.municipioId === municipioId && mismoRenglonSinRotuloIca(llave, renglon, h));
+  if (delRenglon.length > 0) {
+    const campos = new Set(delRenglon.map((h) => h.campo));
+    if (campos.size === 1) return { campo: delRenglon[0]!.campo, origenCampo: "parecido", comoEn: [] };
+  }
+
+  // 4. El mismo rótulo en otros municipios, si todas coinciden: se propone. Sin rótulo propio, no.
+  const conRotulo = !sinRotuloPropio(partesLlaveIca(llave).rotulo);
+  const otras = conRotulo ? homologaciones.filter((h) => h.municipioId !== municipioId && h.llave === llave) : [];
   if (otras.length > 0) {
     const campos = new Set(otras.map((h) => h.campo));
     if (campos.size === 1) {
@@ -156,7 +197,7 @@ export function proponerCampoIca(llave: string, campoIaLeido: ClasificacionIca |
     }
   }
 
-  // 4. La IA; 5. nada.
+  // 5. La IA; 6. nada.
   if (campoIa) return { campo: campoIa, origenCampo: "ia", comoEn: [] };
   return { campo: null, origenCampo: null, comoEn: [] };
 }
@@ -172,7 +213,7 @@ export function aplicarPrecedenciaIca<T extends RenglonParaPrecedencia>(
 ): (T & { comoEn: string[] })[] {
   return renglones.map((r) => {
     if (r.digitado || r.origenCampo === "usuario") return { ...r, comoEn: [] };
-    const p = proponerCampoIca(r.llave, r.campoIa, municipioId, homologaciones);
+    const p = proponerCampoIca(r.llave, r.campoIa, municipioId, homologaciones, r.renglon);
     return { ...r, campo: p.campo, origenCampo: p.origenCampo, comoEn: p.comoEn };
   });
 }

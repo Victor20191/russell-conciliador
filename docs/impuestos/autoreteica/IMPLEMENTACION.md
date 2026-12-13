@@ -711,3 +711,22 @@ guardan su tipo (el del campo en que estaba), y también las reabiertas, que con
 las demás por confirmar, solo si quien revisaba lo eligió a mano. En la homologación de cada municipio, la 1 es la del renglón visto con el número menor. Al final
 borra `sancion_extemporaneidad` y `sancion_correccion`: el código desplegado antes de esta versión
 deja de leer las declaraciones ICA hasta desplegar.
+
+## Ajuste · Renglón leído sin rótulo (13/Dic/2026)
+
+Caso real: en Envigado (MEDIPIEL) se confirmaron el BM1 y el BM2 con «19.2 Total ingresos gravables» → 4
+y «19.3 Total autorretención» → 5, pero el BM3 y el BM4 no llegaron homologados: la IA leyó esos dos
+renglones con su valor y **sin rótulo**. La llave de un renglón sin rótulo es «RENGLON 19 2|columna|n»
+y no coincide con la del rótulo. El BM5 los trae con rótulo y sí llega homologado.
+
+- **Nuevo paso en la precedencia** (`proponerCampoIca`, `mismoRenglonSinRotuloIca`): después de la
+  casi igual, si al renglón leído o a la homologación les falta el rótulo, cuenta la homologación del
+  mismo municipio con el mismo número de renglón (el «renglón visto», que ya se guardaba) y la misma
+  columna, si todas coinciden en el campo. Se propone como «Parecido a lo homologado». Con rótulo en
+  los dos manda el rótulo, porque el número cambia cuando el municipio renumera.
+- **Solo en el municipio**: un renglón sin rótulo ya no se propone desde otro municipio con la misma
+  llave «RENGLON …», porque el número no dice lo mismo en otro formulario.
+- Las declaraciones por confirmar toman la propuesta al abrirse; lo clasificado a mano no cambia. Al
+  confirmar, el renglón sin rótulo queda homologado con su llave «RENGLON …» y su número.
+
+Sin migración: `HomologacionIca` trae ahora `renglon` (de `renglon_visto`).

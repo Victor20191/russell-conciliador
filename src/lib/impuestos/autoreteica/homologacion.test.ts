@@ -6,6 +6,7 @@ import {
   etiquetaOrigenCampoIca,
   llavesCasiIgualesIca,
   mensajeConflictoHomologacionIca,
+  mismoRenglonSinRotuloIca,
   partesLlaveIca,
   planHomologacionIca,
   proponerCampoIca,
@@ -163,6 +164,52 @@ describe("casi exacta: se propone, no se aplica", () => {
   it("si dos homologaciones casi iguales no coinciden en el campo, no propone ninguna", () => {
     const homologadas = [h(NEIVA, "Neiva", llave("TOTAL SALDO A CARGO"), "total_a_pagar"), h(NEIVA, "Neiva", llave("TOTAL SALDO A CARGA"), "no_se_usa")];
     expect(proponerCampoIca(llave("TOTAL SALDO A CARGE"), null, NEIVA, homologadas).origenCampo).toBeNull();
+  });
+});
+
+describe("renglón leído sin rótulo (Envigado BM3 y BM4)", () => {
+  const ENVIGADO = 4;
+  const sinRotulo = (n: string, aparicion = 1) => llaveRotuloIca({ rotulo: "", renglon: n }, aparicion);
+  const envigado = [
+    { ...h(ENVIGADO, "Envigado", llave("Total ingresos gravables"), "base", 2), renglon: "19.2" },
+    { ...h(ENVIGADO, "Envigado", llave("Total autorretención"), "autorretencion_ica", 2), renglon: "19.3" },
+    { ...h(ENVIGADO, "Envigado", llave("Ingresos gravables del bimestre en el municipio ($ COP)"), "no_se_usa", 2), renglon: "16" },
+  ];
+
+  it("se reconoce por su número de renglón en el mismo municipio: «Parecido a lo homologado»", () => {
+    expect(sinRotulo("19.2")).toBe("RENGLON 19 2||1");
+    expect(proponerCampoIca(sinRotulo("19.2"), "no_se_usa", ENVIGADO, envigado, "19.2")).toEqual({ campo: "base", origenCampo: "parecido", comoEn: [] });
+    expect(proponerCampoIca(sinRotulo("19.3", 2), "no_se_usa", ENVIGADO, envigado, "19.3")).toEqual({ campo: "autorretencion_ica", origenCampo: "parecido", comoEn: [] });
+    const r = aplicarPrecedenciaIca([renglon(sinRotulo("19.2"), "no_se_usa", { renglon: "19.2" })], ENVIGADO, envigado);
+    expect(r[0]).toMatchObject({ campo: "base", origenCampo: "parecido" });
+  });
+
+  it("al revés también: una homologación sin rótulo reconoce el renglón que sí lo trae", () => {
+    const deUnoSinRotulo = [{ ...h(ENVIGADO, "Envigado", sinRotulo("19.2"), "base"), renglon: "19.2" }];
+    expect(proponerCampoIca(llave("Total ingresos gravables"), null, ENVIGADO, deUnoSinRotulo, "19.2")).toMatchObject({ campo: "base", origenCampo: "parecido" });
+  });
+
+  it("con rótulo en los dos manda el rótulo; otra columna u otro número no cuentan", () => {
+    expect(mismoRenglonSinRotuloIca(llave("Total ingreso"), "19.2", envigado[0]!)).toBe(false);
+    expect(mismoRenglonSinRotuloIca(llaveRotuloIca({ rotulo: "", renglon: "19.2", columna: "Base" }, 1), "19.2", envigado[0]!)).toBe(false);
+    expect(mismoRenglonSinRotuloIca(sinRotulo("19.1"), "19.1", envigado[0]!)).toBe(false);
+    expect(mismoRenglonSinRotuloIca(sinRotulo("19.2"), "19.2", { llave: envigado[0]!.llave, renglon: null })).toBe(false);
+    expect(proponerCampoIca(llaveRotuloIca({ rotulo: null, renglon: null }, 1), "no_se_usa", ENVIGADO, envigado, null)).toMatchObject({ origenCampo: "ia" });
+  });
+
+  it("si el número es de renglones con campos distintos (el 29 de Apartadó, dos veces), no propone", () => {
+    const apartado = [
+      { ...h(ENVIGADO, "Apartadó", llave("Menos saldo a favor", "Valor"), "saldo_favor_anterior"), renglon: "29" },
+      { ...h(ENVIGADO, "Apartadó", llave("Total saldo a favor", "Valor"), "saldo_a_favor"), renglon: "29" },
+    ];
+    expect(proponerCampoIca(llaveRotuloIca({ rotulo: "", renglon: "29", columna: "Valor" }, 1), null, ENVIGADO, apartado, "29")).toEqual({ campo: null, origenCampo: null, comoEn: [] });
+  });
+
+  it("solo en su municipio: ni por número ni por la llave sin rótulo se propone desde otro", () => {
+    expect(proponerCampoIca(sinRotulo("19.2"), "no_se_usa", NEIVA, envigado, "19.2")).toMatchObject({ campo: "no_se_usa", origenCampo: "ia" });
+    const deOtro = [{ ...h(ENVIGADO, "Envigado", sinRotulo("19.2"), "base"), renglon: "19.2" }];
+    expect(proponerCampoIca(sinRotulo("19.2"), null, NEIVA, deOtro, "19.2")).toEqual({ campo: null, origenCampo: null, comoEn: [] });
+    expect(proponerCampoIca(sinRotulo("19.2"), null, ENVIGADO, deOtro, "19.2")).toMatchObject({ campo: "base", origenCampo: "homologado" });
   });
 });
 

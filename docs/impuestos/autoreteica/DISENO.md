@@ -500,8 +500,9 @@ Campos leídos                                        [Marcar los que faltan com
    queda la mejor lectura).
 4. Rechazos: no es una declaración, o el NIT es de otro contribuyente.
 5. Original al almacén y declaración «por confirmar» con sus campos.
-6. A cada campo se le propone una clasificación: homologación del municipio, luego la de otros
-   municipios si todas coinciden, luego la propuesta de la IA.
+6. A cada campo se le propone una clasificación: homologación del municipio (exacta, casi igual o,
+   si el renglón llegó sin rótulo, por su número y columna), luego la de otros municipios si todas
+   coinciden, luego la propuesta de la IA.
 
 Antes del primer archivo se guardan el municipio en el cargue y en la configuración del cliente.
 Si el municipio es nuevo, también en el catálogo.
