@@ -705,6 +705,8 @@ export const PasarDeclaracionIcaSchema = z.object({
   id: z.coerce.number().int().positive({ error: "Declaración inválida." }),
   municipioId: z.coerce.number().int().positive({ error: "Elige el municipio." }),
 });
+// AutoReteICA: «Descartar seleccionadas» en la lista «Por confirmar» (las mismas escogidas que se confirman).
+export const DescartarDeclaracionesIcaSchema = ConfirmarDeclaracionesIcaSchema;
 export const DescartarDeclaracionIcaSchema = z.object({
   id: z.coerce.number().int().positive({ error: "Registro inválido." }),
   motivo: z.string().trim().max(300, { error: "El motivo pasa de 300 caracteres." }).default(""),

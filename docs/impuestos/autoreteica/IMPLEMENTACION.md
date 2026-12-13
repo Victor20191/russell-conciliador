@@ -734,3 +734,18 @@ y no coincide con la del rótulo. El BM5 los trae con rótulo y sí llega homolo
   confirmar, el renglón sin rótulo queda homologado con su llave «RENGLON …» y su número.
 
 Sin migración: `HomologacionIca` trae ahora `renglon` (de `renglon_visto`).
+
+## Ajuste · «Descartar seleccionadas» (13/Dic/2026)
+
+Pedido del usuario: escoger todas las por confirmar y descartarlas de una vez. En la lista «Por
+confirmar», junto a «Confirmar seleccionadas», el botón **«Descartar seleccionadas (N)»** usa las mismas
+casillas (la del encabezado escoge todas las que se ven; filtrar no suelta lo escogido). Abre una
+ventana con la lista de las escogidas y «Sí, descartar las N».
+
+- Acción `descartarDeclaracionesIca` (`impuestos:cargar` con alcance sobre el cliente del cargue):
+  solo las por confirmar del cliente y el año del cargue, una por una con
+  `updateMany({ id, estado: "por_confirmar" })`, sin transacción larga. La que entretanto se
+  confirmó o se descartó no se toca y el mensaje lo cuenta.
+- Cada descarte queda en la bitácora como «DESCARTÓ DECLARACIÓN ICA», con «con «Descartar
+  seleccionadas»» en el detalle.
+- Las confirmadas se siguen descartando una por una en «Confirmadas» (piden `impuestos:eliminar`).

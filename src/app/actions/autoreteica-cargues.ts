@@ -39,6 +39,7 @@ import {
   CargueIcaSchema,
   ConfirmarDeclaracionesIcaSchema,
   ConfirmarDeclaracionIcaSchema,
+  DescartarDeclaracionesIcaSchema,
   DescartarDeclaracionIcaSchema,
   ReabrirDeclaracionIcaSchema,
   IncluirMunicipioCargueIcaSchema,
@@ -1210,6 +1211,55 @@ export async function descartarDeclaracionIca(_prev: ActionState, formData: Form
     return { ok: true, message: "Declaración descartada." };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("descartarDeclaracionIca", e) };
+  }
+}
+
+/**
+ * «Descartar seleccionadas»: descarta las escogidas en la lista «Por confirmar» (del cliente y el año del
+ * cargue), como «Descartar» en cada fila: dejan de contar y sus archivos se pueden volver a cargar. Una
+ * que entretanto se confirmó o se descartó no se toca. Cada descarte queda en la bitácora.
+ */
+export async function descartarDeclaracionesIca(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = DescartarDeclaracionesIcaSchema.safeParse({ cargueId: formData.get("cargueId"), ids: formData.getAll("ids") });
+  if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
+  try {
+    const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+    if (!acceso.ok) return { ok: false, message: acceso.message };
+    const { cargue } = acceso;
+    const escogidas = await prisma.declaracionIcaCargada.findMany({
+      where: { id: { in: parsed.data.ids }, clienteId: cargue.clienteId, anio: cargue.anio, estado: "por_confirmar" },
+      orderBy: [{ creadoEn: "asc" }, { id: "asc" }],
+      select: { id: true, anio: true, mesFinal: true, periodicidad: true, nombreArchivo: true, municipio: { select: { nombre: true } } },
+    });
+    if (escogidas.length === 0) return { ok: false, message: "Las escogidas ya no están por confirmar. Recarga la página." };
+    const user = await getCurrentUser();
+    const ahora = new Date();
+    let descartadas = 0;
+    // Una por una y sin transacción larga: cada una solo si sigue por confirmar.
+    for (const d of escogidas) {
+      const { count } = await prisma.declaracionIcaCargada.updateMany({
+        where: { id: d.id, estado: "por_confirmar" },
+        data: { estado: "descartado", descartadoPor: user?.name ?? null, descartadoEn: ahora },
+      });
+      if (count === 0) continue;
+      descartadas++;
+      await logAudit({
+        user: user?.name ?? "Sistema",
+        action: "DESCARTÓ DECLARACIÓN ICA",
+        entity: `AutoReteICA · ${cargue.nombreCliente} · ${d.municipio.nombre} · ${etiquetaPeriodo(d.mesFinal, d.periodicidad)} ${d.anio}`,
+        detail: [d.nombreArchivo, "estaba por confirmar", "con «Descartar seleccionadas»"].join(" · "),
+        clientId: cargue.clienteId,
+      });
+    }
+    revalidatePath(RUTA, "layout");
+    const quedaron = parsed.data.ids.length - descartadas;
+    if (descartadas === 0) return { ok: false, message: "Las escogidas ya no están por confirmar. Recarga la página." };
+    return {
+      ok: true,
+      message: `${descartadas === 1 ? "1 declaración descartada" : `${descartadas} declaraciones descartadas`}${quedaron > 0 ? `; ${quedaron === 1 ? "1 ya no estaba" : `${quedaron} ya no estaban`} por confirmar` : ""}.`,
+    };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("descartarDeclaracionesIca", e) };
   }
 }
 

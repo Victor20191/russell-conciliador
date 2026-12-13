@@ -16,6 +16,7 @@ import { SelectBuscable } from "@/components/select-buscable";
 import { Card, Chip } from "@/components/ui";
 import {
   confirmarDeclaracionesIca,
+  descartarDeclaracionesIca,
   descartarDeclaracionIca,
   importarDeclaracionIca,
   incluirMunicipiosCargueIca,
@@ -346,11 +347,13 @@ function ListaPorConfirmar({
   const [abierta, setAbierta] = useState<number | null>(null);
   const [seleccion, setSeleccion] = useState<ReadonlySet<number>>(() => new Set());
   const [confirmando, setConfirmando] = useState(false);
+  const [descartandoEscogidas, setDescartandoEscogidas] = useState(false);
+  const cerrarDescarte = useCallback(() => setDescartandoEscogidas(false), []);
   // Sin cambio si ya está vacía: no vuelve a pintar la lista.
   const soltarSeleccion = useCallback(() => setSeleccion((s) => (s.size === 0 ? s : new Set())), []);
   const lista = useListaIca(declaraciones);
   const th = { orden: lista.orden, onOrdenar: lista.ordenar };
-  // Filtrar no suelta lo marcado: la confirmación va sobre todas las escogidas, se vean o no.
+  // Filtrar no suelta lo marcado: confirmar o descartar va sobre todas las escogidas, se vean o no.
   const escogidas = declaraciones.filter((d) => seleccion.has(d.id));
   const visibles = lista.visibles.map((d) => d.id);
   const sel = estadoSeleccionVisible(seleccion, visibles, escogidas.length);
@@ -373,6 +376,15 @@ function ListaPorConfirmar({
                 </button>
               </>
             )}
+            <button
+              type="button"
+              disabled={escogidas.length === 0}
+              onClick={() => setDescartandoEscogidas(true)}
+              className={BOTON_SECUNDARIO}
+              title={escogidas.length === 0 ? "Escoge las declaraciones con las casillas de la lista" : undefined}
+            >
+              <Icon name="trash" size={12} /> Descartar seleccionadas{escogidas.length > 0 ? ` (${escogidas.length})` : ""}
+            </button>
             <button
               type="button"
               disabled={escogidas.length === 0}
@@ -435,6 +447,9 @@ function ListaPorConfirmar({
       </Card>
       {confirmando && (
         <ConfirmarSeleccionadasModal cargueId={cargueId} escogidas={escogidas} onClose={() => setConfirmando(false)} onConfirmadas={soltarSeleccion} />
+      )}
+      {descartandoEscogidas && (
+        <DescartarSeleccionadasModal cargueId={cargueId} escogidas={escogidas} onClose={cerrarDescarte} onDescartadas={soltarSeleccion} />
       )}
     </section>
   );
@@ -550,6 +565,58 @@ function DescartarModal({ declaracion, onClose }: { declaracion: ParaDescartar; 
         <p className="text-ink-500">
           Deja de contar en el cargue y el archivo se puede volver a cargar.{declaracion.confirmada ? " Sus valores confirmados dejan de usarse; la homologación aprendida se conserva." : ""} El descarte queda en la bitácora.
         </p>
+      </form>
+    </Modal>
+  );
+}
+
+/** «Descartar seleccionadas»: con confirmación, descarta las escogidas de «Por confirmar», también las que el filtro oculta. */
+function DescartarSeleccionadasModal({
+  cargueId,
+  escogidas,
+  onClose,
+  onDescartadas,
+}: {
+  cargueId: number;
+  escogidas: DeclaracionPorConfirmarIca[];
+  onClose: () => void;
+  /** Suelta la selección cuando se descartaron. */
+  onDescartadas: () => void;
+}) {
+  const [state, action, enviando] = useActionState<ActionState, FormData>(descartarDeclaracionesIca, {});
+  useEffect(() => {
+    if (state.message == null) return;
+    if (state.ok) {
+      notifySuccess(state.message);
+      onDescartadas();
+      onClose();
+    } else notifyError(state.message);
+  }, [state, onClose, onDescartadas]);
+  const n = escogidas.length;
+  return (
+    <Modal open onClose={onClose} title="Descartar seleccionadas" size="lg" footer={
+      <button
+        type="submit"
+        form="descartar-seleccionadas-ica"
+        disabled={enviando || n === 0}
+        className="inline-flex items-center gap-1.5 rounded-md bg-err-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-err-400 disabled:opacity-60"
+      >
+        {enviando ? <EstadoProcesando>Descartando</EstadoProcesando> : <><Icon name="trash" size={14} /> {n === 1 ? "Sí, descartarla" : `Sí, descartar las ${n}`}</>}
+      </button>
+    }>
+      <form id="descartar-seleccionadas-ica" action={action} className="flex flex-col gap-2 text-[12.5px] text-ink-700">
+        <input type="hidden" name="cargueId" value={cargueId} />
+        {escogidas.map((d) => <input key={d.id} type="hidden" name="ids" value={d.id} />)}
+        <p>{n === 1 ? "Se descarta esta declaración por confirmar:" : `Se descartan estas ${n} declaraciones por confirmar:`}</p>
+        <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+          {escogidas.map((d) => (
+            <li key={d.id} className="flex items-start gap-2">
+              <Icon name="trash" size={12} className="mt-0.5 shrink-0 text-ink-500" />
+              <NombreDeclaracion d={d} />
+            </li>
+          ))}
+        </ul>
+        <p className="text-ink-500">Dejan de contar en el cargue y sus archivos se pueden volver a cargar. Cada descarte queda en la bitácora.</p>
       </form>
     </Modal>
   );

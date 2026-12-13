@@ -459,7 +459,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "El período se ordena por el mes en que termina y los controles por lo que impide confirmar y luego por los avisos. Las que no tienen el dato quedan al final. A igual valor, se conserva el orden por municipio y período.",
-                "Los filtros y el orden solo cambian lo que se ve, y se pierden al salir de la pantalla. Filtrar no suelta lo escogido: «Confirmar seleccionadas» toma todas las escogidas, también las que el filtro oculta.",
+                "Los filtros y el orden solo cambian lo que se ve, y se pierden al salir de la pantalla. Filtrar no suelta lo escogido: «Confirmar seleccionadas» y «Descartar seleccionadas» toman todas las escogidas, también las que el filtro oculta.",
                 "Las listas de municipio, tipo y clase aparecen cuando hay más de una opción.",
               ],
             },
@@ -489,6 +489,18 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
                 "Cada declaración confirmada guarda su homologación y queda en la bitácora. Al confirmar se sueltan las escogidas; «Limpiar» las suelta sin confirmar.",
               ],
               fuente: { archivo: ACCIONES_CARGUES, funcion: "confirmarDeclaracionesIca" },
+            },
+            {
+              nombre: "Descartar seleccionadas",
+              queHace:
+                "Con confirmación. Descarta de una vez las declaraciones escogidas con las casillas (la del encabezado escoge todas las que se ven): la ventana las lista y «Sí, descartar las N» las descarta. Como «Descartar» en cada fila, dejan de contar y sus archivos se pueden volver a cargar.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "Solo descarta declaraciones por confirmar; una confirmada se descarta en «Confirmadas», una por una.",
+                "Si alguna se confirmó o se descartó entretanto, no se toca, y el mensaje lo dice.",
+                "Cada descarte queda en la bitácora. Al descartar se sueltan las escogidas.",
+              ],
+              fuente: { archivo: ACCIONES_CARGUES, funcion: "descartarDeclaracionesIca" },
             },
             {
               nombre: "Ver original",
