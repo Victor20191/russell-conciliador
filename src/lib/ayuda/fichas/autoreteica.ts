@@ -782,6 +782,19 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "pasarDeclaracionIcaAMunicipio" },
         },
+        {
+          nombre: "Leer de nuevo con el modelo capaz",
+          queHace:
+            "Con confirmación. Vuelve a leer el original guardado con el modelo capaz de la IA, para cuando la primera lectura leyó mal un valor o un rótulo, y reemplaza la lectura: la declaración queda como recién cargada, con la homologación de hoy y sus controles. El encabezado dice con qué modelo está leída.",
+          regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Solo una declaración por confirmar con su original guardado. Al cargar, cada archivo se lee primero con el modelo rápido y solo pasa al capaz si algo lo pide (el año, el período, la autorretención, el total a pagar o una suma que no cuadra); la lectura es determinista, así que el botón no se habilita si ya se leyó con el capaz.",
+            "Se pierde lo hecho a mano en la declaración: correcciones, renglones clasificados, lo marcado «No viene» y el tipo de las sanciones. La ventana lo advierte.",
+            "Tarda más y consume más IA que la primera lectura. Si falla o el documento no sirve, la declaración sigue como estaba.",
+            "Queda en la bitácora, con el modelo de antes y el de ahora.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "releerDeclaracionIcaConModeloCapaz" },
+        },
       ],
     },
     {

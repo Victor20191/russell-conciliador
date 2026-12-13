@@ -499,7 +499,8 @@ Campos leídos                                        [Marcar los que faltan com
 1. Tipo y tamaño: 10 MB el PDF y 5 MB la imagen. Un DOCX se rechaza: «guárdalo como PDF o imagen».
 2. Huella. Si está repetida, se rechaza.
 3. Lectura con IA (modelo rápido; si algo bloquea o la suma no cuadra, se relee con el capaz y se
-   queda la mejor lectura).
+   queda la mejor lectura). En «Revisar», «Leer de nuevo con el modelo capaz» relee el original
+   guardado solo con el capaz y reemplaza la lectura (si ya se leyó con el capaz, no se ofrece).
 4. Rechazos: no es una declaración, o el NIT es de otro contribuyente.
 5. Original al almacén y declaración «por confirmar» con sus campos.
 6. A cada campo se le propone una clasificación: homologación del municipio (exacta, casi igual o,

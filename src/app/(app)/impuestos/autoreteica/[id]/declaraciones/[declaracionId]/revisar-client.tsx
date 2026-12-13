@@ -16,6 +16,7 @@ import {
   guardarRevisionDeclaracionIca,
   pasarDeclaracionIcaAMunicipio,
   reabrirDeclaracionIca,
+  releerDeclaracionIcaConModeloCapaz,
 } from "@/app/actions/autoreteica-cargues";
 import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
@@ -91,11 +92,14 @@ export default function RevisarDeclaracionIcaClient({
   puedeCargar,
   puedeEditar,
   puedeEliminar,
+  modeloCapaz,
 }: {
   revision: RevisionIcaVista;
   puedeCargar: boolean;
   puedeEditar: boolean;
   puedeEliminar: boolean;
+  /** El modelo de «Leer de nuevo con el modelo capaz». */
+  modeloCapaz: string;
 }) {
   const router = useRouter();
   const porConfirmar = revision.estadoDeclaracion === "por_confirmar";
@@ -120,6 +124,7 @@ export default function RevisarDeclaracionIcaClient({
   const [pasando, setPasando] = useState(false);
   const [descartando, setDescartando] = useState(false);
   const [reabriendo, setReabriendo] = useState(false);
+  const [releyendo, setReleyendo] = useState(false);
 
   // Guardado automático: unos segundos después del último cambio (los que no son válidos no se
   // aplican, así que lo que hay en pantalla siempre se puede guardar). Uno a la vez; no recarga la
@@ -130,7 +135,7 @@ export default function RevisarDeclaracionIcaClient({
   const [guardadoEn, setGuardadoEn] = useState<Date | null>(null);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const sinGuardar = editable && json !== guardadoJson;
-  const pausado = enviando != null || pasando || descartando;
+  const pausado = enviando != null || pasando || descartando || releyendo;
   const actual = useRef(json);
   const ultimoGuardado = useRef(guardadoJson);
   const enVuelo = useRef<Promise<boolean> | null>(null);
@@ -266,6 +271,19 @@ export default function RevisarDeclaracionIcaClient({
   // Reabre quien puede descartar una confirmada.
   const puedeReabrir = confirmada && puedeEliminar;
   const municipioErrado = controles.some((c) => c.clave === "municipio");
+  // Releer con el mismo modelo daría lo mismo (la lectura es determinista); sin original no hay qué leer.
+  const yaCapaz = revision.modeloLectura === modeloCapaz;
+  const motivoSinReleer = yaCapaz
+    ? `Ya se leyó con el modelo capaz (${modeloCapaz}): leerla otra vez daría lo mismo`
+    : !revision.tieneOriginal
+      ? "No se guardó el original: descártala y vuelve a cargar el archivo"
+      : null;
+  // Lo propuesto por la última confirmada (sin decidir) vuelve a proponerse al leer de nuevo: no se pierde.
+  const conCambiosAMano =
+    revision.corregidoAMano != null ||
+    estado.ausentes.some((a) => !estado.ausentesPropuestos.includes(a)) ||
+    Object.keys(estado.cabecera.tiposSancion).length > 0 ||
+    estado.renglones.some((x) => x.origenCampo === "usuario");
   const conVistaPrevia = revision.tieneOriginal && revision.tipoArchivo === "imagen";
 
   return (
@@ -280,7 +298,7 @@ export default function RevisarDeclaracionIcaClient({
               </span>
             </div>
             <span className="text-[11.5px] text-ink-500">
-              Leída por {revision.cargadoPor ?? "—"} el {fechaHora(revision.creadoEn)} con {revision.modeloLectura}
+              Cargada por {revision.cargadoPor ?? "—"} el {fechaHora(revision.creadoEn)} · leída con {revision.modeloLectura}
               {revision.confirmadoEn ? ` · confirmada por ${revision.confirmadoPor ?? "—"} el ${fechaHora(revision.confirmadoEn)}` : ""}
               {revision.descartadoEn ? ` · descartada por ${revision.descartadoPor ?? "—"} el ${fechaHora(revision.descartadoEn)}` : ""}
             </span>
@@ -308,6 +326,21 @@ export default function RevisarDeclaracionIcaClient({
                 className={BOTON_SECUNDARIO}
               >
                 <Icon name="building" size={12} /> Pasar a otro municipio
+              </button>
+            )}
+            {editable && (
+              <button
+                type="button"
+                onClick={async () => {
+                  // Lo pendiente se guarda antes, para que al recargar no quede nada por guardar.
+                  await guardarAhora();
+                  setReleyendo(true);
+                }}
+                disabled={enviando != null || motivoSinReleer != null}
+                className={BOTON_SECUNDARIO}
+                title={motivoSinReleer ?? `Vuelve a leer el original con ${modeloCapaz}`}
+              >
+                <Icon name="ai" size={12} /> Leer de nuevo con el modelo capaz
               </button>
             )}
             {puedeReabrir && (
@@ -382,6 +415,19 @@ export default function RevisarDeclaracionIcaClient({
       {pasando && <PasarMunicipioModal revision={revision} sucio={sinGuardar} onClose={() => setPasando(false)} />}
       {descartando && <DescartarModal revision={revision} onClose={() => setDescartando(false)} />}
       {reabriendo && <ReabrirModal revision={revision} onClose={() => setReabriendo(false)} />}
+      {releyendo && (
+        <ReleerModal
+          revision={revision}
+          modeloCapaz={modeloCapaz}
+          conCambiosAMano={conCambiosAMano}
+          onClose={() => setReleyendo(false)}
+          onReleida={() => {
+            // Lo de pantalla queda viejo: no se guarda al recargar con la lectura nueva.
+            terminada.current = true;
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1341,6 +1387,68 @@ function PasarMunicipioModal({ revision, sucio, onClose }: { revision: RevisionI
           Si el municipio no está en el cargue ni en la configuración del cliente, se agrega a los dos. Los renglones se vuelven a proponer con la homologación del municipio nuevo.
         </p>
         {sucio && <Alerta nivel="accion" rotulo="Cambios sin guardar" titulo="Lo que cambiaste y no guardaste se pierde al pasarla" />}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * «Leer de nuevo con el modelo capaz»: con confirmación, vuelve a leer el original guardado con el modelo
+ * capaz y reemplaza la lectura. Si falla, la declaración sigue como estaba.
+ */
+function ReleerModal({
+  revision,
+  modeloCapaz,
+  conCambiosAMano,
+  onClose,
+  onReleida,
+}: {
+  revision: RevisionIcaVista;
+  modeloCapaz: string;
+  conCambiosAMano: boolean;
+  onClose: () => void;
+  onReleida: () => void;
+}) {
+  const [enviando, setEnviando] = useState(false);
+
+  async function releer() {
+    setEnviando(true);
+    const fd = new FormData();
+    fd.set("cargueId", String(revision.cargueId));
+    fd.set("id", String(revision.id));
+    try {
+      const r = await releerDeclaracionIcaConModeloCapaz({}, fd);
+      if (r.ok) {
+        notifySuccess(r.message ?? "Declaración leída de nuevo.");
+        onClose();
+        onReleida();
+      } else notifyError(r.message ?? "No se pudo leer de nuevo la declaración.");
+    } catch {
+      notifyError("No se pudo leer de nuevo la declaración. Vuelve a intentarlo.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Leer de nuevo con el modelo capaz" size="md" footer={
+      <button type="button" disabled={enviando} onClick={releer} className={BOTON_PRIMARIO}>
+        {enviando ? <EstadoProcesando>Leyendo con el modelo capaz</EstadoProcesando> : <><Icon name="ai" size={14} /> Sí, leer de nuevo</>}
+      </button>
+    }>
+      <div className="flex flex-col gap-2 text-[12.5px] text-ink-700">
+        <p>
+          Se vuelve a leer el original ({revision.nombreArchivo}) con <span className="font-semibold">{modeloCapaz}</span>. Hoy está leída con {revision.modeloLectura}.
+        </p>
+        <p className="text-ink-500">
+          Sirve cuando la IA leyó mal un valor o un rótulo: el modelo capaz lee con más cuidado, pero tarda más (hasta un par de minutos) y cuesta más. La declaración queda
+          como recién cargada: renglones con la homologación de hoy y controles de nuevo. Si la lectura falla, sigue como estaba.
+        </p>
+        {conCambiosAMano ? (
+          <Alerta nivel="accion" rotulo="Se pierde" titulo="Lo que hiciste a mano en esta declaración se pierde">
+            Las correcciones, los renglones clasificados a mano, lo marcado «No viene» y el tipo de las sanciones.
+          </Alerta>
+        ) : null}
       </div>
     </Modal>
   );

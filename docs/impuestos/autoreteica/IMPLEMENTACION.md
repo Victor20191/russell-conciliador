@@ -788,3 +788,32 @@ dos pestañas.
   (veces usada), para poder reconstruirla a mano si hiciera falta.
 - Las confirmadas no cambian. Al abrir una por confirmar del municipio, la precedencia propone desde
   otros municipios o la IA; lo clasificado a mano («usuario») se conserva.
+
+## Ajuste · «Leer de nuevo con el modelo capaz» (13/Dic/2026)
+
+Pregunta del usuario: ¿un botón para releer con IA cuando lee mal (Envigado BM3 y BM4)? BM3 se leyó
+con el modelo rápido (claude-sonnet-5-5): los valores de 19.2 y 19.3 estaban bien, pero llegaron sin
+rótulo (ya resuelto: se homologan por su número) y «19.1 Total ingreso» salió en 8.882.000. La lectura
+es determinista (`ajustesDeterministas`), así que releer con el mismo modelo, o descartar y volver a
+cargar, da lo mismo: la cascada solo pasa al capaz si un control con `releer` falla.
+
+- `leerDeclaracionIcaConIA(..., { soloCapaz: true })` lee una vez con `MODELO_EXTRACCION`, sin
+  el rápido.
+- La lectura y evaluación de un archivo de `importarDeclaracionIca` pasó a
+  `leerArchivoDeclaracionIca` (homologación, vencimiento, otras del período con `excluirId`,
+  «No viene» de la última confirmada y consumo de IA), y la cabecera y los renglones a guardar a
+  `datosCabeceraLeidaIca` y `datosCampoLeidoIca`: los usan la carga y la relectura.
+- `releerDeclaracionIcaConModeloCapaz` (`ReleerDeclaracionIcaSchema`, `impuestos:cargar` con
+  alcance): solo por confirmar del cliente y año del cargue, con original, si no se leyó ya con el
+  capaz. Baja el original del almacén y verifica tamaño y huella; la periodicidad sale del cargue,
+  del cliente o de lo leído. Si la IA no lee o rechaza, no cambia nada. En una transacción
+  (`updateMany` por id, estado y modelo anterior) reemplaza cabecera, período, `lectura_json`,
+  `modelo_lectura`, `controles_json` y los renglones, y limpia `corregido_a_mano`,
+  `campos_ausentes` y los tipos de sanción. Bitácora «LEYÓ DE NUEVO DECLARACIÓN ICA CON EL MODELO
+  CAPAZ» con el modelo de antes y el de ahora.
+- «Revisar»: el botón va junto a «Pasar a otro municipio»; deshabilitado, con el motivo, si ya se
+  leyó con el capaz o no hay original. Antes de abrir la ventana guarda lo pendiente; al terminar
+  marca la pantalla como terminada (no guarda lo viejo) y recarga (la versión cambia y se monta de
+  nuevo). La ventana advierte en ámbar si hay algo hecho a mano que se pierde. El encabezado ahora
+  dice «Cargada por … el … · leída con <modelo>».
+- Pruebas: `lectura-servidor.test.ts` (lee solo con el capaz; sin lectura, su motivo y su consumo).

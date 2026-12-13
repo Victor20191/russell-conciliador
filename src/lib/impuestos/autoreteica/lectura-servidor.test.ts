@@ -139,6 +139,25 @@ describe("leerDeclaracionIcaConIA", () => {
     await expect(leerDeclaracionIcaConIA(PDF, PEDIDO, CTX)).rejects.toThrow("401");
   });
 
+  it("con soloCapaz lee una vez con el modelo capaz, aunque la suma no cuadre", async () => {
+    mocks.respuestas.push(json(NEIVA_MAL));
+    const r = await leerDeclaracionIcaConIA(PDF, PEDIDO, CTX, undefined, { soloCapaz: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.modelo).toBe("modelo-capaz");
+    expect(r.evaluacion.suma).toMatchObject({ cuadra: false });
+    expect(mocks.llamadas.map((l) => l.model)).toEqual(["modelo-capaz"]);
+    expect(r.usos.map((u) => u.modelo)).toEqual(["modelo-capaz"]);
+  });
+
+  it("con soloCapaz, si no lee, queda su motivo y su consumo", async () => {
+    mocks.respuestas.push({ texto: "{", stop_reason: "max_tokens" });
+    const r = await leerDeclaracionIcaConIA(PDF, PEDIDO, CTX, undefined, { soloCapaz: true });
+    expect(r).toMatchObject({ ok: false, motivo: motivoSinLectura("max_tokens") });
+    expect(r.usos).toHaveLength(1);
+    expect(mocks.llamadas.map((l) => l.model)).toEqual(["modelo-capaz"]);
+  });
+
   it("una imagen va como imagen", async () => {
     mocks.respuestas.push(json(NEIVA_BIEN));
     await leerDeclaracionIcaConIA({ base64: "iVBORw0=", mime: "image/png" }, PEDIDO, CTX);

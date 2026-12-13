@@ -20,6 +20,10 @@ import { LecturaDeclaracionIcaSchema, normalizarLecturaIca, type LecturaCrudaIca
  * no cumple el esquema no lanzan: la lectura queda «No se pudo leer» con su motivo, y si el modelo
  * rápido falló así se intenta con el capaz. Un error de la API en la primera llamada sube (la acción
  * lo traduce); en la relectura se registra y se queda lo de la primera.
+ *
+ * Con `soloCapaz` («Leer de nuevo con el modelo capaz» en «Revisar») lee una sola vez, con el modelo
+ * capaz, sin pasar por el rápido: la lectura es determinista, así que repetir el mismo modelo daría lo
+ * mismo.
  */
 
 /** Un formulario largo pasa de 60 celdas con rótulos extensos (DISENO, «La lectura con IA»). */
@@ -105,6 +109,7 @@ export async function leerDeclaracionIcaConIA(
   pedidoCtx: ContextoPedidoIca,
   ctx: ContextoControlesIca,
   preparar: (lectura: LecturaIca) => LecturaIca = (l) => l,
+  opciones: { soloCapaz?: boolean } = {},
 ): Promise<ResultadoLecturaIca> {
   const system = await getPromptContenido(CLAVE_DECLARACION_ICA);
   const pedido = pedidoLecturaIca(archivo.mime === "application/pdf", pedidoCtx);
@@ -114,6 +119,13 @@ export async function leerDeclaracionIcaConIA(
     const lectura = preparar(normalizarLecturaIca(u.cruda));
     return { cruda: u.cruda, lectura, evaluacion: evaluarLecturaIca(lectura, ctx), modelo: u.modelo };
   };
+
+  if (opciones.soloCapaz) {
+    const unica = await leerUnaVez(archivo, MODELO_EXTRACCION, system, pedido, usos);
+    const leida = evaluar(unica);
+    if (!leida) return { ok: false, motivo: unica.cruda ? motivoSinLectura(null) : unica.motivo, usos };
+    return { ok: true, ...leida, usos };
+  }
 
   const primera = await leerUnaVez(archivo, MODELO_EXTRACCION_RAPIDA, system, pedido, usos);
   let motivo = primera.cruda ? null : primera.motivo;

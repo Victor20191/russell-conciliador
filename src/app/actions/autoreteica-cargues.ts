@@ -30,9 +30,9 @@ import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/dal";
 import { logAudit } from "@/lib/audit";
 import { mensajeErrorBD, mensajeErrorIA, registrarError } from "@/lib/errores";
-import { iaDisponible } from "@/lib/anthropic";
+import { iaDisponible, MODELO_EXTRACCION } from "@/lib/anthropic";
 import { registrarConsumoIA } from "@/lib/ia/uso";
-import { almacenamientoDisponible, eliminarObjeto, subirObjeto } from "@/lib/storage/objetos";
+import { almacenamientoDisponible, eliminarObjeto, obtenerObjeto, subirObjeto } from "@/lib/storage/objetos";
 import type { TransactionClient } from "@/lib/concurrency";
 import { fechaCalendarioISO, fechaCalendarioPrisma, fechaColombiaISO } from "@/lib/fecha-hora";
 import {
@@ -42,6 +42,7 @@ import {
   DescartarDeclaracionesIcaSchema,
   DescartarDeclaracionIcaSchema,
   ReabrirDeclaracionIcaSchema,
+  ReleerDeclaracionIcaSchema,
   IncluirMunicipioCargueIcaSchema,
   IncluirMunicipiosCargueIcaSchema,
   MunicipioDocumentosIcaSchema,
@@ -60,10 +61,23 @@ import { MAX_BYTES_PDF_FORMULARIO, tipoArchivoFormulario } from "@/lib/impuestos
 import { autorizarAutoreteica, MODULO_IMPUESTOS_MUNICIPALES } from "@/lib/impuestos/autoreteica/acceso-servidor";
 import { motivoRechazoArchivoIca } from "@/lib/impuestos/autoreteica/archivo";
 import { catalogoParaComparar } from "@/lib/impuestos/autoreteica/configuracion-servidor";
-import { controlesParaGuardar, cuantosImpidenConfirmar, elegirDeclaracionIca, evaluarLecturaIca } from "@/lib/impuestos/autoreteica/controles";
+import {
+  controlesParaGuardar,
+  cuantosImpidenConfirmar,
+  elegirDeclaracionIca,
+  evaluarLecturaIca,
+  type ContextoControlesIca,
+  type EvaluacionIca,
+} from "@/lib/impuestos/autoreteica/controles";
 import { definicionCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import { mensajeConflictoHomologacionIca, planHomologacionIca, type PlanHomologacionIca } from "@/lib/impuestos/autoreteica/homologacion";
-import { esClaseMunicipioIca, normalizarLecturaIca, parsearLecturaGuardadaIca } from "@/lib/impuestos/autoreteica/lectura";
+import {
+  esClaseMunicipioIca,
+  normalizarLecturaIca,
+  parsearLecturaGuardadaIca,
+  type DeclaracionLeidaIca,
+  type LecturaCrudaIca,
+} from "@/lib/impuestos/autoreteica/lectura";
 import { ETIQUETA_CLASE_ICA } from "@/lib/impuestos/autoreteica/pantalla";
 import { digitoVencimientoIca } from "@/lib/impuestos/autoreteica/vencimientos";
 import {
@@ -94,7 +108,7 @@ import {
   type CargueParaRevisarIca,
   type RevisionServidorIca,
 } from "@/lib/impuestos/autoreteica/revision-servidor";
-import { leerDeclaracionIcaConIA } from "@/lib/impuestos/autoreteica/lectura-servidor";
+import { leerDeclaracionIcaConIA, type ArchivoLecturaIca } from "@/lib/impuestos/autoreteica/lectura-servidor";
 import { cargadaQueImpide } from "@/lib/impuestos/autoreteica/huella";
 import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
 import { columnasTiposSancionIca, tiposSancionVigentesIca } from "@/lib/impuestos/autoreteica/sanciones";
@@ -399,6 +413,150 @@ async function dondeEstaCargado(clienteId: number, municipioId: number, huella: 
   return `ya está cargado en ${d.municipio.nombre}${periodo} de ${d.anio}.`;
 }
 
+/** Lo que la lectura de un archivo necesita del cargue. */
+type CargueParaLeerIca = { clienteId: number; nitCliente: string; anio: number; mesCorte: number };
+
+/** Un archivo leído y evaluado como al cargarlo, o por qué no sirve (`leyo`: la IA sí devolvió la lectura). */
+type ArchivoLeidoIca =
+  | { ok: true; cruda: LecturaCrudaIca; modelo: string; evaluacion: EvaluacionIca; declaracion: DeclaracionLeidaIca; mesFinal: number | null }
+  | { ok: false; leyo: boolean; motivo: string };
+
+/**
+ * Lee con IA el archivo de una declaración de un municipio y la evalúa como al cargarla: la homologación
+ * del municipio (y la de otros con los mismos rótulos), el vencimiento del calendario, las otras
+ * declaraciones del mismo período y lo «No viene» de la última confirmada. Registra el consumo; no
+ * guarda la declaración. `soloCapaz` lee solo con el modelo capaz; `excluirId` deja fuera de las otras
+ * del período a la misma declaración (al leerla de nuevo).
+ */
+async function leerArchivoDeclaracionIca(p: {
+  cargue: CargueParaLeerIca;
+  municipioId: number;
+  municipio: { nombre: string; departamento: string };
+  periodicidad: PeriodicidadIca;
+  claseElegida: ContextoControlesIca["claseElegida"];
+  nombreArchivo: string;
+  archivo: ArchivoLecturaIca;
+  user: Awaited<ReturnType<typeof getCurrentUser>>;
+  soloCapaz?: boolean;
+  excluirId?: number;
+}): Promise<ArchivoLeidoIca> {
+  const { cargue, municipioId, municipio, periodicidad } = p;
+  // La homologación del municipio se aplica ya en la lectura: decide si vale la pena releer.
+  const propias = await homologacionesParaLlavesIca(prisma, municipioId, []);
+  const homologarPropias = (l: ReturnType<typeof normalizarLecturaIca>) => ({
+    ...l,
+    declaraciones: homologarLecturaIca(l, elegirDeclaracionIca(l, municipio.nombre)?.indice ?? null, municipioId, propias),
+  });
+  const ctx = {
+    nitCliente: cargue.nitCliente,
+    municipio,
+    anio: cargue.anio,
+    mesCorte: cargue.mesCorte,
+    periodicidadElegida: periodicidad,
+    claseElegida: p.claseElegida,
+    nombreArchivo: p.nombreArchivo,
+    hoy: fechaColombiaISO(),
+  };
+  const leida = await leerDeclaracionIcaConIA(
+    p.archivo,
+    { municipio: municipio.nombre, departamento: municipio.departamento, anio: cargue.anio, periodicidad },
+    ctx,
+    homologarPropias,
+    { soloCapaz: p.soloCapaz },
+  );
+  await registrarConsumoIA(leida.usos, {
+    clienteId: cargue.clienteId,
+    usuarioId: p.user?.id ?? null,
+    usuarioNombre: p.user?.name ?? null,
+    archivoNombre: p.nombreArchivo,
+    modulo: MODULO_IMPUESTOS_MUNICIPALES,
+  });
+  if (!leida.ok) return { ok: false, leyo: false, motivo: leida.motivo };
+  if (leida.evaluacion.rechazo) return { ok: false, leyo: true, motivo: leida.evaluacion.rechazo };
+  const mesFinal = leida.evaluacion.periodo.mesFinal;
+
+  // Precedencia completa (PROMPT §6.3): sobre la lectura recién normalizada, con las homologaciones
+  // del municipio y las de otros municipios que tienen los mismos rótulos.
+  const indice = leida.evaluacion.indice;
+  const base = normalizarLecturaIca(leida.cruda);
+  const llaves = indice == null ? [] : (base.declaraciones[indice]?.campos.map((c) => c.llave) ?? []);
+  const homologaciones = await homologacionesParaLlavesIca(prisma, municipioId, llaves);
+  const lectura = { ...base, declaraciones: homologarLecturaIca(base, indice, municipioId, homologaciones) };
+
+  // Con el período ya leído: el vencimiento del calendario del municipio (periodicidad del cargue y
+  // último dígito del NIT del cliente) y otras declaraciones del mismo período.
+  const digito = digitoVencimientoIca(cargue.nitCliente);
+  const [vencimiento, otras] = await Promise.all([
+    mesFinal == null || digito == null
+      ? Promise.resolve(null)
+      : prisma.vencimientoMunicipioIca.findUnique({
+          where: { municipioId_periodicidad_anio_mesFinal_digito: { municipioId, periodicidad, anio: cargue.anio, mesFinal, digito } },
+          select: { fecha: true },
+        }),
+    mesFinal == null
+      ? Promise.resolve([])
+      : prisma.declaracionIcaCargada.findMany({
+          where: {
+            clienteId: cargue.clienteId,
+            municipioId,
+            anio: cargue.anio,
+            mesFinal,
+            estado: { not: "descartado" },
+            ...(p.excluirId ? { id: { not: p.excluirId } } : {}),
+          },
+          select: { numero: true, establecimiento: true },
+        }),
+  ]);
+  const contextoCompleto = {
+    ...ctx,
+    vencimientoCalendario: mesFinal == null ? undefined : vencimiento ? fechaCalendarioISO(vencimiento.fecha) : null,
+    otrasDelPeriodo: otras,
+  };
+  // Ausencias recordadas: lo que la última confirmada del municipio declaró «No viene» se propone.
+  const previa = evaluarLecturaIca(lectura, contextoCompleto);
+  if (previa.rechazo || !previa.declaracion) return { ok: false, leyo: true, motivo: previa.rechazo ?? "No se encontró ninguna declaración de ICA en el archivo." };
+  const anterior = await ausentesUltimaConfirmadaIca(prisma, municipioId);
+  const ausentes = proponerAusentesIca(estadoDesdeLecturaIca(previa.declaracion, previa.periodo), anterior);
+  const evaluacion = ausentes.length > 0 ? evaluarLecturaIca(lectura, { ...contextoCompleto, ausentes }) : previa;
+  return { ok: true, cruda: leida.cruda, modelo: leida.modelo, evaluacion, declaracion: evaluacion.declaracion!, mesFinal };
+}
+
+/** La cabecera leída de una declaración, como se guarda. */
+function datosCabeceraLeidaIca(d: DeclaracionLeidaIca) {
+  const fecha = (iso: string | null | undefined) => (iso ? fechaCalendarioPrisma(iso) : null);
+  return {
+    clase: d.clase,
+    tipo: d.tipo,
+    numero: d.numero,
+    numeroCorregido: d.numeroCorregido,
+    establecimiento: d.establecimiento,
+    presentada: d.presentada,
+    borrador: d.borrador,
+    entidadLeida: d.entidad,
+    nitLeido: d.nit,
+    dvLeido: d.dv,
+    razonSocial: d.razonSocial,
+    fechaPresentacion: fecha(d.fechaPresentacion?.iso),
+    fechaLimiteLeida: fecha(d.fechaLimite?.iso),
+  };
+}
+
+/** Un renglón leído, como se guarda. */
+function datosCampoLeidoIca(c: DeclaracionLeidaIca["campos"][number]) {
+  return {
+    orden: c.orden,
+    renglon: c.renglon,
+    rotulo: c.rotulo,
+    columna: c.columna,
+    seccion: c.seccion,
+    valorTexto: c.valorTexto,
+    valor: c.valor == null ? null : c.valor.toFixed(2),
+    campo: c.campo,
+    origenCampo: c.origenCampo,
+    llave: c.llave,
+  };
+}
+
 /**
  * Lee UN archivo de un municipio del cargue (la pantalla los manda de a uno, dos a la vez): tipo y
  * tamaño, huella, lectura con IA, controles, original al almacén y declaración «por confirmar» con
@@ -442,80 +600,28 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
     if (!(await iaDisponible())) return { ok: false, message: `${archivo.name}: no se pudo leer. La lectura con IA no está disponible: revisa la conexión de Anthropic.` };
 
     const user = await getCurrentUser();
-    // La homologación del municipio se aplica ya en la lectura: decide si vale la pena releer.
-    const propias = await homologacionesParaLlavesIca(prisma, municipioId, []);
-    const homologarPropias = (l: ReturnType<typeof normalizarLecturaIca>) => ({
-      ...l,
-      declaraciones: homologarLecturaIca(l, elegirDeclaracionIca(l, municipio.nombre)?.indice ?? null, municipioId, propias),
-    });
-    const ctx = {
-      nitCliente: cargue.nitCliente,
+    const leido = await leerArchivoDeclaracionIca({
+      cargue,
+      municipioId,
       municipio,
-      anio: cargue.anio,
-      mesCorte: cargue.mesCorte,
-      periodicidadElegida: periodicidad,
+      periodicidad,
       claseElegida,
       nombreArchivo: archivo.name,
-      hoy: fechaColombiaISO(),
-    };
-    const leida = await leerDeclaracionIcaConIA(
-      { base64: bytes.toString("base64"), mime: tipo.mime },
-      { municipio: municipio.nombre, departamento: municipio.departamento, anio: cargue.anio, periodicidad },
-      ctx,
-      homologarPropias,
-    );
-    await registrarConsumoIA(leida.usos, {
-      clienteId: cargue.clienteId,
-      usuarioId: user?.id ?? null,
-      usuarioNombre: user?.name ?? null,
-      archivoNombre: archivo.name,
-      modulo: MODULO_IMPUESTOS_MUNICIPALES,
+      archivo: { base64: bytes.toString("base64"), mime: tipo.mime },
+      user,
     });
-    if (!leida.ok) return { ok: false, message: `${archivo.name}: no se pudo leer (${leida.motivo}). Vuelve a intentarlo o súbelo como imagen.` };
-    if (leida.evaluacion.rechazo) return { ok: false, message: `${archivo.name}: ${leida.evaluacion.rechazo}` };
-    const mesFinal = leida.evaluacion.periodo.mesFinal;
-
-    // Precedencia completa (PROMPT §6.3): sobre la lectura recién normalizada, con las homologaciones
-    // del municipio y las de otros municipios que tienen los mismos rótulos.
-    const indice = leida.evaluacion.indice;
-    const base = normalizarLecturaIca(leida.cruda);
-    const llaves = indice == null ? [] : (base.declaraciones[indice]?.campos.map((c) => c.llave) ?? []);
-    const homologaciones = await homologacionesParaLlavesIca(prisma, municipioId, llaves);
-    const lectura = { ...base, declaraciones: homologarLecturaIca(base, indice, municipioId, homologaciones) };
-
-    // Con el período ya leído: el vencimiento del calendario del municipio (periodicidad del cargue y
-    // último dígito del NIT del cliente) y otras declaraciones del mismo período.
-    const digito = digitoVencimientoIca(cargue.nitCliente);
-    const [vencimiento, otras] = await Promise.all([
-      mesFinal == null || digito == null
-        ? Promise.resolve(null)
-        : prisma.vencimientoMunicipioIca.findUnique({
-            where: { municipioId_periodicidad_anio_mesFinal_digito: { municipioId, periodicidad, anio: cargue.anio, mesFinal, digito } },
-            select: { fecha: true },
-          }),
-      mesFinal == null
-        ? Promise.resolve([])
-        : prisma.declaracionIcaCargada.findMany({ where: { clienteId: cargue.clienteId, municipioId, anio: cargue.anio, mesFinal, estado: { not: "descartado" } }, select: { numero: true, establecimiento: true } }),
-    ]);
-    const contextoCompleto = {
-      ...ctx,
-      vencimientoCalendario: mesFinal == null ? undefined : vencimiento ? fechaCalendarioISO(vencimiento.fecha) : null,
-      otrasDelPeriodo: otras,
-    };
-    // Ausencias recordadas: lo que la última confirmada del municipio declaró «No viene» se propone.
-    const previa = evaluarLecturaIca(lectura, contextoCompleto);
-    if (previa.rechazo || !previa.declaracion) return { ok: false, message: `${archivo.name}: ${previa.rechazo ?? "No se encontró ninguna declaración de ICA en el archivo."}` };
-    const anterior = await ausentesUltimaConfirmadaIca(prisma, municipioId);
-    const ausentes = proponerAusentesIca(estadoDesdeLecturaIca(previa.declaracion, previa.periodo), anterior);
-    const evaluacion = ausentes.length > 0 ? evaluarLecturaIca(lectura, { ...contextoCompleto, ausentes }) : previa;
-    const d = evaluacion.declaracion!;
+    if (!leido.ok) {
+      return { ok: false, message: `${archivo.name}: ${leido.leyo ? leido.motivo : `no se pudo leer (${leido.motivo}). Vuelve a intentarlo o súbelo como imagen.`}` };
+    }
+    const { evaluacion, mesFinal } = leido;
+    const d = leido.declaracion;
+    const leida = { cruda: leido.cruda, modelo: leido.modelo };
 
     if (almacenamientoDisponible()) {
       // El año del cargue: mientras está por confirmar, la declaración cuelga del año en que se cargó.
       claveSubida = claveObjetoFormulario(cargue.clienteId, cargue.anio, huella, "autoreteica", tipo.extension);
       await subirObjeto({ key: claveSubida, cuerpo: bytes, contentType: tipo.mime });
     }
-    const fecha = (iso: string | null | undefined) => (iso ? fechaCalendarioPrisma(iso) : null);
     const declaracion = await prisma.declaracionIcaCargada.create({
       data: {
         clienteId: cargue.clienteId,
@@ -523,20 +629,8 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
         anio: cargue.anio,
         mesFinal,
         periodicidad: evaluacion.periodo.periodicidad ?? periodicidad,
-        clase: d.clase,
-        tipo: d.tipo,
-        numero: d.numero,
-        numeroCorregido: d.numeroCorregido,
-        establecimiento: d.establecimiento,
+        ...datosCabeceraLeidaIca(d),
         estado: "por_confirmar",
-        presentada: d.presentada,
-        borrador: d.borrador,
-        entidadLeida: d.entidad,
-        nitLeido: d.nit,
-        dvLeido: d.dv,
-        razonSocial: d.razonSocial,
-        fechaPresentacion: fecha(d.fechaPresentacion?.iso),
-        fechaLimiteLeida: fecha(d.fechaLimite?.iso),
         nombreArchivo: archivo.name,
         tipoArchivo: tipo.esImagen ? "imagen" : "pdf",
         claveObjeto: claveSubida,
@@ -548,20 +642,7 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
         cargueOrigenId: cargue.id,
         cargadoPor: user?.name ?? null,
         cargadoPorId: user?.id ?? null,
-        campos: {
-          create: d.campos.map((c) => ({
-            orden: c.orden,
-            renglon: c.renglon,
-            rotulo: c.rotulo,
-            columna: c.columna,
-            seccion: c.seccion,
-            valorTexto: c.valorTexto,
-            valor: c.valor == null ? null : c.valor.toFixed(2),
-            campo: c.campo,
-            origenCampo: c.origenCampo,
-            llave: c.llave,
-          })),
-        },
+        campos: { create: d.campos.map(datosCampoLeidoIca) },
       },
       select: { id: true },
     });
@@ -1168,6 +1249,140 @@ export async function pasarDeclaracionIcaAMunicipio(_prev: ActionState, formData
   } catch (e) {
     if (e instanceof DeclaracionCambio) return { ok: false, message: MENSAJE_CAMBIO };
     return { ok: false, message: mensajeErrorBD("pasarDeclaracionIcaAMunicipio", e) };
+  }
+}
+
+/**
+ * «Leer de nuevo con el modelo capaz» («Revisar»): vuelve a leer el original guardado de una
+ * declaración por confirmar, solo con el modelo capaz (la lectura es determinista: repetir el rápido
+ * daría lo mismo), y reemplaza su lectura como si se cargara de nuevo: cabecera, período, renglones con
+ * la homologación de hoy, controles y modelo. Lo corregido o clasificado a mano, lo marcado «No viene»
+ * y el tipo de las sanciones se pierden. Si la lectura falla o se rechaza, no cambia nada. Pide
+ * `impuestos:cargar` con alcance; no se ofrece si ya se leyó con el modelo capaz.
+ */
+export async function releerDeclaracionIcaConModeloCapaz(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = ReleerDeclaracionIcaSchema.safeParse({ cargueId: formData.get("cargueId"), id: formData.get("id") });
+  if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
+  try {
+    const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+    if (!acceso.ok) return { ok: false, message: acceso.message };
+    const { cargue } = acceso;
+    const d = await prisma.declaracionIcaCargada.findUnique({
+      where: { id: parsed.data.id },
+      select: {
+        id: true,
+        clienteId: true,
+        anio: true,
+        estado: true,
+        municipioId: true,
+        periodicidad: true,
+        nombreArchivo: true,
+        claveObjeto: true,
+        huellaSha256: true,
+        tamanoBytes: true,
+        modeloLectura: true,
+        corregidoAMano: true,
+        camposAusentes: true,
+        municipio: { select: { nombre: true, departamento: true, clase: true } },
+      },
+    });
+    if (!d || d.clienteId !== cargue.clienteId || d.anio !== cargue.anio) return { ok: false, message: "La declaración ya no existe o no es de este cargue. Recarga la página." };
+    if (d.estado !== "por_confirmar") return { ok: false, message: "Solo se lee de nuevo una declaración por confirmar." };
+    if (d.modeloLectura === MODELO_EXTRACCION) return { ok: false, message: `Ya se leyó con el modelo capaz (${MODELO_EXTRACCION}): leerla otra vez daría lo mismo.` };
+    if (!d.claveObjeto) return { ok: false, message: "No se guardó el original de esta declaración: descártala y vuelve a cargar el archivo." };
+    if (!(await iaDisponible())) return { ok: false, message: "La lectura con IA no está disponible: revisa la conexión de Anthropic." };
+
+    const objeto = await obtenerObjeto(d.claveObjeto);
+    if (!objeto) return { ok: false, message: "El original no está disponible en el almacén: descártala y vuelve a cargar el archivo." };
+    const bytes = Buffer.from(objeto.cuerpo);
+    if (bytes.byteLength !== d.tamanoBytes || createHash("sha256").update(bytes).digest("hex") !== d.huellaSha256) {
+      registrarError("releerDeclaracionIcaConModeloCapaz: integridad", new Error(`El objeto de la declaración de ICA ${d.id} no coincide con su huella.`));
+      return { ok: false, message: "El original no supera la verificación de integridad: descártala y vuelve a cargar el archivo." };
+    }
+    const tipo = tipoArchivoFormulario(bytes);
+    if (!tipo) return { ok: false, message: "El original guardado no es un PDF ni una imagen: descártala y vuelve a cargar el archivo." };
+
+    // La periodicidad con que se espera el municipio: la del cargue, la del cliente o la leída.
+    const [delCargue, delCliente] = await Promise.all([
+      prisma.cargueIcaMunicipio.findUnique({ where: { cargueId_municipioId: { cargueId: cargue.id, municipioId: d.municipioId } }, select: { periodicidad: true } }),
+      prisma.clienteMunicipioIca.findUnique({ where: { clienteId_municipioId: { clienteId: d.clienteId, municipioId: d.municipioId } }, select: { periodicidad: true } }),
+    ]);
+    let periodicidad: PeriodicidadIca = "Mensual";
+    for (const x of [delCargue?.periodicidad, delCliente?.periodicidad, d.periodicidad]) {
+      if (esPeriodicidadIca(x)) {
+        periodicidad = x;
+        break;
+      }
+    }
+    const user = await getCurrentUser();
+    const leido = await leerArchivoDeclaracionIca({
+      cargue,
+      municipioId: d.municipioId,
+      municipio: { nombre: d.municipio.nombre, departamento: d.municipio.departamento },
+      periodicidad,
+      claseElegida: esClaseMunicipioIca(d.municipio.clase) ? d.municipio.clase : null,
+      nombreArchivo: d.nombreArchivo,
+      archivo: { base64: bytes.toString("base64"), mime: tipo.mime },
+      user,
+      soloCapaz: true,
+      excluirId: d.id,
+    });
+    if (!leido.ok) {
+      return {
+        ok: false,
+        message: leido.leyo
+          ? `Con el modelo capaz el documento no sirve: ${leido.motivo} La declaración sigue como estaba.`
+          : `El modelo capaz no pudo leerla (${leido.motivo}). La declaración sigue como estaba.`,
+      };
+    }
+    const { evaluacion, mesFinal } = leido;
+    const nueva = leido.declaracion;
+    const teniaCambios = d.corregidoAMano != null || d.camposAusentes != null;
+
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.declaracionIcaCargada.updateMany({
+        where: { id: d.id, estado: "por_confirmar", modeloLectura: d.modeloLectura },
+        data: {
+          mesFinal,
+          periodicidad: evaluacion.periodo.periodicidad ?? periodicidad,
+          ...datosCabeceraLeidaIca(nueva),
+          lecturaJson: leido.cruda as unknown as Prisma.InputJsonValue,
+          modeloLectura: leido.modelo,
+          controlesJson: controlesParaGuardar(evaluacion) as unknown as Prisma.InputJsonValue,
+          camposAusentes: Prisma.DbNull,
+          corregidoAMano: Prisma.DbNull,
+          ...columnasTiposSancionIca({}),
+        },
+      });
+      if (count === 0) throw new DeclaracionCambio();
+      await tx.campoDeclaracionIca.deleteMany({ where: { declaracionId: d.id } });
+      await tx.campoDeclaracionIca.createMany({ data: nueva.campos.map((c) => ({ declaracionId: d.id, ...datosCampoLeidoIca(c) })) });
+    }, OPCIONES_TRANSACCION);
+
+    const pendientes = cuantosImpidenConfirmar(evaluacion.controles);
+    const periodo = etiquetaPeriodo(mesFinal, evaluacion.periodo.periodicidad ?? periodicidad);
+    await logAudit({
+      user: user?.name ?? "Sistema",
+      action: "LEYÓ DE NUEVO DECLARACIÓN ICA CON EL MODELO CAPAZ",
+      entity: `AutoReteICA · ${cargue.nombreCliente} · ${d.municipio.nombre} · ${periodo} ${cargue.anio}`,
+      detail: [
+        d.nombreArchivo,
+        `antes leída con ${d.modeloLectura}, ahora con ${leido.modelo}`,
+        pendientes ? `${pendientes} control(es) por resolver` : null,
+        teniaCambios ? "se perdió lo corregido o marcado a mano" : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      clientId: cargue.clienteId,
+    });
+    revalidatePath(RUTA, "layout");
+    return {
+      ok: true,
+      message: `Leída de nuevo con ${leido.modelo}${pendientes ? `: ${pendientes} punto(s) por resolver antes de confirmar` : ""}.`,
+    };
+  } catch (e) {
+    if (e instanceof DeclaracionCambio) return { ok: false, message: MENSAJE_CAMBIO };
+    return { ok: false, message: mensajeErrorIA("releerDeclaracionIcaConModeloCapaz", e) };
   }
 }
 

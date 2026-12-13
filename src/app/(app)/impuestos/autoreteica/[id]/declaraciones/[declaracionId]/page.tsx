@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { BackLink, PageHeader } from "@/components/ui";
+import { MODELO_EXTRACCION } from "@/lib/anthropic";
 import { autorizarAutoreteica, requerirAutoreteica } from "@/lib/impuestos/autoreteica/acceso-servidor";
 import { cargarRevisionIca } from "@/lib/impuestos/autoreteica/revision-servidor";
 import RevisarDeclaracionIcaClient from "./revisar-client";
@@ -8,7 +9,8 @@ import RevisarDeclaracionIcaClient from "./revisar-client";
  * «Revisar» una declaración de AutoReteICA (`/impuestos/autoreteica/<cargue>/declaraciones/<id>`): el
  * original a un lado, la cabecera, los campos de la declaración y todos los renglones leídos, con los controles
  * recalculados a cada cambio. Consultan quienes tienen `impuestos:ver` y alcance de lectura sobre el
- * cliente; revisan, confirman, pasan a otro municipio y descartan quienes tienen `impuestos:cargar`
+ * cliente; revisan, confirman, pasan a otro municipio, leen de nuevo con el modelo capaz y descartan
+ * quienes tienen `impuestos:cargar`
  * y alcance de escritura; corregir un valor, el año o el período pide además `impuestos:editar`, y
  * descartar una confirmada, `impuestos:eliminar`.
  */
@@ -45,6 +47,7 @@ export default async function RevisarDeclaracionIcaPage({ params }: { params: Pr
         puedeCargar={cargar.ok}
         puedeEditar={cargar.ok && editar.ok}
         puedeEliminar={eliminar.ok}
+        modeloCapaz={MODELO_EXTRACCION}
       />
     </div>
   );

@@ -716,6 +716,11 @@ export const DescartarDeclaracionIcaSchema = z.object({
   id: z.coerce.number().int().positive({ error: "Registro inválido." }),
   motivo: z.string().trim().max(300, { error: "El motivo pasa de 300 caracteres." }).default(""),
 });
+// AutoReteICA: «Leer de nuevo con el modelo capaz» una declaración por confirmar del cargue.
+export const ReleerDeclaracionIcaSchema = z.object({
+  cargueId: z.coerce.number().int().positive({ error: "Cargue inválido." }),
+  id: z.coerce.number().int().positive({ error: "Declaración inválida." }),
+});
 // AutoReteICA: reabrir una declaración confirmada (vuelve a «Por confirmar»); el motivo es obligatorio.
 export const ReabrirDeclaracionIcaSchema = z.object({
   id: z.coerce.number().int().positive({ error: "Registro inválido." }),
