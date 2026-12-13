@@ -28,14 +28,23 @@ import {
   CAMPOS_ICA_EN_USO,
   campoPausadoIca,
   definicionCampoIca,
+  esCampoSancionIca,
   esClasificacionIca,
   etiquetaCortaCampoIca,
   numeroCampoIca,
   nombreClasificacionIca,
-  type ClasificacionIca,
+  type CampoSancionIca,
   type ClaveCampoRevisionIca,
 } from "@/lib/impuestos/autoreteica/campos";
-import { sancionUnicaIca, sancionUnicaResuelta } from "@/lib/impuestos/autoreteica/controles";
+import {
+  MAX_CUAL_SANCION_ICA,
+  NOMBRE_TIPO_SANCION_ICA,
+  TIPOS_SANCION_ICA,
+  textoTipoSancionIca,
+  tipoSancionCompletoIca,
+  type TipoSancionElegidaIca,
+  type TipoSancionIca,
+} from "@/lib/impuestos/autoreteica/sanciones";
 import { etiquetaOrigenCampoIca } from "@/lib/impuestos/autoreteica/homologacion";
 import type { OrigenCampoIca } from "@/lib/impuestos/autoreteica/lectura";
 import { etiquetaMesFinal, mesesFinalesValidos, nombreMes, PERIODICIDADES_ICA, type PeriodicidadIca } from "@/lib/impuestos/autoreteica/municipios";
@@ -57,7 +66,6 @@ import {
   type CampoResumenIca,
   type EstadoRevisionIca,
   type PropuestaRenglonIca,
-  type RenglonRevisionIca,
 } from "@/lib/impuestos/autoreteica/revision";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
@@ -352,9 +360,8 @@ export default function RevisarDeclaracionIcaClient({
           <div id="ica-cabecera" className="scroll-mt-20">
             <CabeceraRevision revision={revision} estado={estado} cambios={cambios} editable={editable} puedeEditar={puedeEditar} setCabecera={setCabecera} cambiar={cambiar} />
           </div>
-          <SancionUnica estado={estado} editable={editable} cambiar={cambiar} />
           <div id="ica-campos" className="scroll-mt-20">
-            <CamposResumen resumen={resumen} estado={estado} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={confirmada} />
+            <CamposResumen resumen={resumen} estado={estado} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={confirmada} />
           </div>
           <div id="ica-renglones" className="scroll-mt-20">
             <TablaRenglones estado={estado} propuestas={propuestas} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} />
@@ -456,7 +463,7 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
   campo_8_varios: { id: "ica-renglones", texto: "Ir a los campos leídos" },
   sin_clasificar: { id: "ica-renglones", texto: "Ir a los campos leídos" },
   valor_ilegible: { id: "ica-renglones", texto: "Ir a los campos leídos" },
-  sancion_tipo: { id: "ica-sancion", texto: "Ir a la sanción" },
+  sancion_tipo: { id: "ica-campos", texto: "Ir a los campos" },
 };
 
 const irASeccion = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -711,35 +718,86 @@ function CabeceraRevision({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sanción única
+// El tipo de cada sanción
 // ---------------------------------------------------------------------------------------------
 
-function SancionUnica({ estado, editable, cambiar }: { estado: EstadoRevisionIca; editable: boolean; cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean }) {
-  const s = sancionUnicaIca(estado.renglones) as RenglonRevisionIca | null;
-  if (!s) return null;
+/**
+ * El tipo de una sanción con valor (10 y 11): lo elige quien revisa en cada declaración. Si el
+ * formulario lo marca con una casilla, se muestra como pista con «Usarlo», pero no se elige solo.
+ */
+function TipoSancion({
+  campo,
+  estado,
+  cambios,
+  editable,
+  cambiar,
+}: {
+  campo: CampoSancionIca;
+  estado: EstadoRevisionIca;
+  cambios: CambiosRevisionIca;
+  editable: boolean;
+  cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean;
+}) {
+  const elegido = estado.cabecera.tiposSancion[campo];
+  // Lo escrito en «¿Cuál?» tal cual (con sus espacios); el estado lo guarda limpio.
+  const escrito = cambios.cabecera.tiposSancion[campo];
   const marcado = estado.cabecera.tipoSancionMarcado;
-  const elegir = (campo: ClasificacionIca) =>
-    cambiar((c) => ({ ...c, renglones: c.renglones.map((r) => (r.orden === s.orden ? { ...r, campo, aMano: true } : r)) }));
-  const resuelta = sancionUnicaResuelta(s, marcado);
+  if (!editable) {
+    return (
+      <span className="mt-1 block text-[11.5px] text-ink-600">
+        Tipo: {elegido ? <span className="font-semibold text-ink-800">{textoTipoSancionIca(elegido)}</span> : "sin elegir"}
+      </span>
+    );
+  }
+  const poner = (t: TipoSancionElegidaIca | null) =>
+    cambiar((c) => {
+      const tipos = { ...c.cabecera.tiposSancion };
+      if (t) tipos[campo] = t;
+      else delete tipos[campo];
+      return { ...c, cabecera: { ...c.cabecera, tiposSancion: tipos } };
+    });
+  const completo = tipoSancionCompletoIca(elegido);
+  const id = `tipo-${campo}`;
   return (
-    <div id="ica-sancion" className="scroll-mt-20">
-      <Alerta
-        nivel={resuelta ? "resuelta" : "accion"}
-        rotulo={resuelta ? "Elegida" : "Elige el tipo"}
-        titulo={`Una sola sanción: ${pesos(s.valor)} (${s.renglon ? `renglón ${s.renglon}` : s.rotulo})`}
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      <label htmlFor={id} className="text-[11.5px] text-ink-600">Tipo</label>
+      <select
+        id={id}
+        value={escrito?.tipo ?? ""}
+        onChange={(e) => {
+          const tipo = e.target.value as TipoSancionIca | "";
+          poner(tipo ? { tipo, cual: tipo === "otra" ? (escrito?.cual ?? null) : null } : null);
+        }}
+        className={`${CLASE_CAMPO} w-44 ${completo ? "" : "border-warn-500"}`}
       >
-        <div className="flex flex-col gap-2">
-          {marcado && <span>El formulario la marca como «{marcado === "correccion" ? "corrección" : marcado.replace("_", " ")}».</span>}
-          <div className="flex flex-wrap gap-4">
-            {(["sancion_extemporaneidad", "sancion_correccion"] as const).map((campo) => (
-              <label key={campo} className="flex items-center gap-2 text-ink-800">
-                <input type="radio" name="sancion-unica" checked={s.campo === campo} onChange={() => elegir(campo)} disabled={!editable} />
-                {nombreClasificacionIca(campo)}
-              </label>
-            ))}
-          </div>
-        </div>
-      </Alerta>
+        <option value="">Elige el tipo…</option>
+        {TIPOS_SANCION_ICA.map((t) => (
+          <option key={t} value={t}>{NOMBRE_TIPO_SANCION_ICA[t]}</option>
+        ))}
+      </select>
+      {escrito?.tipo === "otra" && (
+        <input
+          value={escrito.cual ?? ""}
+          onChange={(e) => poner({ tipo: "otra", cual: e.target.value })}
+          placeholder="¿Cuál?"
+          maxLength={MAX_CUAL_SANCION_ICA}
+          aria-label={`Cuál es la sanción ${numeroCampoIca(campo)}`}
+          className={`${CLASE_CAMPO} w-52 ${completo ? "" : "border-warn-500"}`}
+        />
+      )}
+      {marcado && (
+        <span className="text-[11px] text-ink-500">
+          El formulario marca «{NOMBRE_TIPO_SANCION_ICA[marcado].toLowerCase()}»
+          {escrito?.tipo !== marcado && (
+            <>
+              {" · "}
+              <button type="button" onClick={() => poner({ tipo: marcado, cual: null })} className="font-semibold text-blue-600 hover:underline">
+                Usarlo
+              </button>
+            </>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -791,6 +849,7 @@ function EstadoCampo({ c }: { c: CampoResumenIca }) {
 function CamposResumen({
   resumen,
   estado,
+  cambios,
   editable,
   puedeEditar,
   cambiar,
@@ -798,6 +857,7 @@ function CamposResumen({
 }: {
   resumen: CampoResumenIca[];
   estado: EstadoRevisionIca;
+  cambios: CambiosRevisionIca;
   editable: boolean;
   puedeEditar: boolean;
   cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean;
@@ -844,6 +904,8 @@ function CamposResumen({
         <td className="px-3 py-2">
           <span className="font-semibold text-navy-800">{c.numero}</span> <span className={esTotal ? "font-bold text-navy-800" : "text-ink-700"}>{c.nombre}</span>
           {def.nota && <span className="block text-[11px] text-ink-500">{def.nota}</span>}
+          {/* Una sanción con valor lleva su tipo. */}
+          {esCampoSancionIca(c.clave) && Number(c.valor ?? 0) > 0 && <TipoSancion campo={c.clave} estado={estado} cambios={cambios} editable={editable} cambiar={cambiar} />}
         </td>
         <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${esTotal ? "font-bold text-navy-800" : "text-ink-800"}`}>{c.valor == null ? "—" : def.tipo === "dinero" ? pesos(c.valor) : c.valor}</td>
         <td className="px-3 py-2"><EstadoCampo c={c} /></td>

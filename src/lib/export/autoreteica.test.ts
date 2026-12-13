@@ -7,7 +7,7 @@ import { excelAutoreteica, libroAutoreteica } from "./autoreteica";
 // Fixture ANONIMIZADO: cliente ficticio; municipios y cifras de los casos del PROMPT §8.
 
 const VACIOS: ValoresConfirmadosIca = {
-  base: null, autorretencionIca: null, sancionExtemporaneidad: null, sancionCorreccion: null, intereses: null, bomberil: null,
+  base: null, autorretencionIca: null, sancion1: null, sancion2: null, intereses: null, bomberil: null,
   avisosTableros: null, seguridad: null, retencionesAFavor: null, totalAPagar: null, reteicaTerceros: null, saldoFavorAnterior: null, saldoAFavor: null, otroSuma: null, otroResta: null,
 };
 
@@ -17,7 +17,7 @@ const municipio = (municipioId: number, nombre: string, periodicidad: string, ex
 
 const declaracion = (id: number, municipioId: number, nombre: string, mesFinal: number | null, extra: Partial<DeclaracionCompletitudIca> = {}): DeclaracionCompletitudIca => ({
   id, municipioId, municipio: nombre, departamento: "Departamento", estado: "confirmado", mesFinal, periodicidad: null, clase: "rete_auto", tipo: "inicial",
-  numero: `N-${id}`, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaLimiteLeida: null, fechaPago: null, valores: VACIOS,
+  numero: `N-${id}`, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaLimiteLeida: null, fechaPago: null, valores: VACIOS, tiposSancion: {},
   nombreArchivo: `archivo-${id}.pdf`, confirmadoEn: `2026-09-0${(id % 9) + 1}T15:00:00.000Z`, creadoEn: "2026-09-01T14:00:00.000Z", ...extra,
 });
 
@@ -33,7 +33,13 @@ const declaraciones = [
   }),
   declaracion(2, 1, "Neiva", 2, { estado: "por_confirmar" }),
   declaracion(3, 2, "Cúcuta", 8, { numero: "042408", valores: { ...VACIOS, totalAPagar: "3500000.00" } }),
-  declaracion(4, 2, "Cúcuta", 8, { tipo: "correccion", numero: "051120", numeroCorregido: "042408", valores: { ...VACIOS, totalAPagar: "4067000.00" } }),
+  declaracion(4, 2, "Cúcuta", 8, {
+    tipo: "correccion",
+    numero: "051120",
+    numeroCorregido: "042408",
+    valores: { ...VACIOS, sancion1: "262000.00", totalAPagar: "4067000.00" },
+    tiposSancion: { sancion_1: { tipo: "otra", cual: "por no enviar información" } },
+  }),
   declaracion(5, 1, "Neiva", 9, { periodicidad: "Mensual" }),
   declaracion(6, 3, "Ibagué", 2),
 ];
@@ -88,7 +94,8 @@ describe("Excel de un cargue de AutoReteICA", () => {
     const enero = cuerpo.find((f) => f.getCell(1).value === "Neiva" && f.getCell(3).value === "Enero")!;
     expect(enero.getCell(columna("4 Base gravable")).value).toBe(208_179_000);
     expect(enero.getCell(columna("13 Total a pagar")).value).toBe(848_000);
-    expect(enero.getCell(columna("10 Sanción por extemporaneidad")).value).toBeNull(); // «No viene» queda vacío
+    expect(enero.getCell(columna("10 Sanción 1")).value).toBeNull(); // «No viene» queda vacío
+    expect(enero.getCell(columna("Tipo de la sanción 1 (10)")).value).toBe("");
     expect(enero.getCell(columna("7 ReteICA a terceros")).value).toBe(15_000);
     // El orden de «Revisar»: la ReteICA (7) después del 6.3, los otros que suman o restan entre el 12 y
     // el 13, y el saldo a favor (14) al final.
@@ -102,7 +109,10 @@ describe("Excel de un cargue de AutoReteICA", () => {
     // Como en «Revisar», los datos de la presentación van antes que los valores.
     expect(columna("1 Fecha de vencimiento (Excel)")).toBe(columna("Estado") + 1);
     expect(columna("4 Base gravable")).toBe(columna("Días (presentación menos vencimiento)") + 1);
-    expect(columna("Cuenta en la completitud")).toBe(columna("14 Saldo a favor") + 1);
+    // El tipo de cada sanción va después de los valores.
+    expect(columna("Tipo de la sanción 1 (10)")).toBe(columna("14 Saldo a favor") + 1);
+    expect(columna("Tipo de la sanción 2 (11)")).toBe(columna("14 Saldo a favor") + 2);
+    expect(columna("Cuenta en la completitud")).toBe(columna("14 Saldo a favor") + 3);
     // La fecha de pago está en pausa: después de la presentación va el radicado.
     expect(columna("3 Radicado")).toBe(columna("2 Fecha de presentación") + 1);
     expect((encabezado.values as unknown[]).some((t) => /fecha de pago/i.test(String(t)))).toBe(false);
@@ -116,6 +126,8 @@ describe("Excel de un cargue de AutoReteICA", () => {
     const correccion = cuerpo.find((f) => f.getCell(columna("3 Radicado")).value === "051120")!;
     expect(correccion.getCell(5).value).toBe("Corrección");
     expect(correccion.getCell(6).value).toBe("042408");
+    expect(correccion.getCell(columna("10 Sanción 1")).value).toBe(262_000);
+    expect(correccion.getCell(columna("Tipo de la sanción 1 (10)")).value).toBe("Otra: por no enviar información");
     expect(cuerpo.find((f) => f.getCell(1).value === "Ibagué")!.getCell(columna("Cuenta en la completitud")).value).toBe("No: el municipio está retirado de este cargue.");
     expect(cuerpo.find((f) => f.getCell(8).value === "Por confirmar")!.getCell(columna("Cuenta en la completitud")).value).toBe("No: está por confirmar.");
   });

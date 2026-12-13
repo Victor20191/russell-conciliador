@@ -62,7 +62,7 @@ import { catalogoParaComparar } from "@/lib/impuestos/autoreteica/configuracion-
 import { controlesParaGuardar, cuantosImpidenConfirmar, elegirDeclaracionIca, evaluarLecturaIca } from "@/lib/impuestos/autoreteica/controles";
 import { definicionCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import { mensajeConflictoHomologacionIca, planHomologacionIca, type PlanHomologacionIca } from "@/lib/impuestos/autoreteica/homologacion";
-import { esClaseMunicipioIca, LecturaDeclaracionIcaSchema, normalizarLecturaIca } from "@/lib/impuestos/autoreteica/lectura";
+import { esClaseMunicipioIca, normalizarLecturaIca, parsearLecturaGuardadaIca } from "@/lib/impuestos/autoreteica/lectura";
 import { ETIQUETA_CLASE_ICA } from "@/lib/impuestos/autoreteica/pantalla";
 import { digitoVencimientoIca } from "@/lib/impuestos/autoreteica/vencimientos";
 import {
@@ -96,6 +96,7 @@ import {
 import { leerDeclaracionIcaConIA } from "@/lib/impuestos/autoreteica/lectura-servidor";
 import { cargadaQueImpide } from "@/lib/impuestos/autoreteica/huella";
 import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
+import { columnasTiposSancionIca, tiposSancionVigentesIca } from "@/lib/impuestos/autoreteica/sanciones";
 import {
   departamentoCanonico,
   esPeriodicidadIca,
@@ -644,6 +645,8 @@ function datosRevision(r: RevisionServidorIca, estado: EstadoRevisionIca, contro
     establecimiento: c.establecimiento,
     fechaPresentacion: fecha(c.fechaPresentacion?.iso),
     fechaPago: fecha(c.fechaPago),
+    // El tipo solo de las sanciones con valor: el de una sanción en 0 no dice nada.
+    ...columnasTiposSancionIca(tiposSancionVigentesIca(estado.renglones, c.tiposSancion)),
     camposAusentes: estado.ausentes as unknown as Prisma.InputJsonValue,
     corregidoAMano: hayCorreccionesIca(correcciones) ? (correcciones as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
     controlesJson: controlesJsonRevisionIca(r.indice, r.periodoLeido, estado, controles) as unknown as Prisma.InputJsonValue,
@@ -1044,7 +1047,7 @@ export async function pasarDeclaracionIcaAMunicipio(_prev: ActionState, formData
     if (ya) return { ok: false, message: `Ese archivo ya está cargado en ${destino.nombre} de ${ya.anio}.` };
 
     // Un archivo con varias declaraciones: la del municipio nuevo.
-    const cruda = LecturaDeclaracionIcaSchema.safeParse(d.lecturaJson);
+    const cruda = parsearLecturaGuardadaIca(d.lecturaJson);
     const lectura = cruda.success ? normalizarLecturaIca(cruda.data) : null;
     const indiceActual = leerControlesJsonIca(d.controlesJson).indice;
     const eleccion = lectura ? elegirDeclaracionIca(lectura, destino.nombre) : null;
@@ -1085,6 +1088,8 @@ export async function pasarDeclaracionIcaAMunicipio(_prev: ActionState, formData
                 fechaLimiteLeida: nueva.fechaLimite?.iso ? fechaCalendarioPrisma(nueva.fechaLimite.iso) : null,
                 camposAusentes: Prisma.DbNull,
                 corregidoAMano: Prisma.DbNull,
+                // Otra declaración del archivo: otras sanciones, sin tipo elegido.
+                ...columnasTiposSancionIca({}),
                 controlesJson: { indice: eleccion.indice } as Prisma.InputJsonValue,
               }
             : {}),

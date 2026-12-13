@@ -7,10 +7,22 @@
 import { z } from "zod";
 import { esFechaIso } from "../calendario";
 import { normalizarFecha, separarNitDv } from "../retencion/lectura";
-import { CLAVES_CLASIFICACION_ICA, campoPausadoIca, definicionCampoIca, esClasificacionIca, type ClasificacionIca } from "./campos";
+import {
+  CAMPOS_SANCION_ICA,
+  CLAVES_CLASIFICACION_ICA,
+  CLAVES_SANCION_ANTERIORES_ICA,
+  campoPausadoIca,
+  definicionCampoIca,
+  esCampoSancionIca,
+  esClasificacionIca,
+  type ClasificacionIca,
+} from "./campos";
 import { mesDePalabra, normalizarTextoMunicipio } from "./municipios";
 import { convertirImporte } from "./numeros";
 import { llavesRotulosIca } from "./rotulos";
+import { TIPOS_SANCION_ICA, type TipoSancionIca, type TiposSancionIca } from "./sanciones";
+
+export { TIPOS_SANCION_ICA, type TipoSancionIca } from "./sanciones";
 
 // ---------------------------------------------------------------------------------------------
 // Esquema de la salida de la IA (salida estructurada: todo obligatorio, vacío = «»)
@@ -26,9 +38,6 @@ export type ClaseDeclaracionIca = (typeof CLASES_DECLARACION_ICA)[number];
 export const CLASES_MUNICIPIO_ICA = ["auto", "rete_auto"] as const satisfies readonly ClaseDeclaracionIca[];
 export type ClaseMunicipioIca = (typeof CLASES_MUNICIPIO_ICA)[number];
 export const esClaseMunicipioIca = (v: unknown): v is ClaseMunicipioIca => v === "auto" || v === "rete_auto";
-
-export const TIPOS_SANCION_ICA = ["extemporaneidad", "correccion", "inexactitud", "no_declarar", "otra"] as const;
-export type TipoSancionIca = (typeof TIPOS_SANCION_ICA)[number];
 
 export const OPCIONES_USO_ICA = ["inicial", "correccion", "solo_pago"] as const;
 export type OpcionUsoIca = (typeof OPCIONES_USO_ICA)[number];
@@ -78,6 +87,28 @@ export const LecturaDeclaracionIcaSchema = z.object({
 });
 
 export type LecturaCrudaIca = z.infer<typeof LecturaDeclaracionIcaSchema>;
+
+/**
+ * Una lectura guardada en `lectura_json`. Las de antes traen las sanciones por tipo
+ * («sancion_extemporaneidad», «sancion_correccion»): se leen con la clave de su posición y la
+ * normalización las vuelve a ordenar por el formulario.
+ */
+export function parsearLecturaGuardadaIca(json: unknown) {
+  const declaraciones = json && typeof json === "object" ? (json as { declaraciones?: unknown }).declaraciones : null;
+  if (!Array.isArray(declaraciones)) return LecturaDeclaracionIcaSchema.safeParse(json);
+  const conClavesVigentes = declaraciones.map((d) => {
+    const campos = d && typeof d === "object" ? (d as { campos?: unknown }).campos : null;
+    if (!Array.isArray(campos)) return d;
+    return {
+      ...(d as object),
+      campos: campos.map((c) => {
+        const propuesto = c && typeof c === "object" ? (c as { campoPropuesto?: unknown }).campoPropuesto : null;
+        return typeof propuesto === "string" && CLAVES_SANCION_ANTERIORES_ICA[propuesto] ? { ...(c as object), campoPropuesto: CLAVES_SANCION_ANTERIORES_ICA[propuesto] } : c;
+      }),
+    };
+  });
+  return LecturaDeclaracionIcaSchema.safeParse({ ...(json as object), declaraciones: conClavesVigentes });
+}
 export type DeclaracionCrudaIca = z.infer<typeof DeclaracionLeidaSchema>;
 
 // ---------------------------------------------------------------------------------------------
@@ -132,7 +163,10 @@ export type DeclaracionLeidaIca = {
   constancia: string | null;
   borrador: boolean;
   senalesBorrador: string | null;
+  /** El tipo de sanción que marca el formulario (una casilla, la palabra «tipo»): solo es una pista. */
   tipoSancionMarcado: TipoSancionIca | null;
+  /** El tipo de cada sanción (10 y 11): lo elige quien revisa; la lectura no trae ninguno. */
+  tiposSancion: TiposSancionIca;
   /** Campo 12: el primer radicado o número leído (un «0» no cuenta). */
   numero: string | null;
   /** Campo 10. */
@@ -196,11 +230,23 @@ export function esRotuloSancion(rotulo: string): boolean {
   return /\bSANCION(ES)?\b/.test(normalizarTextoMunicipio(rotulo)) && !/\bTIPO\b/.test(normalizarTextoMunicipio(rotulo));
 }
 
-/** La clasificación que corresponde al tipo de sanción marcado en el formulario. */
-export function campoDeSancionMarcada(tipo: TipoSancionIca): ClasificacionIca {
-  if (tipo === "extemporaneidad") return "sancion_extemporaneidad";
-  if (tipo === "correccion") return "sancion_correccion";
-  return "otro_suma"; // inexactitud, no declarar u otra (PROMPT §3)
+/**
+ * Las sanciones por su orden en el formulario: la primera es la 1 (10), la segunda la 2 (11) y una
+ * tercera, «Otro valor que suma». Cuentan los renglones que la IA propuso como sanción y los de rótulo
+ * de sanción que dejó sin campo y traen un importe (un título de sección sin valor no corre las
+ * posiciones). Los renglones de una misma sanción (el mismo número en la misma sección) van juntos.
+ */
+export function ordenarSancionesIca(campos: CampoLeidoIca[]): void {
+  const grupos: string[] = [];
+  for (const c of campos) {
+    const sinCampo = c.campo == null && esRotuloSancion(c.rotulo) && c.valor != null;
+    if (!esCampoSancionIca(c.campo) && !sinCampo) continue;
+    const grupo = `${c.seccion ?? ""}|${c.renglon ?? normalizarTextoMunicipio(c.rotulo)}`;
+    if (!grupos.includes(grupo)) grupos.push(grupo);
+    const posicion = grupos.indexOf(grupo);
+    c.campo = CAMPOS_SANCION_ICA[posicion] ?? "otro_suma";
+    c.origenCampo = "ia";
+  }
 }
 
 /** Primera fecha de un campo: la primera que se puede convertir o, si ninguna, la primera escrita. */
@@ -231,13 +277,9 @@ export function normalizarDeclaracionIca(d: DeclaracionCrudaIca): DeclaracionLei
     };
   });
 
-  // Una sola sanción con el tipo marcado en el formulario: se propone el campo del tipo (DISENO, hallazgo 7).
+  // Las sanciones van por su orden en el formulario (10 y 11); el tipo lo elige quien revisa.
+  ordenarSancionesIca(campos);
   const tipoSancionMarcado = d.tipoSancionMarcado === "" ? null : d.tipoSancionMarcado;
-  const sanciones = campos.filter((c) => esRotuloSancion(c.rotulo) && (c.campo == null || c.campo === "sancion_extemporaneidad" || c.campo === "sancion_correccion"));
-  if (tipoSancionMarcado && sanciones.length === 1) {
-    sanciones[0]!.campo = campoDeSancionMarcada(tipoSancionMarcado);
-    sanciones[0]!.origenCampo = "ia";
-  }
 
   const { nit, dv } = separarNitDv(d.nit, d.dv);
   const anio = /^\d{4}$/.test(d.anio.trim()) ? Number(d.anio.trim()) : null;
@@ -267,6 +309,7 @@ export function normalizarDeclaracionIca(d: DeclaracionCrudaIca): DeclaracionLei
     borrador: d.borrador === "si",
     senalesBorrador: texto(d.senalesBorrador),
     tipoSancionMarcado,
+    tiposSancion: {},
     numero: radicado ? radicado.valorTexto : null,
     fechaPresentacion: fechaDeCampo(campos, "fecha_presentacion"),
     fechaLimite: fechaDeCampo(campos, "fecha_vencimiento"),

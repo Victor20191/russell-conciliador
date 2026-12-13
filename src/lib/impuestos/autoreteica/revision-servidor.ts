@@ -5,7 +5,8 @@ import type { TransactionClient } from "@/lib/concurrency";
 import { fechaCalendarioISO, fechaColombiaISO } from "@/lib/fecha-hora";
 import { esClasificacionIca } from "./campos";
 import type { HomologacionIca } from "./homologacion";
-import { esClaseMunicipioIca, LecturaDeclaracionIcaSchema, normalizarLecturaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
+import { esClaseMunicipioIca, normalizarLecturaIca, parsearLecturaGuardadaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
+import { tiposSancionDeColumnasIca } from "./sanciones";
 import { entidadCoincide, type ControlIca } from "./controles";
 import { esPeriodicidadIca, type PeriodicidadIca } from "./municipios";
 import { digitoVencimientoIca } from "./vencimientos";
@@ -62,8 +63,8 @@ const SELECT_DECLARACION = {
   fechaPago: true,
   base: true,
   autorretencionIca: true,
-  sancionExtemporaneidad: true,
-  sancionCorreccion: true,
+  sancion1: true,
+  sancion2: true,
   intereses: true,
   bomberil: true,
   avisosTableros: true,
@@ -75,6 +76,10 @@ const SELECT_DECLARACION = {
   saldoAFavor: true,
   otroSuma: true,
   otroResta: true,
+  tipoSancion1: true,
+  cualSancion1: true,
+  tipoSancion2: true,
+  cualSancion2: true,
   camposAusentes: true,
   nombreArchivo: true,
   tipoArchivo: true,
@@ -109,7 +114,7 @@ const fechaIso = (f: Date | null) => (f ? fechaCalendarioISO(f) : null);
 
 /** La declaración leída (la elegida del archivo); si la lectura guardada no se entiende, la arma con lo guardado. */
 function leidaDeGuardado(d: DeclaracionGuardadaIca, indice: number): DeclaracionLeidaIca {
-  const cruda = LecturaDeclaracionIcaSchema.safeParse(d.lecturaJson);
+  const cruda = parsearLecturaGuardadaIca(d.lecturaJson);
   const leida = cruda.success ? normalizarLecturaIca(cruda.data).declaraciones[indice] : undefined;
   if (leida) return leida;
   const campos: CampoLeidoIca[] = d.campos
@@ -151,6 +156,7 @@ function leidaDeGuardado(d: DeclaracionGuardadaIca, indice: number): Declaracion
     borrador: d.borrador,
     senalesBorrador: null,
     tipoSancionMarcado: null,
+    tiposSancion: {},
     numero: d.numero,
     fechaPresentacion: presentacion ? { texto: presentacion, iso: presentacion } : null,
     fechaLimite: limite ? { texto: limite, iso: limite } : null,
@@ -347,6 +353,7 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
       establecimiento: d.establecimiento,
       fechaPresentacion: fechaIso(d.fechaPresentacion),
       fechaPago: fechaIso(d.fechaPago),
+      tiposSancion: tiposSancionDeColumnasIca(d),
     },
     renglones: d.campos.map((c) => ({ ...c, valor: c.valor == null ? null : Number(c.valor) })),
     ausentesGuardados,

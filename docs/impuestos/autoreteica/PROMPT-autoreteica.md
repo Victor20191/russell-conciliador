@@ -69,8 +69,11 @@ Por qué es distinto de Retención e IVA, y qué lo hace difícil:
 - **Vencimiento**: manda el Excel por cliente; la fecha límite del formulario es referencia.
 - **Las declaraciones bimestrales de ICA también se cargan** (Bogotá, Santa Marta,
   Sincelejo, Valledupar BIM 1), rotuladas como tales: varios de los 14 campos salen de ellas.
-- **Sanción sin discriminar**: en 0 no se pregunta; con valor, el usuario elige si es
-  extemporaneidad o corrección. Las demás sanciones van a «Otro valor que suma».
+- **Sanciones por posición** (13/Dic/2026): el 10 es la primera sanción del formulario
+  («Sanción 1») y el 11 la segunda («Sanción 2»), sea cual sea su tipo; con una sola, el 10.
+  Cada sanción con valor lleva su tipo (extemporaneidad, corrección, inexactitud, por no
+  declarar u otra, con cuál), que elige quien revisa; el tipo marcado en el formulario es
+  solo una pista. Una tercera sanción va a «Otro valor que suma».
 - **Fecha de pago**: en pausa (11/Dic/2026) hasta que se defina cómo se registra el pago.
   No se muestra ni se ofrece para clasificar, y la IA no la propone.
 - **El inventario de homologación arranca vacío** y se llena con cada confirmación. Lo de
@@ -123,8 +126,8 @@ declaración. Lo guardado usa la clave, no el número.
 | 7 | `reteica_terceros` | Retenciones practicadas a terceros (ReteICA) | Dinero; se pide solo en retención y autorretención |
 | 8 | `retenciones_a_favor` | Menos: retenciones que le practicaron | Dinero (resta) |
 | 9 | `saldo_favor_anterior` | Menos: saldo a favor del período anterior | Dinero (resta) |
-| 10 | `sancion_extemporaneidad` | Sanción por extemporaneidad | Dinero |
-| 11 | `sancion_correccion` | Sanción por corrección | Dinero |
+| 10 | `sancion_1` | Sanción 1 (la primera del formulario) | Dinero; con valor, lleva su tipo |
+| 11 | `sancion_2` | Sanción 2 (la segunda) | Dinero; con valor, lleva su tipo |
 | 12 | `intereses` | Intereses de mora | Dinero |
 | 13 | `total_a_pagar` | Total a pagar | Dinero |
 | 14 | `saldo_a_favor` | Saldo a favor de esta declaración | Dinero; no entra en la suma |
@@ -153,7 +156,7 @@ comprobar el total:
 
 | Clave | Nombre visible | Para qué |
 |---|---|---|
-| `otro_suma` | Otro valor que suma al total | Otras sanciones (inexactitud, no declarar), anticipos |
+| `otro_suma` | Otro valor que suma al total | Una tercera sanción, anticipos |
 | `otro_resta` | Otro valor que resta del total | Valor pagado en la declaración que se corrige, exenciones, descuentos o beneficios tributarios, devoluciones de retenciones |
 | `no_se_usa` | No se usa | Subtotales, totales que suman autorretención y retención, detalle por actividad cuyo total ya se clasificó, ingresos brutos, datos informativos |
 
@@ -399,8 +402,10 @@ de IA». No toques `formulario_dian`. Texto de partida:
 >   país, ni una base que sume las retenciones practicadas a terceros.
 > - autorretencion_ica: el valor de la autorretención de industria y comercio del período
 >   (en una declaración de ICA, el impuesto de industria y comercio), sin avisos ni sobretasas.
-> - sancion_extemporaneidad y sancion_correccion: solo si el formulario las separa o marca
->   el tipo. Si hay un solo renglón «sanciones» sin tipo, déjalo vacío.
+> - sancion_1 y sancion_2: las sanciones, por su orden en el formulario y sea cual sea su tipo
+>   (extemporaneidad, corrección, inexactitud u otra): la primera que aparece es sancion_1 y la
+>   segunda, sancion_2. Si el formulario trae un solo renglón de sanciones, es sancion_1.
+>   Propónlas también si están vacías o en 0. Una tercera sanción va en otro_suma.
 > - intereses: intereses de mora.
 > - bomberil, avisos_tableros, seguridad: sobretasa bomberil, impuesto o autorretención de
 >   avisos y tableros, sobretasa de seguridad.
@@ -425,8 +430,8 @@ de IA». No toques `formulario_dian`. Texto de partida:
 >   resta en esta.
 > - saldo_a_favor: el saldo a favor que deja ESTA declaración cuando lo que resta supera lo que
 >   suma. No es el del período anterior.
-> - otro_suma, otro_resta: otros valores que suman o restan para llegar al total (otras
->   sanciones, valor pagado en la declaración que se corrige, exenciones, descuentos o
+> - otro_suma, otro_resta: otros valores que suman o restan para llegar al total (una tercera
+>   sanción, valor pagado en la declaración que se corrige, exenciones, descuentos o
 >   beneficios tributarios, devoluciones de retenciones).
 > - no_se_usa: subtotales, totales que suman la autorretención con la retención, el detalle
 >   por actividad cuyo total ya se clasificó, ingresos brutos y datos informativos.
@@ -475,7 +480,7 @@ Lógica pura en `src/lib/impuestos/autoreteica/`, probada sin IA.
 - Falta el campo 5 (autorretención) o el 11 (total a pagar).
 - Un campo de dinero sin valor y sin declarar «No viene en el formulario».
 - Un renglón con valor distinto de 0 sin clasificar.
-- Un solo renglón de sanciones con valor mayor que 0: el usuario elige si es de extemporaneidad (8) o por corrección (9).
+- Una sanción (10 u 11) con valor mayor que 0 sin su tipo (o «Otra» sin decir cuál): lo elige quien revisa.
 
 **Avisan**
 
@@ -658,7 +663,7 @@ las demás salen del texto (las de Neiva enero, Villavicencio y Sincelejo, dos v
 | Itagüí, BIM 4 (BOSI) | Tabla por columnas, sin redondear: autorretención 7,392,425 + ReteICA 2,029,455 = 9,421,880 |
 | Palmira, agosto (MEDIPIEL) | Sin total de autorretención: campo 5 = renglones 20 + 22. `$337,000.00` + ReteICA `$61,000.00` = `$398,000.00` |
 | Bucaramanga (mensual) | Matriz de cuatro columnas: una fila alimenta los campos 5, 6.1 y 6.2. Sin base, sin intereses, sin radicado. Valores sin redondear y total redondeado a miles |
-| Neiva, septiembre (BOSI) | «18 MAS SANCIONES 262.000»: sanción única con valor, el usuario elige. 365.000 + 262.000 = 627.000 |
+| Neiva, septiembre (BOSI) | «18 MAS SANCIONES 262.000»: un solo renglón de sanciones, va a la Sanción 1 (10) y pide su tipo. 365.000 + 262.000 = 627.000 |
 | Pereira, BM1 (MEDIPIEL), completitud | Cinco declaraciones del mismo bimestre, una por establecimiento: todas cuentan y se suman. Rótulos solo en la imagen |
 | Soporte de pago | Rechazado con su mensaje, sin guardarse |
 | «Borrador BIM 4» (Dosquebradas) | Se carga con aviso de borrador |

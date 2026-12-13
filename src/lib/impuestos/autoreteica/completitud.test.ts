@@ -26,8 +26,8 @@ import type { ValoresConfirmadosIca } from "./revision";
 const SIN_VALORES: ValoresConfirmadosIca = {
   base: null,
   autorretencionIca: null,
-  sancionExtemporaneidad: null,
-  sancionCorreccion: null,
+  sancion1: null,
+  sancion2: null,
   intereses: null,
   bomberil: null,
   avisosTableros: null,
@@ -65,6 +65,7 @@ function declaracion(municipioId: number, mesFinal: number | null, extra: Partia
     fechaLimiteLeida: null,
     fechaPago: null,
     valores: SIN_VALORES,
+    tiposSancion: {},
     nombreArchivo: `declaracion-${id}.pdf`,
     confirmadoEn: `2026-10-01T15:00:${String(id % 60).padStart(2, "0")}.000Z`,
     creadoEn: "2026-10-01T14:00:00.000Z",
@@ -197,10 +198,27 @@ describe("completitudIca · corte a agosto", () => {
     expect(v.municipios[0]!.periodos[0]!.valores.totalAPagar).toBe("814001.00");
     expect(v.municipios[0]!.periodos[0]!.valores.reteicaTerceros).toBe("4000.00");
     expect(v.municipios[0]!.periodos[0]!.valores.otroResta).toBe("300.00");
+    expect(v.municipios[0]!.periodos[0]!.tiposSancion).toEqual({ sancion_1: null, sancion_2: null });
     expect(v.municipios[0]!.periodos[0]!.valores.otroSuma).toBeNull();
     expect(v.total.otroResta).toBe("300.00");
     expect(v.municipios[0]!.periodos[0]!.valores.base).toBeNull(); // «No viene» queda vacío, no 0
     expect(v.municipios[0]!.periodos[0]!.establecimientos).toBe(5);
+  });
+
+  it("el tipo de cada sanción del período: el de sus vigentes, sin repetir", () => {
+    const con = (establecimiento: string, tiposSancion: DeclaracionCompletitudIca["tiposSancion"]) =>
+      declaracion(PEREIRA, 2, { establecimiento, tiposSancion, valores: valores({ sancion1: "1000.00", totalAPagar: "1000.00" }) });
+    const ent = entrada(
+      [municipio(PEREIRA, "Pereira", "Bimestral")],
+      [
+        con("Tienda 1", { sancion_1: { tipo: "extemporaneidad", cual: null } }),
+        con("Tienda 2", { sancion_1: { tipo: "extemporaneidad", cual: null } }),
+        con("Tienda 3", { sancion_1: { tipo: "otra", cual: "por no enviar información" } }),
+      ],
+    );
+    const p = valoresIca(completitudIca(ent), ent.declaraciones).municipios[0]!.periodos[0]!;
+    expect(p.valores.sancion1).toBe("3000.00");
+    expect(p.tiposSancion).toEqual({ sancion_1: "Extemporaneidad, Otra: por no enviar información", sancion_2: null });
   });
 
   it("la causal deja el período «sin declaración», que cuenta como resuelto", () => {

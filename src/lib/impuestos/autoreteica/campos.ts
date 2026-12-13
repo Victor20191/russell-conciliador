@@ -3,8 +3,9 @@
 // La lista desplegable de cada renglón leído los muestra en este orden y con su número. Primero los
 // datos de la presentación (vencimiento, presentación y radicado), que no entran en el total; después
 // los valores en el orden de la mayoría de los formularios: la base, la autorretención con sus
-// complementarios (avisos, bomberil, seguridad), la ReteICA a terceros, lo que resta, las sanciones,
-// los intereses, el total y el saldo a favor que deja la declaración. Los nombres son los que más se
+// complementarios (avisos, bomberil, seguridad), la ReteICA a terceros, lo que resta, las sanciones
+// (la 1 y la 2, por su orden en el formulario), los intereses, el total y el saldo a favor que deja la
+// declaración. Los nombres son los que más se
 // repiten en los formularios de los municipios. Un campo puede alimentarse de varios renglones (se
 // suman); un renglón va a un solo campo. Lo guardado usa la clave, no el número.
 
@@ -59,8 +60,14 @@ export const CAMPOS_ICA = [
     resta: true,
     nota: "Cuenta si el formulario lo trae.",
   },
-  { clave: "sancion_extemporaneidad", numero: "10", nombre: "Sanción por extemporaneidad", tipo: "dinero" },
-  { clave: "sancion_correccion", numero: "11", nombre: "Sanción por corrección", tipo: "dinero" },
+  {
+    clave: "sancion_1",
+    numero: "10",
+    nombre: "Sanción 1",
+    tipo: "dinero",
+    nota: "La primera sanción del formulario, sea del tipo que sea. Con valor, se elige de qué es.",
+  },
+  { clave: "sancion_2", numero: "11", nombre: "Sanción 2", tipo: "dinero", nota: "La segunda sanción, si el formulario trae dos. Con valor, se elige de qué es." },
   { clave: "intereses", numero: "12", nombre: "Intereses de mora", tipo: "dinero" },
   { clave: "total_a_pagar", numero: "13", nombre: "Total a pagar", tipo: "dinero" },
   {
@@ -173,8 +180,8 @@ export const CAMPOS_QUE_SUMAN_ICA: readonly ClasificacionIca[] = [
   "bomberil",
   "avisos_tableros",
   "seguridad",
-  "sancion_extemporaneidad",
-  "sancion_correccion",
+  "sancion_1",
+  "sancion_2",
   "intereses",
   "reteica_terceros",
   "otro_suma",
@@ -182,3 +189,19 @@ export const CAMPOS_QUE_SUMAN_ICA: readonly ClasificacionIca[] = [
 
 /** Lo que resta: 8, 9 y otros que restan. */
 export const CAMPOS_QUE_RESTAN_ICA: readonly ClasificacionIca[] = ["retenciones_a_favor", "saldo_favor_anterior", "otro_resta"];
+
+/**
+ * Las sanciones (10 y 11) van por su orden en el formulario, no por su tipo: la primera que aparece es
+ * la 1 y la segunda, la 2 (con una sola, la 1). Así el renglón de cada una es siempre el mismo en un
+ * municipio y la homologación lo resuelve; el tipo (extemporaneidad, corrección…) se elige en cada
+ * declaración.
+ */
+export const CAMPOS_SANCION_ICA = ["sancion_1", "sancion_2"] as const satisfies readonly ClaveCampoIca[];
+export type CampoSancionIca = (typeof CAMPOS_SANCION_ICA)[number];
+export const esCampoSancionIca = (k: unknown): k is CampoSancionIca => k === "sancion_1" || k === "sancion_2";
+
+/**
+ * Las claves de antes, cuando las sanciones iban por tipo: las lecturas guardadas con ellas se leen
+ * con la de su posición (`ordenarSancionesIca` las vuelve a ordenar por el formulario).
+ */
+export const CLAVES_SANCION_ANTERIORES_ICA: Readonly<Record<string, CampoSancionIca>> = { sancion_extemporaneidad: "sancion_1", sancion_correccion: "sancion_2" };

@@ -14,7 +14,7 @@ import {
   SOPORTE_DE_PAGO,
   VALLEDUPAR_BIM4,
 } from "./__fixtures__/declaraciones-ica";
-import { convertirFechaIca, esRotuloSancion, LecturaDeclaracionIcaSchema, normalizarDeclaracionIca, normalizarLecturaIca } from "./lectura";
+import { convertirFechaIca, esRotuloSancion, LecturaDeclaracionIcaSchema, normalizarDeclaracionIca, normalizarLecturaIca, parsearLecturaGuardadaIca } from "./lectura";
 
 describe("esquema de la salida de la IA", () => {
   it("los fixtures cumplen el esquema", () => {
@@ -111,28 +111,50 @@ describe("normalizarLecturaIca", () => {
     expect(d.anio).toBeNull();
   });
 
-  describe("sanción única con el tipo marcado (DISENO, hallazgo 7)", () => {
-    it("propone el campo del tipo", () => {
-      const d = normalizarDeclaracionIca({ ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: "extemporaneidad" });
-      expect(d.campos.find((c) => c.renglon === "18")!.campo).toBe("sancion_extemporaneidad");
-      const correccion = normalizarDeclaracionIca({ ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: "correccion" });
-      expect(correccion.campos.find((c) => c.renglon === "18")!.campo).toBe("sancion_correccion");
+  describe("las sanciones van por su orden en el formulario, no por su tipo", () => {
+    it("un solo renglón de sanciones va a la 1, marque o no el tipo; el tipo marcado queda como pista", () => {
+      for (const tipo of ["", "extemporaneidad", "correccion", "inexactitud"] as const) {
+        const d = normalizarDeclaracionIca({ ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: tipo });
+        expect(d.campos.find((c) => c.renglon === "18")!.campo).toBe("sancion_1");
+        expect(d.tipoSancionMarcado).toBe(tipo === "" ? null : tipo);
+        expect(d.tiposSancion).toEqual({});
+      }
     });
 
-    it("inexactitud, no declarar u otra van a «Otro valor que suma»", () => {
-      const d = normalizarDeclaracionIca({ ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: "inexactitud" });
-      expect(d.campos.find((c) => c.renglon === "18")!.campo).toBe("otro_suma");
-    });
-
-    it("sin tipo marcado, la deja como la propuso la IA", () => {
-      expect(normalizarDeclaracionIca(NEIVA_SEPTIEMBRE).campos.find((c) => c.renglon === "18")!.campo).toBeNull();
-    });
-
-    it("con dos sanciones no elige ninguna", () => {
+    it("con dos, la primera es la 1 y la segunda la 2, aunque la IA las proponga al revés; una tercera suma como «otro»", () => {
       const d = normalizarDeclaracionIca(
-        declaracion("ALCALDÍA DE GIRARDOT", "Cundinamarca", [f("11", "SANCIÓN", "10.000"), f("14", "SANCIÓN", "5.000")], { tipoSancionMarcado: "extemporaneidad" }),
+        declaracion("ALCALDÍA DE GIRARDOT", "Cundinamarca", [
+          f("11", "SANCIÓN POR CORRECCIÓN", "10.000", "sancion_2"),
+          f("12", "INTERESES", "0", "intereses"),
+          f("14", "SANCIÓN POR EXTEMPORANEIDAD", "5.000", "sancion_1"),
+          f("15", "OTRAS SANCIONES", "1.000", "sancion_2"),
+        ]),
       );
-      expect(d.campos.map((c) => c.campo)).toEqual([null, null]);
+      expect(d.campos.map((c) => c.campo)).toEqual(["sancion_1", "intereses", "sancion_2", "otro_suma"]);
+    });
+
+    it("las columnas de un mismo renglón van a la misma sanción; un título sin valor no corre la posición", () => {
+      const d = normalizarDeclaracionIca(
+        declaracion("ALCALDÍA DE GIRARDOT", "Cundinamarca", [
+          f("", "SANCIONES", ""),
+          f("24", "MAS SANCIÓN POR EXTEMPORANEIDAD", "0", "sancion_1", { columna: "BASE" }),
+          f("24", "MAS SANCIÓN POR EXTEMPORANEIDAD", "7.000", "sancion_1", { columna: "VALOR" }),
+          f("25", "MAS OTRAS SANCIONES", "", "sancion_1", { columna: "VALOR" }),
+        ]),
+      );
+      expect(d.campos.map((c) => c.campo)).toEqual([null, "sancion_1", "sancion_1", "sancion_2"]);
+    });
+
+    it("una lectura guardada con las claves de antes se lee por posición", () => {
+      const vieja = lecturaDe(
+        declaracion("ALCALDÍA DE GIRARDOT", "Cundinamarca", [f("11", "SANCIÓN POR CORRECCIÓN", "10.000", "sancion_1"), f("14", "SANCIÓN POR EXTEMPORANEIDAD", "5.000", "sancion_2")]),
+      ) as unknown as { declaraciones: { campos: { campoPropuesto: string }[] }[] };
+      vieja.declaraciones[0]!.campos[0]!.campoPropuesto = "sancion_correccion";
+      vieja.declaraciones[0]!.campos[1]!.campoPropuesto = "sancion_extemporaneidad";
+      expect(LecturaDeclaracionIcaSchema.safeParse(vieja).success).toBe(false);
+      const leida = parsearLecturaGuardadaIca(vieja);
+      expect(leida.success).toBe(true);
+      expect(normalizarLecturaIca(leida.data!).declaraciones[0]!.campos.map((c) => c.campo)).toEqual(["sancion_1", "sancion_2"]);
     });
   });
 

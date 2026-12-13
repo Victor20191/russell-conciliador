@@ -368,7 +368,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», y si cuenta en la completitud).",
+            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción y si cuenta en la completitud).",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -469,7 +469,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
                 "Cada declaración muestra cuántos puntos quedan por resolver y cuántos avisos tiene; con un clic se ven los mensajes, primero los que impiden confirmar. Son los mismos que muestra «Revisar» al abrirla: se calculan cada vez con lo guardado y la homologación de hoy. Se controlan, entre otros, el municipio, el NIT y su dígito de verificación, el año, el período, el total a pagar y la suma de los renglones (con una tolerancia de $1.000).",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
-                "Los colores son los de «Revisar»: magenta si hay que corregir un dato (municipio, año, período o un valor que no es un importe), ámbar si se resuelve eligiendo (clasificar un renglón, marcar «No viene», el tipo de la sanción) y azul claro el aviso.",
+                "Los colores son los de «Revisar»: magenta si hay que corregir un dato (municipio, año, período o un valor que no es un importe), ámbar si se resuelve eligiendo (clasificar un renglón, marcar «No viene», el tipo de cada sanción) y azul claro el aviso.",
                 "Lo que se cambia en «Revisar» cuenta aquí cuando se guarda: se guarda solo a los pocos segundos.",
               ],
             },
@@ -655,7 +655,8 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
-                "«Otros que suman» y «Otros que restan» son los renglones clasificados así en «Revisar» (otras sanciones, lo pagado en la declaración que se corrige, una exención…): explican un total distinto de la suma de los campos. El saldo a favor (14) no entra en la suma.",
+                "«Otros que suman» y «Otros que restan» son los renglones clasificados así en «Revisar» (una tercera sanción, lo pagado en la declaración que se corrige, una exención…): explican un total distinto de la suma de los campos. El saldo a favor (14) no entra en la suma.",
+                "Debajo del valor de cada sanción (10 y 11) va su tipo; con varios establecimientos de tipos distintos, todos.",
                 "Las declaraciones por confirmar no suman hasta que se confirman.",
               ],
             },
@@ -722,8 +723,8 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   proposito:
     "Una declaración de ICA junto a su original: la cabecera, los campos de la declaración y todos los renglones leídos. Se clasifica cada renglón, se corrige lo leído, se resuelve lo que falta y se confirma. Los controles se recalculan con cada cambio.",
   antesDeEmpezar: [
-    "El recuadro de arriba separa lo que «Impide confirmar» de los «Avisos», que no lo impiden. Cada punto que impide confirmar trae un enlace «Ir a …» a la sección donde se resuelve: la cabecera, los campos, los campos leídos o la sanción.",
-    "Los colores dicen qué hacer: magenta, corregir un dato (municipio, año, período o un valor que no es un importe); ámbar, elegir aquí mismo (clasificar un renglón, marcar «No viene», el tipo de la sanción); azul claro, solo informa.",
+    "El recuadro de arriba separa lo que «Impide confirmar» de los «Avisos», que no lo impiden. Cada punto que impide confirmar trae un enlace «Ir a …» a la sección donde se resuelve: la cabecera, los campos o los campos leídos.",
+    "Los colores dicen qué hacer: magenta, corregir un dato (municipio, año, período o un valor que no es un importe); ámbar, elegir aquí mismo (clasificar un renglón, marcar «No viene», el tipo de cada sanción); azul claro, solo informa.",
     "Lo que cambias se guarda solo, unos segundos después del último cambio; junto a los botones se ve «Por guardar…», «Guardando» o «Guardado a las …». La declaración sigue por confirmar hasta «Confirmar».",
     "Una declaración confirmada o descartada se abre sin cambios.",
   ],
@@ -792,7 +793,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Los campos de la declaración",
           queHace:
-            "Los campos van en dos secciones. Arriba, «Datos de la presentación»: el vencimiento (1), la presentación (2) y el radicado (3), que no entran en el total. Abajo, «Valores», en el orden de la mayoría de los formularios: la base gravable (4), la autorretención de industria y comercio (5) con sus complementarios (6.1 avisos y tableros, 6.2 sobretasa bomberil, 6.3 sobretasa de seguridad), las retenciones practicadas a terceros o ReteICA (7), lo que resta (8 retenciones que le practicaron y 9 saldo a favor del período anterior), las sanciones (10 por extemporaneidad y 11 por corrección), los intereses de mora (12), el total a pagar (13) y el saldo a favor que deja la declaración (14). Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta, «No viene en el formulario», «No se pide» o «No se pedía al confirmar») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. La ReteICA (7) se pide solo si la clase es «Retención y autorretención», porque allí el total a pagar la incluye. Los saldos a favor (9 y 14) se piden como los demás: con valor o «No viene». El 14 no entra en la suma: es lo que queda cuando lo que resta supera lo que suma, y el total a pagar queda en 0. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (otras sanciones, lo pagado en la declaración que se corrige, una exención…), también aparece, entre el 12 y el 13, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
+            "Los campos van en dos secciones. Arriba, «Datos de la presentación»: el vencimiento (1), la presentación (2) y el radicado (3), que no entran en el total. Abajo, «Valores», en el orden de la mayoría de los formularios: la base gravable (4), la autorretención de industria y comercio (5) con sus complementarios (6.1 avisos y tableros, 6.2 sobretasa bomberil, 6.3 sobretasa de seguridad), las retenciones practicadas a terceros o ReteICA (7), lo que resta (8 retenciones que le practicaron y 9 saldo a favor del período anterior), las sanciones (10 la primera que trae el formulario y 11 la segunda, sea cual sea su tipo), los intereses de mora (12), el total a pagar (13) y el saldo a favor que deja la declaración (14). Cada campo con su valor (la suma de sus renglones), su estado (encontrado, falta, «No viene en el formulario», «No se pide» o «No se pedía al confirmar») y de qué renglones sale, cada uno con su número, su rótulo y su columna como están en el formulario. A un campo de dinero que falta se le escribe el valor con «Escribir» o se marca «No viene»; «Sí viene» lo deshace. La ReteICA (7) se pide solo si la clase es «Retención y autorretención», porque allí el total a pagar la incluye. Los saldos a favor (9 y 14) se piden como los demás: con valor o «No viene». El 14 no entra en la suma: es lo que queda cuando lo que resta supera lo que suma, y el total a pagar queda en 0. Si algún renglón está clasificado como «Otro valor que suma al total» u «Otro valor que resta del total» (una tercera sanción, lo pagado en la declaración que se corrige, una exención…), también aparece, entre el 12 y el 13, con su valor y sus renglones, para ver por qué el total no es la suma de los campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Escribir un valor que no se leyó pide además el permiso para corregir impuestos.",
@@ -811,10 +812,15 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
         {
-          nombre: "Una sola sanción",
+          nombre: "Tipo de cada sanción",
           queHace:
-            "Si la declaración trae un solo renglón de sanción con valor, se elige si es de extemporaneidad (10) o por corrección (11). Si el formulario trae marcado el tipo, llega elegido.",
+            "Las sanciones van por su orden en el formulario: la primera es la 10 (Sanción 1) y la segunda la 11 (Sanción 2), y con una sola, la 10; así la homologación las resuelve como a los demás campos. Cada sanción con valor lleva su tipo, que se elige en su fila de los campos: extemporaneidad, corrección, inexactitud, por no declarar u otra (con «Otra» se escribe cuál).",
           regla: REGLAS.cargarImpuestos,
+          condiciones: [
+            "Mientras una sanción con valor no tenga su tipo, no se puede confirmar (ámbar: se resuelve ahí mismo).",
+            "Si el formulario marca el tipo con una casilla, junto a la lista dice «El formulario marca …» con «Usarlo»: es una pista, el tipo no se elige solo.",
+            "Una sanción en 0 no pide tipo. Una tercera sanción va a «Otro valor que suma al total».",
+          ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
       ],
@@ -842,7 +848,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
-            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe, una fecha de presentación (2) que no sea posterior a hoy y, con una sola sanción, su tipo elegido.",
+            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe, una fecha de presentación (2) que no sea posterior a hoy y el tipo de cada sanción con valor.",
             "Si un rótulo ya estaba homologado a otro campo en el municipio, pregunta: «Actualizar la homologación» (las próximas usan el campo nuevo) o «Solo este documento» (la homologación queda como estaba). En los dos casos la declaración se confirma con lo que se ve.",
             "Si ya hay una confirmada del mismo municipio y período, pregunta si esta es una corrección o de otro establecimiento (y cuál). No pregunta si el tipo ya es «Corrección» o si las dos traen establecimientos distintos.",
             "Corregir valores, el año o el período pide además el permiso para corregir impuestos, también al confirmar.",

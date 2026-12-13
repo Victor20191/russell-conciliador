@@ -43,8 +43,8 @@ describe("llave con aparición", () => {
     const [s11, s14] = campos.filter((c) => c.rotulo === "SANCIÓN");
     expect(s11!.llave).toBe("SANCION||1");
     expect(s14!.llave).toBe("SANCION||2");
-    const homologaciones = [h(9, "Girardot", "SANCION||1", "sancion_extemporaneidad")];
-    expect(proponerCampoIca(s11!.llave, null, 9, homologaciones)).toMatchObject({ campo: "sancion_extemporaneidad", origenCampo: "homologado" });
+    const homologaciones = [h(9, "Girardot", "SANCION||1", "sancion_1")];
+    expect(proponerCampoIca(s11!.llave, null, 9, homologaciones)).toMatchObject({ campo: "sancion_1", origenCampo: "homologado" });
     expect(proponerCampoIca(s14!.llave, null, 9, homologaciones)).toMatchObject({ campo: null, origenCampo: null });
   });
 
@@ -192,11 +192,11 @@ describe("al confirmar: plan de la homologación y conflictos", () => {
     expect(mensajeConflictoHomologacionIca(plan.conflictos[0]!)).toBe("El renglón 22 «TOTAL A PAGAR» está homologado a «No se usa» y aquí va a «13 · Total a pagar».");
   });
 
-  it("la sanción en el 3 o en el 4 no es conflicto: el tipo se elige en cada documento", () => {
-    const fila = r("18", "MAS SANCIONES", "sancion_correccion");
-    const plan = planHomologacionIca([fila], [{ id: 5, llave: fila.llave, campo: "sancion_extemporaneidad" }]);
-    expect(plan.conflictos).toEqual([]);
-    expect(plan.iguales.map((x) => x.id)).toEqual([5]);
+  it("las sanciones se homologan por su posición: la 1 y la 2 son campos distintos", () => {
+    const fila = r("18", "MAS SANCIONES", "sancion_1");
+    expect(planHomologacionIca([fila], [{ id: 5, llave: fila.llave, campo: "sancion_1" }]).iguales.map((x) => x.id)).toEqual([5]);
+    const otra = planHomologacionIca([fila], [{ id: 5, llave: fila.llave, campo: "sancion_2" }]);
+    expect(otra.conflictos).toMatchObject([{ id: 5, campoHomologado: "sancion_2", campoDocumento: "sancion_1" }]);
   });
 });
 

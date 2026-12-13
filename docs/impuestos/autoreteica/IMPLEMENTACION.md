@@ -673,3 +673,41 @@ Después, a pedido del usuario, «Por renglón» abre igual que «Por campo»: c
 columna Municipio, con «Todos los municipios» para volver (`EncabezadoMunicipio`, también en «Por
 campo»). Sin municipio, escribir en el buscador o elegir un campo muestra los renglones de todos los
 municipios que coinciden, con la columna Municipio, para seguir buscando en todos.
+
+## Ajuste · Sanciones por posición y su tipo (13/Dic/2026)
+
+Pedido del usuario: las sanciones vienen separadas de muchas formas (extemporaneidad, corrección, otras)
+y con los campos 10 «Sanción por extemporaneidad» y 11 «Sanción por corrección» el renglón de una
+misma sanción cambiaba de campo según su tipo, así que la homologación no lo resolvía y cada sanción
+única pedía elegir el campo. Ahora:
+
+- **El 10 es «Sanción 1» y el 11 «Sanción 2»** (`sancion_1`, `sancion_2`): la primera y la segunda
+  sanción del formulario, sea cual sea su tipo; con una sola, el 10. La lectura las ordena por
+  posición (`ordenarSancionesIca`): cuentan los renglones que la IA propuso como sanción y los de
+  rótulo de sanción que dejó sin campo con un importe (un título sin valor no corre la posición); las
+  columnas de un mismo renglón van juntas y una tercera va a «Otro valor que suma». La homologación ya
+  no trata la extemporaneidad y la corrección como iguales: la 1 y la 2 son campos distintos.
+- **El tipo de cada sanción con valor** (`sanciones.ts`): extemporaneidad, corrección, inexactitud,
+  por no declarar u otra (con cuál, hasta 80 caracteres). Se elige en «Revisar», en la fila de la
+  sanción en «Los campos de la declaración», y viaja en la cabecera (`tiposSancion`) con el guardado
+  automático. Se guarda solo el de las sanciones con valor.
+- **Control `sancion_tipo`** (impide confirmar, ámbar): una sanción con valor sin tipo, o «Otra» sin
+  cuál. Reemplaza «Una sola sanción». Su enlace lleva a los campos.
+- **El tipo marcado en el formulario** (`tipoSancionMarcado`) ya no clasifica el renglón: junto a la
+  lista dice «El formulario marca …» con «Usarlo».
+- **Valores y Excel**: debajo del valor de cada sanción, su tipo (con varios establecimientos, los
+  distintos); la hoja «Declaraciones» trae «Tipo de la sanción 1 (10)» y «Tipo de la sanción 2 (11)».
+- **Lectura con IA**: las instrucciones de fábrica piden la primera sanción como `sancion_1` y la
+  segunda como `sancion_2`. Si el prompt «declaracion_ica» se editó en Configuración, la edición
+  manda y hay que ajustarla a mano. Las lecturas guardadas con las claves de antes se leen con
+  `parsearLecturaGuardadaIca`.
+
+Migración `20261213100000_autoreteica_sanciones_por_posicion`: agrega `sancion_1`, `sancion_2`,
+`tipo_sancion_1`, `cual_sancion_1`, `tipo_sancion_2` y `cual_sancion_2` a `declaracion_ica_cargada` y
+pasa lo guardado. En cada declaración, de las dos sanciones de antes es la 1 la de renglón más arriba
+(si solo una tiene renglón, esa; sin renglones, la extemporaneidad): así cambian sus renglones, sus
+valores confirmados, sus «No viene» y lo corregido a mano. Las confirmadas con una sanción mayor que 0
+guardan su tipo (el del campo en que estaba), y también las reabiertas, que conservan lo confirmado;
+las demás por confirmar, solo si quien revisaba lo eligió a mano. En la homologación de cada municipio, la 1 es la del renglón visto con el número menor. Al final
+borra `sancion_extemporaneidad` y `sancion_correccion`: el código desplegado antes de esta versión
+deja de leer las declaraciones ICA hasta desplegar.

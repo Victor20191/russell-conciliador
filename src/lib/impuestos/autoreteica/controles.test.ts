@@ -30,6 +30,7 @@ import {
   VALLEDUPAR_BIM4,
 } from "./__fixtures__/declaraciones-ica";
 import {
+  controlesDeclaracionIca,
   controlesParaGuardar,
   convieneReleer,
   cuantosImpidenConfirmar,
@@ -42,6 +43,7 @@ import {
   MENSAJE_SOLO_RETEICA,
   MENSAJE_SOPORTE_PAGO,
   MENSAJE_TOTAL_VARIOS,
+  mensajeSancionesSinTipoIca,
   pareceRetencionATercerosIca,
   pistaSumaIca,
   sumaDeclaracionIca,
@@ -49,7 +51,8 @@ import {
   type ContextoControlesIca,
   type EvaluacionIca,
 } from "./controles";
-import { normalizarDeclaracionIca, normalizarLecturaIca, type DeclaracionCrudaIca, type LecturaCrudaIca } from "./lectura";
+import { normalizarDeclaracionIca, normalizarLecturaIca, type DeclaracionCrudaIca, type DeclaracionLeidaIca, type LecturaCrudaIca } from "./lectura";
+import { nivelAlertaControlIca } from "./revision";
 import type { PeriodicidadIca } from "./municipios";
 
 /** Contexto de un cargue de 2026 con cierre a diciembre (salvo que se diga otra cosa). */
@@ -317,7 +320,7 @@ describe("contribuyente", () => {
     expect(cuantosImpidenConfirmar(e.controles.filter((c) => c.clave === "dv"))).toBe(0);
   });
 
-  it("Armenia: sanciones en dos renglones, no pregunta el tipo", () => {
+  it("Armenia: sanciones en dos renglones en 0, no pide tipo", () => {
     expect(claves(evaluar(ARMENIA_BM1, ctx("Armenia", "Quindío", "Bimestral")))).not.toContain("sancion_tipo");
   });
 
@@ -326,19 +329,33 @@ describe("contribuyente", () => {
   });
 });
 
-describe("sanción única (Neiva septiembre)", () => {
-  it("con valor y sin tipo marcado, el usuario elige 3 o 4", () => {
+describe("las sanciones (Neiva septiembre: un solo renglón «Más sanciones» de 262.000)", () => {
+  it("el renglón va a la sanción 1 y cuadra: 365.000 + 262.000 = 627.000", () => {
     const e = evaluar(NEIVA_SEPTIEMBRE, NEIVA);
-    expect(control(e, "sancion_tipo")).toMatchObject({ nivel: "bloquea" });
-    expect(control(e, "sancion_tipo")!.mensaje).toContain("262.000");
-    expect(control(e, "sin_clasificar")!.nivel).toBe("bloquea");
-  });
-
-  it("con el tipo marcado, se clasifica y cuadra: 365.000 + 262.000 = 627.000", () => {
-    const e = evaluar({ ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: "extemporaneidad" }, NEIVA);
-    expect(claves(e)).not.toContain("sancion_tipo");
+    expect(camposDe(NEIVA_SEPTIEMBRE).find((c) => c.renglon === "18")!.campo).toBe("sancion_1");
     expect(claves(e)).not.toContain("sin_clasificar");
     expect(e.suma).toMatchObject({ esperado: 627000, cuadra: true });
+  });
+
+  it("con valor, pide el tipo (ámbar) aunque el formulario lo marque: es solo una pista", () => {
+    for (const lectura of [NEIVA_SEPTIEMBRE, { ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: "extemporaneidad" as const }]) {
+      const e = evaluar(lectura, NEIVA);
+      expect(control(e, "sancion_tipo")).toMatchObject({ nivel: "bloquea" });
+      expect(control(e, "sancion_tipo")!.mensaje).toBe(
+        "La sanción 1 (10) es de $ 262.000: elige de qué es (extemporaneidad, corrección, inexactitud, por no declarar u otra).",
+      );
+      expect(nivelAlertaControlIca(control(e, "sancion_tipo")!)).toBe("accion");
+    }
+  });
+
+  it("con el tipo elegido no pide nada; «Otra» pide además cuál", () => {
+    const d = normalizarLecturaIca(lecturaDe(NEIVA_SEPTIEMBRE)).declaraciones[0]!;
+    const conTipo = (tiposSancion: DeclaracionLeidaIca["tiposSancion"]) =>
+      controlesDeclaracionIca({ ...d, tiposSancion }, { mesFinal: 9, periodicidad: "Mensual", origen: "ia" }, NEIVA).controles.map((c) => c.clave);
+    expect(conTipo({ sancion_1: { tipo: "extemporaneidad", cual: null } })).not.toContain("sancion_tipo");
+    expect(conTipo({ sancion_1: { tipo: "otra", cual: "por no enviar información" } })).not.toContain("sancion_tipo");
+    expect(conTipo({ sancion_1: { tipo: "otra", cual: null } })).toContain("sancion_tipo");
+    expect(mensajeSancionesSinTipoIca([{ campo: "sancion_1", valor: 1000, falta: "cual" }])).toBe("La sanción 1 (10) es «Otra»: escribe cuál.");
   });
 });
 
@@ -394,7 +411,7 @@ describe("campos que faltan y renglones sin clasificar", () => {
     expect(control(e, "campos_faltantes")!.mensaje).toBe("Faltan los campos 4, 6.3, 7, 9, 10, 11, 12 y 14: escribe su valor o márcalos «No viene en el formulario».");
     const conAusentes = evaluar(
       SOACHA_BM5,
-      ctx("Soacha", "Cundinamarca", "Bimestral", { ausentes: ["base", "sancion_extemporaneidad", "sancion_correccion", "intereses", "seguridad", "reteica_terceros", "saldo_favor_anterior", "saldo_a_favor"] }),
+      ctx("Soacha", "Cundinamarca", "Bimestral", { ausentes: ["base", "sancion_1", "sancion_2", "intereses", "seguridad", "reteica_terceros", "saldo_favor_anterior", "saldo_a_favor"] }),
     );
     expect(claves(conAusentes)).not.toContain("campos_faltantes");
     expect(cuantosImpidenConfirmar(conAusentes.controles)).toBe(0);

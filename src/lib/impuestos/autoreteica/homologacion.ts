@@ -24,7 +24,7 @@ import {
   type ClaveResumenIca,
   type TipoCampoIca,
 } from "./campos";
-import { esRotuloSancion, type OrigenCampoIca } from "./lectura";
+import type { OrigenCampoIca } from "./lectura";
 import { distanciaEdicion } from "./municipios";
 
 export const ORIGENES_HOMOLOGACION_ICA = ["confirmacion", "manual"] as const;
@@ -233,13 +233,10 @@ export type PlanHomologacionIca = {
   conflictos: (ConflictoHomologacionIca & { id: number; renglonDoc: RenglonParaHomologar })[];
 };
 
-const SANCIONES_EXT_Y_CORR: ReadonlySet<string> = new Set(["sancion_extemporaneidad", "sancion_correccion"]);
-
 /**
  * Qué hace la confirmación con la homologación del municipio: crea las que faltan, suma un uso a las
- * iguales y separa los conflictos. Una sanción que el documento lleva al 5 y la homologación al 6 (o al
- * revés) no es conflicto: el tipo cambia de un documento a otro y se elige cada vez; la homologación
- * queda como está.
+ * iguales y separa los conflictos. Las sanciones van por su posición en el formulario (10 y 11), no
+ * por su tipo, así que se homologan como los demás campos.
  */
 export function planHomologacionIca(renglones: readonly RenglonParaHomologar[], existentes: readonly HomologacionExistenteIca[]): PlanHomologacionIca {
   const porLlave = new Map(existentes.map((h) => [h.llave, h]));
@@ -250,7 +247,7 @@ export function planHomologacionIca(renglones: readonly RenglonParaHomologar[], 
     vistas.add(r.llave);
     const h = porLlave.get(r.llave);
     if (!h) plan.nuevas.push(r);
-    else if (h.campo === r.campo || (SANCIONES_EXT_Y_CORR.has(h.campo) && SANCIONES_EXT_Y_CORR.has(r.campo) && esRotuloSancion(r.rotulo))) plan.iguales.push({ id: h.id, renglon: r });
+    else if (h.campo === r.campo) plan.iguales.push({ id: h.id, renglon: r });
     else {
       plan.conflictos.push({
         id: h.id,

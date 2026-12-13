@@ -11,6 +11,7 @@ import { esFechaDespliegueValida } from "@/lib/novedades/despliegue";
 import { CLAVES_CALENDARIO, type FormularioCalendario } from "@/lib/impuestos/calendario";
 import { MAX_NOTA_MUNICIPIO_CLIENTE, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
 import { CLAVES_CAMPOS_REVISION_ICA, CLAVES_CLASIFICACION_ICA } from "@/lib/impuestos/autoreteica/campos";
+import { TIPOS_SANCION_ICA } from "@/lib/impuestos/autoreteica/sanciones";
 import { tieneCaracteresDeControl } from "@/lib/notificaciones/destinatarios";
 import {
   DIAS_PERIODO_MAXIMO,
@@ -634,6 +635,11 @@ export const RegistroIcaIdSchema = z.object({
 // lo aplica sobre el estado del servidor con `aplicarCambiosRevisionIca`.
 const FechaIsoOpcionalIca = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Fecha inválida." }).nullable();
 const TextoCabeceraIca = (max: number) => z.string().max(max, { error: `Un dato de la cabecera pasa de ${max} caracteres.` }).nullable();
+// El tipo de una sanción: «cuál» solo cuenta en «Otra» (el servidor lo recorta a 80 caracteres).
+const TipoSancionElegidaIcaSchema = z.object({
+  tipo: z.enum(TIPOS_SANCION_ICA, { error: "Tipo de sanción inválido." }),
+  cual: z.string().max(200, { error: "El tipo de la sanción pasa de 200 caracteres." }).nullable(),
+});
 const CambiosRevisionIcaSchema = z.object({
   cabecera: z.object({
     anio: z.number().int().min(2000, { error: "Año inválido." }).max(2100, { error: "Año inválido." }).nullable(),
@@ -646,6 +652,7 @@ const CambiosRevisionIcaSchema = z.object({
     establecimiento: TextoCabeceraIca(120),
     fechaPresentacion: FechaIsoOpcionalIca,
     fechaPago: FechaIsoOpcionalIca,
+    tiposSancion: z.object({ sancion_1: TipoSancionElegidaIcaSchema.optional(), sancion_2: TipoSancionElegidaIcaSchema.optional() }).default({}),
   }),
   renglones: z
     .array(

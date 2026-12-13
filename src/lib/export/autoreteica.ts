@@ -22,6 +22,7 @@ import {
 import { numeroCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import { nombreMes } from "@/lib/impuestos/autoreteica/municipios";
 import { ETIQUETA_CLASE_ICA } from "@/lib/impuestos/autoreteica/pantalla";
+import { textoTipoSancionIca } from "@/lib/impuestos/autoreteica/sanciones";
 import { argb, COLOR } from "@/lib/marca/paleta";
 import { EXCEL, escribirLibroMarca, estiloEncabezado, rellenoMarca } from "./marca-excel";
 
@@ -171,6 +172,8 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
     "Fecha límite del formulario",
     "Días (presentación menos vencimiento)",
     ...dinero.map((c) => (c.numero ? `${c.numero} ${c.nombre}` : c.nombre)),
+    `Tipo de la sanción 1 (${numeroCampoIca("sancion_1")})`,
+    `Tipo de la sanción 2 (${numeroCampoIca("sancion_2")})`,
     "Cuenta en la completitud",
     "Archivo",
   ]);
@@ -178,7 +181,8 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   const colVencimiento = 9;
   const colLimite = colVencimiento + 3;
   const colDinero = colLimite + 2;
-  const colCuenta = colDinero + dinero.length;
+  const colTipoSancion = colDinero + dinero.length;
+  const colCuenta = colTipoSancion + 2;
 
   const orden = [...datos.declaraciones]
     .filter((d) => d.estado !== "descartado")
@@ -209,6 +213,8 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
       fechaExcel(d.fechaLimiteLeida),
       dias,
       ...dinero.map((c) => numeroExcel(d.valores[c.columna])),
+      d.tiposSancion.sancion_1 ? textoTipoSancionIca(d.tiposSancion.sancion_1) : "",
+      d.tiposSancion.sancion_2 ? textoTipoSancionIca(d.tiposSancion.sancion_2) : "",
       cuentaDeclaracion(d, datos.completitud),
       d.nombreArchivo,
     ]);
@@ -227,10 +233,11 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   }
   ws.getColumn(colVencimiento + 2).width = 20;
   ws.getColumn(colLimite + 1).width = 14;
-  for (let c = colDinero; c < colCuenta; c++) {
+  for (let c = colDinero; c < colTipoSancion; c++) {
     ws.getColumn(c).width = 16;
     ws.getColumn(c).numFmt = PESOS_CENTAVOS;
   }
+  for (const c of [colTipoSancion, colTipoSancion + 1]) ws.getColumn(c).width = 20;
   ws.getColumn(colCuenta).width = 44;
   ws.getColumn(colCuenta + 1).width = 34;
   ws.views = [{ state: "frozen", xSplit: 3, ySplit: encabezado.number }];

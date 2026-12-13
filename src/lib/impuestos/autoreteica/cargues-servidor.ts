@@ -14,6 +14,7 @@ import {
 import { leerControlesGuardados } from "./controles";
 import { digitoVencimientoIca, vencimientosDelClienteIca } from "./vencimientos";
 import { COLUMNA_DE_CAMPO_ICA, type ColumnaValorIca, type ValoresConfirmadosIca } from "./revision";
+import { tiposSancionDeColumnasIca, type ColumnasTipoSancionIca } from "./sanciones";
 import { controlesPorConfirmarIca } from "./revision-servidor";
 import { esPeriodicidadIca, etiquetaMesFinal, nombreMes, type PeriodicidadIca } from "./municipios";
 import {
@@ -58,8 +59,8 @@ const SELECT_DECLARACION_COMPLETITUD = {
   fechaPago: true,
   base: true,
   autorretencionIca: true,
-  sancionExtemporaneidad: true,
-  sancionCorreccion: true,
+  sancion1: true,
+  sancion2: true,
   intereses: true,
   bomberil: true,
   avisosTableros: true,
@@ -71,6 +72,10 @@ const SELECT_DECLARACION_COMPLETITUD = {
   saldoAFavor: true,
   otroSuma: true,
   otroResta: true,
+  tipoSancion1: true,
+  cualSancion1: true,
+  tipoSancion2: true,
+  cualSancion2: true,
   nombreArchivo: true,
   confirmadoEn: true,
   creadoEn: true,
@@ -78,7 +83,7 @@ const SELECT_DECLARACION_COMPLETITUD = {
 } as const;
 
 type DecimalGuardado = { toFixed(decimales: number): string } | null;
-type FilaDeclaracionCompletitud = Record<ColumnaValorIca, DecimalGuardado> & {
+type FilaDeclaracionCompletitud = Record<ColumnaValorIca, DecimalGuardado> & ColumnasTipoSancionIca & {
   id: number;
   municipioId: number;
   estado: string;
@@ -120,6 +125,7 @@ function declaracionCompletitud(d: FilaDeclaracionCompletitud): DeclaracionCompl
     fechaLimiteLeida: fechaIso(d.fechaLimiteLeida),
     fechaPago: fechaIso(d.fechaPago),
     valores,
+    tiposSancion: tiposSancionDeColumnasIca(d),
     nombreArchivo: d.nombreArchivo,
     confirmadoEn: d.confirmadoEn?.toISOString() ?? null,
     creadoEn: d.creadoEn.toISOString(),

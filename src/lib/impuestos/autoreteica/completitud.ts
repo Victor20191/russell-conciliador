@@ -20,9 +20,10 @@
 
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import { mesesPorPeriodo, periodosEsperados } from "@/lib/impuestos/periodicidad";
-import { numeroCampoIca } from "./campos";
+import { CAMPOS_SANCION_ICA, numeroCampoIca, type CampoSancionIca } from "./campos";
 import { esMesFinalValido, esPeriodicidadIca, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio } from "./municipios";
 import type { ColumnaValorIca, ValoresConfirmadosIca } from "./revision";
+import { textoTipoSancionIca, type TiposSancionIca } from "./sanciones";
 
 // ---------------------------------------------------------------------------------------------
 // Entrada
@@ -68,6 +69,8 @@ export type DeclaracionCompletitudIca = {
   fechaPago: string | null;
   /** D7: las sumas guardadas al confirmar; todas null mientras está por confirmar. */
   valores: ValoresConfirmadosIca;
+  /** El tipo de cada sanción con valor (10 y 11), como lo eligió quien revisó. */
+  tiposSancion: TiposSancionIca;
   nombreArchivo: string;
   /** ISO: ordena las correcciones. */
   confirmadoEn: string | null;
@@ -530,8 +533,8 @@ export const COLUMNAS_VALORES_ICA = [
   { columna: "reteicaTerceros", numero: numeroCampoIca("reteica_terceros"), nombre: "ReteICA a terceros" },
   { columna: "retencionesAFavor", numero: numeroCampoIca("retenciones_a_favor"), nombre: "Retenciones que le practicaron" },
   { columna: "saldoFavorAnterior", numero: numeroCampoIca("saldo_favor_anterior"), nombre: "Saldo a favor anterior" },
-  { columna: "sancionExtemporaneidad", numero: numeroCampoIca("sancion_extemporaneidad"), nombre: "Sanción por extemporaneidad" },
-  { columna: "sancionCorreccion", numero: numeroCampoIca("sancion_correccion"), nombre: "Sanción por corrección" },
+  { columna: "sancion1", numero: numeroCampoIca("sancion_1"), nombre: "Sanción 1" },
+  { columna: "sancion2", numero: numeroCampoIca("sancion_2"), nombre: "Sanción 2" },
   { columna: "intereses", numero: numeroCampoIca("intereses"), nombre: "Intereses de mora" },
   { columna: "otroSuma", numero: "", nombre: "Otros que suman" },
   { columna: "otroResta", numero: "", nombre: "Otros que restan" },
@@ -541,6 +544,21 @@ export const COLUMNAS_VALORES_ICA = [
 
 export type ColumnaVistaValoresIca = (typeof COLUMNAS_VALORES_ICA)[number]["columna"];
 export type ValoresVistaIca = Record<ColumnaVistaValoresIca, string | null>;
+
+/** Las columnas de las sanciones: debajo de su valor va el tipo. */
+export const SANCION_DE_COLUMNA_ICA: Partial<Record<ColumnaVistaValoresIca, CampoSancionIca>> = { sancion1: "sancion_1", sancion2: "sancion_2" };
+
+/** El tipo de cada sanción en un período: los de sus declaraciones vigentes, sin repetir («Extemporaneidad, Corrección»). */
+export type TiposSancionPeriodoIca = Record<CampoSancionIca, string | null>;
+
+function tiposSancionDelPeriodo(vigentes: readonly DeclaracionCompletitudIca[]): TiposSancionPeriodoIca {
+  const salida = {} as TiposSancionPeriodoIca;
+  for (const campo of CAMPOS_SANCION_ICA) {
+    const textos = [...new Set(vigentes.flatMap((d) => (d.tiposSancion[campo] ? [textoTipoSancionIca(d.tiposSancion[campo]!)] : [])))];
+    salida[campo] = textos.length > 0 ? textos.join(", ") : null;
+  }
+  return salida;
+}
 
 function sumarColumnas(grupos: readonly Partial<Record<ColumnaVistaValoresIca, string | null>>[]): ValoresVistaIca {
   const salida = {} as ValoresVistaIca;
@@ -609,6 +627,8 @@ export type ValoresPeriodoIca = {
   conCorreccion: boolean;
   /** Suma de las vigentes; null = sin dato o «No viene». */
   valores: ValoresVistaIca;
+  /** El tipo de cada sanción, de las vigentes. */
+  tiposSancion: TiposSancionPeriodoIca;
   /** Campo 1: el del calendario del municipio. */
   vencimiento: string | null;
   /** La fecha límite impresa en el formulario (referencia). */
@@ -653,6 +673,7 @@ export function valoresIca(completitud: CompletitudIca, declaraciones: readonly 
         establecimientos: celda.establecimientos,
         conCorreccion: celda.conCorreccion,
         valores: sumarColumnas(vigentes.map((d) => d.valores)),
+        tiposSancion: tiposSancionDelPeriodo(vigentes),
         vencimiento: celda.vencimiento,
         fechaLimiteLeida: ultima(vigentes.map((d) => d.fechaLimiteLeida)),
         fechaPresentacion,

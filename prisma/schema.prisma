@@ -2554,8 +2554,8 @@ model DeclaracionIcaCargada {
   // D7: suma de cada campo al confirmar. null = sin confirmar o declarado «No viene».
   base                   Decimal?              @map("base") @db.Decimal(18, 2)
   autorretencionIca      Decimal?              @map("autorretencion_ica") @db.Decimal(18, 2)
-  sancionExtemporaneidad Decimal?              @map("sancion_extemporaneidad") @db.Decimal(18, 2)
-  sancionCorreccion      Decimal?              @map("sancion_correccion") @db.Decimal(18, 2)
+  sancion1               Decimal?              @map("sancion_1") @db.Decimal(18, 2) // campo 10: la primera sanción del formulario
+  sancion2               Decimal?              @map("sancion_2") @db.Decimal(18, 2) // campo 11: la segunda
   intereses              Decimal?              @map("intereses") @db.Decimal(18, 2)
   bomberil               Decimal?              @map("bomberil") @db.Decimal(18, 2)
   avisosTableros         Decimal?              @map("avisos_tableros") @db.Decimal(18, 2)
@@ -2567,6 +2567,12 @@ model DeclaracionIcaCargada {
   saldoAFavor            Decimal?              @map("saldo_a_favor") @db.Decimal(18, 2) // campo 14: no entra en la suma
   otroSuma               Decimal?              @map("otro_suma") @db.Decimal(18, 2)
   otroResta              Decimal?              @map("otro_resta") @db.Decimal(18, 2)
+  // El tipo de cada sanción con valor (lo elige quien revisa): extemporaneidad | correccion |
+  // inexactitud | no_declarar | otra; «cual» solo en «otra».
+  tipoSancion1           String?               @map("tipo_sancion_1")
+  cualSancion1           String?               @map("cual_sancion_1")
+  tipoSancion2           String?               @map("tipo_sancion_2")
+  cualSancion2           String?               @map("cual_sancion_2")
   camposAusentes         Json?                 @map("campos_ausentes") // claves declaradas «No viene en el formulario»
   nombreArchivo          String                @map("nombre_archivo")
   tipoArchivo            String                @map("tipo_archivo") // pdf | imagen

@@ -73,7 +73,11 @@ muestra la página 1 de cada PDF como imagen. El script quedó fuera del reposit
    llave del rótulo lleva el número de aparición (D6).
 7. **El tipo de sanción a veces viene marcado**: casillas en Cúcuta y Soacha, texto «TIPO SANCIÓN»
    en Magangué, «tipo» en Envigado. Cartago, Armenia y Manizales la separan en dos renglones (13
-   extemporaneidad y 14 corrección). Si viene marcado, se propone; si no, el usuario elige.
+   extemporaneidad y 14 corrección). Por eso las sanciones van por su posición, no por su tipo: el
+   10 es la primera sanción del formulario («Sanción 1») y el 11 la segunda («Sanción 2»); así el
+   renglón de cada una es fijo en un municipio y la homologación lo resuelve. El tipo
+   (extemporaneidad, corrección, inexactitud, por no declarar u otra, con cuál) se elige en cada
+   sanción con valor; el marcado en el formulario se muestra como pista («Usarlo»), no se elige solo.
 8. **El NIT y la DV impresos pueden fallar.** Armenia y Manizales de BOSI imprimen «Dv 0». La
    razón social cambia de un municipio a otro («Bosi», «Calzado Bosi», el nombre del
    establecimiento). Se compara solo el núcleo del NIT; una DV distinta solo avisa.
@@ -215,8 +219,8 @@ model DeclaracionIcaCargada {
   // D7: suma de cada campo al confirmar. null = sin confirmar o declarado «No viene».
   base                   Decimal? @map("base") @db.Decimal(18, 2)
   autorretencionIca      Decimal? @map("autorretencion_ica") @db.Decimal(18, 2)
-  sancionExtemporaneidad Decimal? @map("sancion_extemporaneidad") @db.Decimal(18, 2)
-  sancionCorreccion      Decimal? @map("sancion_correccion") @db.Decimal(18, 2)
+  sancion1               Decimal? @map("sancion_1") @db.Decimal(18, 2) // la primera sanción del formulario
+  sancion2               Decimal? @map("sancion_2") @db.Decimal(18, 2) // la segunda
   intereses              Decimal? @map("intereses") @db.Decimal(18, 2)
   bomberil               Decimal? @map("bomberil") @db.Decimal(18, 2)
   avisosTableros         Decimal? @map("avisos_tableros") @db.Decimal(18, 2)
@@ -460,7 +464,7 @@ Neiva · Agosto de 2026 · Retención y autorretención · Inicial · N.º 26020
 │                          │ │ 4  Base ................ 100.000.000  ← 15 (Base)        │
 │                          │ │ 5  Autorretención ICA ...... 400.000  ← 17               │
 │                          │ │ 6.2 Bomberil .......... No viene en el formulario         │
-│                          │ │ 8/9 Sanción ................ 100.000  ⚠ elige el tipo    │
+│                          │ │ 10 Sanción 1 ............... 100.000  Tipo [ Elige… ▾ ]   │
 │                          │ │ 11 Total a pagar ........... 500.000  ← 19 (Homologado)  │
 │                          │ │ ✓ La suma cuadra: 400.000 + 100.000 = 500.000             │
 └──────────────────────────┘ └───────────────────────────────────────────────────────────┘
@@ -521,7 +525,8 @@ Al esquema de §6.1 se le agrega:
 - `entidad`: el municipio que expide (encabezado, logo, título o entidad recaudadora). Va aparte
   de `municipioDireccion`, que es la dirección del declarante.
 - `tipoSancionMarcado`: `extemporaneidad`, `correccion`, `inexactitud`, `no_declarar`, `otra` o
-  vacío. Solo si el formulario lo marca.
+  vacío. Solo si el formulario lo marca; es una pista junto al tipo de cada sanción, que elige quien
+  revisa.
 - `codigoFormato`: el código o número del formato impreso («F-GFP-054», «350»). Es informativo.
 - `opcionUso`: inicial, corrección o «solo pago», como esté marcada.
 - En cada campo, el código calcula `aparicion` a partir del orden.

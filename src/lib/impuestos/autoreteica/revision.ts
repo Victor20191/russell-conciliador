@@ -23,10 +23,9 @@ import {
   type ClaveCampoRevisionIca,
   type ClaveResumenIca,
 } from "./campos";
-import { controlesDeclaracionIca, sancionUnicaIca, type ContextoControlesIca, type ControlIca, type SumaIca } from "./controles";
+import { controlesDeclaracionIca, type ContextoControlesIca, type ControlIca, type SumaIca } from "./controles";
 import { aplicarPrecedenciaIca, type HomologacionIca } from "./homologacion";
 import {
-  campoDeSancionMarcada,
   convertirFechaIca,
   type CampoLeidoIca,
   type ClaseDeclaracionIca,
@@ -38,6 +37,7 @@ import { esMesFinalValido, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio
 import { convertirImporte, formatoPesosIca } from "./numeros";
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import type { OrigenPeriodoIca, PeriodoIca } from "./periodo";
+import { normalizarTiposSancionIca, type TiposSancionIca } from "./sanciones";
 
 // ---------------------------------------------------------------------------------------------
 // Estado
@@ -80,7 +80,10 @@ export type CabeceraRevisionIca = {
   borrador: boolean;
   senalesBorrador: string | null;
   opcionUso: DeclaracionLeidaIca["opcionUso"];
+  /** El tipo de sanción que marca el formulario: solo una pista junto a las sanciones. */
   tipoSancionMarcado: DeclaracionLeidaIca["tipoSancionMarcado"];
+  /** El tipo de cada sanción con valor (10 y 11): lo elige quien revisa. */
+  tiposSancion: TiposSancionIca;
   /** Campo 10. */
   fechaPresentacion: FechaLeidaIca | null;
   /** Referencia del campo 1 (manda el calendario de vencimientos del municipio). */
@@ -144,6 +147,7 @@ export function estadoDesdeLecturaIca(d: DeclaracionLeidaIca, periodo: PeriodoIc
       senalesBorrador: d.senalesBorrador,
       opcionUso: d.opcionUso,
       tipoSancionMarcado: d.tipoSancionMarcado,
+      tiposSancion: d.tiposSancion,
       fechaPresentacion: d.fechaPresentacion,
       fechaLimite: d.fechaLimite,
       fechaPago: null,
@@ -186,6 +190,7 @@ export type CabeceraGuardadaIca = {
   /** AAAA-MM-DD. */
   fechaPresentacion: string | null;
   fechaPago: string | null;
+  tiposSancion: TiposSancionIca;
 };
 
 const ORIGENES_CAMPO: ReadonlySet<string> = new Set<OrigenCampoIca>(["homologado", "otro_municipio", "parecido", "ia", "usuario"]);
@@ -254,6 +259,7 @@ export function estadoDesdeGuardadoIca(args: {
     // antes de que se supiera convertir su forma); sin convertir, sigue avisando.
     fechaPresentacion: c.fechaPresentacion ? { texto: c.fechaPresentacion, iso: c.fechaPresentacion } : leidaPresentacion,
     fechaPago: c.fechaPago,
+    tiposSancion: c.tiposSancion,
   };
   const estado: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [] };
   if (args.ausentesGuardados) return { ...estado, ausentes: normalizarAusentes(estado, args.ausentesGuardados) };
@@ -306,30 +312,23 @@ export function proponerAusentesIca(estado: EstadoRevisionIca, ausentesAnterior:
 }
 
 // ---------------------------------------------------------------------------------------------
-// Precedencia y sanción marcada
+// Precedencia
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Aplica la precedencia de la homologación a los renglones que no tocó el usuario y, si el
- * formulario trae marcado el tipo de la única sanción, la deja en ese campo.
+ * Aplica la precedencia de la homologación a los renglones que no tocó el usuario. Las sanciones van
+ * por su posición en el formulario (10 y 11), así que la homologación las resuelve como a los demás
+ * campos; su tipo no sale de aquí: lo elige quien revisa.
  */
 export function prepararEstadoIca(estado: EstadoRevisionIca, municipioId: number, homologaciones: readonly HomologacionIca[]): EstadoRevisionIca {
-  let renglones: RenglonRevisionIca[] = aplicarPrecedenciaIca(estado.renglones, municipioId, homologaciones);
-  const marcado = estado.cabecera.tipoSancionMarcado;
-  const sancion = sancionUnicaIca(renglones);
-  if (marcado && sancion && sancion.origenCampo !== "usuario" && !(sancion as RenglonRevisionIca).digitado) {
-    const campo = campoDeSancionMarcada(marcado);
-    renglones = renglones.map((r) => (r.orden === sancion.orden ? { ...r, campo, origenCampo: "ia", comoEn: [] } : r));
-  }
-  return { ...estado, renglones };
+  return { ...estado, renglones: aplicarPrecedenciaIca(estado.renglones, municipioId, homologaciones) };
 }
 
 /** Lo que se propone para un renglón leído sin contar lo que eligió el usuario («Volver a lo propuesto»). */
 export type PropuestaRenglonIca = { orden: number; campo: ClasificacionIca | null; origenCampo: OrigenCampoIca | null; comoEn: string[] };
 
 /**
- * La propuesta de cada renglón leído (homologación, parecido, otro municipio o IA, y la sanción
- * marcada), también de los que el usuario ya clasificó y guardó: así «Volver a lo propuesto» sirve
+ * La propuesta de cada renglón leído (homologación, parecido, otro municipio o IA), también de los que el usuario ya clasificó y guardó: así «Volver a lo propuesto» sirve
  * después de guardar.
  */
 export function propuestasRenglonesIca(estado: EstadoRevisionIca, municipioId: number, homologaciones: readonly HomologacionIca[]): PropuestaRenglonIca[] {
@@ -387,6 +386,7 @@ export function declaracionDeEstadoIca(estado: EstadoRevisionIca): DeclaracionLe
     borrador: c.borrador,
     senalesBorrador: c.senalesBorrador,
     tipoSancionMarcado: c.tipoSancionMarcado,
+    tiposSancion: c.tiposSancion,
     numero: c.numero,
     fechaPresentacion: c.fechaPresentacion,
     fechaLimite: c.fechaLimite,
@@ -433,7 +433,7 @@ export const controlesDeConfirmadaIca = (controles: readonly ControlIca[]): Cont
 /** ¿Algo impide confirmar? */
 export const impidenConfirmarIca = (controles: readonly ControlIca[]) => controles.filter((k) => k.nivel === "bloquea");
 
-/** Los que impiden confirmar y se resuelven aquí mismo eligiendo: clasificar un renglón, «No viene», el tipo de la sanción. */
+/** Los que impiden confirmar y se resuelven aquí mismo eligiendo: clasificar un renglón, «No viene», el tipo de cada sanción. */
 const SE_RESUELVEN_ELIGIENDO: ReadonlySet<string> = new Set(["campo_2", "campo_8", "campo_8_varios", "campos_faltantes", "sin_clasificar", "sancion_tipo"]);
 
 /**
@@ -463,6 +463,8 @@ export type CambiosRevisionIca = {
     establecimiento: string | null;
     fechaPresentacion: string | null;
     fechaPago: string | null;
+    /** El tipo de cada sanción (10 y 11). */
+    tiposSancion: TiposSancionIca;
   };
   /** Cada renglón leído: su campo, si lo eligió el usuario y su valor. */
   renglones: { orden: number; campo: ClasificacionIca | null; aMano: boolean; valorTexto: string }[];
@@ -486,6 +488,7 @@ export function cambiosDeEstadoIca(estado: EstadoRevisionIca): CambiosRevisionIc
       establecimiento: c.establecimiento,
       fechaPresentacion: c.fechaPresentacion?.iso ?? null,
       fechaPago: c.fechaPago,
+      tiposSancion: c.tiposSancion,
     },
     renglones: estado.renglones.filter((r) => !r.digitado).map((r) => ({ orden: r.orden, campo: r.campo, aMano: r.origenCampo === "usuario", valorTexto: r.valorTexto })),
     digitados: estado.renglones.filter((r) => r.digitado && r.campo != null).map((r) => ({ campo: r.campo as ClaveCampoRevisionIca, valorTexto: r.valorTexto })),
@@ -606,6 +609,7 @@ export function aplicarCambiosRevisionIca(
     establecimiento: limpio(k.establecimiento, 120),
     fechaPresentacion,
     fechaPago: k.fechaPago,
+    tiposSancion: normalizarTiposSancionIca(k.tiposSancion),
   };
   const nuevo: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [] };
   const ausentes = normalizarAusentes(nuevo, cambios.ausentes);
@@ -719,8 +723,8 @@ export function cambiosQueExigenEditarIca(antes: EstadoRevisionIca, despues: Est
 export const COLUMNA_DE_CAMPO_ICA = {
   base: "base",
   autorretencion_ica: "autorretencionIca",
-  sancion_extemporaneidad: "sancionExtemporaneidad",
-  sancion_correccion: "sancionCorreccion",
+  sancion_1: "sancion1",
+  sancion_2: "sancion2",
   intereses: "intereses",
   bomberil: "bomberil",
   avisos_tableros: "avisosTableros",

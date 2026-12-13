@@ -24,11 +24,12 @@ import {
   type ClasificacionIca,
   type ClaveCampoRevisionIca,
 } from "./campos";
-import { campoDeSancionMarcada, esRotuloSancion, type CampoLeidoIca, type ClaseDeclaracionIca, type ClaseMunicipioIca, type DeclaracionLeidaIca, type LecturaIca } from "./lectura";
+import { type CampoLeidoIca, type ClaseDeclaracionIca, type ClaseMunicipioIca, type DeclaracionLeidaIca, type LecturaIca } from "./lectura";
 import { departamentoCanonico, esMesFinalValido, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio, type PeriodicidadIca } from "./municipios";
 import { formatoPesosIca } from "./numeros";
 import { normalizarRotuloIca } from "./rotulos";
 import { resolverPeriodoIca, type PeriodoIca } from "./periodo";
+import { nombreSancionIca, sancionesSinTipoIca } from "./sanciones";
 
 /** Los formularios redondean a miles. */
 export const TOLERANCIA_SUMA_ICA = 1000;
@@ -359,23 +360,17 @@ const etiquetaPeriodoCorta = (mesFinal: number, periodicidad: PeriodicidadIca | 
 const CAMPOS_CON_IMPORTE: ReadonlySet<string> = new Set<string>([...CAMPOS_DINERO_ICA, ...CAMPOS_QUE_SUMAN_ICA, ...CAMPOS_QUE_RESTAN_ICA]);
 
 /**
- * El único renglón de sanciones con valor mayor que 0, si lo hay: el usuario elige si es de
- * extemporaneidad o por corrección. Con dos o más renglones de sanción no se pregunta.
+ * Lo que dice el control de las sanciones con valor sin tipo: cuál falta y qué hacer. El tipo lo elige
+ * quien revisa en cada declaración, aunque el formulario lo marque (ver `sanciones.ts`).
  */
-export function sancionUnicaIca(campos: readonly CampoLeidoIca[]): CampoLeidoIca | null {
-  const sanciones = campos.filter((c) => esRotuloSancion(c.rotulo) && (c.campo == null || definicionCampoIca(c.campo).tipo === "dinero"));
-  return sanciones.length === 1 && valorDe(sanciones[0]!) > 0 ? sanciones[0]! : null;
-}
-
-/**
- * ¿Ya está elegido el tipo de la sanción única? Lo eligió el usuario, o el formulario lo trae marcado
- * y el renglón está en el campo de ese tipo. Una homologación no basta: el tipo cambia de un
- * documento a otro.
- */
-export function sancionUnicaResuelta(s: CampoLeidoIca, tipoSancionMarcado: DeclaracionLeidaIca["tipoSancionMarcado"]): boolean {
-  if (s.campo == null) return false;
-  if (s.origenCampo === "usuario") return true;
-  return tipoSancionMarcado != null && s.campo === campoDeSancionMarcada(tipoSancionMarcado);
+export function mensajeSancionesSinTipoIca(faltan: ReturnType<typeof sancionesSinTipoIca>): string | null {
+  if (faltan.length === 0) return null;
+  const partes = faltan.map((s) =>
+    s.falta === "cual"
+      ? `La ${nombreSancionIca(s.campo)} es «Otra»: escribe cuál.`
+      : `La ${nombreSancionIca(s.campo)} es de $ ${formatoPesosIca(s.valor)}: elige de qué es (extemporaneidad, corrección, inexactitud, por no declarar u otra).`,
+  );
+  return partes.join(" ");
 }
 
 /**
@@ -485,11 +480,9 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     );
   }
 
-  // Una sola sanción con valor: el usuario elige extemporaneidad o corrección, salvo que el formulario traiga el tipo marcado.
-  const sancion = sancionUnicaIca(d.campos);
-  if (sancion && !sancionUnicaResuelta(sancion, d.tipoSancionMarcado)) {
-    bloquea("sancion_tipo", `Hay una sola sanción (${formatoPesosIca(valorDe(sancion))}): elige si es de extemporaneidad (${etiquetaCortaCampoIca("sancion_extemporaneidad")}) o por corrección (${etiquetaCortaCampoIca("sancion_correccion")}).`);
-  }
+  // Cada sanción con valor (10 y 11) lleva su tipo: lo elige quien revisa.
+  const sinTipo = mensajeSancionesSinTipoIca(sancionesSinTipoIca(d.campos, d.tiposSancion));
+  if (sinTipo) bloquea("sancion_tipo", sinTipo);
 
   // Suma, total en 0 y doble conteo.
   const suma = auto.length > 0 ? sumaDeclaracionIca(d.campos) : null;

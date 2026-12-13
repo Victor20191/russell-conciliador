@@ -23,6 +23,7 @@ import { planHomologacionIca, type HomologacionIca } from "./homologacion";
 import { convertirFechaIca, normalizarDeclaracionIca, normalizarLecturaIca, type DeclaracionCrudaIca } from "./lectura";
 import type { PeriodicidadIca } from "./municipios";
 import { resolverPeriodoIca } from "./periodo";
+import { columnasTiposSancionIca, tiposSancionDeColumnasIca, tiposSancionVigentesIca, type TipoSancionElegidaIca } from "./sanciones";
 import {
   anioCorregidoIca,
   CAMPOS_AUSENTABLES_ICA,
@@ -129,7 +130,7 @@ describe("Neiva: el campo 11 pasa al 19 y el mes siguiente llega homologado (§8
     expect(impidenConfirmarIca(despues.controles).map((k) => k.clave)).toEqual(["campos_faltantes"]);
 
     const lista = marcarFaltantesComoAusentesIca(clasificada);
-    expect(lista.ausentes).toEqual(["avisos_tableros", "bomberil", "seguridad", "retenciones_a_favor", "saldo_favor_anterior", "sancion_correccion"]);
+    expect(lista.ausentes).toEqual(["avisos_tableros", "bomberil", "seguridad", "retenciones_a_favor", "saldo_favor_anterior", "sancion_2"]);
     expect(bloqueos(lista, CTX_NEIVA)).toEqual([]);
   });
 
@@ -156,7 +157,7 @@ describe("Neiva: el campo 11 pasa al 19 y el mes siguiente llega homologado (§8
     const febrero = estadoDesdeGuardadoIca({
       leida,
       periodoLeido: periodo,
-      cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: "rete_auto", tipo: "inicial", numero: leida.numero, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null },
+      cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: "rete_auto", tipo: "inicial", numero: leida.numero, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null, tiposSancion: {} },
       renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })),
       ausentesGuardados: null,
       ausentesAnterior: enero.ausentes,
@@ -165,7 +166,7 @@ describe("Neiva: el campo 11 pasa al 19 y el mes siguiente llega homologado (§8
     expect(febrero.ausentesPropuestos).toEqual(enero.ausentes);
     expect(resumenCamposIca(febrero, "2026-03-20").find((c) => c.clave === "bomberil")!.estado).toBe("propuesto_no_viene");
     // Con lo guardado (aunque sea vacío) ya no se propone.
-    expect(estadoDesdeGuardadoIca({ leida, periodoLeido: periodo, cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null }, renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })), ausentesGuardados: [], ausentesAnterior: enero.ausentes }).ausentes).toEqual([]);
+    expect(estadoDesdeGuardadoIca({ leida, periodoLeido: periodo, cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null, tiposSancion: {} }, renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })), ausentesGuardados: [], ausentesAnterior: enero.ausentes }).ausentes).toEqual([]);
     expect(leerAusentesGuardados(null)).toBeNull();
     expect(leerAusentesGuardados(["bomberil", "inventado", "fecha_vencimiento"])).toEqual(["bomberil"]);
   });
@@ -179,7 +180,7 @@ describe("Fecha de presentación de una declaración por confirmar", () => {
     estadoDesdeGuardadoIca({
       leida: { ...base, fechaPresentacion: { texto, iso: convertirFechaIca(texto) } },
       periodoLeido: periodo,
-      cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: guardada, fechaPago: null },
+      cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: guardada, fechaPago: null, tiposSancion: {} },
       renglones: base.campos.map((c) => ({ ...c, digitado: false, corregido: false })),
       ausentesGuardados: [],
     }).cabecera.fechaPresentacion;
@@ -283,23 +284,55 @@ describe("el color de cada control en «Revisar» (docs/alertas-niveles.md)", ()
   });
 });
 
-describe("sanción única (Neiva septiembre)", () => {
-  it("el usuario elige extemporaneidad o corrección; elegida, cuadra", () => {
-    const e = estadoDe(NEIVA_SEPTIEMBRE, "Mensual");
-    const elegida = sinReteica(marcarFaltantesComoAusentesIca(clasificar(e, { "18": "sancion_correccion" })));
+describe("el tipo de las sanciones (Neiva septiembre: «Más sanciones» de 262.000 en la sanción 1)", () => {
+  const conTipo = (e: EstadoRevisionIca, tipo: TipoSancionElegidaIca) => cambiar(e, (c) => void (c.cabecera.tiposSancion = { sancion_1: tipo }));
+
+  it("con el tipo elegido no queda nada por resolver y cuadra; se guarda solo el de la sanción con valor", () => {
+    const e = sinReteica(marcarFaltantesComoAusentesIca(estadoDe(NEIVA_SEPTIEMBRE, "Mensual")));
+    expect(bloqueos(e, CTX_NEIVA)).toEqual(["sancion_tipo"]);
+    const elegida = conTipo(e, { tipo: "correccion", cual: null });
     expect(bloqueos(elegida, CTX_NEIVA)).toEqual([]);
     expect(controlesRevisionIca(elegida, CTX_NEIVA).suma).toMatchObject({ esperado: 627000, cuadra: true });
-    expect(materializarCamposIca(elegida)).toMatchObject({ sancionCorreccion: "262000.00", sancionExtemporaneidad: null });
+    expect(materializarCamposIca(elegida)).toMatchObject({ sancion1: "262000.00", sancion2: null });
+    const conLaOtra = cambiar(elegida, (c) => void (c.cabecera.tiposSancion = { ...c.cabecera.tiposSancion, sancion_2: { tipo: "inexactitud", cual: null } }));
+    expect(columnasTiposSancionIca(tiposSancionVigentesIca(conLaOtra.renglones, conLaOtra.cabecera.tiposSancion))).toEqual({
+      tipoSancion1: "correccion",
+      cualSancion1: null,
+      tipoSancion2: null,
+      cualSancion2: null,
+    });
   });
 
-  it("homologada sin el tipo marcado, igual hay que elegirla; con el tipo marcado ya llega elegida", () => {
+  it("«Otra» pide cuál; lo escrito se guarda limpio y solo en «Otra»", () => {
+    const e = sinReteica(marcarFaltantesComoAusentesIca(estadoDe(NEIVA_SEPTIEMBRE, "Mensual")));
+    expect(bloqueos(conTipo(e, { tipo: "otra", cual: "  " }), CTX_NEIVA)).toEqual(["sancion_tipo"]);
+    expect(conTipo(e, { tipo: "otra", cual: "  por  no enviar   información " }).cabecera.tiposSancion).toEqual({ sancion_1: { tipo: "otra", cual: "por no enviar información" } });
+    expect(conTipo(e, { tipo: "extemporaneidad", cual: "sobra" }).cabecera.tiposSancion).toEqual({ sancion_1: { tipo: "extemporaneidad", cual: null } });
+  });
+
+  it("homologada o con el tipo marcado en el formulario, igual hay que elegirlo: la homologación no toca el tipo", () => {
     const leida = normalizarDeclaracionIca(NEIVA_SEPTIEMBRE);
     const sancion = leida.campos.find((c) => c.renglon === "18")!;
-    const homologada: HomologacionIca[] = [{ municipioId: NEIVA, municipio: "Neiva", llave: sancion.llave, campo: "sancion_extemporaneidad", usos: 2 }];
-    expect(bloqueos(estadoDe(NEIVA_SEPTIEMBRE, "Mensual", NEIVA, homologada), CTX_NEIVA)).toContain("sancion_tipo");
+    const homologada: HomologacionIca[] = [{ municipioId: NEIVA, municipio: "Neiva", llave: sancion.llave, campo: "sancion_1", usos: 2 }];
     const marcada = estadoDe({ ...NEIVA_SEPTIEMBRE, tipoSancionMarcado: "correccion" }, "Mensual", NEIVA, homologada);
-    expect(marcada.renglones.find((r) => r.renglon === "18")).toMatchObject({ campo: "sancion_correccion", origenCampo: "ia" });
-    expect(bloqueos(marcada, CTX_NEIVA)).not.toContain("sancion_tipo");
+    expect(marcada.renglones.find((r) => r.renglon === "18")).toMatchObject({ campo: "sancion_1", origenCampo: "homologado" });
+    expect(marcada.cabecera.tipoSancionMarcado).toBe("correccion");
+    expect(bloqueos(marcada, CTX_NEIVA)).toContain("sancion_tipo");
+  });
+
+  it("el tipo guardado vuelve con la declaración", () => {
+    const leida = normalizarDeclaracionIca(NEIVA_SEPTIEMBRE);
+    const tipos = tiposSancionDeColumnasIca({ tipoSancion1: "otra", cualSancion1: "por no enviar información", tipoSancion2: "inventado", cualSancion2: null });
+    expect(tipos).toEqual({ sancion_1: { tipo: "otra", cual: "por no enviar información" } });
+    const guardada = estadoDesdeGuardadoIca({
+      leida,
+      periodoLeido: { mesFinal: 9, periodicidad: "Mensual", origen: "texto" },
+      cabecera: { mesFinal: 9, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null, tiposSancion: tipos },
+      renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })),
+      ausentesGuardados: [],
+    });
+    expect(guardada.cabecera.tiposSancion).toEqual(tipos);
+    expect(cambiosDeEstadoIca(guardada).cabecera.tiposSancion).toEqual(tipos);
   });
 
   it("Armenia: dos renglones de sanción, no se pregunta el tipo", () => {
@@ -321,8 +354,8 @@ describe("materializar los campos (D7)", () => {
     expect(materializarCamposIca(e)).toEqual({
       base: null,
       autorretencionIca: "1234567.00",
-      sancionExtemporaneidad: "0.00",
-      sancionCorreccion: "0.00",
+      sancion1: "0.00",
+      sancion2: "0.00",
       intereses: null,
       bomberil: "37037.00",
       avisosTableros: "185185.00",

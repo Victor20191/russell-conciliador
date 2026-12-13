@@ -26,6 +26,7 @@ import {
   COLUMNAS_VALORES_ICA,
   NIVEL_ESTADO_PERIODO_ICA,
   ROTULO_ESTADO_PERIODO_ICA,
+  SANCION_DE_COLUMNA_ICA,
   textoCeldaCompletitudIca,
   textoCumplimientoIca,
   type CeldaCompletitudIca,
@@ -33,6 +34,7 @@ import {
   type CompletitudIca,
   type EstadoPeriodoIca,
   type FilaCompletitudIca,
+  type TiposSancionPeriodoIca,
   type ValoresVistaIca,
   type VistaValoresIca,
 } from "@/lib/impuestos/autoreteica/completitud";
@@ -495,14 +497,20 @@ export function VolverAIncluir({ cargueId, municipioId }: { cargueId: number; mu
 // Valores
 // ---------------------------------------------------------------------------------------------
 
-function CeldasValores({ valores, negrita = false }: { valores: ValoresVistaIca; negrita?: boolean }) {
+/** Los valores de una fila; en la de un período, debajo de cada sanción va su tipo. */
+function CeldasValores({ valores, tiposSancion, negrita = false }: { valores: ValoresVistaIca; tiposSancion?: TiposSancionPeriodoIca; negrita?: boolean }) {
   return (
     <>
-      {COLUMNAS_VALORES_ICA.map((c) => (
-        <td key={c.columna} className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${negrita ? "font-semibold text-ink-900" : "text-ink-700"}`}>
-          {pesos(valores[c.columna])}
-        </td>
-      ))}
+      {COLUMNAS_VALORES_ICA.map((c) => {
+        const sancion = SANCION_DE_COLUMNA_ICA[c.columna];
+        const tipo = sancion && tiposSancion ? tiposSancion[sancion] : null;
+        return (
+          <td key={c.columna} className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${negrita ? "font-semibold text-ink-900" : "text-ink-700"}`}>
+            {pesos(valores[c.columna])}
+            {tipo && <div className="whitespace-normal text-[10.5px] font-normal text-ink-500">{tipo}</div>}
+          </td>
+        );
+      })}
     </>
   );
 }
@@ -626,7 +634,7 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
                     <td className="px-2 py-1.5">
                       <RotuloNivel nivel={NIVEL_ESTADO_PERIODO_ICA[p.estado]} rotulo={ROTULO_ESTADO_PERIODO_ICA[p.estado]} />
                     </td>
-                    <CeldasValores valores={p.valores} />
+                    <CeldasValores valores={p.valores} tiposSancion={p.tiposSancion} />
                   </tr>
                 ))}
                 <tr className="border-b border-ink-200">
