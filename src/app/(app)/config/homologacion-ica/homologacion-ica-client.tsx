@@ -46,8 +46,8 @@ const BARRA_CAMPO = "shadow-[inset_3px_0_0_var(--color-navy-700)]";
 
 type Vista = "renglon" | "campo";
 const PESTANAS: { vista: Vista; titulo: string; ayuda: string }[] = [
-  { vista: "renglon", titulo: "Por renglón", ayuda: "Cada renglón del formulario y a qué campo va. Con la raya azul y en negrilla, los que van a un campo." },
-  { vista: "campo", titulo: "Por campo", ayuda: "Cómo queda un municipio: a qué renglones va cada campo de la declaración, como en «Revisar»." },
+  { vista: "renglon", titulo: "Renglones del formulario", ayuda: "Cada renglón del formulario y a qué campo va. Con la raya azul y en negrilla, los que van a un campo." },
+  { vista: "campo", titulo: "Campos de la declaración", ayuda: "Cómo queda un municipio: a qué renglones va cada campo de la declaración, como en «Revisar»." },
 ];
 
 /** Los campos en uso; uno en pausa solo aparece si es el que ya tiene (para no perderlo al editar). */
@@ -105,7 +105,7 @@ export default function HomologacionIcaClient({
     setMunicipio(valor);
     pg.resetToFirstPage();
   };
-  /** Desde «Por campo»: los renglones del municipio que van a «No se usa», en «Por renglón». */
+  /** Desde «Campos de la declaración»: los renglones del municipio que van a «No se usa», en «Renglones del formulario». */
   const verNoSeUsan = () => {
     setBusqueda("");
     setCampo("no_se_usa");
@@ -127,7 +127,7 @@ export default function HomologacionIcaClient({
   }
 
   // Sin municipio, ni búsqueda, ni campo, las dos pestañas abren con la lista de municipios; con
-  // búsqueda o campo, «Por renglón» busca en todos.
+  // búsqueda o campo, «Renglones del formulario» busca en todos.
   const verMunicipios = !municipio && busqueda.trim() === "" && campo === "";
   const elegido = municipiosConHomologacion.find((m) => String(m.id) === municipio);
   const nombreElegido = elegido ? `${elegido.nombre} (${elegido.departamento})` : "";
@@ -364,7 +364,7 @@ function EncabezadoMunicipio({ nombre, detalle, onVolver }: { nombre: string; de
 }
 
 // ---------------------------------------------------------------------------------------------
-// La lista de municipios y «Por campo»
+// La lista de municipios y «Campos de la declaración»
 // ---------------------------------------------------------------------------------------------
 
 const TH = "px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500";
@@ -426,7 +426,7 @@ function MunicipiosHomologados({
   );
 }
 
-/** «Por campo» de un municipio: los campos de la declaración, como en «Revisar», y sus renglones. */
+/** «Campos de la declaración» de un municipio: los campos de la declaración, como en «Revisar», y sus renglones. */
 function ResumenMunicipio({
   homologaciones,
   nombre,
@@ -527,7 +527,7 @@ function ResumenMunicipio({
             <p>
               {resumen.noSeUsan === 1 ? "1 renglón va" : `${resumen.noSeUsan} renglones van`} a «No se usa»:{" "}
               <button type="button" onClick={onVerNoSeUsan} className="font-medium text-blue-700 hover:underline">
-                verlos en «Por renglón»
+                verlos en «Renglones del formulario»
               </button>
               .
             </p>

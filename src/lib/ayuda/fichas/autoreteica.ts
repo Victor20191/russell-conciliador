@@ -922,7 +922,7 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
       titulo: "Consultar",
       acciones: [
         {
-          nombre: "Por renglón",
+          nombre: "Renglones del formulario",
           queHace:
             "Abre con la lista de municipios: cuántos campos tienen renglón, cuántos renglones están homologados y cuántos van a «No se usa». Al pulsar un municipio se ven sus renglones en el orden del formulario (primero lo que no trae número, como las fechas y el radicado), y «Todos los municipios» vuelve a la lista. Los que van a un campo llevan la raya azul a la izquierda y van en negrilla; los de «No se usa», en gris. Cada fila muestra el rótulo como se vio, la llave, la columna, el campo, el origen («Al confirmar» o «A mano»), cuántas veces se usó y quién y cuándo la actualizó.",
           regla: REGLAS.verImpuestos,
@@ -930,13 +930,13 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
         {
           nombre: "Buscar · Municipio · Campo",
           queHace:
-            "En «Por renglón», filtra por rótulo, renglón, columna o quién la actualizó, sin importar tildes ni mayúsculas, y por municipio y campo. Sin municipio elegido, buscar o elegir un campo muestra los renglones de todos los municipios que coinciden, con su municipio. El municipio elegido se conserva al cambiar de pestaña.",
+            "En «Renglones del formulario», filtra por rótulo, renglón, columna o quién la actualizó, sin importar tildes ni mayúsculas, y por municipio y campo. Sin municipio elegido, buscar o elegir un campo muestra los renglones de todos los municipios que coinciden, con su municipio. El municipio elegido se conserva al cambiar de pestaña.",
           regla: REGLAS.verImpuestos,
         },
         {
-          nombre: "Por campo",
+          nombre: "Campos de la declaración",
           queHace:
-            "Cómo queda un municipio: los campos de la declaración en el orden de «Revisar» (datos de la presentación y valores) y, en cada uno, los renglones que van a él, con su columna, el origen y cuántas veces se usó. También abre con la lista de municipios y se elige uno con su nombre. Al pie, cuántos renglones van a «No se usa», con un enlace que los muestra en «Por renglón».",
+            "Cómo queda un municipio: los campos de la declaración en el orden de «Revisar» (datos de la presentación y valores) y, en cada uno, los renglones que van a él, con su columna, el origen y cuántas veces se usó. También abre con la lista de municipios y se elige uno con su nombre. Al pie, cuántos renglones van a «No se usa», con un enlace que los muestra en «Renglones del formulario».",
           regla: REGLAS.verImpuestos,
           condiciones: [
             "El 1 (vencimiento) sale del calendario de vencimientos, no del formulario.",
@@ -957,7 +957,7 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
         },
         {
           nombre: "Editar",
-          queHace: "El lápiz de la fila («Por renglón») o del renglón («Por campo») cambia el campo. El origen pasa a «A mano».",
+          queHace: "El lápiz de la fila («Renglones del formulario») o del renglón («Campos de la declaración») cambia el campo. El origen pasa a «A mano».",
           regla: REGLAS.configurarImpuestos,
           fuente: { archivo: ACCIONES_HOMOLOGACION, funcion: "guardarHomologacionIca" },
         },
@@ -974,11 +974,11 @@ export const FICHA_HOMOLOGACION_ICA: FichaAyuda = {
   estados: [
     { etiqueta: "Al confirmar · A mano", significado: "Si la homologación se aprendió al confirmar una declaración o se agregó o cambió en esta pantalla." },
     { etiqueta: "Veces usada", significado: "Cuántas declaraciones confirmadas del municipio usaron el rótulo con ese campo." },
-    { etiqueta: "Con renglón", significado: "En «Por campo»: algún renglón del municipio va a ese campo, y la próxima lectura lo propone solo." },
+    { etiqueta: "Con renglón", significado: "En «Campos de la declaración»: algún renglón del municipio va a ese campo, y la próxima lectura lo propone solo." },
     {
       etiqueta: "Sin renglón",
       significado:
-        "En «Por campo»: ningún renglón del municipio va a ese campo. Puede que el formulario no lo traiga; si lo trae, en la próxima lectura lo proponen la homologación de otro municipio o la IA, o se clasifica en «Revisar».",
+        "En «Campos de la declaración»: ningún renglón del municipio va a ese campo. Puede que el formulario no lo traiga; si lo trae, en la próxima lectura lo proponen la homologación de otro municipio o la IA, o se clasifica en «Revisar».",
     },
   ],
   preguntas: [

@@ -674,6 +674,10 @@ columna Municipio, con «Todos los municipios» para volver (`EncabezadoMunicipi
 campo»). Sin municipio, escribir en el buscador o elegir un campo muestra los renglones de todos los
 municipios que coinciden, con la columna Municipio, para seguir buscando en todos.
 
+Después (13/Dic/2026), a pedido del usuario, las pestañas se llaman «Renglones del formulario» (antes
+«Por renglón») y «Campos de la declaración» (antes «Por campo», el mismo nombre de la tabla de
+«Revisar»). Solo cambian los nombres.
+
 ## Ajuste · Sanciones por posición y su tipo (13/Dic/2026)
 
 Pedido del usuario: las sanciones vienen separadas de muchas formas (extemporaneidad, corrección, otras)
