@@ -834,11 +834,11 @@ export async function guardarRevisionDeclaracionIca(_prev: ActionState, formData
   }
 }
 
-/** Qué hace la confirmación con la homologación del municipio. */
+/** Qué hace la confirmación con la homologación del municipio (todas las suyas: la columna se compara por su número). */
 async function planDeHomologacion(municipioId: number, estado: EstadoRevisionIca): Promise<PlanHomologacionIca> {
   const renglones = estado.renglones.filter((x) => !x.digitado);
   const existentes = await prisma.homologacionCampoIca.findMany({
-    where: { municipioId, llave: { in: [...new Set(renglones.map((x) => x.llave))] } },
+    where: { municipioId },
     select: { id: true, llave: true, campo: true },
   });
   return planHomologacionIca(renglones, existentes);

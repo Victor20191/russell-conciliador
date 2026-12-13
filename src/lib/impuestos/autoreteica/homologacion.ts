@@ -1,7 +1,9 @@
 // Homologación de los rótulos de ICA (PROMPT §6.3, DISENO D6) — puro, sin BD.
 //
 // Quién decide el campo de cada renglón, en este orden:
-//   1. La homologación del mismo municipio, con la llave exacta: se aplica («Homologado»).
+//   1. La homologación del mismo municipio, con la llave exacta: se aplica («Homologado»). La columna
+//      se compara por su número cuando empieza con él: «16» y «16. Ingresos gravables…» son la misma
+//      (la IA leyó así la misma columna en Envigado BM1 y BM2).
 //   2. Una homologación del mismo municipio casi igual (el rótulo llegó con ruido de escaneo): se
 //      propone, nunca se aplica («Parecido a lo homologado»).
 //   3. Si la IA leyó el renglón sin rótulo (o la homologación es de un renglón sin rótulo), la del
@@ -85,6 +87,29 @@ export function partesLlaveIca(llave: string): PartesLlaveIca {
   return { rotulo: llave.slice(0, penultima), columna: llave.slice(penultima + 1, ultima), aparicion: Number.isInteger(aparicion) && aparicion > 0 ? aparicion : 1 };
 }
 
+/**
+ * La columna como se compara: si empieza por el número de un renglón, solo ese número. La IA lee a
+ * veces el encabezado de la columna con su texto y a veces solo con el número (Envigado BM1 «16», BM2
+ * «16. Ingresos gravables del bimestre…»). Recibe la columna normalizada de la llave: «16 INGRESOS
+ * GRAVABLES…» da «16» y «19 2 TOTAL» da «19 2»; «IND Y CIO», «E» o «2026» quedan iguales.
+ */
+export function columnaComparableIca(columna: string): string {
+  const m = /^(\d{1,3}(?: \d{1,2})?)(?: [A-Z].*)?$/.exec(columna);
+  return m ? m[1]! : columna;
+}
+
+/** La llave como se compara: el rótulo, la columna por su número (`columnaComparableIca`) y la aparición. */
+export function llaveComparableIca(llave: string): string {
+  if (!llave.includes("|")) return llave;
+  const p = partesLlaveIca(llave);
+  return `${p.rotulo}|${columnaComparableIca(p.columna)}|${p.aparicion}`;
+}
+
+/** Las llaves y sus formas comparables, para buscar en la base las homologaciones que pueden coincidir. */
+export function llavesParaBuscarIca(llaves: Iterable<string>): string[] {
+  return [...new Set([...llaves].flatMap((l) => [l, llaveComparableIca(l)]))];
+}
+
 /** Largo mínimo (sin espacios) para admitir una diferencia: con menos, un rótulo corto se parecería a cualquiera. */
 export const LARGO_MINIMO_CASI_IGUAL = 8;
 
@@ -127,7 +152,7 @@ export function mismoRenglonSinRotuloIca(llave: string, renglon: string | null |
   if (llave === h.llave) return false;
   const pa = partesLlaveIca(llave);
   const ph = partesLlaveIca(h.llave);
-  if (pa.columna !== ph.columna) return false;
+  if (columnaComparableIca(pa.columna) !== columnaComparableIca(ph.columna)) return false;
   if (!sinRotuloPropio(pa.rotulo) && !sinRotuloPropio(ph.rotulo)) return false;
   const a = codigoRenglonIca(pa.rotulo, renglon);
   return a !== "" && a === codigoRenglonIca(ph.rotulo, h.renglon);
@@ -138,7 +163,7 @@ export function llavesCasiIgualesIca(a: string, b: string): boolean {
   if (a === b) return false;
   const pa = partesLlaveIca(a);
   const pb = partesLlaveIca(b);
-  if (pa.columna !== pb.columna || pa.aparicion !== pb.aparicion) return false;
+  if (columnaComparableIca(pa.columna) !== columnaComparableIca(pb.columna) || pa.aparicion !== pb.aparicion) return false;
   if (sinRotuloPropio(pa.rotulo) || sinRotuloPropio(pb.rotulo)) return false;
   return rotulosCasiIgualesIca(pa.rotulo, pb.rotulo);
 }
@@ -168,8 +193,11 @@ export function proponerCampoIca(
   const homologaciones = todas.filter((h) => !campoPausadoIca(h.campo));
   const campoIa = campoIaLeido && !campoPausadoIca(campoIaLeido) ? campoIaLeido : null;
 
-  // 1. Homologación del mismo municipio, exacta: se aplica.
-  const propia = homologaciones.find((h) => h.municipioId === municipioId && h.llave === llave);
+  // 1. Homologación del mismo municipio, exacta: se aplica. La columna cuenta por su número; si
+  //    con eso hay más de una y no coinciden en el campo, manda la exacta o no se aplica ninguna.
+  const comparable = llaveComparableIca(llave);
+  const mismas = homologaciones.filter((h) => h.municipioId === municipioId && llaveComparableIca(h.llave) === comparable);
+  const propia = mismas.find((h) => h.llave === llave) ?? (new Set(mismas.map((h) => h.campo)).size === 1 ? mismas[0] : undefined);
   if (propia) return { campo: propia.campo, origenCampo: "homologado", comoEn: [] };
 
   // 2. Casi igual a una del mismo municipio: se propone, si todas las casi iguales coinciden.
@@ -188,7 +216,7 @@ export function proponerCampoIca(
 
   // 4. El mismo rótulo en otros municipios, si todas coinciden: se propone. Sin rótulo propio, no.
   const conRotulo = !sinRotuloPropio(partesLlaveIca(llave).rotulo);
-  const otras = conRotulo ? homologaciones.filter((h) => h.municipioId !== municipioId && h.llave === llave) : [];
+  const otras = conRotulo ? homologaciones.filter((h) => h.municipioId !== municipioId && llaveComparableIca(h.llave) === comparable) : [];
   if (otras.length > 0) {
     const campos = new Set(otras.map((h) => h.campo));
     if (campos.size === 1) {
@@ -277,16 +305,21 @@ export type PlanHomologacionIca = {
 /**
  * Qué hace la confirmación con la homologación del municipio: crea las que faltan, suma un uso a las
  * iguales y separa los conflictos. Las sanciones van por su posición en el formulario (10 y 11), no
- * por su tipo, así que se homologan como los demás campos.
+ * por su tipo, así que se homologan como los demás campos. Una homologación con la columna por su
+ * número («16») es la misma que la del renglón leído con su texto («16. Ingresos gravables…»): no se
+ * crea otra.
  */
 export function planHomologacionIca(renglones: readonly RenglonParaHomologar[], existentes: readonly HomologacionExistenteIca[]): PlanHomologacionIca {
   const porLlave = new Map(existentes.map((h) => [h.llave, h]));
+  const porComparable = new Map<string, HomologacionExistenteIca>();
+  for (const h of existentes) if (!porComparable.has(llaveComparableIca(h.llave))) porComparable.set(llaveComparableIca(h.llave), h);
   const plan: PlanHomologacionIca = { nuevas: [], iguales: [], conflictos: [] };
   const vistas = new Set<string>();
   for (const r of renglones) {
-    if (r.digitado || r.campo == null || vistas.has(r.llave)) continue;
-    vistas.add(r.llave);
-    const h = porLlave.get(r.llave);
+    const comparable = llaveComparableIca(r.llave);
+    if (r.digitado || r.campo == null || vistas.has(comparable)) continue;
+    vistas.add(comparable);
+    const h = porLlave.get(r.llave) ?? porComparable.get(comparable);
     if (!h) plan.nuevas.push(r);
     else if (h.campo === r.campo) plan.iguales.push({ id: h.id, renglon: r });
     else {

@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { f, GIRARDOT_ABRIL, NEIVA_ENERO, VILLAVICENCIO_BIM3 } from "./__fixtures__/declaraciones-ica";
 import {
   aplicarPrecedenciaIca,
+  columnaComparableIca,
   compararRenglonHomologacionIca,
   etiquetaOrigenCampoIca,
+  llaveComparableIca,
   llavesCasiIgualesIca,
+  llavesParaBuscarIca,
   mensajeConflictoHomologacionIca,
   mismoRenglonSinRotuloIca,
   partesLlaveIca,
@@ -210,6 +213,85 @@ describe("renglón leído sin rótulo (Envigado BM3 y BM4)", () => {
     const deOtro = [{ ...h(ENVIGADO, "Envigado", sinRotulo("19.2"), "base"), renglon: "19.2" }];
     expect(proponerCampoIca(sinRotulo("19.2"), null, NEIVA, deOtro, "19.2")).toEqual({ campo: null, origenCampo: null, comoEn: [] });
     expect(proponerCampoIca(sinRotulo("19.2"), null, ENVIGADO, deOtro, "19.2")).toMatchObject({ campo: "base", origenCampo: "homologado" });
+  });
+});
+
+describe("la columna por su número (Envigado BM1 «16» y BM2 «16. Ingresos gravables…»)", () => {
+  const ENVIGADO = 4;
+  // Lo que dejó la confirmación del BM1: la IA leyó las columnas solo con el número.
+  const bm1 = [
+    { ...h(ENVIGADO, "Envigado", llave("Ingresos gravables del bimestre en el municipio ($ COP)", "16"), "no_se_usa"), renglon: "16" },
+    { ...h(ENVIGADO, "Envigado", llave("Tarifa", "17"), "no_se_usa"), renglon: "17" },
+    { ...h(ENVIGADO, "Envigado", llave("Total valor autorretención ($ COP)", "18"), "no_se_usa"), renglon: "18" },
+    h(ENVIGADO, "Envigado", llave("Total", "15"), "no_se_usa"),
+    h(ENVIGADO, "Envigado", llave("Total", "16"), "no_se_usa"),
+    h(ENVIGADO, "Envigado", llave("Total", "18"), "no_se_usa"),
+    { ...h(ENVIGADO, "Envigado", llave("Total ingresos gravables"), "base"), renglon: "19.2" },
+    { ...h(ENVIGADO, "Envigado", llave("Total autorretención"), "autorretencion_ica"), renglon: "19.3" },
+  ];
+  // En el BM2 la IA leyó la columna con su texto y propuso el 16 y el 18 a la base y la autorretención.
+  const bm2 = {
+    r16: llave("Ingresos gravables del bimestre en el município ($ COP)", "16. Ingresos gravables del bimestre en el município ($ COP)"),
+    r17: llave("Tarifa", "17. Tarifa"),
+    r18: llave("Total valor autorretención ($ COP)", "18. Total valor autorretención ($ COP)"),
+    total15: llave("Total", "15. Ingreso por actividad excluída, exenta, no sujeta, exportación, devolución, rebajas y descuentos en el municipio ($ COP)"),
+    total16: llave("Total", "16. Ingresos gravables del bimestre en el município ($ COP)"),
+  };
+
+  it("la columna que empieza por un número cuenta por ese número", () => {
+    expect(columnaComparableIca("16")).toBe("16");
+    expect(columnaComparableIca("16 INGRESOS GRAVABLES DEL BIMESTRE EN EL MUNICIPIO COP")).toBe("16");
+    expect(columnaComparableIca("19 2 TOTAL INGRESOS")).toBe("19 2");
+    expect(columnaComparableIca("IND Y CIO")).toBe("IND Y CIO");
+    expect(columnaComparableIca("E")).toBe("E");
+    expect(columnaComparableIca("2026")).toBe("2026");
+    expect(columnaComparableIca("15 000")).toBe("15 000");
+    expect(columnaComparableIca("")).toBe("");
+    expect(llaveComparableIca(bm2.r16)).toBe(bm1[0]!.llave);
+    expect(llavesParaBuscarIca([bm2.r16, bm1[0]!.llave])).toEqual([bm2.r16, bm1[0]!.llave]);
+  });
+
+  it("la homologación del BM1 se aplica al BM2: el 16, el 17, el 18 y los «Total» quedan «Homologado · No se usa»", () => {
+    const renglones = [
+      renglon(bm2.r16, "base", { renglon: "16" }),
+      renglon(bm2.r17, "no_se_usa", { renglon: "17" }),
+      renglon(bm2.r18, "autorretencion_ica", { renglon: "18" }),
+      renglon(bm2.total15, "no_se_usa"),
+      renglon(bm2.total16, "no_se_usa"),
+      renglon(llave("Total ingresos gravables"), "no_se_usa", { renglon: "19.2" }),
+      renglon(llave("Total autorretención"), "no_se_usa", { renglon: "19.3" }),
+    ];
+    const r = aplicarPrecedenciaIca(renglones, ENVIGADO, bm1);
+    expect(r.map((x) => [x.campo, x.origenCampo])).toEqual([
+      ["no_se_usa", "homologado"],
+      ["no_se_usa", "homologado"],
+      ["no_se_usa", "homologado"],
+      ["no_se_usa", "homologado"],
+      ["no_se_usa", "homologado"],
+      ["base", "homologado"],
+      ["autorretencion_ica", "homologado"],
+    ]);
+  });
+
+  it("otro número de columna no cuenta; y desde otro municipio se propone «Como en Envigado»", () => {
+    expect(proponerCampoIca(llave("Total", "17. Tarifa"), null, ENVIGADO, bm1)).toEqual({ campo: null, origenCampo: null, comoEn: [] });
+    expect(proponerCampoIca(bm2.r16, "base", NEIVA, bm1)).toEqual({ campo: "no_se_usa", origenCampo: "otro_municipio", comoEn: ["Envigado"] });
+  });
+
+  it("si la exacta y la del número no coinciden, manda la exacta; si dos del número no coinciden, ninguna", () => {
+    const conExacta = [...bm1, h(ENVIGADO, "Envigado", bm2.r16, "base")];
+    expect(proponerCampoIca(bm2.r16, null, ENVIGADO, conExacta)).toMatchObject({ campo: "base", origenCampo: "homologado" });
+    const dos = [h(ENVIGADO, "Envigado", llave("Total", "16"), "no_se_usa"), h(ENVIGADO, "Envigado", llave("Total", "16. Otro texto"), "base")];
+    expect(proponerCampoIca(llave("Total", "16. Ingresos"), "otro_suma", ENVIGADO, dos)).toMatchObject({ campo: "otro_suma", origenCampo: "ia" });
+  });
+
+  it("al confirmar el BM2 no se crea otra homologación: es la misma del BM1", () => {
+    const filas = [{ llave: bm2.r16, rotulo: "Ingresos gravables del bimestre en el município ($ COP)", columna: "16. Ingresos gravables…", renglon: "16", campo: "no_se_usa" as const }];
+    const plan = planHomologacionIca(filas, [{ id: 7, llave: bm1[0]!.llave, campo: "no_se_usa" }]);
+    expect(plan.nuevas).toEqual([]);
+    expect(plan.iguales.map((x) => x.id)).toEqual([7]);
+    const otra = planHomologacionIca([{ ...filas[0]!, campo: "base" as const }], [{ id: 7, llave: bm1[0]!.llave, campo: "no_se_usa" }]);
+    expect(otra.conflictos).toMatchObject([{ id: 7, campoHomologado: "no_se_usa", campoDocumento: "base" }]);
   });
 });
 

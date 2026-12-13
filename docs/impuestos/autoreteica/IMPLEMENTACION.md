@@ -817,3 +817,25 @@ cargar, da lo mismo: la cascada solo pasa al capaz si un control con `releer` fa
   nuevo). La ventana advierte en ámbar si hay algo hecho a mano que se pierde. El encabezado ahora
   dice «Cargada por … el … · leída con <modelo>».
 - Pruebas: `lectura-servidor.test.ts` (lee solo con el capaz; sin lectura, su motivo y su consumo).
+
+## Ajuste · La columna de la homologación por su número (13/Dic/2026)
+
+Envigado BM2 y BM4 llegaron con la base (4) y la autorretención (5) al doble, «listas para
+confirmar»: la IA propuso el 16 y el 18, y la homologación del BM1 (confirmado) aplicó además el 19.2
+y el 19.3. La homologación del BM1 tenía el 16 y el 18 en «No se usa», pero no se reconocieron: en el
+BM1 la IA leyó la columna como «16» y en el BM2 como «16. Ingresos gravables del bimestre en el
+municipio ($ COP)», y la llave es «rótulo | columna | aparición».
+
+- `columnaComparableIca`: la columna normalizada que empieza por un número de renglón cuenta por ese
+  número («16 INGRESOS GRAVABLES…» da «16»; «19 2 TOTAL» da «19 2»); las demás quedan iguales.
+  `llaveComparableIca` arma la llave así. Las llaves guardadas no cambian: se compara al proponer.
+- `proponerCampoIca`: el paso 1 («Homologado») toma la exacta o, si no, las del municipio con la
+  misma llave comparable, si coinciden en el campo. Los pasos 2 a 4 (casi igual, sin rótulo y otros
+  municipios) también comparan la columna así.
+- `planHomologacionIca`: al confirmar, un renglón con la columna en texto suma uso a la homologación
+  guardada con el número (o es conflicto si va a otro campo): no se crea otra. `planDeHomologacion`
+  trae todas las del municipio. `homologacionesParaLlavesIca` y la revisión en lote buscan las de
+  otros municipios con las llaves y sus formas comparables (`llavesParaBuscarIca`).
+- Sin migración ni relectura: al abrir la BM2 y la BM4, el 16, el 17, el 18 y los «Total» pasan a
+  «Homologado · No se usa» y el doble conteo desaparece.
+- Pruebas: `homologacion.test.ts` («la columna por su número», con el BM1 y el BM2 de Envigado).

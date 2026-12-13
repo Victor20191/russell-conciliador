@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import type { TransactionClient } from "@/lib/concurrency";
 import { fechaCalendarioISO, fechaColombiaISO } from "@/lib/fecha-hora";
 import { esClasificacionIca } from "./campos";
-import type { HomologacionIca } from "./homologacion";
+import { llaveComparableIca, llavesParaBuscarIca, type HomologacionIca } from "./homologacion";
 import { esClaseMunicipioIca, normalizarLecturaIca, parsearLecturaGuardadaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
 import { tiposSancionDeColumnasIca } from "./sanciones";
 import { entidadCoincide, type ControlIca } from "./controles";
@@ -170,7 +170,7 @@ function leidaDeGuardado(d: DeclaracionGuardadaIca, indice: number): Declaracion
  */
 export async function homologacionesParaLlavesIca(db: Db, municipioId: number, llaves: readonly string[]): Promise<HomologacionIca[]> {
   const filas = await db.homologacionCampoIca.findMany({
-    where: { OR: [{ municipioId }, ...(llaves.length > 0 ? [{ llave: { in: [...new Set(llaves)] } }] : [])] },
+    where: { OR: [{ municipioId }, ...(llaves.length > 0 ? [{ llave: { in: llavesParaBuscarIca(llaves) } }] : [])] },
     select: { municipioId: true, llave: true, campo: true, usos: true, renglonVisto: true, municipio: { select: { nombre: true } } },
   });
   return filas.flatMap((h) => (esClasificacionIca(h.campo) ? [{ municipioId: h.municipioId, municipio: h.municipio.nombre, llave: h.llave, campo: h.campo, usos: h.usos, renglon: h.renglonVisto }] : []));
@@ -269,7 +269,7 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
   if (declaraciones.length === 0) return resultado;
   const municipioIds = [...new Set(declaraciones.map((d) => d.municipioId))];
   const llavesDe = new Map(declaraciones.map((d) => [d.id, new Set(d.campos.filter((c) => !c.digitado).map((c) => c.llave))]));
-  const todasLasLlaves = [...new Set([...llavesDe.values()].flatMap((s) => [...s]))];
+  const todasLasLlaves = llavesParaBuscarIca([...llavesDe.values()].flatMap((s) => [...s]));
   const sinAusentesGuardados = [...new Set(declaraciones.filter((d) => leerAusentesGuardados(d.camposAusentes) == null).map((d) => d.municipioId))];
 
   const [homologaciones, ultimasConfirmadas, delCargue, delCliente, vencimientos, otras] = await Promise.all([
@@ -302,11 +302,11 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
   const periodicidadDe = (lista: readonly { municipioId: number; periodicidad: string }[], municipioId: number) => lista.find((p) => p.municipioId === municipioId)?.periodicidad;
 
   for (const d of declaraciones) {
-    const llaves = llavesDe.get(d.id)!;
+    const llaves = new Set([...llavesDe.get(d.id)!].map(llaveComparableIca));
     const r = armarRevisionIca(cargue, d, {
       ausentesAnterior: ausentesPorMunicipio.get(d.municipioId) ?? [],
       // Lo mismo que `homologacionesParaLlavesIca`: todas las del municipio y las de otros con sus llaves.
-      homologaciones: homologacionesIca.filter((h) => h.municipioId === d.municipioId || llaves.has(h.llave)),
+      homologaciones: homologacionesIca.filter((h) => h.municipioId === d.municipioId || llaves.has(llaveComparableIca(h.llave))),
       periodicidad: elegirPeriodicidad(periodicidadDe(delCargue, d.municipioId), periodicidadDe(delCliente, d.municipioId), d.periodicidad),
       vencimientos: vencimientos.filter((v) => v.municipioId === d.municipioId),
       otras: otras
