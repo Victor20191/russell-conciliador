@@ -185,6 +185,9 @@ function normalizarSpecModuloInterno(
   if (descriptor.nomina) {
     const rangos = sanearRangosCodigos(spec.codigosDeduccion);
     if (rangos) normalizado.codigosDeduccion = rangos;
+    // Y qué códigos no se cargan (ZARZAL: 500-1000). También del formato.
+    const excluidos = sanearRangosCodigos(spec.codigosExcluidos);
+    if (excluidos) normalizado.codigosExcluidos = excluidos;
   }
   // El rango de meses del cargue de nómina es de ESTE archivo (el perfil es del formato).
   if (descriptor.nomina?.periodoPorFila && conservarCoordenadaArchivo) {
@@ -454,6 +457,7 @@ export function resumenColumnasModulo(descriptor: DescriptorModulo, spec: SpecMo
     partes.push(`${familia.etiqueta.toLowerCase()} ${rango} (${columnas.length})`);
   }
   if (descriptor.nomina && spec.codigosDeduccion?.length) partes.push(`deducciones: códigos ${textoRangosCodigos(spec.codigosDeduccion)}`);
+  if (descriptor.nomina && spec.codigosExcluidos?.length) partes.push(`no se cargan: códigos ${textoRangosCodigos(spec.codigosExcluidos)}`);
   return partes.join(" · ");
 }
 

@@ -664,6 +664,31 @@ describe("transformarModulo (NOM)", () => {
     ]);
   });
 
+  it("los «Códigos que no se cargan» quedan como «no suma», con su importe para incluirlos a mano", () => {
+    // Como ZARZAL (SIESA): devengo y deducción en columnas aparte; el formato deja fuera 500-1000.
+    const h = hojaNom([
+      ["Tercero", "Descripción", "Periodo", "Concepto", "Descripción Concepto", "Devengo", "Deducción"],
+      ["3563245", "VALENCIA LOPEZ ANDRES", "202501", "18", "VACACIONES", 797918, 0],
+      ["3563245", "VALENCIA LOPEZ ANDRES", "202501", "501", "DEDUCCION SALUD", 0, 151600],
+      ["3563245", "VALENCIA LOPEZ ANDRES", "202501", "1000", "OTRA DEDUCCION", 0, 5000],
+      ["3563245", "VALENCIA LOPEZ ANDRES", "202501", "1001", "PRIMA", 300000, 0],
+    ]);
+    const base = sugerirSpec(NOM, h);
+    const spec: SpecModulo = { ...base, periodoHasta: "2025-12", codigosExcluidos: [{ desde: 500, hasta: 1000 }] };
+    const res = transformarModulo(NOM, spec, h);
+    expect(res.filas.filter((f) => f.tipoFila === "movimiento").map((f) => [f.clasificador, f.valor])).toEqual([
+      ["18", 797918],
+      ["1001", 300000],
+    ]);
+    const fuera = res.filas.filter((f) => f.motivo === "codigo_excluido");
+    expect(fuera.map((f) => [f.clasificador, f.valor, f.valorApartado])).toEqual([
+      ["501", 0, -151600],
+      ["1000", 0, -5000],
+    ]);
+    // Sin el campo, las dos deducciones entran.
+    expect(transformarModulo(NOM, { ...base, periodoHasta: "2025-12" }, h).filas.filter((f) => f.tipoFila === "movimiento")).toHaveLength(4);
+  });
+
   it("el sugeridor mapea «Código del concepto» sin robarse la columna del concepto", () => {
     const h = hojaNom([
       ["Código del concepto", "Concepto", "Cédula", "Empleado", "Centro de costo", "Valor"],

@@ -106,6 +106,7 @@ export function motivoPruebaLegible(tipoFila: TipoFilaModulo, motivo: string | n
   if (motivo?.startsWith("cola_control")) return "cuadro de control al pie · no suma";
   if (motivo?.startsWith("subtotal:")) return "subtotal · no suma";
   if (motivo === "fuera_de_periodo") return "fuera del período · no suma";
+  if (motivo === "codigo_excluido") return "código que no se carga · no suma";
   if (tipoFila === "movimiento") return "suma";
   if (tipoFila === "total") return "total del archivo · no suma";
   return etiquetaRenglonNoSuma(motivo);

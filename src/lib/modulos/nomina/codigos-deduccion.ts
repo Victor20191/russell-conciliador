@@ -62,6 +62,11 @@ export function textoRangosCodigos(rangos: readonly RangoCodigos[] | undefined):
  * su nombre pegado («541 - DEDUC. FESERT», como lo imprime NOMINAI cuando no se separa al leer).
  */
 export function esCodigoDeduccion(codigo: unknown, rangos: readonly RangoCodigos[] | undefined): boolean {
+  return codigoEnRangos(codigo, rangos);
+}
+
+/** ¿El código cae en los rangos? Lo usan los códigos de deducción y los «Códigos que no se cargan». */
+export function codigoEnRangos(codigo: unknown, rangos: readonly RangoCodigos[] | undefined): boolean {
   if (!rangos?.length || codigo == null) return false;
   const m = /^(\d{1,9})(?:\s*-\s*.*)?$/.exec(String(codigo).trim());
   if (!m) return false;

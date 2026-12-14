@@ -54,7 +54,7 @@ export { rolDerivado };
 import { hoyColombiaISO, motivoFechaFutura, nombreFecha } from "@/lib/fecha-cargue";
 import { ConfirmacionFecha } from "@/components/confirmacion-fecha";
 import { cuentaDelClasificador } from "@/lib/modulos/cuenta-clasificador";
-import { esCodigoDeduccion, parsearRangosCodigos, textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
+import { codigoEnRangos, parsearRangosCodigos, textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
 import { IconoEnTexto } from "@/components/icons";
 import { avisosColumnaDoble, type AvisoColumnaDoble, type SumaDelRol } from "@/lib/modulos/columna-doble";
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
@@ -239,23 +239,42 @@ function ChipsRangos({ rangos, letraDe, className = "" }: { rangos: readonly Ran
   );
 }
 
-function CodigosDeduccionNomina({
+/** Los dos campos de rangos de códigos de Nómina: qué códigos restan y cuáles no se cargan. */
+const CAMPOS_RANGOS = {
+  codigosDeduccion: {
+    titulo: "Códigos de deducción (opcional)",
+    ejemplo: "Ej.: 500-799; 100-150",
+    ayuda: "Solo si el archivo trae todos los valores en positivo y ninguna columna dice qué es devengo y qué es deducción (NOMINAI: 500-799). Los conceptos con esos códigos se restan. Varios rangos van separados con coma o punto y coma: 500-799; 100-150.",
+    efecto: "se restan",
+  },
+  codigosExcluidos: {
+    titulo: "Códigos que no se cargan (opcional)",
+    ejemplo: "Ej.: 500-1000",
+    ayuda: "Los conceptos con esos códigos se leen pero no entran al cargue: en el borrador quedan como «no suma» y se pueden incluir de nuevo uno por uno. Ten en cuenta que, si son deducciones, el «Control de deducciones» queda sin ellas. Varios rangos van separados con coma o punto y coma: 500-1000; 9000.",
+    efecto: "no se cargan",
+  },
+} as const;
+
+function RangosCodigosNomina({
+  campo,
   analisis,
   spec,
   setSpec,
 }: {
+  campo: keyof typeof CAMPOS_RANGOS;
   analisis: AnalisisModulo;
   spec: SpecModulo;
   setSpec: Dispatch<SetStateAction<SpecModulo | null>>;
 }) {
-  const [texto, setTexto] = useState(() => textoRangosCodigos(spec.codigosDeduccion));
+  const textos = CAMPOS_RANGOS[campo];
+  const [texto, setTexto] = useState(() => textoRangosCodigos(spec[campo]));
   const [error, setError] = useState<string | null>(null);
   const cambiar = (valor: string) => {
     setTexto(valor);
     const r = parsearRangosCodigos(valor);
     if (!r.ok) { setError(r.error); return; }
     setError(null);
-    setSpec((s) => (s ? { ...s, codigosDeduccion: r.rangos } : s));
+    setSpec((s) => (s ? { ...s, [campo]: r.rangos } : s));
   };
   // Vista previa con la muestra: el código sale de su columna o del «001 - BASICO» del concepto.
   const colCodigo = spec.columnas.codigo ?? 0;
@@ -266,29 +285,26 @@ function CodigosDeduccionNomina({
     const crudoConcepto = colConcepto >= 1 ? celdaTxt(f[colConcepto - 1] ?? null).trim() : "";
     const m = /^(\d{1,9})\s*-\s*(.*)$/.exec(crudoConcepto);
     const codigo = crudoCodigo || m?.[1] || "";
-    if (esCodigoDeduccion(codigo, spec.codigosDeduccion)) enMuestra.set(codigo, (m?.[2] ?? crudoConcepto).trim());
+    if (codigoEnRangos(codigo, spec[campo])) enMuestra.set(codigo, (m?.[2] ?? crudoConcepto).trim());
   }
   return (
     <label className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
-      <span className="text-[11px] font-medium text-ink-600">Códigos de deducción (opcional)</span>
+      <span className="text-[11px] font-medium text-ink-600">{textos.titulo}</span>
       <input
         type="text"
         value={texto}
         onChange={(e) => cambiar(e.target.value)}
-        placeholder="Ej.: 500-799; 100-150"
+        placeholder={textos.ejemplo}
         aria-invalid={error != null}
         className={`${claseCampo} max-w-xs`}
       />
-      <span className="text-[11px] leading-snug text-ink-500">
-        Solo si el archivo trae todos los valores en positivo y ninguna columna dice qué es devengo y qué es deducción
-        (NOMINAI: 500-799). Los conceptos con esos códigos se restan. Varios rangos van separados con coma o punto y coma: 500-799; 100-150.
-      </span>
+      <span className="text-[11px] leading-snug text-ink-500">{textos.ayuda}</span>
       {error ? (
         <span className="text-[11px] font-semibold leading-snug text-err-700">{error}</span>
-      ) : spec.codigosDeduccion?.length ? (
+      ) : spec[campo]?.length ? (
         <span className="text-[11px] leading-snug text-ink-600">
           {enMuestra.size > 0
-            ? `En las primeras filas: ${[...enMuestra.entries()].slice(0, 4).map(([c, n]) => `${c} ${n}`).join(" · ")} se restan.`
+            ? `En las primeras filas: ${[...enMuestra.entries()].slice(0, 4).map(([c, n]) => `${c} ${n}`).join(" · ")} ${textos.efecto}.`
             : "En las primeras filas no aparece ninguno de esos códigos: «Probar el mapeo» muestra el efecto en el archivo."}
         </span>
       ) : null}
@@ -926,8 +942,10 @@ export function EditorMapeoModulo({
         )}
         {/* Nómina: un solo «Valor» en positivo y sin columna de tipo (NOMINAI): qué códigos restan. */}
         {esNomina && !valorPorColumnasAparte && (
-          <CodigosDeduccionNomina analisis={analisis} spec={spec} setSpec={setSpec} />
+          <RangosCodigosNomina campo="codigosDeduccion" analisis={analisis} spec={spec} setSpec={setSpec} />
         )}
+        {/* Nómina: qué códigos de concepto deja fuera el formato (ZARZAL: 500-1000). */}
+        {esNomina && <RangosCodigosNomina campo="codigosExcluidos" analisis={analisis} spec={spec} setSpec={setSpec} />}
         {modo === "seccion" && (
           <label className="flex min-w-0 flex-col gap-1 border-t border-ink-150 pt-2">
             <span className="text-[11px] font-medium text-ink-600">¿Cómo se distingue el renglón de título de los renglones que agrupa?</span>

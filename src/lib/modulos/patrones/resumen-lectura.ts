@@ -155,6 +155,7 @@ function frasesNomina(descriptor: DescriptorModulo, spec: SpecModulo, l: Lectura
     par("devengo", "deduccion"),
     par("debito", "credito"),
     spec.codigosDeduccion?.length ? `Deducciones por código: ${textoRangosCodigos(spec.codigosDeduccion)}` : null,
+    spec.codigosExcluidos?.length ? `No se cargan los códigos ${textoRangosCodigos(spec.codigosExcluidos)}` : null,
     l.columna("tipo") >= 1 ? `Devengo o deducción según ${citado(l, l.columna("tipo"))}` : null,
     modoClasificadorDe(spec) === "seccion"
       ? clasificador(descriptor, spec, l, "Concepto", "")

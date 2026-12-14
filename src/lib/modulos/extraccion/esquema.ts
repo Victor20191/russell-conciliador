@@ -171,6 +171,14 @@ export const SpecModuloSchema = z.object({
     desde: z.number().int().min(0),
     hasta: z.number().int().min(0),
   })).max(20).optional(),
+  // ===== Nómina: CÓDIGOS QUE NO SE CARGAN del formato (14/Dic/2026) =====
+  // Rangos de códigos de concepto que el formato deja fuera del cargue (ZARZAL: 500-1000, las
+  // deducciones): sus filas se leen pero quedan como «no suma», visibles y rescatables. Es del
+  // FORMATO: viaja con el patrón y con el perfil del cliente.
+  codigosExcluidos: z.array(z.object({
+    desde: z.number().int().min(0),
+    hasta: z.number().int().min(0),
+  })).max(20).optional(),
   // ===== Nómina: «AGRUPAR POR» del Consolidado de ESTE cargue (11/Oct/2026) =====
   // Código del concepto, nombre del concepto o cuenta contable del cliente (`nomina/agrupar-por.ts`).
   // Lo responde el analista en cada carga; es del CARGUE, no del formato, así que nunca se guarda en

@@ -40,6 +40,7 @@ export function explicacionSinItems(motivo: string | null | undefined): string {
   if (motivo === "omitidas") return "Sus filas se omitieron a mano.";
   if (motivo === "en_cero") return "Sus filas vienen en cero.";
   if (motivo === "fuera_de_periodo") return "Sus filas quedaron fuera del rango del cargue.";
+  if (motivo === "codigo_excluido") return "Su código está en los «Códigos que no se cargan» del formato.";
   if (motivo === "pie_repetido") return "Son el pie que el ERP repite en cada página.";
   if (motivo === "sin_concepto") return "Sus filas no traen concepto.";
   const razon = razonNoSuma(motivo);
@@ -57,6 +58,7 @@ export function razonNoSuma(motivo: string | null | undefined): string | null {
   if (motivo === "pie_repetido") return "pie del reporte";
   if (motivo === "sin_concepto") return "fila sin concepto";
   if (motivo === "fuera_de_periodo") return "fuera del período del cargue";
+  if (motivo === "codigo_excluido") return "código que no se carga";
   if (motivo === "seccion_cuenta") return "cuenta del archivo";
   if (motivo === "sin_identificador") return "sin identificación";
   if (motivo === "pie_pagina") return "pie de página";

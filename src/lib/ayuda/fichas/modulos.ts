@@ -33,7 +33,7 @@ const conPreguntaDestino: AplicaModulo = (d) => d.preguntaDestinoEnCarga === tru
 /** Lo que dice de sí misma una versión de patrón en cada módulo (`patrones/resumen-lectura.ts`). */
 function queLeeVersion(d: DescriptorModulo): string {
   if (conDetalleTercero(d)) return "qué es cada fila, de dónde sale el saldo, los rangos de vencimiento, dónde van el tercero y la cuenta, el signo y la moneda";
-  if (esNomina(d)) return "de dónde sale el valor (o el devengo y la deducción), los códigos de deducción, y dónde van el concepto, la cuenta, el centro de costo y el período";
+  if (esNomina(d)) return "de dónde sale el valor (o el devengo y la deducción), los códigos de deducción, los códigos que no se cargan, y dónde van el concepto, la cuenta, el centro de costo y el período";
   if (esAfi(d)) return "de dónde salen el costo y la depreciación, lo que se suma al costo y cómo viene el grupo";
   if (esInv(d)) return "de dónde sale el valor total, cómo viene el tipo de inventario y si hay datos mezclados en una celda o en varias filas";
   return "de dónde sale el ingreso neto, por ejemplo «Subtotal − Dcto. Prods. − Dcto. Cial.», y cómo viene el concepto";
@@ -721,6 +721,12 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             queHace: "Se elige con una tarjeta con dibujo: «En cada fila» o «En una fila del cliente, con sus documentos debajo»; debajo se ven el NIT y el documento de las primeras filas del archivo. La segunda lleva el rótulo «recomendado» cuando la muestra lo parece: documentos sin NIT debajo de la fila de su cliente, o la mayoría de los clientes (al menos dos) con una fila propia sin documento encima de documentos que repiten su NIT. Al crear una versión, salvo con «Nueva a partir de esta», la recomendada llega elegida y se puede elegir otra. Con la segunda, la fila del cliente no suma y, si trae su saldo, se compara con el de sus documentos; las filas del cliente sin documento que vienen después, aunque estén vacías, tampoco suman. Los documentos sin NIT heredan el NIT y el nombre de la fila del cliente; si el nombre comparte columna con otro campo, como la fecha, en los documentos se toma el de esa fila.",
             regla: REGLAS.administrarPatrones,
             aplica: conDetalleTercero,
+          },
+          {
+            nombre: "Códigos que no se cargan",
+            queHace: "Rangos de códigos de concepto que el formato deja fuera del cargue, por ejemplo «500-1000» o «500-1000; 9000». Esas filas se leen pero quedan en el borrador como «código que no se carga · no suma», y se pueden incluir de nuevo una por una. Vale para todos los archivos que se lean con la versión o con el formato propio. Debajo del campo se ven los conceptos de las primeras filas que caen en los rangos. Si son deducciones, el «Control de deducciones» queda sin ellas.",
+            regla: REGLAS.administrarPatrones,
+            aplica: esNomina,
           },
           {
             nombre: "Columna con el importe de los subtotales",

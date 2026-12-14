@@ -29,6 +29,7 @@ import { saldoFavorQueResta, saldoFavorRedundante, type FilaMuestraEdades } from
 import { nivelCarteraDeSpec } from "../cartera/tipo-formato";
 import { totalesPorTercero } from "../cartera/total-tercero";
 import { evaluarFilaNomina, nombreSinCedula, normalizarCedula, signoDeduccionDeArchivo, valorFilaNomina } from "../nomina/valor-nomina";
+import { codigoEnRangos } from "../nomina/codigos-deduccion";
 import { codigoConceptoCanonico } from "../nomina/homologacion";
 import { detectarFilasDeEmpleado, type FilaDeEmpleado } from "../nomina/filas-empleado";
 import { cuentaDelClasificador } from "../cuenta-clasificador";
@@ -1207,6 +1208,8 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
         if (ev.naturaleza) datos.naturaleza = ev.naturaleza;
         if (ev.excluir) exclusionNomina = ev.excluir;
       }
+      // «Códigos que no se cargan» del formato (ZARZAL: 500-1000): la fila se lee pero no suma.
+      if (!exclusionNomina && codigoEnRangos(datos.codigo ?? clasificador, spec.codigosExcluidos)) exclusionNomina = "codigo_excluido";
       if (nomina.periodoPorFila) {
         const rango = rangoDeFila(
           { fecha: datos.fecha, fechaCorte: datos.fechaCorte, periodo: datos.periodo, mes: datos.mes, anio: datos.anio, periodoDesde: datos.periodoDesde, periodoHasta: datos.periodoHasta },

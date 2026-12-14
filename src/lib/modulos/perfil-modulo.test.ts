@@ -78,6 +78,11 @@ describe("normalizarSpecModulo", () => {
     expect(normalizarSpecModulo(NOM, specNom).codigosDeduccion).toEqual([{ desde: 500, hasta: 799 }]);
     expect(normalizarSpecModuloArchivo(NOM, specNom).codigosDeduccion).toEqual([{ desde: 500, hasta: 799 }]);
     expect(resumenColumnasModulo(NOM, normalizarSpecModulo(NOM, specNom))).toContain("deducciones: códigos 500-799");
+    // Los «Códigos que no se cargan» también son del formato.
+    const conExcluidos: SpecModulo = { ...specNom, codigosExcluidos: [{ desde: 500, hasta: 1000 }, { desde: 9000, hasta: 9000 }] };
+    expect(normalizarSpecModulo(NOM, conExcluidos).codigosExcluidos).toEqual([{ desde: 500, hasta: 1000 }, { desde: 9000, hasta: 9000 }]);
+    expect(resumenColumnasModulo(NOM, normalizarSpecModulo(NOM, conExcluidos))).toContain("no se cargan: códigos 500-1000, 9000");
+    expect(normalizarSpecModulo(INV, specInv({ codigosExcluidos: [{ desde: 1, hasta: 9 }] })).codigosExcluidos).toBeUndefined();
     // En otro módulo no significan nada y se retiran.
     expect(normalizarSpecModulo(INV, specInv({ codigosDeduccion: [{ desde: 1, hasta: 9 }] })).codigosDeduccion).toBeUndefined();
   });

@@ -643,6 +643,7 @@ function resumenMapeo(spec: SpecModulo, roles: RolModulo[], clasificadorRol: str
     partes.push(`rangos de vencimiento ${rango} (${edades.length})`);
   }
   if (spec.codigosDeduccion?.length) partes.push(`deducciones: códigos ${textoRangosCodigos(spec.codigosDeduccion)}`);
+  if (spec.codigosExcluidos?.length) partes.push(`no se cargan: códigos ${textoRangosCodigos(spec.codigosExcluidos)}`);
   return partes.join(" · ");
 }
 
