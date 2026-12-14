@@ -143,6 +143,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.cargarModulo,
             condiciones: [
               ...(esNomina(d) ? ["Al elegir un cliente sin catálogo de conceptos de nómina, la carga lo avisa con el enlace a Conceptos de nómina. No impide cargar el archivo."] : []),
+              "El archivo pesa como máximo 60 MB. Uno más grande se rechaza al elegirlo: se parte (por ejemplo, por meses o semestres), se carga el primero y los demás se agregan al mismo cargue.",
               "El período es el mes de corte de la conciliación, aunque el archivo traiga varios meses. No puede ser futuro y se confirma con «Sí, es correcto».",
               "No se carga sobre un período con la conciliación en firme.",
             ],

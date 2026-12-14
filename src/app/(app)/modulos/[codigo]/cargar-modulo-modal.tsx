@@ -17,6 +17,7 @@ import { Modal } from "@/components/modal";
 import { Icon, IconoEnTexto } from "@/components/icons";
 import { SelectorClienteBuscable } from "@/components/selector-cliente-buscable";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
+import { mensajeArchivoModuloMuyGrande } from "@/lib/modulos/limites-archivo";
 import { Alerta } from "@/components/alerta";
 import { totalesQueSeSumarian, type FilaRotuloGranTotal } from "@/lib/modulos/extraccion/rotulo-gran-total";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
@@ -1036,6 +1037,16 @@ function CargarModal({
     const f = e.target.files?.[0];
     if (!f) return;
     reiniciarAnalisis();
+    // Un archivo por encima del tope llegaría cortado al servidor: se dice aquí, antes de enviarlo.
+    const muyGrande = mensajeArchivoModuloMuyGrande(f.size);
+    if (muyGrande) {
+      notifyError(muyGrande);
+      e.target.value = "";
+      archivoRef.current = null;
+      setNombreArchivo("");
+      setTieneArchivo(false);
+      return;
+    }
     archivoRef.current = f;
     setNombreArchivo(f.name);
     setTieneArchivo(true);
