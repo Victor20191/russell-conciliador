@@ -27,7 +27,7 @@ import { grupoDeFila, type ResumenBorrador } from "@/lib/modulos/borrador-resume
 import { ordenarGruposPorNombre } from "@/lib/modulos/orden-grupos";
 import { rolDeAgruparPor, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import type { ReconciliacionModulo } from "@/lib/modulos/extraccion/transformar";
-import { aplicarCambiosBorradorModulo, cambiarAgruparPorBorrador, cargarBorradorModulo, descartarBorradorModulo, filasBorradorModulo } from "@/app/actions/modulos-datos";
+import { aplicarCambiosBorradorModulo, cambiarAgruparPorBorrador, cargarBorradorModulo, descartarBorradorModulo, filasBorradorModulo, filasGrupoCompletoBorrador } from "@/app/actions/modulos-datos";
 import { NotasCargaModulo } from "../../notas-carga-modulo";
 import { inflacionPorTotales } from "@/lib/modulos/fila-totalizadora";
 import type { TotalReconocido } from "@/lib/modulos/total-reconocido";
@@ -770,6 +770,51 @@ export default function BorradorModuloClient({
       return n;
     });
 
+  // La casilla del renglón de un grupo lo marca ENTERO, abierto o cerrado y aunque tenga más filas
+  // que una página: trae del servidor todas sus filas una vez (quedan en `filasVistas`, para
+  // descontarlas del total al omitirlas). Lo traído vale para el resumen con que se pidió: al
+  // guardar o al cambiar «Agrupar por» llega otro y se vuelve a pedir.
+  const [gruposCompletos, setGruposCompletos] = useState<{ fuente: ResumenBorrador; ids: Record<string, number[]> }>({ fuente: resumen, ids: {} });
+  const idsDeGrupo = gruposCompletos.fuente === resumen ? gruposCompletos.ids : {};
+  const [marcandoGrupos, setMarcandoGrupos] = useState<Set<string>>(new Set());
+  const seleccionablesDe = (lista: readonly FilaBorradorModulo[]) =>
+    lista.map(efectivaDe).filter((f) => !(f.tipoFila !== "agrupadora" && enCero(f))).map((f) => f.filaNum);
+  const estadoCasillaGrupo = (clasificador: string): "todo" | "parte" | "nada" => {
+    const ids = idsDeGrupo[clasificador];
+    if (!ids || ids.length === 0) return "nada";
+    const marcadas = ids.filter((id) => seleccion.has(id)).length;
+    return marcadas === 0 ? "nada" : marcadas === ids.length ? "todo" : "parte";
+  };
+  const alternarSeleccionGrupo = async (clasificador: string) => {
+    const conocidos = idsDeGrupo[clasificador];
+    if (conocidos && estadoCasillaGrupo(clasificador) === "todo") {
+      setSeleccion((prev) => { const n = new Set(prev); for (const id of conocidos) n.delete(id); return n; });
+      return;
+    }
+    let ids = conocidos;
+    if (!ids) {
+      setMarcandoGrupos((prev) => new Set(prev).add(clasificador));
+      try {
+        const r = await filasGrupoCompletoBorrador({ loteId, clasificador, verEstructura });
+        if (!r.ok) { notifyError(r.message ?? "No se pudo traer el grupo."); return; }
+        setFilasVistas((prev) => {
+          const n = { ...prev };
+          // Lo ya visto se conserva: puede traer el estado que la pantalla está mostrando.
+          for (const f of r.filas) if (!n[f.filaNum]) n[f.filaNum] = f;
+          return n;
+        });
+        ids = seleccionablesDe(r.filas);
+        const guardados = ids;
+        setGruposCompletos((prev) => ({ fuente: resumen, ids: { ...(prev.fuente === resumen ? prev.ids : {}), [clasificador]: guardados } }));
+      } finally {
+        setMarcandoGrupos((prev) => { const n = new Set(prev); n.delete(clasificador); return n; });
+      }
+    }
+    if (ids.length === 0) { notifyError("Este grupo no tiene filas que se puedan marcar: todas vienen en cero."); return; }
+    const marcar = ids;
+    setSeleccion((prev) => { const n = new Set(prev); for (const id of marcar) n.add(id); return n; });
+  };
+
   // Acciones en bloque sobre las filas seleccionadas. Se arma una vez y se pinta arriba de la
   // tabla o, en pantalla completa, dentro de la vista (si no, quedaría detrás de ella).
   // Marcadas que el último filtro dejó fuera de lo traído: siguen en la selección.
@@ -1268,7 +1313,14 @@ export default function BorradorModuloClient({
               {gruposVista.map((g) => (
                 <Fragment key={g.clasificador}>
                   {g.clasificador !== CLAVE_PLANO && (<tr className="border-t-2 border-ink-200 bg-blue-100">
-                    <td className="px-2.5 py-1.5" />
+                    <td className="px-2.5 py-1.5">
+                      <CasillaGrupo
+                        estado={estadoCasillaGrupo(g.clasificador)}
+                        ocupada={marcandoGrupos.has(g.clasificador)}
+                        titulo={`Marcar las ${g.filasDelArchivo.toLocaleString("es-CO")} filas de ${etiquetaGrupo.toLocaleLowerCase("es")} ${g.clasificador}, abierto o cerrado`}
+                        alCambiar={() => void alternarSeleccionGrupo(g.clasificador)}
+                      />
+                    </td>
                     <td className="px-2.5 py-1.5" />
                     <td className="px-2.5 py-1.5 font-semibold text-navy-800" colSpan={Math.max(1, idxValor >= 1 ? idxValor : columnas.length - 1)}>
                       <button
@@ -1553,5 +1605,25 @@ function VencimientosImposiblesAviso({ v }: { v: ReporteConErrores["vencimientos
         No impide aprobar el borrador. Para cerrar la conciliación, el senior o gerente asignado al cliente tiene que aprobarlo con un comentario en Novedades.
       </span>
     </div>
+  );
+}
+
+/** Casilla del renglón de un grupo: marcado entero, en parte (raya) o nada; mientras trae sus filas, en espera. */
+function CasillaGrupo({ estado, ocupada, titulo, alCambiar }: { estado: "todo" | "parte" | "nada"; ocupada: boolean; titulo: string; alCambiar: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = estado === "parte";
+  }, [estado]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={estado === "todo"}
+      disabled={ocupada}
+      onChange={alCambiar}
+      title={ocupada ? "Trayendo las filas del grupo…" : titulo}
+      aria-label={titulo}
+      className="cursor-pointer align-middle disabled:cursor-wait disabled:opacity-50"
+    />
   );
 }

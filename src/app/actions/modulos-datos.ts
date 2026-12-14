@@ -2345,6 +2345,50 @@ export async function filasBorradorModulo(entrada: {
   }
 }
 
+/** Tope de filas de un grupo que se marca entero: más que eso no cabe con holgura en el navegador. */
+const FILAS_MAX_GRUPO_COMPLETO = 30_000;
+
+/**
+ * TODAS las filas de un grupo del borrador, sin filtros ni páginas: la casilla del renglón del
+ * grupo marca el grupo entero (por ejemplo, para omitir un concepto de nómina que no entra) y la
+ * pantalla necesita cada fila para descontarla del total antes de guardar. Sin los renglones de
+ * estructura, salvo que la tabla los esté mostrando.
+ */
+export async function filasGrupoCompletoBorrador(entrada: {
+  loteId: string;
+  clasificador: string;
+  verEstructura?: boolean;
+}): Promise<PaginaFilasBorrador> {
+  const authz = await authorizePermiso("modulos_datos:crear");
+  if (!authz.ok) return { ok: false, message: authz.message, filas: [], total: 0 };
+  const id = String(entrada.loteId ?? "").trim();
+  const grupo = String(entrada.clasificador ?? "").trim();
+  if (!id || !grupo) return { ok: false, message: "Indica el borrador y el grupo.", filas: [], total: 0 };
+  try {
+    const lote = await prisma.moduloImportacionLote.findUnique({ where: { loteId: id }, select: { clienteId: true, moduloCodigo: true, specJson: true } });
+    if (!lote?.clienteId) return { ok: false, message: "El borrador ya no existe o no tiene cliente.", filas: [], total: 0 };
+    const scope = await authorizePermiso("modulos_datos:crear", { clientId: lote.clienteId });
+    if (!scope.ok) return { ok: false, message: scope.message, filas: [], total: 0 };
+    const descriptor = descriptorModulo(lote.moduloCodigo);
+    if (!descriptor) return { ok: false, message: "Módulo desconocido.", filas: [], total: 0 };
+    const agruparPor = descriptor.consolidado ? agruparPorDeLote(lote.specJson) : null;
+    const total = await conteoDelGrupo(id, grupo, agruparPor);
+    if (total > FILAS_MAX_GRUPO_COMPLETO) {
+      return {
+        ok: false,
+        message: `El grupo ${grupo} tiene ${total.toLocaleString("es-CO")} filas: se marca entero hasta ${FILAS_MAX_GRUPO_COMPLETO.toLocaleString("es-CO")}. Ábrelo y márcalas por partes.`,
+        filas: [],
+        total,
+      };
+    }
+    let filas = await filasDelGrupo(id, grupo, { agruparPor });
+    if (entrada.verEstructura !== true) filas = filas.filter((f) => !esRenglonEstructura(f));
+    return { ok: true, filas, total: filas.length };
+  } catch (e) {
+    return { ok: false, message: mensajeErrorBD("filasGrupoCompletoBorrador", e), filas: [], total: 0 };
+  }
+}
+
 /**
  * Una página del detalle de un cargue. La pantalla ya no recibe las filas con la página (un
  * cargue de nómina son cientos de miles), así que las pide de a 500; con filtros de columna el
