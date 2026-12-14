@@ -1000,7 +1000,12 @@ const mapaPadresArbol = (arbol: NodoBorrador[]): Map<number, number | null> => {
 /**
  * Valida el grafo FINAL antes de persistir. Parte de la jerarquía automática,
  * superpone todos los `padreManual` (existentes + parche) y rechaza referencias
- * inexistentes, destinos que no agrupan, operaciones sin efecto y ciclos.
+ * inexistentes, destinos que no agrupan y ciclos.
+ *
+ * Fijar una cuenta bajo la agrupadora donde YA cuelga se admite: no cambia el grafo.
+ * Ocurre al guardar «Convertir en agrupadora», que manda en el mismo lote el tipo
+ * forzado y el padre de cada hija; con el tipo aplicado, una hija de código más largo
+ * ya cuelga por orden de la nueva agrupadora. Rechazarla abortaba TODO el guardado.
  */
 export function validarReubicacionesBorrador(
   filas: FilaBorrador[],
@@ -1009,9 +1014,6 @@ export function validarReubicacionesBorrador(
   const porFila = new Map(filas.map((f) => [f.filaNum, { ...f }]));
   const cambios = Object.entries(parche ?? {}).filter(([fila]) => /^\d+$/.test(fila));
   if (cambios.length === 0) return { ok: true };
-
-  const arbolActual = construirArbolBorrador(filas.map((f) => ({ ...f })));
-  const padreActual = mapaPadresArbol(arbolActual);
 
   for (const [filaStr, destino] of cambios) {
     const filaNum = Number(filaStr);
@@ -1031,9 +1033,6 @@ export function validarReubicacionesBorrador(
       return { ok: false, message: `${padre.codigoCrudo || padre.codigo} no es una agrupadora disponible.` };
     }
     if (filaNum === destino) return { ok: false, message: "Una cuenta no puede anidarse bajo sí misma." };
-    if (padreActual.get(filaNum) === destino) {
-      return { ok: false, message: "La cuenta ya está ubicada bajo esa agrupadora." };
-    }
     origen.padreManual = destino;
   }
 

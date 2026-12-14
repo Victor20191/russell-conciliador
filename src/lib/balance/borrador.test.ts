@@ -571,11 +571,34 @@ describe("reubicación global de cuentas", () => {
     expect(caja.hijos[0].hijos.map((n) => n.filaNum)).toEqual([5]);
   });
 
-  it("rechaza destino movimiento, destino actual, autorreferencia y ciclos", () => {
+  it("rechaza destino movimiento, autorreferencia y ciclos", () => {
     expect(validarReubicacionesBorrador(filas.map((f) => ({ ...f })), { "5": 9 })).toMatchObject({ ok: false });
-    expect(validarReubicacionesBorrador(filas.map((f) => ({ ...f })), { "5": 4 })).toMatchObject({ ok: false });
     expect(validarReubicacionesBorrador(filas.map((f) => ({ ...f })), { "3": 3 })).toMatchObject({ ok: false });
     expect(validarReubicacionesBorrador(filas.map((f) => ({ ...f })), { "3": 4 })).toMatchObject({ ok: false });
+  });
+
+  it("admite fijar una cuenta bajo la agrupadora donde ya está (no aborta el guardado)", () => {
+    expect(validarReubicacionesBorrador(filas.map((f) => ({ ...f })), { "5": 4 })).toEqual({ ok: true });
+  });
+
+  it("guarda «Convertir en agrupadora» con su auxiliar de código ajeno debajo (FYCO 723505)", () => {
+    // La subcuenta 723505 trae como único detalle un auxiliar mal numerado (723520010).
+    // «Convertir en agrupadora» manda el tipo forzado Y el padre de la hija; con el tipo
+    // ya aplicado, el auxiliar cuelga solo de 723505 por orden: el padre es redundante,
+    // pero no debe impedir guardar los demás cambios del lote.
+    const servicios: FilaBorrador[] = [
+      fila(1, "7235", "SERVICIOS", 138_469_031, "agrupadora"),
+      { ...fila(2, "723505", "ASEO Y VIGILANCIA", 22_500_000, "agrupadora"), tipoFilaForzado: "agrupadora" },
+      fila(3, "723520010", "GASTOS DE IMPLEMENTACION", 22_500_000, "movimiento"),
+      fila(4, "723520", "PROCESAMIENTO ELECTRONICO DE DATOS", 115_969_031, "agrupadora"),
+      fila(5, "723520008", "MANTENIMIENTO DE SERVIDORES", 115_969_031, "movimiento"),
+    ];
+    expect(validarReubicacionesBorrador(servicios.map((f) => ({ ...f })), { "3": 2 })).toEqual({ ok: true });
+
+    const arbol = construirArbolBorrador(servicios.map((f) => ({ ...f, padreManual: f.filaNum === 3 ? 2 : undefined })));
+    const aseo = arbol[0].hijos.find((n) => n.filaNum === 2)!;
+    expect(aseo.hijos.map((n) => n.filaNum)).toEqual([3]);
+    expect(arbol[0].descuadre).toBe(0); // 7235 ya no suma el auxiliar dos veces
   });
 
   it("permite restaurar el padre automático de una cuenta reubicada", () => {
