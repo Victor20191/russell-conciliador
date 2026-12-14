@@ -206,6 +206,19 @@ describe("grupos en cero: nombre del concepto y por qué no suman", () => {
     });
   });
 
+  it("cada grupo cuenta sus filas omitidas a mano, para decirlo sin abrirlo", () => {
+    const r = resumir([
+      fila(2, "501", 151600, { omitida: true }),
+      fila(3, "501", 86300, { omitida: true }),
+      fila(4, "18", 797918),
+      fila(5, "18", 1582167, { omitida: true }),
+    ]);
+    expect(r.grupos.map((g) => [g.clasificador, g.omitidas, g.filas])).toEqual([
+      ["501", 2, 2],
+      ["18", 1, 2],
+    ]);
+  });
+
   it("sin nombres ni filas que sobren, el resumen es el de siempre", () => {
     const r = resumir([fila(2, "MERCANCIA", 100)]);
     expect(r.grupos[0]).toMatchObject({ descripcion: null, motivoSinItems: null, items: 1 });

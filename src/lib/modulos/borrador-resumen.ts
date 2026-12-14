@@ -69,6 +69,8 @@ export type GrupoBorrador = {
   estructura: number;
   /** Filas que se cargarían (imputables). */
   items: number;
+  /** Filas del grupo omitidas a mano y ya guardadas (sin los renglones de estructura). */
+  omitidas: number;
   subtotal: number;
   /** Total que el archivo imprime en el renglón de la cuenta, si lo trae. */
   declarado: number | null;
@@ -183,6 +185,7 @@ export function resumirBorrador(input: InsumosResumen): ResumenBorrador {
         filas: 0,
         estructura: 0,
         items: 0,
+        omitidas: 0,
         subtotal: 0,
         declarado: declaradoPorCuenta.get(k) ?? null,
         novedades: 0,
@@ -190,7 +193,10 @@ export function resumirBorrador(input: InsumosResumen): ResumenBorrador {
       porGrupo.set(k, g);
       orden.push(k);
     }
-    if (esRenglonEstructura(f)) { g.estructura += 1; renglonesEstructura += 1; } else g.filas += 1;
+    if (esRenglonEstructura(f)) { g.estructura += 1; renglonesEstructura += 1; } else {
+      g.filas += 1;
+      if (f.omitida === true) g.omitidas += 1;
+    }
     if (esImputableFila(f)) { g.items += 1; g.subtotal += f.valor; }
     else {
       const motivo = motivoFilaSinItem(f);

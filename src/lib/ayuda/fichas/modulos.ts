@@ -544,7 +544,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
         acciones: [
           {
             nombre: "Omitir · Incluir · Marcar total · Agrupador: Asignar",
-            queHace: "Edición por fila o de varias filas seleccionadas; queda pendiente hasta «Guardar cambios». Lo marcado se conserva al cambiar los filtros, el grupo o el orden (la barra dice cuántas no se ven) y se suelta al guardar. La casilla del renglón de un grupo marca todas sus filas, abierto o cerrado (hasta 30.000 por grupo; las que vienen en cero no se marcan): así se omite de una vez un concepto o una cuenta que no entra. «Incluir» en una fila que no suma la lleva al total con el importe que trae el archivo. Las filas que repiten el encabezado del archivo (en cada cliente o en cada página) no se leen como datos: no hace falta omitirlas.",
+            queHace: "Edición por fila o de varias filas seleccionadas; queda pendiente hasta «Guardar cambios». Lo marcado se conserva al cambiar los filtros, el grupo o el orden (la barra dice cuántas no se ven) y se suelta al guardar. La casilla del renglón de un grupo marca todas sus filas, abierto o cerrado (hasta 30.000 por grupo; las que vienen en cero no se marcan): así se omite de una vez un concepto o una cuenta que no entra. Al final del renglón del grupo, «Omitido» dice que todas sus filas están omitidas y «N omitidas» que lo están algunas; «· sin guardar» mientras falte «Guardar cambios». «Incluir» en una fila que no suma la lleva al total con el importe que trae el archivo. Las filas que repiten el encabezado del archivo (en cada cliente o en cada página) no se leen como datos: no hace falta omitirlas.",
             regla: REGLAS.cargarModulo,
           },
           {

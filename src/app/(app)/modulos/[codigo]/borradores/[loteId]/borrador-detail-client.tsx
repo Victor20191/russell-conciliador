@@ -362,6 +362,8 @@ export default function BorradorModuloClient({
   // lo que el usuario cambió y aún no guardó, esté o no cargado hoy el grupo de la fila.
   const delta = useMemo(() => {
     const porGrupo = new Map<string, { items: number; subtotal: number }>();
+    // Omitidas sin guardar por grupo (+ las que se omiten, − las que se vuelven a incluir).
+    const omitidasPorGrupo = new Map<string, number>();
     let items = 0;
     let subtotal = 0;
     const cambiadas = new Set([...Object.keys(overrideOmit), ...Object.keys(overrideClasif), ...Object.keys(overrideTipo)].map(Number));
@@ -374,6 +376,8 @@ export default function BorradorModuloClient({
       // Agrupando por nombre o por cuenta («Agrupar por»), cambiar el código no mueve la fila de grupo.
       const grupoAntes = grupoDeFila(f);
       const grupoAhora = grupoDeFila(efectiva);
+      if (f.omitida === true) omitidasPorGrupo.set(grupoAntes, (omitidasPorGrupo.get(grupoAntes) ?? 0) - 1);
+      if (efectiva.omitida === true) omitidasPorGrupo.set(grupoAhora, (omitidasPorGrupo.get(grupoAhora) ?? 0) + 1);
       if (antes === ahora && grupoAntes === grupoAhora) continue;
       const ajustar = (g: string, di: number, ds: number) => {
         const previo = porGrupo.get(g) ?? { items: 0, subtotal: 0 };
@@ -382,7 +386,7 @@ export default function BorradorModuloClient({
       if (antes) { items -= 1; subtotal -= f.valor; ajustar(grupoAntes, -1, -f.valor); }
       if (ahora) { items += 1; subtotal += efectiva.valor; ajustar(grupoAhora, 1, efectiva.valor); }
     }
-    return { items, subtotal, porGrupo };
+    return { items, subtotal, porGrupo, omitidasPorGrupo };
   }, [efectivaDe, esImputableFila, filasVistas, overrideClasif, overrideOmit, overrideTipo]);
 
   const totalItems = resumen.imputables + delta.items;
@@ -685,6 +689,8 @@ export default function BorradorModuloClient({
         descripcion: null,
         motivoSinItems: null,
         items: 0,
+        omitidas: 0,
+        omitidasSinGuardar: 0,
         subtotal: 0,
         declarado: null,
         filasDelArchivo: totalPorGrupo[CLAVE_PLANO] ?? 0,
@@ -717,6 +723,8 @@ export default function BorradorModuloClient({
         // Con ítems rescatados a mano el grupo deja de estar en cero: el aviso desaparece solo.
         motivoSinItems: g.items + d.items === 0 ? g.motivoSinItems : null,
         items: g.items + d.items,
+        omitidas: g.omitidas + (delta.omitidasPorGrupo.get(g.clasificador) ?? 0),
+        omitidasSinGuardar: delta.omitidasPorGrupo.get(g.clasificador) ?? 0,
         subtotal: Math.round((g.subtotal + d.subtotal) * 100) / 100,
         declarado: g.declarado,
         filasDelArchivo: verEstructura ? g.filas + g.estructura : g.filas,
@@ -727,7 +735,7 @@ export default function BorradorModuloClient({
         cargando: cargandoGrupos.has(g.clasificador),
       };
     });
-  }, [abiertos, cargandoGrupos, rolesGrupo, delta.porGrupo, filasPorGrupo, filtro, filtrosColumnas, modoPlano, orden, resumen.grupos, totalPorGrupo, verEstructura]);
+  }, [abiertos, cargandoGrupos, rolesGrupo, delta.porGrupo, delta.omitidasPorGrupo, filasPorGrupo, filtro, filtrosColumnas, modoPlano, orden, resumen.grupos, totalPorGrupo, verEstructura]);
 
   // Solo las de los grupos abiertos: un grupo cerrado conserva sus filas traídas, pero no se ven.
   const filasVisibles = gruposVista.reduce((n, g) => n + (g.abierto ? g.cargadas?.length ?? 0 : 0), 0);
@@ -1363,7 +1371,9 @@ export default function BorradorModuloClient({
                       })()}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">{fmtContable(g.subtotal)}</td>
-                    <td className="px-2.5 py-1.5" colSpan={idxValor >= 1 ? columnas.length - idxValor : 1} />
+                    <td className="px-2.5 py-1.5 text-right" colSpan={idxValor >= 1 ? columnas.length - idxValor : 1}>
+                      <RotuloOmitidas omitidas={g.omitidas} filas={g.filasDelArchivo} sinGuardar={g.omitidasSinGuardar} />
+                    </td>
                   </tr>)}
                   {g.abierto && (g.cargadas ?? []).map((cargada) => {
                     const f = efectivas.find((e) => e.filaNum === cargada.filaNum) ?? cargada;
@@ -1625,5 +1635,26 @@ function CasillaGrupo({ estado, ocupada, titulo, alCambiar }: { estado: "todo" |
       aria-label={titulo}
       className="cursor-pointer align-middle disabled:cursor-wait disabled:opacity-50"
     />
+  );
+}
+
+/**
+ * Al final del renglón de un grupo: cuántas de sus filas quedaron omitidas a mano, para no tener
+ * que abrirlo. «Omitido» si son todas; «sin guardar» mientras falte «Guardar cambios».
+ */
+function RotuloOmitidas({ omitidas, filas, sinGuardar }: { omitidas: number; filas: number; sinGuardar: number }) {
+  if (omitidas <= 0) return null;
+  const todas = filas > 0 && omitidas >= filas;
+  const texto = todas ? "Omitido" : `${omitidas.toLocaleString("es-CO")} omitida${omitidas === 1 ? "" : "s"}`;
+  const titulo = todas
+    ? `Las ${filas.toLocaleString("es-CO")} filas del grupo están omitidas: no se cargan.`
+    : `${omitidas.toLocaleString("es-CO")} de ${filas.toLocaleString("es-CO")} filas del grupo están omitidas: no se cargan.`;
+  return (
+    <span
+      title={sinGuardar !== 0 ? `${titulo} Falta «Guardar cambios».` : titulo}
+      className="whitespace-nowrap rounded border border-ink-300 bg-ink-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-700"
+    >
+      {texto}{sinGuardar !== 0 ? " · sin guardar" : ""}
+    </span>
   );
 }
