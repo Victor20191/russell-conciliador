@@ -550,6 +550,12 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
     };
   }
 
+  // La hoja no es la del archivo tal cual (p. ej. reporte SAP de posiciones): se informa
+  // qué se convirtió y qué se dejó fuera.
+  if (hojaArchivo.lecturaConvertida) {
+    excepciones.push({ hoja: hojaArchivo.nombre, fila: null, campo: null, valor: null, ...hojaArchivo.lecturaConvertida });
+  }
+
   // Guardia de `primeraFilaDatos`: si el spec dejó filas de DATOS reales entre el
   // encabezado y la primera fila declarada, se amplía el rango (y se avisa).
   const primeraAjustada = ajustarPrimeraFilaDatos(hojaArchivo, spec);

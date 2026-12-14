@@ -128,6 +128,17 @@ Antes de aceptar la información, la plataforma valida:
 
 Algunos archivos no son balances de comprobación completos y la plataforma los rechaza con una explicación clara; por ejemplo, un archivo que solo trae **movimientos del período** (sin saldos) o un **libro diario** de partidas. En esos casos se solicita un balance con saldos.
 
+### Reporte SAP de posiciones de balance (comparativo)
+
+El reporte SAP que trae, por **posición de balance/PyG**, el saldo de la cuenta en dos cortes («Total períodos de comparación» y «Total períodos de informe») y su «Desviación absoluta» no es un balance de prueba, pero se carga: al leer el archivo la plataforma lo convierte en uno y lo informa en las excepciones.
+
+- **Saldo inicial** = «Total períodos de comparación»; **saldo final** = «Total períodos de informe». La desviación (informe − comparación) va a **débitos** si es positiva y a **créditos** si es negativa: son movimientos netos del período, no brutos.
+- **Código de la cuenta** = posición SAP seguida de la cuenta (1111 + 57000071 → `111157000071`). La cuenta SAP no sigue el PUC, así que la clase y la jerarquía salen de la posición; la letra de las posiciones partidas se quita (51A → 51). Estas cuentas se homologan al plan Russell en «Mapeo cuentas cliente».
+- **Subtotales:** cada posición queda como agrupadora con la suma de sus cuentas. Se deja fuera la de una posición que agrupa cuentas de otro prefijo (SAP mete la 1130 en la 112), porque por código no las contiene. Ingresos y gastos, que SAP totaliza como «CTAS INGRE» y «CTAS GASTO», quedan bajo las agrupadoras 4 y 5.
+- **No se cargan:** el resultado del ejercicio que SAP calcula dentro del patrimonio (renglones con importe pero sin cuenta, como 3321 «Pérdidas y ganancias») ni el subtotal sin cuentas que lo cierra contra el PyG (54), porque el resultado ya sale de los ingresos y los gastos; tampoco las cuentas sin posición asignada (CTASNOASIG), que deben sumar cero. Si no suman cero, la excepción dice cuánto.
+
+El período lo da el corte elegido al cargar: la comparación debe ser el cierre del mes anterior.
+
 ---
 
 ## 9. Después de cargar: detalle, comparación y cierre

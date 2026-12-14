@@ -133,7 +133,7 @@ export const MappingSpecSchema = z.object({
   periodoInicial: OrigenSchema, // ISO yyyy-mm-dd en `valor`, o null
   periodoFinal: OrigenSchema,
   estandar: EstandarSchema,
-  importable: z.boolean(), // false p. ej. Antioqueña (solo movimientos), IDOM (libro diario)
+  importable: z.boolean(), // false p. ej. Antioqueña (solo movimientos) o un libro diario
   motivoNoImportable: z.string().nullable(),
   excepciones: z.array(ExcepcionSchema),
   confianza: z

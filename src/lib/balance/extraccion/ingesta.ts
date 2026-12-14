@@ -12,6 +12,7 @@
 // (la construye el orquestador a partir de las grillas).
 import ExcelJS from "exceljs";
 import { PassThrough, Readable } from "node:stream";
+import { convertirReportesSapPosiciones } from "./reporte-sap-posiciones";
 
 export type CeldaCruda = string | number | boolean | null;
 // `negrita` (XLSX/XLSM y XLS cuando BIFF conserva el estilo): por cada fila de
@@ -37,6 +38,12 @@ export type GridHoja = {
    * proponerse como el auxiliar del módulo; se leen igual por si el usuario las pide.
    */
   oculta?: boolean;
+  /**
+   * La hoja NO es la del archivo tal cual: se convirtió a la grilla de un balance de prueba
+   * (reporte SAP de posiciones, `reporte-sap-posiciones.ts`). La transformación lo informa
+   * como excepción con esta regla y acción.
+   */
+  lecturaConvertida?: { regla: string; accion: string };
 };
 
 export type DocumentoIA = { tipo: "pdf"; base64: string } | { tipo: "texto"; texto: string };
@@ -938,7 +945,17 @@ export async function leerCeldaFisicaArchivo(
  * Ingiere el archivo. Lanza si el formato es ilegible (lo captura el orquestador
  * y lo convierte en una excepción del cargue).
  */
+/**
+ * Lee el archivo a grilla (tabular) o documento. Las hojas que son un reporte SAP de
+ * posiciones de balance se entregan ya convertidas a balance de prueba
+ * (`convertirReportesSapPosiciones`): así la IA, el editor y el perfil ven lo mismo.
+ */
 export async function ingerir(data: ArrayBuffer, fileName: string): Promise<Ingesta> {
+  const ingesta = await ingerirFormato(data, fileName);
+  return ingesta.modo === "tabular" ? { ...ingesta, hojas: convertirReportesSapPosiciones(ingesta.hojas) } : ingesta;
+}
+
+async function ingerirFormato(data: ArrayBuffer, fileName: string): Promise<Ingesta> {
   const formato = detectarFormato(fileName, data);
   switch (formato) {
     case "pdf":

@@ -51,7 +51,7 @@ Si el mensaje trae un bloque **«INDICACIONES DEL USUARIO SOBRE TERCEROS»**, da
 ## Archivos NO importables (márcalos `importable=false` con motivo)
 
 - Solo trae **movimientos del período** y `Saldo = Débito − Crédito`, sin saldo inicial ni saldo final acumulado (caso «Antioqueña de Porcinos»).
-- Es un **libro diario / partidas contables** (no un balance), sin nombre de cuenta ni saldos inicial/final (caso «IDOM»).
+- Es un **libro diario / partidas contables** (no un balance), sin nombre de cuenta ni saldos inicial/final.
 - No marques como no importable un balance solo porque mezcla fila consolidada y detalle por tercero/centro de costo del mismo código: ese caso sí es importable si el mapa de columnas está claro.
 
 ## Heurísticas por estructura (ERP colombianos)
