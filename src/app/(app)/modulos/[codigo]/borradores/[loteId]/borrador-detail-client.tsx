@@ -1372,7 +1372,7 @@ export default function BorradorModuloClient({
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">{fmtContable(g.subtotal)}</td>
                     <td className="px-2.5 py-1.5 text-right" colSpan={idxValor >= 1 ? columnas.length - idxValor : 1}>
-                      <RotuloOmitidas omitidas={g.omitidas} filas={g.filasDelArchivo} sinGuardar={g.omitidasSinGuardar} />
+                      <RotuloOmitidas omitidas={g.omitidas} filas={g.filasDelArchivo} items={g.items} sinGuardar={g.omitidasSinGuardar} />
                     </td>
                   </tr>)}
                   {g.abierto && (g.cargadas ?? []).map((cargada) => {
@@ -1640,15 +1640,20 @@ function CasillaGrupo({ estado, ocupada, titulo, alCambiar }: { estado: "todo" |
 
 /**
  * Al final del renglón de un grupo: cuántas de sus filas quedaron omitidas a mano, para no tener
- * que abrirlo. «Omitido» si son todas; «sin guardar» mientras falte «Guardar cambios».
+ * que abrirlo. Siempre con el número; «· todo el grupo» si ya no carga ninguna (las que no se
+ * omitieron vienen en cero: ZARZAL 627 trae 2 de 3.293). «sin guardar» mientras falte guardar.
  */
-function RotuloOmitidas({ omitidas, filas, sinGuardar }: { omitidas: number; filas: number; sinGuardar: number }) {
+function RotuloOmitidas({ omitidas, filas, items, sinGuardar }: { omitidas: number; filas: number; items: number; sinGuardar: number }) {
   if (omitidas <= 0) return null;
-  const todas = filas > 0 && omitidas >= filas;
-  const texto = todas ? "Omitido" : `${omitidas.toLocaleString("es-CO")} omitida${omitidas === 1 ? "" : "s"}`;
-  const titulo = todas
-    ? `Las ${filas.toLocaleString("es-CO")} filas del grupo están omitidas: no se cargan.`
-    : `${omitidas.toLocaleString("es-CO")} de ${filas.toLocaleString("es-CO")} filas del grupo están omitidas: no se cargan.`;
+  const n = (v: number) => v.toLocaleString("es-CO");
+  const resto = Math.max(0, filas - omitidas);
+  const todoElGrupo = filas > 0 && (resto === 0 || items === 0);
+  const texto = `${n(omitidas)} omitida${omitidas === 1 ? "" : "s"}${todoElGrupo ? " · todo el grupo" : ""}`;
+  const titulo = resto === 0
+    ? `Las ${n(filas)} filas del grupo están omitidas: no se cargan.`
+    : todoElGrupo
+      ? `${n(omitidas)} filas omitidas y ${n(resto)} que no suman (en cero o apartadas por el motor): el grupo no carga nada.`
+      : `${n(omitidas)} de ${n(filas)} filas del grupo están omitidas: no se cargan.`;
   return (
     <span
       title={sinGuardar !== 0 ? `${titulo} Falta «Guardar cambios».` : titulo}
