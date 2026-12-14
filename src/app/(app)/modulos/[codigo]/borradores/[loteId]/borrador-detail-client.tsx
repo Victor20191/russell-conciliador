@@ -24,6 +24,7 @@ import { EncabezadoOrdenable } from "@/components/encabezado-ordenable";
 import { esColumnaRangoVencimiento, soltarFiltrosYOrden, textoCeldaDetalle, tituloCeldaDetalle, valorColumnaDetalle, vistaColumnasDetalle } from "@/lib/modulos/celda-detalle-modulo";
 import { controlSeccion, etiquetaRenglonNoSuma, etiquetaSinItems, explicacionSinItems, indiceColumnaValor, valorAlIncluir } from "@/lib/modulos/renglones-archivo";
 import { grupoDeFila, type ResumenBorrador } from "@/lib/modulos/borrador-resumen";
+import { ordenarGruposPorNombre } from "@/lib/modulos/orden-grupos";
 import { rolDeAgruparPor, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import type { ReconciliacionModulo } from "@/lib/modulos/extraccion/transformar";
 import { aplicarCambiosBorradorModulo, cambiarAgruparPorBorrador, cargarBorradorModulo, descartarBorradorModulo, filasBorradorModulo } from "@/app/actions/modulos-datos";
@@ -386,12 +387,13 @@ export default function BorradorModuloClient({
 
   const totalItems = resumen.imputables + delta.items;
   const total = Math.round((resumen.total + delta.subtotal) * 100) / 100;
-  const consolidado = resumen.grupos
+  // Por nombre: códigos de menor a mayor, textos en orden alfabético.
+  const consolidado = ordenarGruposPorNombre(resumen.grupos
     .map((g) => {
       const d = delta.porGrupo.get(g.clasificador) ?? { items: 0, subtotal: 0 };
       return { clasificador: g.clasificador, total: Math.round((g.subtotal + d.subtotal) * 100) / 100, filas: g.items + d.items };
     })
-    .filter((g) => g.filas > 0);
+    .filter((g) => g.filas > 0));
 
   const toggleOmit = (f: (typeof efectivas)[number]) => setOverrideOmit((p) => ({ ...p, [f.filaNum]: f.omitida !== true }));
   const setTipo = (filaNum: number, tipo: "movimiento" | "total") =>

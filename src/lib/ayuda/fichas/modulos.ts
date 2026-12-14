@@ -493,7 +493,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Consolidado por grupo · toca para filtrar",
-            queHace: "Los chips de arriba filtran la tabla por grupo. Con «Ver solo novedades» o con un filtro de columna, la tabla deja de agrupar: muestra juntas solo las filas que coinciden y el orden de las columnas se aplica a todas. Sin ellos, sigue agrupada y cada grupo se abre y se cierra. La casilla de la columna «Fila Excel» busca por la fila de la hoja original, la misma que muestra Excel: «376», un tramo «370-376», varias «376, 801» o «> 1000».",
+            queHace: "Los chips de arriba filtran la tabla por grupo. Van ordenados por su nombre: los códigos de menor a mayor y los textos en orden alfabético; «(sin clasificar)» va al final. Con «Ver solo novedades» o con un filtro de columna, la tabla deja de agrupar: muestra juntas solo las filas que coinciden y el orden de las columnas se aplica a todas. Sin ellos, sigue agrupada y cada grupo se abre y se cierra. La casilla de la columna «Fila Excel» busca por la fila de la hoja original, la misma que muestra Excel: «376», un tramo «370-376», varias «376, 801» o «> 1000».",
             regla: REGLAS.cargarModulo,
           },
           {
