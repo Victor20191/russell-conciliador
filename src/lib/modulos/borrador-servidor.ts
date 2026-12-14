@@ -227,8 +227,9 @@ async function imputablesEnCero(loteId: string, columnasNumericas: readonly stri
 
 /** Total que el archivo imprime en el renglón de cada cuenta (SIESA y similares). */
 async function declaradoPorCuenta(loteId: string, valorRol: string): Promise<Map<string, number>> {
-  const { rows } = await pool().query<{ clasificador: string | null; bruto: string | null }>(
-    `SELECT clasificador, datos->>$2 AS bruto FROM modulo_importacion_staging
+  const { rows } = await pool().query<{ clasificador: string | null; bruto: string | null; es_numero: boolean }>(
+    `SELECT clasificador, datos->>$2 AS bruto, jsonb_typeof(datos->$2) = 'number' AS es_numero
+       FROM modulo_importacion_staging
       WHERE lote_id = $1 AND tipo_fila = 'agrupadora' AND motivo_tipo_fila = 'seccion_cuenta'`,
     [loteId, valorRol],
   );
@@ -236,7 +237,9 @@ async function declaradoPorCuenta(loteId: string, valorRol: string): Promise<Map
   for (const f of rows) {
     const cuenta = f.clasificador?.trim();
     if (!cuenta || f.bruto == null) continue;
-    const n = Number(String(f.bruto).replace(/[^\d.,-]/g, "").replace(/\./g, "").replace(",", "."));
+    // Una celda numérica se guarda como número («1513444732.43»): su punto es el decimal, no un
+    // separador de miles. Quitarlo multiplicaba por 100 todo total con centavos.
+    const n = f.es_numero ? Number(f.bruto) : Number(String(f.bruto).replace(/[^\d.,-]/g, "").replace(/\./g, "").replace(",", "."));
     if (Number.isFinite(n)) salida.set(cuenta, n);
   }
   return salida;
