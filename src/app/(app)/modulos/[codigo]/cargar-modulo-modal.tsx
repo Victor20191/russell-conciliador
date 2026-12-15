@@ -26,7 +26,7 @@ import { letraColumnaModulo } from "@/lib/modulos/perfil-modulo";
 import { etiquetaAgrupador, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
 import { filaExcelDe } from "@/lib/modulos/filas-excel";
 import { filaConMarcaTotales } from "@/lib/modulos/fila-marca-totales";
-import { textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
+import { codigoEnRangos, textoRangosCodigos } from "@/lib/modulos/nomina/codigos-deduccion";
 import { agruparPorMapeadas, agruparPorPreseleccion, type AgruparPorNomina } from "@/lib/modulos/nomina/agrupar-por";
 import { INFO_TIPO_FORMATO, tipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
 import {
@@ -274,8 +274,69 @@ function ConfirmarClasificadorCarga({
   );
 }
 
+/**
+ * Nómina: los «Códigos que no se cargan» del patrón son una sugerencia. Llega marcada dejarlos
+ * fuera, como lo propone el patrón; «Cargar todos» vale solo para este cargue.
+ */
+function ConfirmarCodigosExcluidosCarga({
+  analisis,
+  spec,
+  respuesta,
+  onResponder,
+}: {
+  analisis: AnalisisModulo;
+  spec: SpecModulo;
+  respuesta: "si" | "no";
+  onResponder: (valor: "si" | "no") => void;
+}) {
+  const rangos = textoRangosCodigos(spec.codigosExcluidos);
+  const colCodigo = spec.columnas.codigo ?? 0;
+  const colConcepto = spec.columnas.concepto ?? 0;
+  const ejemplos = colCodigo >= 1
+    ? [...new Set((analisis.muestraFilas ?? [])
+        .map((f) => ({ codigo: celdaTxt(f[colCodigo - 1] ?? null).trim(), nombre: colConcepto >= 1 ? celdaTxt(f[colConcepto - 1] ?? null).trim() : "" }))
+        .filter((c) => c.codigo && codigoEnRangos(c.codigo, spec.codigosExcluidos))
+        .map((c) => `${c.codigo}${c.nombre ? ` ${c.nombre}` : ""}`))]
+    : [];
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-blue-300 bg-blue-100 px-3 py-2.5">
+      <span className="text-[11px] font-medium text-ink-600">
+        El patrón sugiere no cargar los códigos {rangos}. ¿Los dejas fuera?
+      </span>
+      {ejemplos.length > 0 && (
+        <span className="min-w-0 break-words text-[11px] leading-snug text-ink-500">
+          En las primeras filas: {ejemplos.slice(0, 4).join(" · ")}{ejemplos.length > 4 ? " …" : ""}
+        </span>
+      )}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-700" role="radiogroup" aria-label={`¿Dejar fuera los códigos ${rangos}?`}>
+        <label className="inline-flex items-center gap-1.5">
+          <input type="radio" name="excluir-codigos" checked={respuesta === "si"} onChange={() => onResponder("si")} />
+          Sí, dejarlos fuera (como sugiere el patrón)
+        </label>
+        <label className="inline-flex items-center gap-1.5">
+          <input type="radio" name="excluir-codigos" checked={respuesta === "no"} onChange={() => onResponder("no")} />
+          No, cargar todos los conceptos
+        </label>
+      </div>
+      <span className="text-[11px] leading-snug text-ink-500">
+        {respuesta === "si"
+          ? "En el borrador quedan como «no suma» y se pueden incluir de nuevo uno por uno."
+          : "Entran todos los conceptos del archivo, también esos códigos."}{" "}
+        Vale solo para este cargue: el patrón del aplicativo no se modifica.
+      </span>
+    </div>
+  );
+}
+
 /** Rol del centro de costo que pregunta «¿Separar por centro de costo?» (el servidor usa el mismo). */
 const ROL_CENTRO = "agrupador";
+/** Con «cargar todos los conceptos», el resumen ya no dice «no se cargan: códigos …». */
+const conExcluidosDeCarga = (s: SpecModulo, excluir: "si" | "no"): SpecModulo => {
+  if (excluir === "si" || !s.codigosExcluidos) return s;
+  const { codigosExcluidos: _fuera, ...resto } = s;
+  void _fuera;
+  return resto;
+};
 const sinCentro = (s: SpecModulo): SpecModulo => {
   const columnas = { ...s.columnas };
   delete columnas[ROL_CENTRO];
@@ -898,6 +959,9 @@ function CargarModal({
   // Se pregunta con patrón y cuando el mapeo se arma en la carga. La respuesta vale para la columna
   // del centro con que se dio: si en el mapeo se cambia esa columna, se vuelve a preguntar.
   const [separarCentro, setSepararCentro] = useState<"si" | "no" | null>(null);
+  // Nómina: ¿dejar fuera los «Códigos que no se cargan» del patrón? Llega como lo sugiere el patrón.
+  const [excluirCodigos, setExcluirCodigos] = useState<"si" | "no">("si");
+  const conCodigosExcluidos = (spec?.codigosExcluidos?.length ?? 0) > 0;
   const [columnaCentroRespondida, setColumnaCentroRespondida] = useState(0);
   const colCentro = spec ? (spec.columnas[ROL_CENTRO] ?? 0) : 0;
   const respuestaCentro = separarCentro != null && columnaCentroRespondida === colCentro ? separarCentro : null;
@@ -965,6 +1029,7 @@ function CargarModal({
     setTotalArchivo(null);
     setRespuestaPie(null);
     setSepararCentro(null);
+    setExcluirCodigos("si");
     setAgruparElegido(null);
     setContenido(null);
     setSignoNotasCredito(null);
@@ -1206,6 +1271,7 @@ function CargarModal({
         setRespuestaPie(respuestaPieInicial(r.piesReconocidos));
         if (!opciones.conservarRespuestas) {
           setSepararCentro(null);
+          setExcluirCodigos("si");
           setAgruparElegido(null);
           setContenido(null);
           setSignoNotasCredito(null);
@@ -1266,6 +1332,7 @@ function CargarModal({
       campos.pieFila = String(respuestaPie.ubicada.fila);
     }
     if (confirmarAgrupador && colCentro >= 1 && respuestaCentro) campos.separarAgrupador = respuestaCentro;
+    if (conCodigosExcluidos) campos.excluirCodigos = excluirCodigos;
     if (opcionesAgruparPor != null && anexoDestinoId == null && agruparPor) campos.agruparPor = agruparPor;
     if (mes) {
       campos.periodoInicio = `${mes}-01`;
@@ -1660,6 +1727,7 @@ function CargarModal({
       setSepararCentro(respuestas.separarAgrupador ? "si" : "no");
       setColumnaCentroRespondida(centro);
     }
+    if (respuestas.excluirCodigos != null) setExcluirCodigos(respuestas.excluirCodigos ? "si" : "no");
     if (esAgruparPor(respuestas.agruparPor)) setAgruparElegido(respuestas.agruparPor);
     if (esContenidoArchivo(respuestas.contenidoArchivo)) setContenido(respuestas.contenidoArchivo);
     if (esSignoVentas(respuestas.signoVentas)) setSignoVentas(respuestas.signoVentas);
@@ -2138,7 +2206,7 @@ function CargarModal({
             <dt className="font-medium text-ink-700">Hoja</dt>
             <dd className="min-w-0 break-words">«{spec.hoja}» · encabezado en la fila {filaExcelDe(analisis.filasExcel, spec.filaEncabezado)} · datos desde la fila {filaExcelDe(analisis.filasExcel, spec.primeraFilaDatos)} · {analisis.totalFilas} filas</dd>
             <dt className="font-medium text-ink-700">Columnas</dt>
-            <dd className="min-w-0 break-words">{resumenMapeo(respuestaCentro === "no" ? sinCentro(spec) : spec, roles, clasificadorRol, analisis.columnaInicial ?? 0) || "—"}</dd>
+            <dd className="min-w-0 break-words">{resumenMapeo(conExcluidosDeCarga(respuestaCentro === "no" ? sinCentro(spec) : spec, excluirCodigos), roles, clasificadorRol, analisis.columnaInicial ?? 0) || "—"}</dd>
             {conNivelCartera && (() => {
               const { tipo, declarado } = tipoFormatoCartera(spec);
               return (
@@ -2182,6 +2250,9 @@ function CargarModal({
               respuesta={respuestaCentro}
               onResponder={responderCentro}
             />
+          )}
+          {conCodigosExcluidos && (
+            <ConfirmarCodigosExcluidosCarga analisis={analisis} spec={spec} respuesta={excluirCodigos} onResponder={setExcluirCodigos} />
           )}
           {preguntaAgruparPor}
           {avisaCuentaArchivo && (spec.columnas[ROL_CUENTA] ?? 0) >= 1 && (

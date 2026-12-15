@@ -259,6 +259,20 @@ describe("mapeoDeCarga", () => {
     ]);
   });
 
+  it("los «Códigos que no se cargan» del patrón son una sugerencia: el cargue puede traer todos", () => {
+    const conExcluidos: SpecModulo = { ...PATRON_NOM, codigosExcluidos: [{ desde: 500, hasta: 999 }] };
+    const base = { total: { trae: false }, separarAgrupador: false, agruparPor: "concepto" } as const;
+    const sugerido = mapeoDeCarga(NOM, conExcluidos, NOMINA, base, { conPatron: true });
+    expect(sugerido.ok && sugerido.spec.codigosExcluidos).toEqual([{ desde: 500, hasta: 999 }]);
+    expect(sugerido.ok && sugerido.aplicadas).toContain("¿Dejar fuera los códigos 500-999? Sí");
+    const todos = mapeoDeCarga(NOM, conExcluidos, NOMINA, { ...base, excluirCodigos: false }, { conPatron: true });
+    expect(todos.ok && todos.spec.codigosExcluidos).toBeUndefined();
+    expect(todos.ok && todos.aplicadas).toContain("¿Dejar fuera los códigos 500-999? No, se cargan todos los conceptos");
+    const fd = new FormData();
+    fd.set("excluirCodigos", "no");
+    expect(respuestasCargaDeFormulario(fd).excluirCodigos).toBe(false);
+  });
+
   it("un anexo de Nómina se agrupa como su cargue, con el mismo aviso que antes", () => {
     const sinCuenta = mapeoDeCarga(NOM, PATRON_NOM, NOMINA, { total: { trae: false }, separarAgrupador: true }, { conPatron: true, anexoAgruparPor: "cuenta" });
     expect(sinCuenta).toMatchObject({ ok: false, message: expect.stringContaining("El cargue al que agregas este archivo agrupa por") });

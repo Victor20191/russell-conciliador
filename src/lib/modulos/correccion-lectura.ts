@@ -29,6 +29,7 @@ const RespuestasSchema = z.object({
   celdaPie: z.string().nullish(),
   clasificador: z.object({ columna: z.number(), modo: z.string().nullish() }).nullish(),
   separarAgrupador: z.boolean().nullish(),
+  excluirCodigos: z.boolean().nullish(),
   agruparPor: z.string().nullish(),
   contenidoArchivo: z.string().nullish(),
   signoNotasCredito: z.string().nullish(),

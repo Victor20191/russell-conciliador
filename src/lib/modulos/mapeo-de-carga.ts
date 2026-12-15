@@ -22,6 +22,7 @@ import { esMonedaExtranjera } from "./cartera/moneda";
 import { INFO_CONTENIDO_ARCHIVO, nombreLoQueResta, nombreLoQueSuma, type ContenidoArchivo } from "./ingresos/contenido-archivo";
 import { INFO_CONTENIDO_ACTIVOS, type ContenidoActivos } from "./activos/contenido-archivo";
 import { etiquetaAgruparPor, type AgruparPorNomina } from "./nomina/agrupar-por";
+import { textoRangosCodigos } from "./nomina/codigos-deduccion";
 import { letraColumnaModulo, modoClasificadorDe, normalizarSpecModuloArchivo } from "./perfil-modulo";
 import {
   aplicarAgrupadorDeCarga,
@@ -65,6 +66,11 @@ export type RespuestasCarga = {
   separarAgrupador?: boolean | null;
   /** Nómina: «¿Cómo agrupar los conceptos?». */
   agruparPor?: string | null;
+  /**
+   * Nómina: los «Códigos que no se cargan» del patrón. `false` = este cargue trae todos los
+   * conceptos; `true` o sin respuesta = se dejan fuera, como sugiere el patrón.
+   */
+  excluirCodigos?: boolean | null;
   /** Ingresos: «¿Qué trae este archivo?» y con qué signo vienen ventas y notas crédito. */
   contenidoArchivo?: string | null;
   signoNotasCredito?: string | null;
@@ -133,6 +139,7 @@ export function respuestasCargaDeFormulario(fd: FormData): RespuestasCarga {
   const totalArchivo = t("totalArchivo");
   const pieArchivo = t("pieArchivo");
   const separar = t("separarAgrupador");
+  const excluir = t("excluirCodigos");
   const conClasificador = t("clasificadorColumna") != null || t("clasificadorModo") != null;
   return {
     fechaCorte: t("fechaCorte"),
@@ -149,6 +156,7 @@ export function respuestasCargaDeFormulario(fd: FormData): RespuestasCarga {
     clasificador: conClasificador ? { columna: n("clasificadorColumna") ?? 0, modo: t("clasificadorModo") } : null,
     separarAgrupador: separar === "si" ? true : separar === "no" ? false : null,
     agruparPor: t("agruparPor"),
+    excluirCodigos: excluir === "si" ? true : excluir === "no" ? false : null,
     contenidoArchivo: t("contenidoArchivo"),
     signoNotasCredito: t("signoNotasCredito"),
     signoVentas: t("signoVentas"),
@@ -264,6 +272,19 @@ export function mapeoDeCarga(
     spec = agrupar.spec;
     agruparPor = agrupar.agruparPor;
     if (agruparPor) aplicadas.push(`Agrupar los conceptos por ${etiquetaAgruparPor(agruparPor).toLocaleLowerCase("es")}`);
+  }
+
+  // Nómina: los «Códigos que no se cargan» del patrón son una sugerencia; este cargue puede traerlos.
+  if (spec.codigosExcluidos?.length) {
+    const rangos = textoRangosCodigos(spec.codigosExcluidos);
+    if (respuestas.excluirCodigos === false) {
+      const { codigosExcluidos: _fuera, ...resto } = spec;
+      void _fuera;
+      spec = resto;
+      aplicadas.push(`¿Dejar fuera los códigos ${rangos}? No, se cargan todos los conceptos`);
+    } else {
+      aplicadas.push(`¿Dejar fuera los códigos ${rangos}? Sí`);
+    }
   }
 
   // Ingresos: qué trae ESTE archivo y con qué signo.

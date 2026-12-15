@@ -235,9 +235,9 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             aplica: conPreguntaDestino,
           },
           {
-            nombre: "¿Separar por centro de costo? · ¿Cómo agrupar los conceptos?",
+            nombre: "¿Separar por centro de costo? · ¿Cómo agrupar los conceptos? · Códigos que no se cargan",
             queHace:
-              "Decides si cada concepto se separa por centro de costo y si los conceptos se agrupan por código, por nombre o por cuenta contable del cliente (llega marcada la última que usó el cliente).",
+              "Decides si cada concepto se separa por centro de costo y si los conceptos se agrupan por código, por nombre o por cuenta contable del cliente (llega marcada la última que usó el cliente). Si el patrón trae «Códigos que no se cargan», la carga dice qué códigos sugiere dejar fuera, con los conceptos de las primeras filas que caen en ellos, y llega marcado dejarlos fuera; con «No, cargar todos los conceptos» entran todos. La respuesta vale solo para ese cargue: el patrón no cambia.",
             regla: REGLAS.cargarModulo,
             aplica: esNomina,
           },
@@ -727,7 +727,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Códigos que no se cargan",
-            queHace: "Rangos de códigos de concepto que el formato deja fuera del cargue, por ejemplo «500-1000» o «500-1000; 9000». Esas filas se leen pero quedan en el borrador como «código que no se carga · no suma», y se pueden incluir de nuevo una por una. Vale para todos los archivos que se lean con la versión o con el formato propio. Debajo del campo se ven los conceptos de las primeras filas que caen en los rangos. Si son deducciones, el «Control de deducciones» queda sin ellas.",
+            queHace: "Rangos de códigos de concepto que el formato deja fuera del cargue, por ejemplo «500-1000» o «500-1000; 9000». Esas filas se leen pero quedan en el borrador como «código que no se carga · no suma», y se pueden incluir de nuevo una por una. Es una sugerencia: al cargar un archivo con la versión, la carga propone dejar fuera esos códigos y quien carga decide si los deja fuera o carga todos los conceptos. Debajo del campo se ven los conceptos de las primeras filas que caen en los rangos. Si son deducciones, el «Control de deducciones» queda sin ellas.",
             regla: REGLAS.administrarPatrones,
             aplica: esNomina,
           },

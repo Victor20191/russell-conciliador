@@ -251,7 +251,7 @@ const CAMPOS_RANGOS = {
   codigosExcluidos: {
     titulo: "Códigos que no se cargan (opcional)",
     ejemplo: "Ej.: 500-1000",
-    ayuda: "Los conceptos con esos códigos se leen pero no entran al cargue: en el borrador quedan como «no suma» y se pueden incluir de nuevo uno por uno. Ten en cuenta que, si son deducciones, el «Control de deducciones» queda sin ellas. Varios rangos van separados con coma o punto y coma: 500-1000; 9000.",
+    ayuda: "Los conceptos con esos códigos se leen pero no entran al cargue: en el borrador quedan como «no suma» y se pueden incluir de nuevo uno por uno. Al cargar un archivo con este patrón, la carga propone dejarlos fuera y quien carga decide si los deja fuera o carga todos los conceptos. Ten en cuenta que, si son deducciones, el «Control de deducciones» queda sin ellas. Varios rangos van separados con coma o punto y coma: 500-1000; 9000.",
     efecto: "no se cargan",
   },
 } as const;
