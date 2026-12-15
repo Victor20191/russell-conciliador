@@ -134,6 +134,7 @@ import { filtrarFilasDetalleModulo, hayFiltrosDetalleModulo } from "@/lib/modulo
 import { normalizarOrden, ordenarFilas } from "@/lib/modulos/orden-tabla";
 import { valorOrdenFiltroDetalle } from "@/lib/modulos/celda-detalle-modulo";
 import { conservaSaldoDeclarado, esRenglonEstructura, valorAlIncluir } from "@/lib/modulos/renglones-archivo";
+import { enTandas, planCambiosBorrador } from "@/lib/modulos/cambios-borrador-escritura";
 import { grupoDeFila, type FilaBorrador, type PaginaFilasBorrador } from "@/lib/modulos/borrador-resumen";
 import { agruparPorDisponiblesLote, conteoDelGrupo, filasDelGrupo, filasDelLote, filasDelLotePorNumero } from "@/lib/modulos/borrador-servidor";
 import { normalizarEnfoque } from "@/lib/modulos/enfoque-filas";
@@ -2473,26 +2474,18 @@ export async function aplicarCambiosBorradorModulo(
       f.filaNum,
       valorAlIncluir({ valor: 0, datos: (f.datos ?? {}) as Record<string, unknown> }, descriptor?.valor),
     ]));
+    // Las filas que reciben lo mismo van en una sola sentencia por tanda: omitir grupos enteros son
+    // miles de filas y, fila por fila, la transacción se pasaba del tiempo (P2028).
     await prisma.$transaction([
-      ...validos.flatMap((c) => {
-        const recuperado = c.tipoFila === "movimiento" ? valorRecuperado.get(c.filaNum) : undefined;
-        const data = {
-          // `total` = subtotal del archivo (control). Al cambiar de tipo se limpia el
-          // tri-estado `omitida` para no dejar estados mixtos (un total nunca se «omite»).
-          ...(c.tipoFila === "agrupadora" || c.tipoFila === "movimiento" || c.tipoFila === "total"
-            ? { tipoFila: c.tipoFila, tipoFilaForzado: c.tipoFila, omitida: null }
-            : {}),
-          ...(recuperado ? { valor: recuperado } : {}),
-          ...(c.omitida !== undefined ? { omitida: c.omitida } : {}),
-        };
-        return Object.keys(data).length > 0
-          ? [prisma.moduloImportacionStaging.updateMany({ where: { loteId: id, filaNum: c.filaNum }, data })]
-          : [];
-      }),
-      ...[...porAgrupador].map(([valor, filas]) =>
-        descriptor && !descriptor.nomina
-          ? asignarAgrupadorStaging(id, descriptor.clasificador, valor, Prisma.sql`"fila_num" IN (${Prisma.join(filas)})`)
-          : prisma.moduloImportacionStaging.updateMany({ where: { loteId: id, filaNum: { in: filas } }, data: { clasificador: valor } }),
+      ...planCambiosBorrador(validos, (filaNum) => valorRecuperado.get(filaNum)).map(({ data, filas }) =>
+        prisma.moduloImportacionStaging.updateMany({ where: { loteId: id, filaNum: filas.length === 1 ? filas[0] : { in: filas } }, data }),
+      ),
+      ...[...porAgrupador].flatMap(([valor, todas]) =>
+        enTandas(todas).map((filas) =>
+          descriptor && !descriptor.nomina
+            ? asignarAgrupadorStaging(id, descriptor.clasificador, valor, Prisma.sql`"fila_num" IN (${Prisma.join(filas)})`)
+            : prisma.moduloImportacionStaging.updateMany({ where: { loteId: id, filaNum: { in: filas } }, data: { clasificador: valor } }),
+        ),
       ),
       ...(periodo !== undefined
         ? [
@@ -2509,7 +2502,7 @@ export async function aplicarCambiosBorradorModulo(
             }),
           ]
         : []),
-    ]);
+    ], { maxWait: 10_000, timeout: 60_000 });
     // Editar el borrador es trabajo: queda en la bitácora (el reporte para gerencia lo
     // cuenta una vez por borrador y día, como los cambios del borrador de balance).
     const user = await getCurrentUser();
