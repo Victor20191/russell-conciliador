@@ -98,11 +98,16 @@ export function esRotuloEdad(encabezado: unknown): RotuloEdad | null {
     return { clase: "vencido", desde: Math.min(a, b), hasta: Math.max(a, b) };
   }
 
+  // «Total Anticipos» de Sofsin (Biable) va con «Total Notas Debito/Credito» y «Total Facturas»:
+  // son los componentes del saldo, no un balde; sumarlo con los rangos contaría dos veces.
+  if (/^total\s+anticip/.test(texto)) return null;
   if (SALDO_FAVOR.test(texto)) return { clase: "saldo_favor" };
   if (EXCLUIBLE.test(texto)) return { clase: "excluir" };
   if (CORRIENTE.test(texto)) return { clase: "corriente", desde: 0 };
 
-  const sinPrefijo = texto.replace(PREFIJO_REDUNDANTE, "").trim();
+  // «Cartera 1 a 30», «Cartera mayor a 180» (Sofsin, Biable): la palabra «cartera» delante del
+  // rango no cambia el balde.
+  const sinPrefijo = texto.replace(/^cartera\s+(?=.*\d)/, "").replace(PREFIJO_REDUNDANTE, "").trim();
   if (!sinPrefijo) return null;
   // «Vencido» a secas (supra-encabezado de SIESA) no es un balde: no trae rango.
   if (sinPrefijo === texto && PREFIJO_REDUNDANTE.test(`${texto} `)) return null;

@@ -102,6 +102,18 @@ describe("esRotuloEdad: lo que NO debe reconocer", () => {
   });
 });
 
+describe("Sofsin (hoja Biable): «Cartera …» delante del rango", () => {
+  it("reconoce los siete baldes y deja fuera los componentes del saldo", () => {
+    expect(esRotuloEdad("Cartera Corriente")).toEqual({ clase: "corriente", desde: 0 });
+    expect(esRotuloEdad("Cartera 1 a 30")).toEqual({ clase: "vencido", desde: 1, hasta: 30 });
+    expect(esRotuloEdad("Cartera 121 a 180")).toEqual({ clase: "vencido", desde: 121, hasta: 180 });
+    expect(esRotuloEdad("Cartera mayor a 180")).toEqual({ clase: "vencido", desde: 180 });
+    for (const texto of ["Total Anticipos", "Total Notas Debito", "Total Notas Credito", "Total Facturas", "Edad de Cartera", "Cartera"]) {
+      expect(esRotuloEdad(texto), texto).toBeNull();
+    }
+  });
+});
+
 describe("límites del rango", () => {
   it("cerrado: toma los dos extremos", () => {
     expect(esRotuloEdad("31 - 60 DIAS")).toEqual({ clase: "vencido", desde: 31, hasta: 60 });
