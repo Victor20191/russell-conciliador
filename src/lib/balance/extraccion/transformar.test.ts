@@ -11,6 +11,7 @@ import {
   validarDirecta,
   ajustarPrimeraFilaDatos,
   resolverCuentaDeReferencia,
+  REGLA_TERCEROS_NO_SUMAN_CUENTA,
   type ParamsExtraccion,
 } from "./transformar";
 import type { MappingSpec } from "./esquema";
@@ -1070,6 +1071,40 @@ describe("transformarTabular: balance por tercero con CUENTAS EN NEGRITA", () =>
     const r = transformarTabular(spec(), [hoja], PARAMS);
     expect(r.filasCrudas.some((f) => f.codigo === "110505")).toBe(true);
     expect(r.filasCrudas.some((f) => f.codigo === "110510")).toBe(true);
+  });
+});
+
+describe("transformarTabular — fila de la cuenta con NIT y tercero en «0» (LABORATORIO MARIA SALOME)", () => {
+  // A cuenta · B descripción · C NIT · D tercero · E..H importes. Cada nivel trae NIT y
+  // tercero en 0; debajo de cada auxiliar, sus terceros con el mismo código. En 13551505
+  // el detalle trae una línea de la DIAN que el total de la cuenta no incluye.
+  const hojaLms = (): GridHoja => ({
+    nombre: "Sep X Terceros",
+    filas: [
+      ["Cuentas", "Descripción", "Nit", "Tercero", "Saldo inicial", "Débitos", "Créditos", "Saldo final"],
+      [1355, "ANTICIPO DE IMPUESTOS", 0, 0, 1300, 200, 0, 1500],
+      [135515, "RETENCION EN LA FUENTE", 0, 0, 1300, 200, 0, 1500],
+      [13551505, "COMPRAS", 0, 0, 1000, 200, 0, 1200],
+      [13551505, "COMPRAS", 900409561, "AC3 GROUP S A S", 600, 150, 0, 750],
+      [13551505, "COMPRAS", 860026123, "COOPERATIVA NACIONAL", 400, 50, 0, 450],
+      [13551505, "COMPRAS", 800197268, "DIRECCION DE IMPUESTOS Y ADUANAS NACIONALES", -2590, 0, 0, -2590],
+      [13551506, "COMPRAS TC", 0, 0, 300, 0, 0, 300],
+      [13551506, "COMPRAS TC", 890903938, "BANCOLOMBIA S.A.", 300, 0, 0, 300],
+    ],
+  });
+  const columnas = { ...spec().columnas, codigo: 1, nombre: 2, tercero: 3, nombreTercero: 4, saldoInicial: 5, debitos: 6, creditos: 7, saldoFinal: 8 };
+
+  it("la fila con NIT y tercero en 0 es la cuenta: no se suma con sus terceros", () => {
+    const r = transformarTabular(spec({ hoja: "Sep X Terceros", columnas }), [hojaLms()], PARAMS);
+    expect(r.importReady.map((c) => [c.code, c.balance])).toEqual([["13551505", 1200], ["13551506", 300]]);
+    expect(r.filasCrudas.find((f) => f.codigo === "135515")?.tipoFila).toBe("agrupadora");
+    expect(r.filasTercero?.filter((t) => t.codigo === "13551505")).toHaveLength(3);
+  });
+
+  it("avisa las cuentas cuyos terceros no suman el saldo de la fila de la cuenta", () => {
+    const r = transformarTabular(spec({ hoja: "Sep X Terceros", columnas }), [hojaLms()], PARAMS);
+    const aviso = r.excepciones.find((e) => e.regla === REGLA_TERCEROS_NO_SUMAN_CUENTA);
+    expect(aviso?.valor).toBe("1 cuenta(s): 13551505");
   });
 });
 

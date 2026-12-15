@@ -788,6 +788,8 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
   })();
   let filasRepeticionCuenta = 0;
   let filasTerceroSinDocumento = 0;
+  // Cuentas cuya fila consolidada mandó sobre su detalle por tercero (se avisa si no suman).
+  const codigosConsolidadoInferido = new Set<string>();
 
   let filasLeidas = 0;
   let filasExcluidas = 0;
@@ -1230,6 +1232,7 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
     if (omitirDetalleTerceroPorConsolidadoInferido(code, fila)) {
       filasExcluidas++;
       filasDetalleTerceroExcluidas++;
+      codigosConsolidadoInferido.add(code);
       // La cuenta se nombra por su fila consolidada. Sin columna para el nombre del
       // tercero, si la del nombre trae otro texto que el de la cuenta, es el del tercero.
       const nombreCuenta = bloques?.nombreCuenta.get(code);
@@ -1425,9 +1428,12 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
   }
   // Formato «Cuenta / Cta»: la fila de la cuenta manda; si sus terceros suman otra cosa (un
   // «NIT CIERRE» o la propia empresa en GAF), se avisa con las cuentas para revisarlas.
-  if (cuentaReferencia && filasTercero.length > 0) {
+  // Igual con la fila consolidada sin tercero sobre su detalle (LABORATORIO MARIA SALOME:
+  // la línea de la DIAN en 13551505 no está en el total de la cuenta): manda la cuenta.
+  if ((cuentaReferencia || codigosConsolidadoInferido.size > 0) && filasTercero.length > 0) {
     const sumas = new Map<string, { si: number; db: number; cr: number; saldo: number }>();
     for (const t of filasTercero) {
+      if (!cuentaReferencia && !codigosConsolidadoInferido.has(t.codigo)) continue;
       const s = sumas.get(t.codigo) ?? { si: 0, db: 0, cr: 0, saldo: 0 };
       s.si += t.saldoInicial; s.db += t.debitos; s.cr += t.creditos; s.saldo += t.saldoFinal;
       sumas.set(t.codigo, s);
@@ -1756,8 +1762,16 @@ function repiteCodigo(celda: CeldaCruda, codigo: string): boolean {
   return codigo !== "" && texto(celda).replace(/[\s.]/g, "") === codigo;
 }
 
+// Un «0» no identifica a nadie: hay ERP que llenan NIT y tercero con 0 en la fila de la
+// CUENTA (LABORATORIO MARIA SALOME). Tomarlo por tercero escondía el consolidado y se
+// sumaban la cuenta y sus terceros. Con nombre («0 GENERAL») sigue siendo un tercero.
+const celdaIdentifica = (c: CeldaCruda): boolean => {
+  const t = texto(c);
+  return t !== "" && t !== "0";
+};
+
 function tieneIdentidadTercero(fila: CeldaCruda[], cols: MappingSpec["columnas"]): boolean {
-  return texto(cell(fila, cols.tercero)) !== "" || texto(cell(fila, cols.nombreTercero ?? 0)) !== "";
+  return celdaIdentifica(cell(fila, cols.tercero)) || celdaIdentifica(cell(fila, cols.nombreTercero ?? 0));
 }
 
 function cell(fila: CeldaCruda[], col1: number | null): CeldaCruda {
