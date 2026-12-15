@@ -260,6 +260,11 @@ export default function BorradorModuloClient({
   const [ocultarRangos, setOcultarRangos] = useState(false);
   const { columnas, ocultas: columnasOcultas, rangos } = vistaColumnasDetalle({ todas: columnasDelCargue, visibles: resumen.columnasVisibles, ocultas: resumen.columnasOcultas, verTodas: verTodasColumnas, ocultarRangos });
   const idxValor = indiceColumnaValor(columnas);
+  // Columnas con suma en el renglón de cada grupo y en el total general: el valor y los demás
+  // importes del módulo (`sumasPorGrupo`: depreciación, rangos de vencimiento, devengos…).
+  const columnasSumadas = useMemo(() => new Set(resumen.grupos.flatMap((g) => Object.keys(g.sumas))), [resumen.grupos]);
+  // Desde dónde empiezan las cifras de la fila de grupo y del total: lo anterior es su rótulo.
+  const idxCifras = idxValor < 1 ? idxValor : Math.min(idxValor, Math.max(1, columnas.findIndex((c) => c.esValor === true || columnasSumadas.has(c.nombre))));
   const [overrideOmit, setOverrideOmit] = useState<Record<number, boolean>>({});
   // Subtotal del archivo ↔ movimiento: rescatar un falso positivo («Incluir» en una fila
   // `total`) o marcar a mano uno que el motor no detectó («Marcar subtotal»).
@@ -1332,7 +1337,7 @@ export default function BorradorModuloClient({
                       />
                     </td>
                     <td className="px-2.5 py-1.5" />
-                    <td className="px-2.5 py-1.5 font-semibold text-navy-800" colSpan={Math.max(1, idxValor >= 1 ? idxValor + (verMotivos ? 1 : 0) : columnas.length - 1)}>
+                    <td className="px-2.5 py-1.5 font-semibold text-navy-800" colSpan={Math.max(1, idxValor >= 1 ? idxCifras + (verMotivos ? 1 : 0) : columnas.length - 1)}>
                       <button
                         type="button"
                         onClick={() => alternarGrupo(g.clasificador)}
@@ -1372,13 +1377,14 @@ export default function BorradorModuloClient({
                         );
                       })()}
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">{fmtContable(g.subtotal)}</td>
-                    {/* Los demás importes que se suman por grupo (Activos fijos: depreciación y neto), bajo su columna. */}
-                    {idxValor >= 1 && columnas.slice(idxValor + 1).map((c) => (
-                      <td key={c.nombre} className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">
-                        {g.sumas[c.nombre] != null ? fmtContable(g.sumas[c.nombre]) : null}
-                      </td>
-                    ))}
+                    {/* El valor y los demás importes que se suman por grupo (depreciación, rangos, devengos…), bajo su columna. */}
+                    {idxValor < 1
+                      ? <td className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">{fmtContable(g.subtotal)}</td>
+                      : columnas.slice(idxCifras).map((c) => (
+                        <td key={c.nombre} className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">
+                          {c.esValor === true ? fmtContable(g.subtotal) : g.sumas[c.nombre] != null ? fmtContable(g.sumas[c.nombre]) : null}
+                        </td>
+                      ))}
                     <td className="px-2.5 py-1.5 text-right">
                       <RotuloOmitidas omitidas={g.omitidas} filas={g.filasDelArchivo} items={g.items} sinGuardar={g.omitidasSinGuardar} />
                     </td>
@@ -1492,6 +1498,30 @@ export default function BorradorModuloClient({
                 </Fragment>
               ))}
             </tbody>
+            {/* Total general: el valor y cada importe que el módulo suma, para compararlos sin exportar. */}
+            {!modoPlano && idxValor >= 1 && gruposVista.length > 0 && (() => {
+              const items = gruposVista.reduce((n, g) => n + g.items, 0);
+              const valor = Math.round(gruposVista.reduce((n, g) => n + g.subtotal, 0) * 100) / 100;
+              const suma = (rol: string) => Math.round(gruposVista.reduce((n, g) => n + (g.sumas[rol] ?? 0), 0) * 100) / 100;
+              const todos = filtro === null && gruposVista.length === resumen.grupos.filter((g) => (verEstructura ? g.filas + g.estructura : g.filas) > 0).length;
+              return (
+                <tfoot>
+                  <tr className="border-t-2 border-navy-300 bg-navy-50">
+                    <td className="px-2.5 py-2" />
+                    <td className="px-2.5 py-2 font-semibold text-navy-900" colSpan={1 + idxCifras + (verMotivos ? 1 : 0)}>
+                      {todos ? "Total general" : `Total de los ${gruposVista.length.toLocaleString("es-CO")} grupos a la vista`}
+                      <span className="ml-2 font-normal text-ink-500">· {items.toLocaleString("es-CO")} ítems</span>
+                    </td>
+                    {columnas.slice(idxCifras).map((c) => (
+                      <td key={c.nombre} className="whitespace-nowrap px-2.5 py-2 text-right font-bold tabular-nums text-navy-900">
+                        {c.esValor === true ? fmtContable(valor) : columnasSumadas.has(c.nombre) ? fmtContable(suma(c.nombre)) : null}
+                      </td>
+                    ))}
+                    <td className="px-2.5 py-2" />
+                  </tr>
+                </tfoot>
+              );
+            })()}
           </table>
         </div>
       </div>

@@ -380,9 +380,10 @@ export type DescriptorModulo = {
    */
   importesQueSeSuman?: readonly GrupoImportesQueSeSuman[];
   /**
-   * Importes, además del valor, que el borrador suma en el renglón de cada grupo (Activos fijos:
-   * la depreciación y el costo neto junto al costo de cada cuenta). Solo los que tiene sentido
-   * sumar: un valor unitario no va aquí.
+   * Importes, además del valor, que el borrador suma en el renglón de cada grupo y en el total
+   * general al pie (Activos fijos: la depreciación y el costo neto junto al costo de cada cuenta).
+   * Un rol del descriptor o la clave de una familia de columnas (`CLAVE_EDADES`: todos los rangos
+   * de vencimiento). Solo los que tiene sentido sumar: un valor unitario no va aquí.
    */
   sumasPorGrupo?: readonly string[];
   /** Capacidades propias de Nómina (ver `ConfiguracionNomina`). Ausente en los demás módulos. */
@@ -522,6 +523,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     ],
     clasificador: "tipo",
     valor: "valorTotal",
+    sumasPorGrupo: ["cantidad"],
     // valorTotal = cantidad × unitario; si falta el unitario, se deriva = valorTotal ÷ cantidad.
     derivar: {
       valorTotal: { producto: ["cantidad", "valorUnitario"] },
@@ -650,6 +652,8 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     ],
     clasificador: "cuenta",
     valor: "total",
+    // Los rangos de vencimiento, cada uno bajo su columna: se comparan contra el saldo.
+    sumasPorGrupo: ["_edades"],
     // RF-CXC-06/09: si el archivo no trae total, el saldo es la suma de las edades; si trae
     // ambos y difieren, manda la suma de las edades y la diferencia se alerta.
     valorDerivado: { deFamilia: "edades", prevalece: "familia" },
@@ -732,6 +736,8 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     ],
     clasificador: "cuenta",
     valor: "total",
+    // Los rangos de vencimiento, cada uno bajo su columna: se comparan contra el saldo.
+    sumasPorGrupo: ["_edades"],
     // Igual que Cartera (5/Oct/2026, decisión del usuario; antes D2 del 12/Sep: mandaba la columna):
     // si el archivo trae saldo y rangos y no cuadran, manda la SUMA de los rangos y la diferencia se
     // alerta. Una fila sin ningún rango (SAP deja sin edad los documentos por vencer) sigue tomando
@@ -880,6 +886,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     clasificador: "codigo",
     clasificadorAlterno: "concepto",
     valor: "valor",
+    sumasPorGrupo: ["devengo", "deduccion", "debito", "credito", "neto"],
     valorAlterno: ["devengo", "deduccion", "debito", "credito"],
     // Sin `noNegativos`: una deducción es un valor negativo legítimo.
     aliasLegado: { area: "agrupador" },

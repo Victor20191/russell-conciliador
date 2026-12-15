@@ -347,21 +347,28 @@ async function novedadesDeColumnas(
 }
 
 /**
- * Importes de cada fila en los roles que el borrador suma por grupo (`sumasPorGrupo`): solo los
- * movimientos no omitidos, y solo los roles que el cargue muestra.
+ * Importes de cada fila en las columnas que el borrador suma por grupo (`sumasPorGrupo`): solo los
+ * movimientos no omitidos, y solo las columnas que el cargue tiene.
  */
 async function importesPorFila(
   loteId: string,
   descriptor: DescriptorModulo,
   columnas: readonly ColumnaDetalle[],
 ): Promise<Map<number, Record<string, number>>> {
-  const roles = (descriptor.sumasPorGrupo ?? []).filter((rol) => columnas.some((c) => c.nombre === rol && !c.calculada));
+  // Un rol del descriptor, o la clave de una familia (los rangos de vencimiento): cada columna se
+  // suma con el nombre que tiene en la tabla.
+  const pedidas = new Set(descriptor.sumasPorGrupo ?? []);
+  const sumadas = columnas.filter((c) => !c.calculada && (c.familia ? pedidas.has(c.familia.clave) : pedidas.has(c.nombre)));
   const porFila = new Map<number, Record<string, number>>();
-  if (roles.length === 0) return porFila;
+  if (sumadas.length === 0) return porFila;
   const parametros: unknown[] = [loteId];
-  const columnasSql = roles.map((rol) => {
-    parametros.push(rol);
-    return `datos->>$${parametros.length} AS "${rol}"`;
+  const columnasSql = sumadas.map((c, i) => {
+    if (c.familia) {
+      parametros.push(c.familia.clave, c.familia.etiqueta);
+      return `datos->$${parametros.length - 1}->>$${parametros.length} AS c${i}`;
+    }
+    parametros.push(c.nombre);
+    return `datos->>$${parametros.length} AS c${i}`;
   });
   const { rows } = await pool().query<Record<string, string | null> & { fila_num: number }>(
     `SELECT fila_num, ${columnasSql.join(", ")} FROM modulo_importacion_staging
@@ -370,10 +377,11 @@ async function importesPorFila(
   );
   for (const f of rows) {
     const importes: Record<string, number> = {};
-    for (const rol of roles) {
-      const v = f[rol] == null || f[rol] === "" ? NaN : Number(f[rol]);
-      if (Number.isFinite(v)) importes[rol] = v;
-    }
+    sumadas.forEach((c, i) => {
+      const crudo = f[`c${i}`];
+      const v = crudo == null || crudo === "" ? NaN : Number(crudo);
+      if (Number.isFinite(v)) importes[c.nombre] = v;
+    });
     if (Object.keys(importes).length > 0) porFila.set(f.fila_num, importes);
   }
   return porFila;
