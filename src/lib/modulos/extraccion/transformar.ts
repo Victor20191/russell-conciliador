@@ -748,7 +748,17 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     }
   }
 
-  for (let r = inicio; r < hoja.filas.length; r++) {
+  // La celda del total que ubicó el usuario puede estar ENCIMA del encabezado (Sofsin, Activos
+  // fijos de KONDOR: los totales de cada columna en la fila 1). Esa fila no es dato, pero sí el
+  // total del archivo: se lee al final, como un total al pie.
+  const recorrido: number[] = [];
+  for (let r = inicio; r < hoja.filas.length; r++) recorrido.push(r);
+  const filaTotalArriba = (spec.subtotalesColumna ?? 0) >= 1 && spec.subtotalesFila != null
+    ? hoja.filas.findIndex((_, r) => r < inicio && filaFisicaDe(r) === spec.subtotalesFila)
+    : -1;
+  if (filaTotalArriba >= 0) recorrido.push(filaTotalArriba);
+
+  for (const r of recorrido) {
     const fila = hoja.filas[r] ?? [];
     const filaNum = filaFisicaDe(r);
     // Pie de página del ERP («Siesa Enterprise Net 1.25.0 · Pág. 1 / 1»): nunca es un ítem, aunque su

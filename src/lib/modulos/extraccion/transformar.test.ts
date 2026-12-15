@@ -851,6 +851,15 @@ describe("celda del total del cargue con detección automática", () => {
     expect(controlSubtotales(r.filas).granTotal).toMatchObject({ filaNum: 7, subtotalArchivo: 350, sumaMovimientos: 350, estado: "cuadra" });
   });
 
+  it("la celda ubicada ENCIMA del encabezado (Sofsin: totales en la fila 1) también es el gran total", () => {
+    const arriba: CeldaCruda[][] = [[null, null, null, null, null, 350], ...grid.filter((f) => f !== grid[6])];
+    const spec: SpecModulo = { ...SPEC, filaEncabezado: 2, primeraFilaDatos: 3, subtotalesColumna: 6, subtotalesFila: 1, subtotalesTexto: "350" };
+    const r = transformarModulo(INV, spec, hoja(arriba));
+    expect(r.filas.filter((f) => f.tipoFila === "movimiento").map((f) => f.filaNum)).toEqual([3, 4, 6]);
+    expect(r.filas.find((f) => f.filaNum === 1)).toMatchObject({ tipoFila: "total", motivo: "gran_total:marca_manual" });
+    expect(controlSubtotales(r.filas).granTotal).toMatchObject({ filaNum: 1, subtotalArchivo: 350, sumaMovimientos: 350, estado: "cuadra" });
+  });
+
   it("una fila que no es la ubicada no se vuelve el gran total por estar en la columna", () => {
     const spec: SpecModulo = { ...SPEC, subtotalesColumna: 6, subtotalesFila: 6, subtotalesTexto: "50" };
     const r = transformarModulo(INV, spec, hoja(grid));
