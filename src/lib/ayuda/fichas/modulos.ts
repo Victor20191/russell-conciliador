@@ -680,6 +680,9 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
               "Crea una versión a partir de una muestra, con el mapeo de columnas y la prueba de lectura. La fila de encabezado y la primera fila de datos se escriben como se ven en Excel, contando las filas vacías; si la primera fila de datos está vacía, se toma la siguiente con datos." +
               (esAfi(d)
                 ? " Si dos campos que se suman leen la misma columna (el costo y una adición, mejora o valorización, o la depreciación y el deterioro), el mapeo avisa que ese valor quedará duplicado; el aviso no impide guardar."
+                : "") +
+              (esNomina(d)
+                ? " Debajo de cada campo una nota dice para qué sirve y cuándo dejarlo sin mapear (por ejemplo, que Tipo y Neto pagado sobran si el archivo separa devengos y deducciones, o que la fecha de una incapacidad no es la fecha de corte); son las mismas al mapear en la carga."
                 : ""),
             regla: REGLAS.administrarPatrones,
           },

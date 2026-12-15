@@ -39,6 +39,7 @@ import { saldoNoCoincideConEdades } from "@/lib/modulos/cartera/aviso-saldo-edad
 import { AYUDA_SALDO_MAPEO, etiquetaSaldoMapeo, notaSaldoConEdades } from "@/lib/modulos/cartera/etiqueta-saldo";
 import { retirarConfirmacionValor } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { ConfirmacionIvaValor, EnlaceFormula, FormulaValor, NotaFormulaValor } from "./campo-valor-modulo";
+import { notaCampoMapeo } from "@/lib/modulos/extraccion/notas-campo";
 import {
   campoDeErrorMapeo,
   errorMapeoVigente,
@@ -725,6 +726,9 @@ export function EditorMapeoModulo({
                   <span id={idMensajeCampoMapeo(uid, campoRol)} className="text-[11px] font-medium leading-snug text-err-700">
                     {mensajeError}
                   </span>
+                )}
+                {rc.nombre !== rolValor && notaCampoMapeo(moduloCodigo, rc.nombre) && (
+                  <span className="text-[11px] leading-snug text-ink-500">{notaCampoMapeo(moduloCodigo, rc.nombre)}</span>
                 )}
                 {rc.nombre === rolValor && (
                   <>
