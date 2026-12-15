@@ -12,12 +12,13 @@ const redondear = (v: number): number => Math.round(v * 100) / 100 + 0;
 
 /** ¿Renglón que solo ordena el reporte (cuenta de SIESA, porcentajes, pie)? Se oculta de entrada. */
 export function esRenglonEstructura(fila: FilaRenglon): boolean {
-  return fila.tipoFila === "agrupadora" && (fila.motivo === "seccion_cuenta" || fila.motivo === "sin_identificador" || fila.motivo === "pie_pagina");
+  return fila.tipoFila === "agrupadora" && (fila.motivo === "seccion_cuenta" || fila.motivo === "sin_identificador" || fila.motivo === "pie_pagina" || fila.motivo === "subtotal_tercero:cierre");
 }
 
 /** Rótulo, para la columna de acciones, de un renglón que no suma. */
 export function etiquetaRenglonNoSuma(motivo: string | null | undefined): string {
   if (motivo === "seccion_cuenta") return "cuenta del archivo · no suma";
+  if (motivo === "subtotal_tercero:cierre") return "total del tercero · no suma";
   if (motivo?.startsWith("subtotal_tercero")) return "encabezado del tercero · no suma";
   if (motivo === "sin_identificador") return "sin identificación · no suma";
   if (motivo === "pie_pagina") return "pie de página · no suma";
@@ -66,6 +67,7 @@ export function razonNoSuma(motivo: string | null | undefined): string | null {
   if (motivo === "negrita") return "fila en negrita";
   // Inventarios: título, pie del informe o total sin reconocer; no trae producto.
   if (motivo === "sin_producto") return "fila sin producto";
+  if (motivo === "subtotal_tercero:cierre") return "total del tercero";
   if (motivo.startsWith("subtotal_tercero")) return "encabezado del tercero";
   // Nómina por empleado (HGI): la fila del empleado con el total de sus conceptos.
   if (motivo.startsWith("empleado:")) return "total del empleado";

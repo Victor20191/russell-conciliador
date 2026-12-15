@@ -915,6 +915,42 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
         if (rolNombre) datos[rolNombre] = nombreFila;
         ultimoNombreTercero = nombreFila;
         for (const rol of descriptor.rolesDetalle ?? []) datos[rol] = null;
+      } else if (rotuloFila != null && esTotal(rotuloFila) && !marcaManualExacta) {
+        // Cierre del proveedor («TOTAL PROVEEDOR | nombre | saldo | edades…») o del reporte
+        // («TOTALES | saldo | …»). SEVEN corre sus cifras a la izquierda: el importe es la
+        // primera cifra a la derecha del rótulo, no la columna del saldo. Sin esto cada cierre
+        // entraba como un documento en cero y su cifra (en la columna de la cuenta) armaba un
+        // grupo propio (Cámara de Comercio de Medellín, 270 grupos «todo en cero»).
+        let importe: number | null = null;
+        for (let c = filaTercero.columnaRotulo + 1; c <= fila.length && importe == null; c++) {
+          const v = celda(fila, c);
+          // El nombre del proveedor va antes de la cifra: un texto con letras no es un importe.
+          if (typeof v === "string" && /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(v)) continue;
+          importe = aNumero(v);
+        }
+        const delProveedor = norm(rotuloFila) === norm(`TOTAL ${filaTercero.texto}`);
+        const vacios: Record<string, ValorCelda> = Object.fromEntries(Object.keys(datos).map((k) => [k, null]));
+        filasExcluidas++;
+        if (delProveedor) {
+          // El total del proveedor es el saldo que su fila «PROVEEDOR» no trae: se le declara a
+          // ella, y el control de Cartera lo compara contra la Σ de sus documentos aunque estén
+          // en varias cuentas. La fila del cierre queda como renglón del archivo.
+          const cabecera = [...filas].reverse().find((f) => f.motivo === "subtotal_tercero:cabecera");
+          if (cabecera && importe != null) cabecera.saldoDeclarado = redondear(importe);
+          filas.push({ filaNum, clasificador: null, valor: 0, datos: { ...vacios, [rolIdentificador]: aTexto(cabecera?.datos[rolIdentificador] ?? null) ?? null, ...(rolNombre ? { [rolNombre]: ultimoNombreTercero } : {}) }, tipoFila: "agrupadora", motivo: "subtotal_tercero:cierre" });
+        } else {
+          // El total del reporte es el gran total si el usuario no ubicó otra celda; si la ubicó,
+          // queda como cuadro de cierre: dos grandes totales no se comparan entre sí.
+          const otraCeldaTotal = (spec.subtotalesColumna ?? 0) >= 1 && spec.subtotalesFila != null;
+          const valorTotal = importe ?? 0;
+          filas.push(
+            otraCeldaTotal
+              ? { filaNum, clasificador: null, valor: 0, datos: { ...vacios, [descriptor.valor]: valorTotal }, tipoFila: "agrupadora", motivo: "cola_control:rotulo", ...(valorTotal !== 0 ? { valorApartado: valorTotal } : {}) }
+              : { filaNum, clasificador: null, valor: valorTotal, datos: { ...vacios, [descriptor.valor]: valorTotal }, tipoFila: "total", motivo: "gran_total:rotulo" },
+          );
+        }
+        crudo.push({ negrita: hoja.negrita?.[r]?.some(Boolean) === true, rotuloClasificador: rotuloFila, marcaManual: false, marcaManualExacta: false });
+        continue;
       } else {
         datos[rolIdentificador] = null;
         if (rolNombre && (spec.columnas[rolNombre] ?? 0) < 1 && aTexto(datos.documento) != null) datos[rolNombre] = ultimoNombreTercero;

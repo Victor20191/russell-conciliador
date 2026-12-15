@@ -263,7 +263,28 @@ describe("CxP · fila rotulada de proveedor (SEVEN)", () => {
     ]);
     const cabeceras = r.filas.filter((f) => f.motivo === "subtotal_tercero:cabecera");
     expect(cabeceras).toHaveLength(5);
-    expect(cabeceras.every((f) => f.saldoDeclarado === undefined)).toBe(true);
+    // Su saldo lo declara el «TOTAL PROVEEDOR» de abajo; sin él, la fila «PROVEEDOR» no declara nada.
+    expect(cabeceras.map((f) => f.saldoDeclarado)).toEqual([7388668, 7108808, undefined, undefined, undefined]);
+  });
+
+  it("el «TOTAL PROVEEDOR», con sus cifras corridas, no es un documento: declara el saldo del proveedor", () => {
+    const r = transformarModulo(CXP, sugerirSpec(CXP, seven()), seven());
+    // Antes entraba como documento en cero y su cifra, en la columna de la cuenta, armaba un grupo.
+    expect(movimientos(r).map((f) => f.filaNum)).toEqual([3, 4, 7, 10, 12, 14]);
+    expect(r.filas.filter((f) => f.motivo === "subtotal_tercero:cierre").map((f) => [f.filaNum, f.clasificador, f.datos.nit])).toEqual([
+      [5, null, "10126963"], [8, null, "1015422627"],
+    ]);
+    expect(new Set(r.filas.map((f) => f.clasificador))).toEqual(new Set([null, "233525", "23359501"]));
+  });
+
+  it("el «TOTALES» del reporte es el total del archivo, salvo que se haya ubicado otra celda", () => {
+    const conTotales = hoja([...(seven().filas as (string | number | null)[][]), ["TOTALES", 14_957_476, 14_957_476, 0, 0], ["*** FIN REPORTE ***"]]);
+    const sola = transformarModulo(CXP, sugerirSpec(CXP, conTotales), conTotales);
+    expect(sola.filas.find((f) => f.filaNum === 15)).toMatchObject({ tipoFila: "total", motivo: "gran_total:rotulo", valor: 14_957_476 });
+    const conCelda = { ...sugerirSpec(CXP, conTotales), subtotalesColumna: 2, subtotalesFila: 15 };
+    expect(transformarModulo(CXP, conCelda, conTotales).filas.find((f) => f.filaNum === 15)).toMatchObject({ tipoFila: "total", motivo: "gran_total:marca_manual" });
+    const otraCelda = { ...sugerirSpec(CXP, conTotales), subtotalesColumna: 9, subtotalesFila: 3 };
+    expect(transformarModulo(CXP, otraCelda, conTotales).filas.find((f) => f.filaNum === 15)).toMatchObject({ tipoFila: "agrupadora", motivo: "cola_control:rotulo", valor: 0 });
   });
 });
 
