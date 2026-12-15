@@ -7,6 +7,7 @@ const vacio: Record<FamiliaProceso, number> = {
   modulos: 0,
   conciliaciones: 0,
   dian: 0,
+  municipales: 0,
   clientes: 0,
   mapeo: 0,
   usuarios: 0,

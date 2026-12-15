@@ -7,6 +7,7 @@ export type FamiliaProceso =
   | "modulos"
   | "conciliaciones"
   | "dian"
+  | "municipales"
   | "clientes"
   | "mapeo"
   | "usuarios"
@@ -20,6 +21,8 @@ export const ETIQUETA_FAMILIA: Record<FamiliaProceso, string> = {
   modulos: "Módulos de conciliación",
   conciliaciones: "Conciliaciones",
   dian: "Impuestos · DIAN",
+  // AutoReteICA: declaraciones de autorretención de ICA, municipios y su homologación.
+  municipales: "Impuestos · Municipios",
   clientes: "Clientes",
   mapeo: "Mapeo de cuentas",
   usuarios: "Usuarios y estructura",
@@ -33,6 +36,7 @@ export const FAMILIAS_OPERATIVAS: FamiliaProceso[] = [
   "modulos",
   "conciliaciones",
   "dian",
+  "municipales",
   "clientes",
   "mapeo",
 ];
@@ -205,6 +209,14 @@ const PREFIJOS_DIAN = ["GUARDÓ MAPEO DIAN", "PIDIÓ ANÁLISIS IA"];
 const PATRON_IMPUESTOS =
   /\bDIAN\b|CALENDARIO TRIBUTARIO|RÉGIMEN SIMPLE|(?:REVISIÓN|DIFERENCIA|MARCA|CRUCE) DE (?:RETENCIÓN|IVA|RST)|^(?:CERRÓ|DESBLOQUEÓ) (?:RETENCIÓN EN LA FUENTE|IVA|ANTICIPOS BIMESTRALES)/;
 
+/**
+ * Impuestos · Municipios (AutoReteICA): toda acción que nombra el ICA o el cargue de
+ * AutoReteICA («CONFIRMÓ DECLARACIÓN ICA», «AGREGÓ MUNICIPIO ICA DEL CLIENTE», «CREÓ
+ * CARGUE AUTORETEICA»…). Se evalúa primero: si no, nombrar al cliente la mandaría a
+ * Clientes y crear un cargue, a Administración.
+ */
+const PATRON_MUNICIPALES = /\bICA\b|AUTORETEICA/;
+
 /** Nombres de los módulos tal como entran en «CARGÓ <módulo>». */
 const NOMBRES_MODULOS = ["Inventarios", "Activos Fijos", "Cartera", "Cuentas por Pagar", "Ingresos", "Nómina"];
 
@@ -360,6 +372,7 @@ export function clasificarFamilia(
   const a = action.trim();
   const ctx = `${entity} ${detail}`.toLowerCase();
 
+  if (PATRON_MUNICIPALES.test(a)) return "municipales";
   if (coincidePrefijo(a, PREFIJOS_BALANCE)) return "balance";
   // Impuestos antes que módulos: «ESCOGIÓ EL BALANCE DEL CRUCE DE IVA» es de impuestos.
   if (coincidePrefijo(a, PREFIJOS_DIAN) || PATRON_IMPUESTOS.test(a)) return "dian";
@@ -413,8 +426,8 @@ export function clasificarFamilia(
 //   · CUENTAN POR BLOQUES DE 10 (`REGISTROS_POR_BLOQUE`), por persona, documento
 //     y día: homologar cuentas y los cambios del Consolidado (35 → 4).
 //   · CUENTAN UNA VEZ POR PERSONA, DOCUMENTO Y DÍA: todo lo demás. Validar 5
-//     alertas, editar marcas, cargar 10 formularios DIAN, aprobar 10 (en bloque o
-//     no) o volver a leer el mismo borrador para corregirlo son una operación ese
+//     alertas, editar marcas, cargar 10 formularios DIAN o declaraciones ICA,
+//     aprobar 10 (en bloque o no) o volver a leer el mismo borrador para corregirlo son una operación ese
 //     día; validar alertas de dos balances del mismo cliente son dos. El
 //     documento lo anota la bitácora desde el 24/Nov/2026 (`registros_auditoria.
 //     documento`: el balance, el borrador, la conciliación del módulo en el
@@ -652,6 +665,8 @@ const VOLUMEN_DE_TRABAJO: ReadonlyArray<{ etiqueta: string; singular: string; pr
   { etiqueta: "cambios del Consolidado", singular: "cambio del Consolidado", prefijos: ["ACTUALIZÓ consolidación de módulo"] },
   { etiqueta: "formularios DIAN cargados", singular: "formulario DIAN cargado", prefijos: ["IMPORTÓ FORMULARIO DIAN"] },
   { etiqueta: "formularios DIAN confirmados", singular: "formulario DIAN confirmado", prefijos: ["CONFIRMÓ FORMULARIO DIAN"] },
+  { etiqueta: "declaraciones ICA cargadas", singular: "declaración ICA cargada", prefijos: ["IMPORTÓ DECLARACIÓN ICA"] },
+  { etiqueta: "declaraciones ICA confirmadas", singular: "declaración ICA confirmada", prefijos: ["CONFIRMÓ DECLARACIÓN ICA"] },
 ];
 
 /** Volumen de trabajo de los registros dados, en el orden fijo de arriba y sin ceros. */
@@ -682,6 +697,8 @@ export function familiaDesdeModulo(moduleKey: string | null | undefined): Famili
     return "modulos";
   }
   if (k === "conciliaciones" || k.includes("concili")) return "conciliaciones";
+  // Antes que «impuesto»: «impuestos_municipales» es AutoReteICA, no la DIAN.
+  if (k === "impuestos_municipales" || k.includes("municip") || k.includes("autoreteica")) return "municipales";
   if (k === "dian" || k.includes("dian") || k.includes("impuesto")) return "dian";
   if (k === "clientes" || k.includes("cliente")) return "clientes";
   if (k === "mapeo" || k.includes("mapeo") || k.includes("cuenta")) return "mapeo";
@@ -710,6 +727,10 @@ export function familiaDesdeRuta(ruta: string): FamiliaProceso | null {
   if (path === "/balance" || path.startsWith("/balance/")) return "balance";
   if (path === "/modulos" || path.startsWith("/modulos/")) return "modulos";
   if (path === "/conciliacion" || path.startsWith("/conciliacion/")) return "conciliaciones";
+  // AutoReteICA vive bajo /impuestos y se configura en /config: va antes que la DIAN.
+  for (const ruta of ["/impuestos/autoreteica", "/config/municipios-ica", "/config/homologacion-ica"]) {
+    if (path === ruta || path.startsWith(`${ruta}/`)) return "municipales";
+  }
   if (path === "/dian" || path.startsWith("/dian/")) return "dian";
   if (path === "/impuestos" || path.startsWith("/impuestos/")) return "dian";
   if (path === "/config/clientes" || path.startsWith("/config/clientes/")) return "clientes";
@@ -1017,6 +1038,7 @@ export function conteosPorFamiliaCanon(
     modulos: 0,
     conciliaciones: 0,
     dian: 0,
+    municipales: 0,
     clientes: 0,
     mapeo: 0,
     usuarios: 0,

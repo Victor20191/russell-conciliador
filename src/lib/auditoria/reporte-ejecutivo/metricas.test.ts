@@ -32,6 +32,27 @@ describe("clasificarFamilia", () => {
     expect(clasificarFamilia("PIDIÓ ANÁLISIS IA", "Renglón 1", "DIAN 110")).toBe("dian");
   });
 
+  test("AutoReteICA va a Impuestos · Municipios, aunque nombre al cliente o cree un cargue", () => {
+    for (const accion of [
+      "CREÓ CARGUE AUTORETEICA",
+      "IMPORTÓ DECLARACIÓN ICA",
+      "GUARDÓ REVISIÓN DE DECLARACIÓN ICA",
+      "CONFIRMÓ DECLARACIÓN ICA",
+      "REABRIÓ DECLARACIÓN ICA",
+      "LEYÓ DE NUEVO DECLARACIÓN ICA CON EL MODELO CAPAZ",
+      "AGREGÓ MUNICIPIO ICA DEL CLIENTE",
+      "IMPORTÓ VENCIMIENTOS ICA",
+      "CREÓ HOMOLOGACIÓN ICA",
+      "REGISTRÓ PERÍODO SIN DECLARACIÓN ICA",
+      "EXPORTÓ EXCEL DEL CARGUE AUTORETEICA",
+    ]) {
+      expect(clasificarFamilia(accion), accion).toBe("municipales");
+    }
+    // «ICA» como palabra: lo que solo la contiene sigue en su familia.
+    expect(clasificarFamilia("MARCÓ DIFERENCIA DE IVA")).toBe("dian");
+    expect(clasificarFamilia("EDITÓ USUARIO", "Usuario", "Pública")).toBe("usuarios");
+  });
+
   test("desambigua COMENTÓ por contexto", () => {
     expect(clasificarFamilia("COMENTÓ", "Renglón 5", "DIAN 110")).toBe("dian");
     expect(clasificarFamilia("COMENTÓ", "Cuenta 1105", "Cruce 12")).toBe("conciliaciones");
@@ -266,6 +287,18 @@ describe("agruparOperaciones", () => {
     expect(textoVolumen(volumenDeTrabajo(eventos))).toBe("35 cuentas homologadas · 4 alertas validadas · 1 marca");
   });
 
+  test("las declaraciones ICA cuentan en el volumen y 10 confirmadas el mismo día son una operación", () => {
+    const confirmadas = Array.from({ length: 10 }, (_, i) =>
+      ev("Ana", "CONFIRMÓ DECLARACIÓN ICA", 1, `2026-12-15T12:${String(i).padStart(2, "0")}:00.000Z`),
+    );
+    const eventos = [ev("Ana", "IMPORTÓ DECLARACIÓN ICA", 1, "2026-12-15T11:00:00.000Z"), ...confirmadas];
+    expect(volumenDeTrabajo(eventos)).toEqual([
+      { nombre: "declaración ICA cargada", total: 1 },
+      { nombre: "declaraciones ICA confirmadas", total: 10 },
+    ]);
+    expect(agruparOperaciones(confirmadas).map((o) => o.registros)).toEqual([10]);
+  });
+
   test("sin documento anotado (registros viejos) hace sus veces el cliente; las alertas viejas, su balance", () => {
     expect(documentoDeOperacion(ev("Ana", "ASIGNÓ CUENTA ESTÁNDAR", 7, "2026-11-05T10:00:00.000Z"), "HOMOLOGÓ CUENTAS DEL BALANCE"))
       .toBe("cliente|7");
@@ -436,6 +469,8 @@ describe("familiaDesdeModulo", () => {
     expect(familiaDesdeModulo("balance")).toBe("balance");
     expect(familiaDesdeModulo("conciliaciones")).toBe("conciliaciones");
     expect(familiaDesdeModulo("dian")).toBe("dian");
+    expect(familiaDesdeModulo("impuestos")).toBe("dian");
+    expect(familiaDesdeModulo("impuestos_municipales")).toBe("municipales");
     expect(familiaDesdeModulo("modulos_datos")).toBe("modulos");
     expect(familiaDesdeModulo("INV")).toBe("modulos");
     expect(familiaDesdeModulo("CAR")).toBe("modulos");
@@ -456,6 +491,9 @@ describe("familiaDesdeRuta", () => {
     expect(familiaDesdeRuta("/modulos/inv/25")).toBe("modulos");
     expect(familiaDesdeRuta("/modulos/car/borradores/3")).toBe("modulos");
     expect(familiaDesdeRuta("/impuestos/iva")).toBe("dian");
+    expect(familiaDesdeRuta("/impuestos/autoreteica/12")).toBe("municipales");
+    expect(familiaDesdeRuta("/config/municipios-ica")).toBe("municipales");
+    expect(familiaDesdeRuta("/config/homologacion-ica?municipio=3")).toBe("municipales");
     expect(familiaDesdeRuta("/balance/borradores")).toBe("balance");
     expect(familiaDesdeRuta("/conciliacion/resultados/8")).toBe("conciliaciones");
     expect(familiaDesdeRuta("/config/prompts")).toBeNull();
@@ -684,6 +722,7 @@ describe("conteosPorFamiliaCanon", () => {
     expect(c.conciliaciones).toBe(2);
     expect(c.modulos).toBe(1);
     expect(c.dian).toBe(0);
+    expect(c.municipales).toBe(0);
   });
 });
 

@@ -839,3 +839,17 @@ municipio ($ COP)», y la llave es «rótulo | columna | aparición».
 - Sin migración ni relectura: al abrir la BM2 y la BM4, el 16, el 17, el 18 y los «Total» pasan a
   «Homologado · No se usa» y el doble conteo desaparece.
 - Pruebas: `homologacion.test.ts` («la columna por su número», con el BM1 y el BM2 de Envigado).
+
+## Ajuste · Línea propia en el reporte para gerencia (15/Dic/2026)
+
+- Con el módulo publicado, AutoReteICA tiene su familia en el reporte: «Impuestos · Municipios»
+  (`municipales` en `metricas.ts`, módulo `impuestos_municipales` en `alcance.ts`). Toda acción
+  que nombra el ICA o el cargue (`PATRON_MUNICIPALES`: «ICA» como palabra o «AUTORETEICA») va ahí
+  antes que a Clientes, Administración u Otras acciones; las novedades del módulo y las visitas a
+  `/impuestos/autoreteica`, `/config/municipios-ica` y `/config/homologacion-ica`, también.
+- Se cuenta como los formularios DIAN: cargar o confirmar 10 declaraciones de un cliente el mismo
+  día = 1 operación; el volumen de trabajo suma «declaraciones ICA cargadas» y «confirmadas».
+- Metodología de uso 9 (`metodologia.ts`): los reportes guardados con la 8 se recalculan al
+  generarlos de nuevo. Sale la lista de acciones ICA de `MODULO_POR_PREFIJO_ACCION`: la familia
+  ya las ubica.
+- Pruebas: `metricas.test.ts` (familia, volumen, módulo y rutas) y `alcance.test.ts` (sin cambios).

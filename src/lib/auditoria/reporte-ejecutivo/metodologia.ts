@@ -48,7 +48,13 @@
 //     trabajo. Desde aquí, generar un período que ya tenía un reporte guardado con
 //     otra metodología lo RECALCULA (antes devolvía el guardado, con las cifras y el
 //     documento viejos) (24/Nov/2026).
-export const METODOLOGIA_USO_VIGENTE = 8;
+// 9 — AutoReteICA tiene su línea, «Impuestos · Municipios»: sus pasos (cargues,
+//     declaraciones, municipios del cliente, homologación), sus novedades y sus
+//     visitas ya no se reparten entre Administración, Clientes, Otras acciones e
+//     Impuestos · DIAN. Cargar o confirmar 10 declaraciones ICA de un cliente el
+//     mismo día = 1, como los formularios DIAN, y el volumen de trabajo cuenta las
+//     declaraciones cargadas y confirmadas (15/Dic/2026).
+export const METODOLOGIA_USO_VIGENTE = 9;
 
 /** ¿La instantánea se calculó con la metodología vigente? Sin marca, no. */
 export function metodologiaAlDia(metadatos: unknown): boolean {
