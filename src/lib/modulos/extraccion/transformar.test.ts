@@ -503,6 +503,29 @@ describe("transformarModulo (NOM)", () => {
     expect(r.filas[0].datos.concepto).toBe("Sueldo básico");
   });
 
+  it("el «Total <cédula>» de SIESA no hereda el concepto de arriba: no suma dos veces (LAMINAIRE)", () => {
+    const spec: SpecModulo = { ...SPEC_NOM, arrastrarRoles: ["cedula", "empleado", "codigo", "concepto"] };
+    const r = transformarModulo(
+      NOM,
+      spec,
+      hojaNom([
+        ENC_NOM,
+        ["100", "Salario", "1144", "Ana Ruiz", "0", 2500000],
+        ["VACAC", "Vacaciones", "1144", "Ana Ruiz", "0", 500000],
+        [null, null, "Total 1144", null, null, 3000000],
+        ["100", "Salario", "2255", "Luis Pérez", "0", 2000000],
+        [null, null, "Total 2255", null, null, 2000000],
+        [null, null, "Total general", null, null, 5000000],
+      ]),
+    );
+    const movimientos = r.filas.filter((f) => f.tipoFila === "movimiento");
+    expect(movimientos.map((f) => f.filaNum)).toEqual([2, 3, 5]);
+    expect(movimientos.reduce((s, f) => s + Number(f.valor ?? 0), 0)).toBe(5000000);
+    // Una fila de detalle sin concepto SÍ lo sigue heredando.
+    const conHueco = transformarModulo(NOM, spec, hojaNom([ENC_NOM, ["100", "Salario", "1144", "Ana Ruiz", "0", 1], [null, null, "1144", null, null, 2]]));
+    expect(conHueco.filas[1]).toMatchObject({ tipoFila: "movimiento", datos: { codigo: "100", concepto: "Salario" } });
+  });
+
   it("sin código, cae al TEXTO del concepto (archivos que no traen la columna)", () => {
     const spec: SpecModulo = { ...SPEC_NOM, columnas: { ...SPEC_NOM.columnas, codigo: 0 } };
     const r = transformarModulo(

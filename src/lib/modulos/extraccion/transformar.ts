@@ -1150,10 +1150,18 @@ export function transformarModulo(descriptor: DescriptorModulo, spec: SpecModulo
     const esFilaDeTotal = marcaManualExacta || (rotuloDeFila != null && esTotal(rotuloDeFila));
     const esCabeceraTercero = modoCabecera && !esFilaDeTotal && !esPieErp && claveEnLaFila != null && documentoEnLaFila == null;
     if (nombreCompartido && modoCabecera && !esCabeceraTercero) datos[rolNombre] = null;
+    // NÓMINA · el subtotal por empleado de SIESA («Total 1000533578» bajo la cédula, sin concepto)
+    // no es un concepto: heredar el de la fila de arriba lo volvía movimiento y el cargue sumaba
+    // cada empleado dos veces (LAMINAIRE, 221 empleados: 15.345 millones por 7.672). Sin concepto
+    // propio queda fuera como siempre; la cédula y el empleado sí se heredan.
+    const subtotalNomina = nomina != null && !marcaManualExacta
+      && fila.some((c) => { const t = aTexto(c); return t != null && esTotal(t); });
     for (const rol of rolesArrastrados) {
       const propio = aTexto(datos[rol]);
       if (propio != null) {
-        if (!esFilaDeTotal && !esPieErp) ultimoPorRol.set(rol, propio);
+        if (!esFilaDeTotal && !esPieErp && !subtotalNomina) ultimoPorRol.set(rol, propio);
+      } else if (subtotalNomina && (rol === "codigo" || rol === "concepto")) {
+        continue;
       } else {
         const heredado = ultimoPorRol.get(rol);
         if (heredado != null) datos[rol] = heredado;
