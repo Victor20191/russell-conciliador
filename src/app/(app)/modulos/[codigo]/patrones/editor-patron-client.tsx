@@ -11,6 +11,7 @@ import { BannerProcesando } from "@/components/banner-procesando";
 import { Icon } from "@/components/icons";
 import { Card } from "@/components/ui";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
+import { mensajeMuestraPatronMuyGrande } from "@/lib/modulos/limites-archivo";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import {
   actualizarVersionPatron,
@@ -235,6 +236,14 @@ export default function EditorPatronClient({
   const onMuestra = (e: React.ChangeEvent<HTMLInputElement>) => {
     const archivo = e.target.files?.[0];
     if (!archivo) return;
+    // Un archivo por encima del tope llegaría cortado al servidor y el análisis fallaría sin
+    // decir por qué: se avisa aquí, antes de enviarlo, y se conserva la muestra anterior.
+    const muyGrande = mensajeMuestraPatronMuyGrande(archivo.size);
+    if (muyGrande) {
+      e.target.value = "";
+      notifyError(muyGrande);
+      return;
+    }
     muestraRef.current = archivo;
     setNombreMuestra(archivo.name);
     setHayMuestra(true);

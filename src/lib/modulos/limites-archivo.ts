@@ -13,3 +13,12 @@ export function mensajeArchivoModuloMuyGrande(bytes: number): string | null {
   if (bytes <= MAX_ARCHIVO_MODULO_BYTES) return null;
   return `El archivo pesa ${megas(bytes)} MB y el máximo para cargar es ${megas(MAX_ARCHIVO_MODULO_BYTES)} MB. Pártelo en archivos más pequeños (por ejemplo, por meses o semestres): carga el primero y agrega los demás al mismo cargue.`;
 }
+
+/**
+ * `null` si la muestra de un patrón cabe; si no, el aviso. La muestra solo tiene que mostrar el
+ * formato, así que basta un recorte del archivo con su encabezado y unas miles de filas.
+ */
+export function mensajeMuestraPatronMuyGrande(bytes: number): string | null {
+  if (bytes <= MAX_ARCHIVO_MODULO_BYTES) return null;
+  return `El archivo pesa ${megas(bytes)} MB y el máximo para una muestra es ${megas(MAX_ARCHIVO_MODULO_BYTES)} MB. La muestra solo tiene que mostrar el formato: guarda una copia con el encabezado y unas miles de filas (en valores, sin fórmulas) y súbela.`;
+}

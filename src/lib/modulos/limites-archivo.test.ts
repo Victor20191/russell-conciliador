@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ARCHIVO_MODULO_BYTES, mensajeArchivoModuloMuyGrande } from "./limites-archivo";
+import { MAX_ARCHIVO_MODULO_BYTES, mensajeArchivoModuloMuyGrande, mensajeMuestraPatronMuyGrande } from "./limites-archivo";
 
 describe("tope del archivo de un módulo", () => {
   it("deja pasar el archivo hasta el tope", () => {
@@ -14,5 +14,19 @@ describe("tope del archivo de un módulo", () => {
     expect(aviso).toContain("máximo para cargar es 60,0 MB");
     expect(aviso).toContain("Pártelo");
     expect(aviso).not.toMatch(/conexi/i);
+  });
+});
+
+describe("tope de la muestra de un patrón", () => {
+  it("deja pasar la muestra hasta el tope", () => {
+    expect(mensajeMuestraPatronMuyGrande(MAX_ARCHIVO_MODULO_BYTES)).toBeNull();
+  });
+
+  it("a la muestra más grande le dice cuánto pesa y que suba un recorte", () => {
+    // Módulo Ingresos Optimización.xlsx de la Cámara de Comercio: 1,6 millones de recibos.
+    const aviso = mensajeMuestraPatronMuyGrande(94_151_925);
+    expect(aviso).toContain("pesa 89,8 MB");
+    expect(aviso).toContain("máximo para una muestra es 60,0 MB");
+    expect(aviso).toContain("unas miles de filas");
   });
 });

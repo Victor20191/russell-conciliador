@@ -9,6 +9,7 @@ import { Icon } from "@/components/icons";
 import { BarraPestanas, Pestana } from "@/components/pestanas";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
+import { mensajeMuestraPatronMuyGrande } from "@/lib/modulos/limites-archivo";
 import type { PatronAplicativoVm, VersionPatronVm } from "@/lib/modulos/patrones/servidor";
 import { ETIQUETA_ESTADO_PATRON, FILAS_DATOS_MUESTRA, motivoNoBorrable, motivoNoEditable } from "@/lib/modulos/patrones/version";
 import { asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, declararContenidoVersion, declararTipoFormatoVersion, generarMuestraRecortadaVersion, subirMuestraVersionPatron } from "@/app/actions/patrones-modulo";
@@ -639,6 +640,8 @@ function FilaVersion({
                     const archivo = e.target.files?.[0];
                     e.target.value = "";
                     if (!archivo) return;
+                    const muyGrande = mensajeMuestraPatronMuyGrande(archivo.size);
+                    if (muyGrande) { notifyError(muyGrande); return; }
                     setCompartibleConfirmada(false);
                     setClienteMuestraId(clienteSugerido);
                     setMuestraElegida(archivo);
