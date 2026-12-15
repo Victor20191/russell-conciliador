@@ -709,10 +709,16 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
   // `usaNegrita` de abajo NO aplica; se descarta el detalle sin negrita (lo hace el bucle) y se
   // conservan solo las cuentas. Detección en ORDEN: fila numérica en negrita = cuenta; fila
   // numérica SIN negrita cuyo código NO EXTIENDE (no empieza por) la última cuenta = tercero.
+  // Contraprueba: en ese formato casi ninguna fila sin negrita EXTIENDE la cuenta de arriba
+  // (sus terceros son `0`/NIT). Si las que la extienden son mayoría, la negrita marca las
+  // AGRUPADORAS y las «que no extienden» son auxiliares que el ERP listó bajo una subcuenta
+  // ajena (SIESA de LABORATORIOS DELTA: 13059901 bajo 130505, las 1592 bajo 151690…): no es
+  // este formato, y tomarlo por él borraba esos auxiliares del borrador.
   const descartarTerceroNegrita = ((): boolean => {
     if (!hoja.negrita) return false;
     let cuentas = 0;
     let terceros = 0;
+    let extienden = 0;
     let cuentaBold = "";
     for (let r = spec.primeraFilaDatos - 1; r < hoja.filas.length; r++) {
       const codigoCrudo = celdaCodigo(hoja.filas[r] ?? [], cols);
@@ -727,8 +733,9 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
       if (!/^\d+$/.test(code)) continue;
       if (filaEnNegrita(hoja.negrita[r], cols.codigo, cols.nombre)) { cuentas++; cuentaBold = code; }
       else if (cuentaBold && !code.startsWith(cuentaBold)) terceros++;
+      else if (cuentaBold && code.length > cuentaBold.length) extienden++;
     }
-    return cuentas >= 20 && terceros / (cuentas + terceros) > 0.2;
+    return cuentas >= 20 && terceros / (cuentas + terceros) > 0.2 && terceros > extienden;
   })();
 
   // Cortocircuitado en el patrón por-tercero-negrita: ahí TODAS las cuentas van en negrita

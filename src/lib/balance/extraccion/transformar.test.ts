@@ -1031,6 +1031,34 @@ describe("transformarTabular: balance por tercero con CUENTAS EN NEGRITA", () =>
     expect(r.excepciones.some((e) => /descartado \(sin negrita\)/.test(e.regla))).toBe(true);
   });
 
+  it("SIESA por tercero con las AGRUPADORAS en negrita: conserva el auxiliar listado bajo una subcuenta ajena (LABORATORIOS DELTA)", () => {
+    // A código · B cuenta · C NIT · D tercero · E..H importes. La negrita marca las
+    // agrupadoras («130505 - NACIONALES») y cada auxiliar viene repetido por tercero. El
+    // ERP lista algunos auxiliares bajo una subcuenta que no es la suya por código
+    // (13059901 bajo 130505; 15921605 bajo 151690): NO son terceros y deben llegar al
+    // borrador, aunque sean más del 20 % de las filas en negrita.
+    const B8 = Array(8).fill(true);
+    const P8 = Array(8).fill(false);
+    const filas: GridHoja["filas"] = [["Auxiliar", "Desc. auxiliar", "Tercero", "Razón social", "Saldo inicial", "Débitos", "Créditos", "Saldo final"]];
+    const negrita: boolean[][] = [B8];
+    const agrupadora = (rotulo: string, sf: number) => { filas.push([rotulo, null, null, null, sf, 0, 0, sf]); negrita.push(B8); };
+    const aux = (cod: string, nom: string, nit: string, sf: number) => { filas.push([cod, nom, nit, `TERCERO ${nit}`, sf, 0, 0, sf]); negrita.push(P8); };
+    for (let i = 10; i < 34; i++) {
+      agrupadora(`13${i}05 - SUBCUENTA ${i}`, 400);
+      for (let t = 1; t <= 3; t++) aux(`13${i}0505`, `AUXILIAR ${i}`, `9001000${t}`, 100);
+      aux(`13${i}9901`, `PROVISION ${i}`, "", 100); // auxiliar bajo una subcuenta ajena
+    }
+    const hoja: GridHoja = { nombre: "Sheet1", filas, negrita };
+    const columnas = { ...spec().columnas, codigo: 1, nombre: 2, tercero: 3, nombreTercero: 4, saldoInicial: 5, debitos: 6, creditos: 7, saldoFinal: 8 };
+    const r = transformarTabular(spec({ hoja: "Sheet1", columnas }), [hoja], PARAMS);
+    expect(r.filasCrudas.filter((f) => /^13\d\d9901$/.test(f.codigo))).toHaveLength(24);
+    expect(r.importReady.find((c) => c.code === "13109901")?.balance).toBe(100);
+    // Cada subcuenta cuadra con sus filas: 3 terceros del auxiliar + el auxiliar ajeno.
+    const movimientos = r.filasCrudas.filter((f) => f.tipoFila === "movimiento");
+    expect(movimientos.reduce((s, f) => s + f.saldoFinal, 0)).toBe(24 * 400);
+    expect(r.excepciones.some((e) => /descartado \(sin negrita\)/.test(e.regla))).toBe(false);
+  });
+
   it("NO descarta una hoja real SIN negrita que SÍ extiende a su padre en negrita", () => {
     const filas: GridHoja["filas"] = [HDR,
       ["1105", "CAJA", 0, 0, 0, 300],
