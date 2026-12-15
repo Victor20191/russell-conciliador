@@ -651,6 +651,11 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
         acciones: [
           { nombre: "Por revisar · En uso · Inactivos", queHace: "Filtra las versiones por estado.", regla: REGLAS.verPatrones },
           {
+            nombre: "Buscar",
+            queHace: "Filtra los patrones por el aplicativo, la versión («v3»), la hoja, un rótulo o columna, el archivo de muestra, el cliente de la muestra, la nota o quién la creó o aprobó; cada palabra escrita debe aparecer, sin importar tildes ni mayúsculas. Si se busca el aplicativo, quedan todas sus versiones. El conteo de cada pestaña dice cuántas versiones encontradas hay en ella.",
+            regla: REGLAS.verPatrones,
+          },
+          {
             nombre: "Formato",
             queHace:
               `Dice en palabras qué lee cada versión, con los rótulos del archivo (${queLeeVersion(d)}), y debajo las letras de sus columnas.`
@@ -808,6 +813,11 @@ export function fichaModuloFormatosPropios(d: DescriptorModulo): FichaAyuda {
       {
         titulo: "Consultar y borrar",
         acciones: [
+          {
+            nombre: "Buscar",
+            queHace: "Filtra los formatos por el nombre o NIT del cliente (con o sin puntos), el archivo de ejemplo, la hoja, las columnas, un título o quién lo guardó; cada palabra escrita debe aparecer, sin importar tildes ni mayúsculas. Al lado dice cuántos formatos se encontraron.",
+            regla: REGLAS.verPatrones,
+          },
           { nombre: "N títulos", queHace: "Despliega los títulos con que se reconoce el archivo.", regla: REGLAS.verPatrones },
           {
             nombre: "Usos · Dónde se usó",

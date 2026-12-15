@@ -10,9 +10,15 @@ import { fmtDate } from "@/lib/format";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { eliminarPerfilCargaModulo } from "@/app/actions/perfiles-carga-modulos";
 import type { ClienteFormatosManualesVm, FormatoManualVm } from "@/lib/modulos/formatos-manuales-servidor";
+import { filtrarFormatosPropios } from "@/lib/modulos/busqueda-listas";
+import { BuscadorListado } from "../listado-compartido";
 import { UsoFormatoPropio } from "./uso-formato-propio";
 
 export default function FormatosPropiosClient({ clientes, puedeBorrar, moduloCodigo = "" }: { clientes: ClienteFormatosManualesVm[]; puedeBorrar: boolean; moduloCodigo?: string }) {
+  const [busqueda, setBusqueda] = useState("");
+  const visibles = filtrarFormatosPropios(clientes, busqueda);
+  const total = clientes.reduce((n, g) => n + g.formatos.length, 0);
+  const encontrados = visibles.reduce((n, g) => n + g.formatos.length, 0);
   if (clientes.length === 0) {
     return (
       <Card>
@@ -26,7 +32,18 @@ export default function FormatosPropiosClient({ clientes, puedeBorrar, moduloCod
   }
   return (
     <div className="flex flex-col gap-4">
-      {clientes.map((grupo) => (
+      <div className="flex flex-wrap items-center gap-3">
+        <BuscadorListado busqueda={busqueda} setBusqueda={setBusqueda} etiqueta="Buscar por cliente, NIT, archivo, hoja, columna o título" />
+        {busqueda.trim() !== "" && (
+          <span className="text-[11.5px] text-ink-500">{encontrados} de {total} {total === 1 ? "formato" : "formatos"}</span>
+        )}
+      </div>
+      {visibles.length === 0 && (
+        <Card>
+          <EmptyState icon="doc" title="Ningún formato propio coincide" description="Prueba con otra palabra: el nombre o NIT del cliente, el archivo de ejemplo, la hoja o un título de columna." />
+        </Card>
+      )}
+      {visibles.map((grupo) => (
         <Card key={grupo.clienteId} className="overflow-hidden">
           <CardHeader
             title={grupo.cliente}

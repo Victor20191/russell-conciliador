@@ -17,6 +17,8 @@ import { CampoClienteMuestra, type ClienteMuestra } from "./campo-cliente-muestr
 import { DescripcionVersion } from "../descripcion-version";
 import { ResumenLecturaEstructurada } from "../resumen-lectura-estructurada";
 import { UsoVersionPatron } from "./uso-version-patron";
+import { BuscadorListado } from "../listado-compartido";
+import { filtrarPatrones } from "@/lib/modulos/busqueda-listas";
 import type { OpcionContenido } from "@/lib/modulos/patrones/contenido-version";
 import { esTipoFormatoDeclarable, INFO_TIPO_FORMATO, nivelDeTipoFormato, TIPOS_FORMATO_DECLARABLES, type TipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
 
@@ -56,7 +58,10 @@ export default function PatronesModuloClient({
 }) {
   const ruta = `/modulos/${moduloCodigo.toLowerCase()}/patrones`;
   const [bandeja, setBandeja] = useState<Bandeja>(() => patrones.some((p) => p.versiones.some((v) => pertenece(v, "Por revisar"))) ? "Por revisar" : "En uso");
-  const visibles = patrones.map((p) => ({ ...p, versiones: p.versiones.filter((v) => pertenece(v, bandeja)) })).filter((p) => p.versiones.length > 0);
+  const [busqueda, setBusqueda] = useState("");
+  // El buscador filtra antes que la pestaña: el conteo de cada pestaña dice dónde quedó lo buscado.
+  const encontrados = filtrarPatrones(patrones, busqueda);
+  const visibles = encontrados.map((p) => ({ ...p, versiones: p.versiones.filter((v) => pertenece(v, bandeja)) })).filter((p) => p.versiones.length > 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -73,18 +78,30 @@ export default function PatronesModuloClient({
 
       <BarraPestanas etiqueta="Estado de los patrones">
         {BANDEJAS.map((nombre) => {
-          const cantidad = patrones.reduce((n, p) => n + p.versiones.filter((v) => pertenece(v, nombre)).length, 0);
+          const cantidad = encontrados.reduce((n, p) => n + p.versiones.filter((v) => pertenece(v, nombre)).length, 0);
           return <Pestana key={nombre} activa={bandeja === nombre} onClick={() => setBandeja(nombre)} label={nombre} conteo={cantidad} />;
         })}
       </BarraPestanas>
 
+      {patrones.length > 0 && (
+        <BuscadorListado busqueda={busqueda} setBusqueda={setBusqueda} etiqueta="Buscar por aplicativo, versión, hoja, columna, archivo de muestra o cliente" />
+      )}
+
       {visibles.length === 0 ? (
         <Card>
-          <EmptyState
-            icon="doc"
-            title={patrones.length ? `Sin patrones ${bandeja.toLowerCase()}` : "Todavía no hay patrones para este módulo"}
-            description="Crea un patrón a partir de una muestra del aplicativo con «Nuevo patrón»."
-          />
+          {busqueda.trim() !== "" && patrones.length > 0 ? (
+            <EmptyState
+              icon="doc"
+              title={`Ningún patrón ${bandeja.toLowerCase()} coincide con la búsqueda`}
+              description="Mira el conteo de las otras pestañas o prueba con otra palabra: el aplicativo, «v3», la hoja, un título de columna, el archivo de muestra o el cliente."
+            />
+          ) : (
+            <EmptyState
+              icon="doc"
+              title={patrones.length ? `Sin patrones ${bandeja.toLowerCase()}` : "Todavía no hay patrones para este módulo"}
+              description="Crea un patrón a partir de una muestra del aplicativo con «Nuevo patrón»."
+            />
+          )}
         </Card>
       ) : (
         visibles.map((patron) => (
