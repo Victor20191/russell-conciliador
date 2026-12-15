@@ -379,6 +379,12 @@ export type DescriptorModulo = {
    * columna los anula o los ignora, no los duplica (Nómina: devengo y deducción).
    */
   importesQueSeSuman?: readonly GrupoImportesQueSeSuman[];
+  /**
+   * Importes, además del valor, que el borrador suma en el renglón de cada grupo (Activos fijos:
+   * la depreciación y el costo neto junto al costo de cada cuenta). Solo los que tiene sentido
+   * sumar: un valor unitario no va aquí.
+   */
+  sumasPorGrupo?: readonly string[];
   /** Capacidades propias de Nómina (ver `ConfiguracionNomina`). Ausente en los demás módulos. */
   nomina?: ConfiguracionNomina;
   /**
@@ -569,6 +575,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     clasificador: "grupo",
     valor: "costo",
     noNegativos: ["costo"],
+    sumasPorGrupo: ["adiciones", "mejoras", "valorizacion", "depreciacion", "deterioro", "valorNeto"],
     // Para cerrar, un comentario por tipo: activos con costo o neto negativo, y depreciación sin
     // costo de adquisición en el cargue (17/Oct/2026).
     alertasConComentario: ["activos_negativos", "falta_costo"],

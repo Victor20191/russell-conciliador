@@ -72,6 +72,8 @@ export type GrupoBorrador = {
   /** Filas del grupo omitidas a mano y ya guardadas (sin los renglones de estructura). */
   omitidas: number;
   subtotal: number;
+  /** Suma de los demás importes del grupo (`sumasPorGrupo` del descriptor), por rol. */
+  sumas: Record<string, number>;
   /** Total que el archivo imprime en el renglón de la cuenta, si lo trae. */
   declarado: number | null;
   novedades: number;
@@ -138,6 +140,8 @@ export type InsumosResumen = {
   /** Referencias con alertas de costo; `null`/ausente = el módulo no las calcula. */
   alertasCosto?: Pick<ItemAlertaCosto, "tipo" | "filaNum" | "total">[] | null;
   controlesFormato: ControlesFormatoCartera | null;
+  /** Importes de cada fila en los roles de `sumasPorGrupo` del descriptor (ausente = ninguno). */
+  importesPorFila?: ReadonlyMap<number, Readonly<Record<string, number>>>;
 };
 
 /**
@@ -187,6 +191,7 @@ export function resumirBorrador(input: InsumosResumen): ResumenBorrador {
         items: 0,
         omitidas: 0,
         subtotal: 0,
+        sumas: {},
         declarado: declaradoPorCuenta.get(k) ?? null,
         novedades: 0,
       };
@@ -197,7 +202,11 @@ export function resumirBorrador(input: InsumosResumen): ResumenBorrador {
       g.filas += 1;
       if (f.omitida === true) g.omitidas += 1;
     }
-    if (esImputableFila(f)) { g.items += 1; g.subtotal += f.valor; }
+    if (esImputableFila(f)) {
+      g.items += 1;
+      g.subtotal += f.valor;
+      for (const [rol, v] of Object.entries(input.importesPorFila?.get(f.filaNum) ?? {})) g.sumas[rol] = (g.sumas[rol] ?? 0) + v;
+    }
     else {
       const motivo = motivoFilaSinItem(f);
       const conteo = motivosPorGrupo.get(k) ?? new Map<string, number>();
@@ -208,6 +217,7 @@ export function resumirBorrador(input: InsumosResumen): ResumenBorrador {
   }
   for (const g of porGrupo.values()) {
     g.subtotal = redondear(g.subtotal);
+    for (const rol of Object.keys(g.sumas)) g.sumas[rol] = redondear(g.sumas[rol]);
     if (g.items === 0 && g.filas > 0) g.motivoSinItems = motivoDominante(motivosPorGrupo.get(g.clasificador));
   }
 

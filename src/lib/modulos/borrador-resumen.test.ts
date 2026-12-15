@@ -248,3 +248,30 @@ describe("alertas de costo en el borrador de Inventarios", () => {
     expect(resumir([fila(2, "1435", 10)]).alertasCosto).toBeNull();
   });
 });
+
+describe("sumas por grupo de los demás importes (Activos fijos)", () => {
+  const AFI = MODULOS_IMPORT.AFI;
+  const importes = new Map([
+    [3, { depreciacion: 40, valorNeto: 60 }],
+    [4, { depreciacion: 10.005, valorNeto: 89.995 }],
+    [5, { depreciacion: 999, valorNeto: 999 }],
+    [6, { depreciacion: 5, valorNeto: 15 }],
+  ]);
+  const filas = [
+    fila(3, "15200505", 100), fila(4, "15200505", 100),
+    fila(5, "15200505", 999, { omitida: true }),
+    fila(6, "15240505", 20),
+  ];
+
+  it("cada grupo suma la depreciación y el neto de sus ítems, sin los omitidos", () => {
+    const r = resumir(filas, { descriptor: AFI, columnas: columnasDetalleModulo(AFI, []), importesPorFila: importes });
+    expect(r.grupos.map((g) => [g.clasificador, g.subtotal, g.sumas])).toEqual([
+      ["15200505", 200, { depreciacion: 50.01, valorNeto: 150 }],
+      ["15240505", 20, { depreciacion: 5, valorNeto: 15 }],
+    ]);
+  });
+
+  it("sin el insumo los grupos no traen sumas", () => {
+    expect(resumir(filas).grupos.every((g) => Object.keys(g.sumas).length === 0)).toBe(true);
+  });
+});

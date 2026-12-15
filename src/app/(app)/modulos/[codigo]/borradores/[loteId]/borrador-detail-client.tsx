@@ -692,6 +692,7 @@ export default function BorradorModuloClient({
         omitidas: 0,
         omitidasSinGuardar: 0,
         subtotal: 0,
+        sumas: {} as Record<string, number>,
         declarado: null,
         filasDelArchivo: totalPorGrupo[CLAVE_PLANO] ?? 0,
         novedades: 0,
@@ -726,6 +727,7 @@ export default function BorradorModuloClient({
         omitidas: g.omitidas + (delta.omitidasPorGrupo.get(g.clasificador) ?? 0),
         omitidasSinGuardar: delta.omitidasPorGrupo.get(g.clasificador) ?? 0,
         subtotal: Math.round((g.subtotal + d.subtotal) * 100) / 100,
+        sumas: g.sumas,
         declarado: g.declarado,
         filasDelArchivo: verEstructura ? g.filas + g.estructura : g.filas,
         novedades: g.novedades,
@@ -1330,7 +1332,7 @@ export default function BorradorModuloClient({
                       />
                     </td>
                     <td className="px-2.5 py-1.5" />
-                    <td className="px-2.5 py-1.5 font-semibold text-navy-800" colSpan={Math.max(1, idxValor >= 1 ? idxValor : columnas.length - 1)}>
+                    <td className="px-2.5 py-1.5 font-semibold text-navy-800" colSpan={Math.max(1, idxValor >= 1 ? idxValor + (verMotivos ? 1 : 0) : columnas.length - 1)}>
                       <button
                         type="button"
                         onClick={() => alternarGrupo(g.clasificador)}
@@ -1371,7 +1373,13 @@ export default function BorradorModuloClient({
                       })()}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">{fmtContable(g.subtotal)}</td>
-                    <td className="px-2.5 py-1.5 text-right" colSpan={idxValor >= 1 ? columnas.length - idxValor : 1}>
+                    {/* Los demás importes que se suman por grupo (Activos fijos: depreciación y neto), bajo su columna. */}
+                    {idxValor >= 1 && columnas.slice(idxValor + 1).map((c) => (
+                      <td key={c.nombre} className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold tabular-nums text-navy-800">
+                        {g.sumas[c.nombre] != null ? fmtContable(g.sumas[c.nombre]) : null}
+                      </td>
+                    ))}
+                    <td className="px-2.5 py-1.5 text-right">
                       <RotuloOmitidas omitidas={g.omitidas} filas={g.filasDelArchivo} items={g.items} sinGuardar={g.omitidasSinGuardar} />
                     </td>
                   </tr>)}

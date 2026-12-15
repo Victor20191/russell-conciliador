@@ -347,6 +347,39 @@ async function novedadesDeColumnas(
 }
 
 /**
+ * Importes de cada fila en los roles que el borrador suma por grupo (`sumasPorGrupo`): solo los
+ * movimientos no omitidos, y solo los roles que el cargue muestra.
+ */
+async function importesPorFila(
+  loteId: string,
+  descriptor: DescriptorModulo,
+  columnas: readonly ColumnaDetalle[],
+): Promise<Map<number, Record<string, number>>> {
+  const roles = (descriptor.sumasPorGrupo ?? []).filter((rol) => columnas.some((c) => c.nombre === rol && !c.calculada));
+  const porFila = new Map<number, Record<string, number>>();
+  if (roles.length === 0) return porFila;
+  const parametros: unknown[] = [loteId];
+  const columnasSql = roles.map((rol) => {
+    parametros.push(rol);
+    return `datos->>$${parametros.length} AS "${rol}"`;
+  });
+  const { rows } = await pool().query<Record<string, string | null> & { fila_num: number }>(
+    `SELECT fila_num, ${columnasSql.join(", ")} FROM modulo_importacion_staging
+      WHERE lote_id = $1 AND tipo_fila = 'movimiento' AND omitida IS DISTINCT FROM true`,
+    parametros,
+  );
+  for (const f of rows) {
+    const importes: Record<string, number> = {};
+    for (const rol of roles) {
+      const v = f[rol] == null || f[rol] === "" ? NaN : Number(f[rol]);
+      if (Number.isFinite(v)) importes[rol] = v;
+    }
+    if (Object.keys(importes).length > 0) porFila.set(f.fila_num, importes);
+  }
+  return porFila;
+}
+
+/**
  * El resumen que la pantalla del borrador recibe en lugar de las filas. Con `filas` (las que la
  * página ya leyó con `filasDelLote`) no se vuelven a traer: la consulta tarda 0,2 s en la base,
  * pero mover 95.937 filas hasta la aplicación son ~12 s por viaje.
@@ -370,7 +403,7 @@ export async function cargarResumenBorrador(input: {
   const columnasNumericas = columnas.filter((c) => !c.familia && !c.calculada && (c.tipo === "numero" || c.tipo === "moneda")).map((c) => c.nombre);
   const grupoSql = sqlGrupo(input.agruparPor);
 
-  const [slim, enCero, declarado, conDatos, novedades, descripciones] = await Promise.all([
+  const [slim, enCero, declarado, conDatos, novedades, descripciones, importes] = await Promise.all([
     input.filas
       ? Promise.resolve(null)
       : pool().query<FilaCruda>(`SELECT ${CAMPOS}${grupoSql.columna} FROM ${grupoSql.desde} WHERE lote_id = $1 ORDER BY fila_num ASC`, [loteId]),
@@ -383,6 +416,7 @@ export async function cargarResumenBorrador(input: {
     descriptor.clasificadorAlterno
       ? descripcionPorGrupo(loteId, descriptor.clasificadorAlterno, input.agruparPor, input.clienteId)
       : Promise.resolve(new Map<string, string>()),
+    importesPorFila(loteId, descriptor, columnas),
   ]);
   const filas: FilaSlim[] = input.filas
     ? input.filas.map((f) => ({
@@ -426,5 +460,6 @@ export async function cargarResumenBorrador(input: {
     descuadres: novedades.descuadres,
     alertasCosto: novedades.alertasCosto,
     controlesFormato,
+    importesPorFila: importes,
   });
 }
