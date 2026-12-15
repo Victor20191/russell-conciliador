@@ -118,6 +118,18 @@ describe("totalConVersion", () => {
     expect(marcado.ok && marcado.trasElTotal).toBeUndefined();
   });
 
+  it("un total ENCIMA del encabezado (Sofsin, fila 1) cuadra y no toma el archivo por un pie", () => {
+    const arriba = hoja("Sheet1", [
+      [null, null, null, null, null, null, null, null, null, null, 7_234_498],
+      ...NOTAS_DEBITO.filas.slice(0, 5),
+    ] as (string | number | null)[][]);
+    const v = version(8, { columnas: { [ING.valor]: 11 } }, { filaEncabezado: 2, primeraFilaDatos: 3 });
+    const conSpec = { ...v, spec: { ...v.spec, filaEncabezado: 2, primeraFilaDatos: 3 } };
+    const r = totalConVersion(ING, [arriba], conSpec, opciones({ ...DEBITO, total: { trae: true, columna: 11, fila: 1 } }));
+    expect(r).toMatchObject({ ok: true, total: 7_234_498, archivo: { filaNum: 1, cuadra: true } });
+    expect(r.ok && r.trasElTotal).toBeUndefined();
+  });
+
   it("una hoja en divisa sin la TRM no muestra dólares como pesos", () => {
     const cartera = hoja("CxC USD", [["NIT", "Nombre", "Documento", "Saldo"], ["900123456", "ACME", "F-1", 100], ["900123457", "BETA", "F-2", 50]]);
     const columnasCar = Object.fromEntries(CAR.columnas.map((c) => [c.nombre, 0]));

@@ -135,7 +135,12 @@ function totalConMapeo(
     esImputable({ ...f, omitida: f.omitida ?? null }, columnasNumericas);
   const { granTotal } = controlSubtotales(filas, imputable);
   // Filas que suman DESPUÉS del total del archivo: casi siempre un pie de página que no se reconoce.
-  const despues = granTotal ? filas.filter((f) => f.filaNum > granTotal.filaNum && imputable(f)) : [];
+  // Un total ENCIMA de todos los datos (Sofsin: fila 1, sobre el encabezado) no tiene pie: lo que
+  // sigue es el archivo entero.
+  const primeraImputable = Math.min(...filas.filter((f) => imputable(f)).map((f) => f.filaNum));
+  const despues = granTotal && granTotal.filaNum > primeraImputable
+    ? filas.filter((f) => f.filaNum > granTotal.filaNum && imputable(f))
+    : [];
   return {
     id,
     ok: true,
