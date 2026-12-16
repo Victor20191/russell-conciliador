@@ -38,6 +38,7 @@
 
 import { GRUPOS_CONCEPTO_NOMINA, grupoConcepto, grupoPorSubcuentaPuc, sugerirGrupoConcepto } from "./grupos-concepto";
 import type { AgruparPorNomina } from "./agrupar-por";
+import { resolverMapeoCliente } from "@/lib/balance/mapeo-cliente-config";
 
 /** Clases del gasto/costo de personal que concilia el módulo (D1). */
 export const CLASES_NOMINA = ["51", "52", "72", "73"] as const;
@@ -325,7 +326,7 @@ export function indexarMemoria(memoria: readonly FilaHomologacion[], agruparPor:
 
 /**
  * Cuenta Russell de una cuenta del cliente: memoria del balance primero (exacta, luego el grupo
- * de 6), estructura PUC después (con `cuentasModulo`, la subcuenta exacta si está en la cédula).
+ * de 6 y la regla de nivel «74*»), estructura PUC después (con `cuentasModulo`, la subcuenta exacta si está en la cédula).
  * `null` si es comodín o no resuelve.
  */
 export function resolverCuentaClienteARussell(
@@ -335,7 +336,7 @@ export function resolverCuentaClienteARussell(
 ): { cuenta6: string; origen: "balance" | "estructura" } | null {
   const d = digitosCuenta(cuentaCliente);
   if (d.length < 6 || esCuentaComodin(d)) return null;
-  const memoria = mapeoCliente?.get(d) ?? mapeoCliente?.get(d.slice(0, 6));
+  const memoria = resolverMapeoCliente(mapeoCliente, d);
   if (memoria && digitosCuenta(memoria).length === 6) return { cuenta6: digitosCuenta(memoria), origen: "balance" };
   const estructura = cuentaRussellPorEstructura(d, cuentasModulo);
   return estructura ? { cuenta6: estructura, origen: "estructura" } : null;

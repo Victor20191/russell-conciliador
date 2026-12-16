@@ -10,7 +10,7 @@ import { authorizePermiso } from "@/lib/rbac";
 import { clienteDeCuentaCliente } from "@/lib/rbac/contexto";
 import { mensajeErrorBD } from "@/lib/errores";
 import { parseId } from "@/lib/ids";
-import { esExcepcionCuenta, ORIGEN_MANUAL_CUENTA, ORIGEN_MANUAL_GRUPO } from "@/lib/balance/mapeo-cliente-config";
+import { esExcepcionCuenta, esReglaNivel, ORIGEN_MANUAL_CUENTA, ORIGEN_MANUAL_GRUPO, ORIGEN_MANUAL_NIVEL } from "@/lib/balance/mapeo-cliente-config";
 import { planAlinearConGrupo } from "@/lib/balance/anomalias-mapeo";
 import { cruzaClaseContable } from "@/lib/balance/clase-contable";
 import type { ActionState } from "@/lib/definitions";
@@ -114,7 +114,8 @@ export async function editarMapeoCliente(_prev: ActionState | undefined, formDat
     // haría ganar la elección del grupo (manual > automático) y arrastrar a sus
     // hermanas en la próxima carga.
     const esExcepcion = esExcepcionCuenta(row.origenMapeo) || row.code.length > 6;
-    const origen = esExcepcion ? ORIGEN_MANUAL_CUENTA : ORIGEN_MANUAL_GRUPO;
+    // Una regla de nivel («74*») sigue siéndolo; sus cuentas quedan `manual` de su grupo.
+    const origen = esExcepcion ? ORIGEN_MANUAL_CUENTA : esReglaNivel(row.origenMapeo) ? ORIGEN_MANUAL_NIVEL : ORIGEN_MANUAL_GRUPO;
     if (row.clienteId != null) {
       const bloqueoFirme = await bloqueoMemoriaHomologacion({ clienteId: row.clienteId, codigo: row.code, alcanceGrupo: !esExcepcion });
       if (bloqueoFirme) {
@@ -132,7 +133,7 @@ export async function editarMapeoCliente(_prev: ActionState | undefined, formDat
     if (row.clienteId != null && !esExcepcion) {
       await prisma.clientAccount.updateMany({
         where: { clienteId: row.clienteId, code: { startsWith: row.code }, NOT: { id } },
-        data: { cuenta6Russell: codigo, coincidencia: 100, origenMapeo: origen, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaConfiguracion(), actualizadoEn: ahora },
+        data: { cuenta6Russell: codigo, coincidencia: 100, origenMapeo: ORIGEN_MANUAL_GRUPO, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaConfiguracion(), actualizadoEn: ahora },
       });
     }
     await logAudit({ user: user?.name ?? "Sistema", action: "EDITÓ MAPEO CLIENTE", entity: row.code, detail: `${row.code} → ${codigo}${esExcepcion ? " · solo esta cuenta" : ""}`, clientId: row.clienteId });
@@ -187,9 +188,10 @@ export async function confirmarMapeoCliente(formData: FormData): Promise<ActionS
     // El lote puede arrastrar cuentas de OTRAS clases (el filtro es por estándar
     // o por prefijo, no por clase): se excluyen una a una para que una
     // confirmación masiva no blinde de rebote lo que la guarda acaba de rechazar.
-    const candidatas = await prisma.clientAccount.findMany({ where, select: { id: true, code: true, cuenta6Russell: true } });
-    const confirmables = candidatas.filter((c) => !cruzaClaseContable(c.code, c.cuenta6Russell));
-    const omitidas = candidatas.length - confirmables.length;
+    const candidatas = await prisma.clientAccount.findMany({ where, select: { id: true, code: true, cuenta6Russell: true, origenMapeo: true } });
+    // Una regla de nivel («74*») ya es manual al 100 %: pasarla a `manual` la volvería una cuenta suelta.
+    const confirmables = candidatas.filter((c) => !cruzaClaseContable(c.code, c.cuenta6Russell) && !esReglaNivel(c.origenMapeo));
+    const omitidas = candidatas.filter((c) => cruzaClaseContable(c.code, c.cuenta6Russell)).length;
     const res = await prisma.clientAccount.updateMany({
       where: { id: { in: confirmables.map((c) => c.id) } },
       data: { coincidencia: 100, origenMapeo: ORIGEN_MANUAL_GRUPO, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaConfiguracion(), actualizadoEn: new Date() },
@@ -213,14 +215,14 @@ export async function eliminarMapeoCliente(_prev: ActionState | undefined, formD
   const id = Number(formData.get("id"));
   if (!Number.isInteger(id) || id <= 0) return { ok: false, message: "Regla inexistente." };
   try {
-    const row = await prisma.clientAccount.findUnique({ where: { id }, select: { code: true, cuenta6Russell: true, clienteId: true } });
+    const row = await prisma.clientAccount.findUnique({ where: { id }, select: { code: true, cuenta6Russell: true, clienteId: true, origenMapeo: true } });
     if (!row) return { ok: false, message: "La regla de mapeo ya no existe." };
     const clienteId = await clienteDeCuentaCliente(id);
     if (clienteId == null) return { ok: false, message: "No se pudo identificar de forma inequívoca el cliente de la cuenta." };
     const scope = await authorizePermiso(PERMISO_HOMOLOGACION, { clientId: clienteId });
     if (!scope.ok) return { ok: false, message: scope.message };
     if (row.clienteId != null) {
-      const bloqueoFirme = await bloqueoMemoriaHomologacion({ clienteId: row.clienteId, codigo: row.code, alcanceGrupo: row.code.length === 6 });
+      const bloqueoFirme = await bloqueoMemoriaHomologacion({ clienteId: row.clienteId, codigo: row.code, alcanceGrupo: row.code.length === 6 || esReglaNivel(row.origenMapeo) });
       if (bloqueoFirme) {
         await registrarIntentoBloqueado({ clienteId: row.clienteId, entidad: row.code, operacion: `Quitar regla de mapeo ${row.code}`, cierres: bloqueoFirme.cierres });
         return { ok: false, message: bloqueoFirme.message };
@@ -233,15 +235,16 @@ export async function eliminarMapeoCliente(_prev: ActionState | undefined, formD
       where: { id },
       data: { cuenta6Russell: null, coincidencia: null, origenMapeo: null, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaConfiguracion(), actualizadoEn: ahora },
     });
-    // Solo una regla de seis dígitos representa un grupo. Retirar una cuenta
-    // larga no debe borrar las reglas de códigos más largos que empiezan igual.
-    if (row.clienteId != null && row.code.length === 6) {
+    // Solo una regla de seis dígitos o una regla de nivel («74*») representan un
+    // grupo. Retirar una cuenta larga no debe borrar las reglas de códigos más
+    // largos que empiezan igual.
+    if (row.clienteId != null && (row.code.length === 6 || esReglaNivel(row.origenMapeo))) {
       await prisma.clientAccount.updateMany({
         where: { clienteId: row.clienteId, code: { startsWith: row.code }, NOT: { id } },
         data: { cuenta6Russell: null, coincidencia: null, origenMapeo: null, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaConfiguracion(), actualizadoEn: ahora },
       });
     }
-    await logAudit({ user: user?.name ?? "Sistema", action: "ELIMINÓ MAPEO CLIENTE", entity: row.code, detail: `${row.code} → ${row.cuenta6Russell ?? "—"}`, clientId: row.clienteId });
+    await logAudit({ user: user?.name ?? "Sistema", action: "ELIMINÓ MAPEO CLIENTE", entity: row.code, detail: `${esReglaNivel(row.origenMapeo) ? `${row.code}* (regla de nivel)` : row.code} → ${row.cuenta6Russell ?? "—"}`, clientId: row.clienteId });
     revalidatePath(PATH);
     return { ok: true };
   } catch (e) {

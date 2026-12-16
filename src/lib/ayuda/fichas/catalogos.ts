@@ -204,7 +204,7 @@ export const FICHA_MAPEO_CLIENTE: FichaAyuda = {
         { nombre: "Nueva regla", queHace: "Crea una regla para una cuenta que escribes a mano.", regla: REGLAS.revisarBalance },
         {
           nombre: "Quitar regla",
-          queHace: "Retira la regla para las próximas cargas: la cuenta vuelve a la regla de su grupo. Los balances ya cargados no cambian.",
+          queHace: "Retira la regla para las próximas cargas: la cuenta vuelve a la regla de su grupo. Quitar una regla de grupo («Manual» de 6 dígitos) o de nivel («Todas las 74*») retira también la homologación guardada de sus cuentas, que en la próxima carga se vuelven a homologar automáticamente. Los balances ya cargados no cambian.",
           regla: REGLAS.revisarBalance,
           fuente: { archivo: `${ACCIONES}/mapeo-cliente.ts`, funcion: "eliminarMapeoCliente" },
         },
@@ -213,6 +213,11 @@ export const FICHA_MAPEO_CLIENTE: FichaAyuda = {
   ],
   estados: [
     { etiqueta: "Manual", significado: "Regla del grupo de 6 dígitos: vale para todas sus cuentas." },
+    {
+      etiqueta: "Todas las 74*",
+      significado:
+        "Regla de nivel de 2 o 4 dígitos, puesta desde el balance con «Todas las cuentas que empiezan por…»: vale para toda cuenta que empiece así, también las nuevas, salvo las que tengan una regla manual más específica. Aquí se consulta y se quita.",
+    },
     { etiqueta: "Solo esta cuenta", significado: "Excepción que aplica solo a ese código." },
     { etiqueta: "Automático", significado: "Homologación que dedujo el sistema." },
     { etiqueta: "Sin asignar", significado: "Cuenta sin cuenta estándar." },

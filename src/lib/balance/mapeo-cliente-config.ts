@@ -6,6 +6,13 @@
 //   - `manual_cuenta` → EXCEPCIÓN de esa sola cuenta (homologación con alcance
 //                       «solo esta cuenta»): no participa en la decisión del
 //                       grupo y solo se aplica al código exacto.
+//   - `manual_nivel`  → regla de un PREFIJO más corto que el grupo de 6 (2 o 4
+//                       dígitos: «74*», «7405*»), puesta con «Todas las cuentas
+//                       que empiezan por…». Vale para toda cuenta del prefijo que
+//                       no tenga una regla manual más específica, y le gana a lo
+//                       automático. Tiene origen propio para que las filas de 4
+//                       dígitos que ya están en la memoria (cuentas exactas) no
+//                       empiecen a arrastrar a sus subcuentas.
 //   - `automatico`    → lo que dedujo la cascada (exacto/descripción/IA).
 //   - `pendiente`     → marcador «Pendiente por Asignar»: la cuenta se deja
 //                       deliberadamente SIN estándar (`cuenta_6_russell = null`)
@@ -19,11 +26,31 @@ import { cruzaClaseContable } from "./clase-contable";
 export const ORIGEN_AUTOMATICO = "automatico";
 export const ORIGEN_MANUAL_GRUPO = "manual";
 export const ORIGEN_MANUAL_CUENTA = "manual_cuenta";
+export const ORIGEN_MANUAL_NIVEL = "manual_nivel";
 export const ORIGEN_PENDIENTE = "pendiente";
+
+/** Longitudes de prefijo que admite una regla de nivel (el grupo de 6 tiene su propio origen). */
+export const LONGITUDES_REGLA_NIVEL = [4, 2] as const;
 
 /** Cualquier mapeo puesto por una persona: el volcado automático nunca lo pisa. */
 export function esMapeoManual(origen: string | null | undefined): boolean {
-  return origen === ORIGEN_MANUAL_GRUPO || origen === ORIGEN_MANUAL_CUENTA;
+  return origen === ORIGEN_MANUAL_GRUPO || origen === ORIGEN_MANUAL_CUENTA || origen === ORIGEN_MANUAL_NIVEL;
+}
+
+/** Regla de un prefijo de 2 o 4 dígitos («74*», «7405*»). */
+export function esReglaNivel(origen: string | null | undefined): boolean {
+  return origen === ORIGEN_MANUAL_NIVEL;
+}
+
+/** Clave de una regla de nivel en el mapa de `construirConfigMapeoCliente`: «74*». Nunca choca
+ *  con el código exacto de una cuenta corta («7405» imputable). */
+export function claveReglaNivel(prefijo: string): string {
+  return `${prefijo}*`;
+}
+
+/** ¿Este código puede llevar una regla de nivel? Solo prefijos de 2 o 4 dígitos. */
+export function esPrefijoReglaNivel(code: string): boolean {
+  return /^\d+$/.test(code) && (LONGITUDES_REGLA_NIVEL as readonly number[]).includes(code.length);
 }
 
 /** Marcador «Pendiente por Asignar»: decisión humana de NO homologar todavía. */
@@ -146,14 +173,28 @@ function comparar(a: FilaMapeoCliente, b: FilaMapeoCliente, cuenta6: string): nu
  * Las excepciones (`manual_cuenta`) quedan FUERA de la elección del grupo: si
  * participaran, arreglar una sola auxiliar movería a todas sus hermanas (una fila
  * `manual` gana la elección) y ese es justo el efecto que la excepción evita.
+ *
+ * Las reglas de nivel (`manual_nivel`, prefijos de 2 o 4 dígitos) entran con su
+ * propia clave («74*», `claveReglaNivel`) y DESPLAZAN a lo automático que cubren:
+ * una memoria automática de grupo (o de una cuenta corta) bajo «74*» sale del mapa
+ * para que la cuenta caiga en la regla puesta por una persona. Lo manual más
+ * específico (regla de grupo, excepción de cuenta, regla de 4 bajo una de 2) se
+ * conserva y gana.
  */
 export function construirConfigMapeoCliente(
   filas: FilaMapeoCliente[],
 ): Map<string, ConfigMapeoCliente> {
   const grupos = new Map<string, FilaMapeoCliente[]>();
   const excepciones = new Map<string, FilaMapeoCliente>();
+  const niveles = new Map<string, FilaMapeoCliente>();
   for (const fila of filas) {
-    if (!fila.cuenta6Russell || fila.code.length < 4) continue;
+    if (!fila.cuenta6Russell) continue;
+    if (esReglaNivel(fila.origenMapeo) && esPrefijoReglaNivel(fila.code)) {
+      const previa = niveles.get(fila.code);
+      if (!previa || comparar(fila, previa, fila.code) < 0) niveles.set(fila.code, fila);
+      continue;
+    }
+    if (fila.code.length < 4) continue;
     // Una regla automática que cruza de clase contable no gobierna: vuelve a la
     // cascada en vez de blindar el error para siempre (`reglaMapeoAplicable`).
     if (!reglaMapeoAplicable(fila)) continue;
@@ -170,10 +211,16 @@ export function construirConfigMapeoCliente(
     else grupos.set(cuenta6, [fila]);
   }
 
+  // Lo automático que una regla de nivel cubre no gobierna: la decisión de una
+  // persona sobre todo el prefijo manda sobre lo que dedujo la cascada.
+  const prefijosNivel = [...niveles.keys()];
+  const cubiertaPorNivel = (code: string) => prefijosNivel.some((p) => code.startsWith(p));
+
   const config = new Map<string, ConfigMapeoCliente>();
   for (const [cuenta6, grupo] of grupos) {
     const elegida = [...grupo].sort((a, b) => comparar(a, b, cuenta6))[0];
     if (!elegida?.cuenta6Russell) continue;
+    if (!esMapeoManual(elegida.origenMapeo) && cubiertaPorNivel(cuenta6)) continue;
     config.set(cuenta6, {
       std: elegida.cuenta6Russell,
       coincidencia:
@@ -183,7 +230,14 @@ export function construirConfigMapeoCliente(
   // Después del grupo: si la excepción es de una cuenta de 6 dígitos, la cuenta ES
   // el grupo y debe ganar.
   for (const [code, fila] of excepciones) {
+    if (!esMapeoManual(fila.origenMapeo) && cubiertaPorNivel(code)) continue;
     config.set(code, {
+      std: fila.cuenta6Russell!,
+      coincidencia: fila.coincidencia == null ? null : Number(fila.coincidencia),
+    });
+  }
+  for (const [prefijo, fila] of niveles) {
+    config.set(claveReglaNivel(prefijo), {
       std: fila.cuenta6Russell!,
       coincidencia: fila.coincidencia == null ? null : Number(fila.coincidencia),
     });
@@ -193,14 +247,22 @@ export function construirConfigMapeoCliente(
 
 /**
  * Lee la memoria para una cuenta del cliente: primero su excepción por código
- * exacto y, si no hay, la regla de su grupo de 6 dígitos.
+ * exacto, luego la regla de su grupo de 6 dígitos y, si no hay, la regla de nivel
+ * más específica que la cubra (4 dígitos antes que 2).
  */
 export function resolverMapeoCliente<T>(
-  config: Map<string, T> | undefined,
+  config: ReadonlyMap<string, T> | undefined,
   code: string,
 ): T | undefined {
   if (!config) return undefined;
-  return config.get(code) ?? config.get(code.slice(0, 6));
+  const directa = config.get(code) ?? config.get(code.slice(0, 6));
+  if (directa !== undefined) return directa;
+  for (const largo of LONGITUDES_REGLA_NIVEL) {
+    if (code.length < largo) continue;
+    const porNivel = config.get(claveReglaNivel(code.slice(0, largo)));
+    if (porNivel !== undefined) return porNivel;
+  }
+  return undefined;
 }
 
 /**

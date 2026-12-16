@@ -8,6 +8,10 @@ import {
   esPendienteCodigo,
   esProtegidoDeAutomatico,
   nivelPorCodigo,
+  claveReglaNivel,
+  esPrefijoReglaNivel,
+  esReglaNivel,
+  ORIGEN_MANUAL_NIVEL,
   ORIGEN_PENDIENTE,
   resolverMapeoCliente,
   type FilaMapeoCliente,
@@ -230,5 +234,57 @@ describe("esCodigoCuentaCliente", () => {
     expect(esCodigoCuentaCliente("Totales")).toBe(false);
     expect(esCodigoCuentaCliente("Procesado en: Mayo 06 2026 16:03")).toBe(false);
     expect(esCodigoCuentaCliente("1105-05")).toBe(false);
+  });
+});
+
+describe("reglas de nivel («Todas las cuentas que empiezan por…»)", () => {
+  const nivel = (code: string, std: string): FilaMapeoCliente => ({ code, cuenta6Russell: std, coincidencia: 100, origenMapeo: ORIGEN_MANUAL_NIVEL });
+
+  it("una regla de 2 dígitos cubre cuentas de grupos que la memoria nunca vio", () => {
+    const config = construirConfigMapeoCliente([nivel("74", "740505")]);
+    expect(config.get(claveReglaNivel("74"))?.std).toBe("740505");
+    expect(resolverMapeoCliente(config, "74059905")?.std).toBe("740505");
+    expect(resolverMapeoCliente(config, "740599")?.std).toBe("740505");
+    expect(resolverMapeoCliente(config, "7305")?.std).toBeUndefined();
+  });
+
+  it("desplaza a la memoria automática que cubre (grupos y cuentas cortas)", () => {
+    const config = construirConfigMapeoCliente([
+      nivel("74", "740505"),
+      { code: "74053305", cuenta6Russell: "720530", coincidencia: 90, origenMapeo: "automatico" },
+      { code: "7406", cuenta6Russell: "730595", coincidencia: 80, origenMapeo: "automatico" },
+      { code: "72053005", cuenta6Russell: "720530", coincidencia: 90, origenMapeo: "automatico" },
+    ]);
+    expect(resolverMapeoCliente(config, "74053305")?.std).toBe("740505");
+    expect(resolverMapeoCliente(config, "7406")?.std).toBe("740505");
+    // Fuera del prefijo, lo automático sigue mandando.
+    expect(resolverMapeoCliente(config, "72053005")?.std).toBe("720530");
+  });
+
+  it("lo manual más específico le gana: grupo de 6, excepción de cuenta y regla de 4 bajo una de 2", () => {
+    const config = construirConfigMapeoCliente([
+      nivel("74", "740505"),
+      nivel("7410", "730595"),
+      { code: "740530", cuenta6Russell: "720530", coincidencia: 100, origenMapeo: "manual" },
+      { code: "74053905", cuenta6Russell: "720539", coincidencia: 100, origenMapeo: "manual_cuenta" },
+    ]);
+    expect(resolverMapeoCliente(config, "74053005")?.std).toBe("720530");
+    expect(resolverMapeoCliente(config, "74053905")?.std).toBe("720539");
+    expect(resolverMapeoCliente(config, "74053910")?.std).toBe("740505");
+    expect(resolverMapeoCliente(config, "74100505")?.std).toBe("730595");
+  });
+
+  it("una fila de 4 dígitos con otro origen sigue siendo solo esa cuenta", () => {
+    const config = construirConfigMapeoCliente([{ code: "7405", cuenta6Russell: "740505", coincidencia: 100, origenMapeo: "manual" }]);
+    expect(resolverMapeoCliente(config, "7405")?.std).toBe("740505");
+    expect(resolverMapeoCliente(config, "74050505")).toBeUndefined();
+  });
+
+  it("solo admite prefijos de 2 o 4 dígitos y cuenta como manual", () => {
+    expect(["74", "7405", "740", "740505", "7a"].map(esPrefijoReglaNivel)).toEqual([true, true, false, false, false]);
+    expect(esMapeoManual(ORIGEN_MANUAL_NIVEL)).toBe(true);
+    expect(esProtegidoDeAutomatico(ORIGEN_MANUAL_NIVEL)).toBe(true);
+    expect(esReglaNivel(ORIGEN_MANUAL_NIVEL)).toBe(true);
+    expect(esReglaNivel("manual")).toBe(false);
   });
 });

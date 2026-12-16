@@ -27,6 +27,7 @@ import type { NodoBalance } from "@/lib/balance/calcular";
 import { esSaldoContrarioInformativo, nivelDiferencia, type UmbralesAlertas } from "@/lib/balance/umbrales-alertas";
 import { anclaConversacion, esSaldoContrarioPendiente } from "@/lib/balance/alertas-naturaleza";
 import { cruzaClaseContable } from "@/lib/balance/clase-contable";
+import { NOMBRE_NIVEL_GRUPO, nivelesDisponibles, previaAlcanceHomologacion, type NivelGrupo } from "@/lib/balance/alcance-homologacion";
 import { DistintivoCuentaEnFirme, type BloqueoCuentaVm } from "./conciliacion-en-firme";
 import { etiquetaApertura, parsearApertura } from "@/lib/balance/apertura-balance";
 import { useSeleccionFilaTabla } from "@/app/(app)/balance/use-seleccion-fila-tabla";
@@ -481,6 +482,7 @@ function BreakdownTab({ arbol, estandar, puedeHomologar, balanceId, comentarios,
       {asignar && (
         <AsignarModal
           nodo={asignar}
+          arbol={arbol}
           estandar={estandar}
           onClose={() => setAsignar(null)}
           onAsignado={(detalleId, codigoEstandar) => setEnfoqueMapeo((actual) => ({ detalleId, codigoEstandar, secuencia: (actual?.secuencia ?? 0) + 1 }))}
@@ -664,7 +666,12 @@ function celdaMapeo(nodo: NodoBalance, puedeHomologar: boolean, onAsignar: (n: N
   );
 }
 
-function AsignarModal({ nodo, estandar, onClose, onAsignado }: { nodo: NodoBalance; estandar: EstandarOpcion[]; onClose: () => void; onAsignado: (detalleId: number, codigoEstandar: string) => void }) {
+/** Cuentas del cliente (hojas del árbol, con su id de detalle) para la vista previa del alcance. */
+function hojasDelArbol(nodos: readonly NodoBalance[]): NodoBalance[] {
+  return nodos.flatMap((n) => (n.detalleId != null ? [n] : hojasDelArbol(n.hijos)));
+}
+
+function AsignarModal({ nodo, arbol, estandar, onClose, onAsignado }: { nodo: NodoBalance; arbol: NodoBalance[]; estandar: EstandarOpcion[]; onClose: () => void; onAsignado: (detalleId: number, codigoEstandar: string) => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState("");
@@ -676,6 +683,15 @@ function AsignarModal({ nodo, estandar, onClose, onAsignado }: { nodo: NodoBalan
   const [accion, setAccion] = useState<"asignar" | "pendiente" | "quitar" | null>(null);
   const clase = nodo.code.charAt(0);
   const cuenta6 = nodo.code.slice(0, 6);
+  // «Todas las cuentas que empiezan por…»: 2, 4 o 6 dígitos de la cuenta. Arranca en el
+  // grupo de 6, que es lo de siempre; una cuenta corta solo ofrece los prefijos que tiene.
+  const niveles = useMemo(() => {
+    const disponibles = nivelesDisponibles(nodo.code);
+    return disponibles.length > 0 ? disponibles : [6 as NivelGrupo];
+  }, [nodo.code]);
+  const [nivel, setNivel] = useState<NivelGrupo>(() => niveles[niveles.length - 1]);
+  const prefijoDe = (n: NivelGrupo) => (n === 6 ? cuenta6 : nodo.code.slice(0, n));
+  const hojas = useMemo(() => hojasDelArbol(arbol), [arbol]);
 
   const opciones = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -693,6 +709,7 @@ function AsignarModal({ nodo, estandar, onClose, onAsignado }: { nodo: NodoBalan
     fd.set("detalleId", String(nodo.detalleId));
     fd.set("codigo", seleccionada.code);
     fd.set("alcance", alcance);
+    if (alcance === "grupo") fd.set("nivel", String(nivel));
     start(async () => {
       const r = await asignarCuentaEstandar(fd);
       if (r?.ok) {
@@ -776,10 +793,29 @@ function AsignarModal({ nodo, estandar, onClose, onAsignado }: { nodo: NodoBalan
             <p className="text-[13px] font-semibold text-ink-800">¿A cuáles cuentas deseas aplicar este cambio?</p>
             <p className="mt-1 text-[12px] text-ink-500">Elige el alcance antes de guardar. La homologación no se ejecutará hasta que confirmes una opción.</p>
             <p className="mt-2 rounded-md bg-blue-50 px-3 py-2 text-[11.5px] leading-relaxed text-blue-700">
-              Con cualquiera de las dos opciones el cambio queda <span className="font-semibold">memorizado para este cliente</span> y se aplica solo en las próximas cargas de balance (los balances ya cargados no se tocan). Puedes revisarlo o deshacerlo en <span className="font-semibold">Catálogos contables › Mapeo cuentas cliente</span>.
+              Con cualquiera de las dos opciones el cambio se aplica en este balance y queda <span className="font-semibold">memorizado para este cliente</span> para las próximas cargas (los demás balances ya cargados no se tocan). Puedes revisarlo o deshacerlo en <span className="font-semibold">Catálogos contables › Mapeo cuentas cliente</span>.
             </p>
           </div>
-          <SelectorAlcance nodo={nodo} cuenta6={cuenta6} alcance={alcance} setAlcance={setAlcance} pending={pending} accionLabel="Guardar homologación" />
+          <SelectorAlcance
+            nodo={nodo}
+            cuenta6={cuenta6}
+            alcance={alcance}
+            setAlcance={setAlcance}
+            pending={pending}
+            accionLabel="Guardar homologación"
+            prefijoGrupo={prefijoDe(nivel)}
+          />
+          {alcance === "grupo" && (
+            <SelectorNivel
+              niveles={niveles}
+              nivel={nivel}
+              setNivel={setNivel}
+              prefijoDe={prefijoDe}
+              hojas={hojas}
+              destino={seleccionada.code}
+              pending={pending}
+            />
+          )}
         </div>
       ) : accion === "pendiente" || accion === "quitar" ? (
         <div className="flex flex-col gap-4">
@@ -814,7 +850,7 @@ function AsignarModal({ nodo, estandar, onClose, onAsignado }: { nodo: NodoBalan
             Elige la cuenta del <span className="font-semibold">plan estándar Russell</span> (nivel 6) a la que corresponde.
           </p>
           <p className="rounded-md bg-blue-50 px-3 py-2 text-[11.5px] text-blue-700">
-            Después de elegir el destino podrás confirmar si el cambio se aplica <span className="font-semibold">solo a esta cuenta</span> o a <span className="font-semibold">todo el grupo {cuenta6}*</span>. En ambos casos queda memorizado para las próximas cargas de este cliente.
+            Después de elegir el destino podrás confirmar si el cambio se aplica <span className="font-semibold">solo a esta cuenta</span> o a <span className="font-semibold">todas las cuentas que empiezan por {niveles.map((n) => `${prefijoDe(n)}*`).join(", ").replace(/, ([^,]*)$/, " o $1")}</span>. En ambos casos queda memorizado para las próximas cargas de este cliente.
           </p>
           {nodo.pendiente ? (
             <div className="flex items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2">
@@ -870,27 +906,31 @@ function AsignarModal({ nodo, estandar, onClose, onAsignado }: { nodo: NodoBalan
   );
 }
 
-/** Selector solo/grupo compartido entre «asignar», «dejar pendiente» y «quitar pendiente». */
-function SelectorAlcance({ nodo, cuenta6, alcance, setAlcance, pending, accionLabel, variante }: {
+/** Selector solo/grupo compartido entre «asignar», «dejar pendiente» y «quitar pendiente».
+ *  Al asignar, el grupo es «Todas las cuentas que empiezan por…» con el prefijo que se elige
+ *  debajo (`SelectorNivel`); dejar o quitar pendiente siguen en el grupo de 6. */
+function SelectorAlcance({ nodo, cuenta6, alcance, setAlcance, pending, accionLabel, variante, prefijoGrupo }: {
   nodo: NodoBalance; cuenta6: string; alcance: "solo" | "grupo" | null; setAlcance: (a: "solo" | "grupo") => void; pending: boolean; accionLabel: string;
   variante?: "pendiente" | "quitar";
+  /** Prefijo elegido para «Todas las cuentas que empiezan por…» (solo al asignar). */
+  prefijoGrupo?: string;
 }) {
   const detalleSolo = variante === "quitar"
     ? `Quita el marcador únicamente de ${nodo.code}. Las demás cuentas del grupo ${cuenta6}* conservan el suyo si lo tuvieran.`
     : variante === "pendiente"
       ? `Deja pendiente únicamente ${nodo.code}, memorizado como excepción de esa cuenta. Las demás cuentas del grupo ${cuenta6}* conservan su homologación actual.`
-      : `Modifica únicamente ${nodo.code} y la memoriza como excepción de esa cuenta. Las demás cuentas del grupo ${cuenta6}* conservan su homologación actual.`;
+      : `Modifica únicamente ${nodo.code} y la memoriza como excepción de esa cuenta. Las demás cuentas conservan su homologación actual.`;
   const detalleGrupo = variante === "quitar"
     ? `Quita el marcador de todas las cuentas ${cuenta6}* que lo tuvieran.`
     : variante === "pendiente"
       ? `Deja pendientes todas las cuentas ${cuenta6}* y memoriza la regla del grupo (reemplaza cualquier homologación previa del grupo).`
-      : `Aplica a todas las cuentas ${cuenta6}* y memoriza la regla del grupo (reemplaza las excepciones que hubiera en él).`;
+      : `Aplica a todas las cuentas ${prefijoGrupo ?? cuenta6}* y memoriza la regla (reemplaza las reglas manuales que hubiera dentro). Eliges el nivel abajo.`;
   return (
     <div className="flex flex-col gap-2">
       <div className="grid gap-2 sm:grid-cols-2">
         {([
           { valor: "solo" as const, titulo: "Solo esta cuenta", detalle: detalleSolo },
-          { valor: "grupo" as const, titulo: "Todas las cuentas del grupo", detalle: detalleGrupo },
+          { valor: "grupo" as const, titulo: variante ? "Todas las cuentas del grupo" : "Todas las cuentas que empiezan por…", detalle: detalleGrupo },
         ]).map((opcion) => {
           const activa = alcance === opcion.valor;
           return (
@@ -914,6 +954,71 @@ function SelectorAlcance({ nodo, cuenta6, alcance, setAlcance, pending, accionLa
         })}
       </div>
       {!alcance && <p className="text-[11.5px] text-ink-500">Selecciona una de las dos opciones para habilitar <span className="font-semibold">{accionLabel}</span>.</p>}
+    </div>
+  );
+}
+
+/** Nivel de «Todas las cuentas que empiezan por…» (74*, 7405*, 740548*) con la vista previa
+ *  sobre las cuentas de este balance: cuántas entran, cuántas cambian y a cuáles se les
+ *  reemplaza una homologación al 100 %. */
+function SelectorNivel({ niveles, nivel, setNivel, prefijoDe, hojas, destino, pending }: {
+  niveles: NivelGrupo[]; nivel: NivelGrupo; setNivel: (n: NivelGrupo) => void; prefijoDe: (n: NivelGrupo) => string;
+  hojas: NodoBalance[]; destino: string; pending: boolean;
+}) {
+  const prefijo = prefijoDe(nivel);
+  const previa = previaAlcanceHomologacion(hojas, prefijo, destino);
+  const muestra = previa.cambian.slice(0, 5);
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-ink-150 px-4 py-3">
+      <p className="text-[12.5px] font-semibold text-ink-800">¿Desde qué nivel?</p>
+      <div role="radiogroup" aria-label="Nivel de las cuentas que reciben el cambio" className="flex flex-wrap gap-2">
+        {niveles.map((n) => {
+          const activo = n === nivel;
+          const cuantas = hojas.filter((h) => h.code.startsWith(prefijoDe(n))).length;
+          return (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              disabled={pending}
+              onClick={() => setNivel(n)}
+              className={`rounded-md border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${activo ? "border-navy-700 bg-navy-700 text-white" : "border-ink-200 bg-white hover:border-blue-300 hover:bg-blue-50"}`}
+            >
+              <span className={`block tabular-nums text-[13px] font-semibold ${activo ? "text-white" : "text-ink-800"}`}>{prefijoDe(n)}*</span>
+              <span className={`block text-[11px] ${activo ? "text-navy-100" : "text-ink-500"}`}>{NOMBRE_NIVEL_GRUPO[n]} · {cuantas} cuenta{cuantas === 1 ? "" : "s"} en este balance</span>
+            </button>
+          );
+        })}
+      </div>
+      <div aria-live="polite" className="rounded-md bg-blue-50 px-3 py-2 text-[11.5px] leading-relaxed text-blue-700">
+        {previa.cambian.length === 0 ? (
+          <>Las {previa.cuentas} cuenta(s) {prefijo}* de este balance ya están en {destino}. Igual queda memorizada la regla para las próximas cargas.</>
+        ) : (
+          <>
+            <span className="font-semibold">{previa.cambian.length} cuenta(s) pasan a {destino}</span>
+            {previa.yaEstaban > 0 ? `; ${previa.yaEstaban} ya estaban ahí` : ""}.
+            {muestra.length > 0 && (
+              <span className="mt-1 block">
+                {muestra.map((c) => (
+                  <span key={c.key} className="block tabular-nums">
+                    {c.code} · {c.name} · {c.std ?? "sin mapeo"} → {destino}
+                  </span>
+                ))}
+                {previa.cambian.length > muestra.length && <span className="block">y {previa.cambian.length - muestra.length} más.</span>}
+              </span>
+            )}
+          </>
+        )}
+        <span className="mt-1 block">
+          La regla vale también para las cuentas {prefijo}* que aparezcan en próximas cargas. Una regla manual más específica que pongas después (por ejemplo, para una subcuenta) le gana.
+        </span>
+      </div>
+      {previa.alCien > 0 && (
+        <p className="rounded-md bg-warn-50 px-3 py-2 text-[11.5px] leading-relaxed text-warn-800">
+          {previa.alCien} de esas cuentas tenía una homologación al 100 % (puesta a mano o por código exacto) que se reemplaza. También se reemplazan las reglas manuales de cuentas {prefijo}* que no están en este balance.
+        </p>
+      )}
     </div>
   );
 }

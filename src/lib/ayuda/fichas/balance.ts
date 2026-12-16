@@ -274,9 +274,13 @@ export const FICHA_BALANCE_DETALLE: FichaAyuda = {
             {
               nombre: "Asignar",
               queHace:
-                "En la columna del mapeo, asigna o cambia la cuenta del Plan Russell, para «Solo esta cuenta» o para «Todas las cuentas del grupo». Queda en la memoria del cliente para las próximas cargas.",
+                "En la columna del mapeo, asigna o cambia la cuenta del Plan Russell, para «Solo esta cuenta» o para «Todas las cuentas que empiezan por…», con el nivel que eliges: 2 dígitos (74*), 4 (7405*) o 6 (740548*). Antes de guardar muestra cuántas cuentas del balance cambian de destino. Queda en la memoria del cliente para las próximas cargas, también para las cuentas nuevas que empiecen igual.",
               regla: REGLAS.revisarBalance,
-              condiciones: ["Balance abierto.", "Las cuentas en firme no se cambian."],
+              condiciones: [
+                "Balance abierto.",
+                "Las cuentas en firme no se cambian.",
+                "«Todas las cuentas que empiezan por…» reemplaza las reglas manuales que hubiera dentro; una regla más específica puesta después le gana.",
+              ],
               fuente: { archivo: ACCIONES_BALANCE, funcion: "asignarCuentaEstandar" },
             },
             {

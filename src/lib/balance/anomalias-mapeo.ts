@@ -28,6 +28,7 @@ import {
   ORIGEN_AUTOMATICO,
   ORIGEN_MANUAL_GRUPO,
   reglaMapeoAplicable,
+  resolverMapeoCliente,
 } from "./mapeo-cliente-config";
 
 /** Cuenta del cliente reducida a lo que necesita la detección. */
@@ -80,7 +81,8 @@ export function detectarAnomaliasMapeo(cuentas: readonly CuentaMapeo[]): Anomali
     if (esExcepcionCuenta(c.origenMapeo)) continue;
     if (!reglaMapeoAplicable({ code: c.code, cuenta6Russell: c.cuenta6Russell, coincidencia: null, origenMapeo: c.origenMapeo })) continue;
 
-    const delGrupo = config.get(c.code.slice(0, 6))?.std;
+    // La regla del grupo de 6 o, si no la hay, la regla de nivel («74*») que lo cubre.
+    const delGrupo = resolverMapeoCliente(config, c.code.slice(0, 6))?.std;
     if (!delGrupo || delGrupo === c.cuenta6Russell) continue;
 
     anomalias.push({

@@ -94,6 +94,22 @@ describe("el cierre protege a todo balance con la misma fecha fin", () => {
     expect(bloqueo?.message).toContain("INV · 2025-12");
     expect(mocks.db.conciliacionModuloCierre.findMany.mock.calls[0][0].where).toEqual({ clienteId: 7, ...DEL_CORTE });
   });
+
+  it("una regla de nivel juzga todo su prefijo y no la frena una cuenta en firme que ya va al destino", async () => {
+    const bloqueo = await bloqueoHomologacionBalance({
+      clienteId: 7, balance: diciembre, cuenta8: "14350501", cuenta6: "143505", alcanceGrupo: true, prefijo: "14", codigoDestino: "143505",
+    });
+    expect(mocks.db.cuentaBloqueadaConciliacion.findMany.mock.calls[0][0].where.cuenta).toEqual({ startsWith: "14" });
+    // Las dos cuentas en firme ya están en 143505 y el destino está en el módulo cerrado:
+    // no cambian, pero homologar hacia 143505 sí mete cuentas nuevas (regla 3).
+    expect(bloqueo?.message).toContain("entraría al módulo conciliado");
+
+    mocks.db.cuentaBloqueadaConciliacion.findMany.mockClear();
+    const cambio = await bloqueoHomologacionBalance({
+      clienteId: 7, balance: diciembre, cuenta8: "14350501", cuenta6: "143505", alcanceGrupo: true, prefijo: "14", codigoDestino: "110505",
+    });
+    expect(cambio?.message).toContain("14350501 está conciliada");
+  });
 });
 
 describe("memoria de conceptos de Nómina", () => {

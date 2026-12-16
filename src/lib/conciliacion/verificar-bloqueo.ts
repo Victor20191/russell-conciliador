@@ -261,7 +261,9 @@ export async function exigirCargueCompatibleConCierres(
 
 /**
  * Enforcement para editar la homologación de una cuenta del balance (asignar, dejar
- * pendiente, eliminar la fila). `alcance` grupo → cualquier cuenta del prefijo de 6.
+ * pendiente, eliminar la fila). `alcance` grupo → cualquier cuenta del prefijo (el de 6, o
+ * el de 4 o 2 de una regla de nivel). Una cuenta en firme cuya homologación ya es el
+ * destino no cambia, así que no bloquea.
  * Además, homologar HACIA una cuenta Russell de un módulo cerrado del período mete una
  * cuenta nueva en la conciliación (regla 3). Devuelve el mensaje o null.
  */
@@ -273,17 +275,19 @@ export async function bloqueoHomologacionBalance(
     cuenta8: string;
     cuenta6: string;
     alcanceGrupo: boolean;
+    /** Prefijo del alcance grupal cuando no es el grupo de 6 («74», «7405»). */
+    prefijo?: string | null;
     /** Estándar destino (null = quitar/pendiente/eliminar). */
     codigoDestino: string | null;
   },
   db: Db = prisma,
 ): Promise<{ message: string; cierres: CierreFirme[] } | null> {
-  const bloqueadas = await cuentasBloqueadas(
+  const bloqueadas = (await cuentasBloqueadas(
     p.clienteId,
     p.balance,
-    p.alcanceGrupo ? { prefijo: p.cuenta6 } : { cuentas: [p.cuenta8] },
+    p.alcanceGrupo ? { prefijo: p.prefijo || p.cuenta6 } : { cuentas: [p.cuenta8] },
     db,
-  );
+  )).filter((b) => p.codigoDestino == null || b.cuenta6Russell !== p.codigoDestino);
   if (bloqueadas.length > 0) {
     const cierres = cierresUnicos(bloqueadas);
     return {

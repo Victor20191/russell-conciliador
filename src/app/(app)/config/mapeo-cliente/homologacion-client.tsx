@@ -11,7 +11,7 @@ import { EstadoProcesando } from "@/components/estado-procesando";
 import { PageSizeSelect, PaginationFooter, usePagination } from "@/components/pagination-controls";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmtDateTimeLong } from "@/lib/format";
-import { esExcepcionCuenta, esMapeoManual } from "@/lib/balance/mapeo-cliente-config";
+import { esExcepcionCuenta, esMapeoManual, esReglaNivel } from "@/lib/balance/mapeo-cliente-config";
 import { cruzaClaseContable } from "@/lib/balance/clase-contable";
 import { coincideBusquedaPuc, normalizarBusqueda } from "@/lib/balance/busqueda-puc";
 import { AYUDA_COMODIN } from "@/lib/filtro-comodin";
@@ -148,14 +148,14 @@ export function MapeoClienteTab({ accounts, std, anomalias, clienteId, clienteNi
                   {an && <div className="mt-1 text-[11px] text-warn-700">Difiere de su grupo: {an.cuenta6RussellDelGrupo}</div>}
                 </td>
                 <td className="min-w-52 px-3 py-3">
-                  {puedeMapear && a.code.length >= 4 ? <button type="button" onClick={() => onEditar(a)} title={`Editar homologación de ${a.code}`} className="text-left hover:underline">
+                  {puedeMapear && (a.code.length >= 4 || esReglaNivel(a.origenMapeo)) ? <button type="button" onClick={() => onEditar(a)} title={`Editar homologación de ${a.code}`} className="text-left hover:underline">
                     {a.cuenta6Russell ? <><span className="tabular-nums text-blue-600">{a.cuenta6Russell}</span><span className="mt-0.5 block text-[12px] text-ink-600">{nombreStd}</span></> : <Chip label={a.tipoFila === "agrupadora" ? "Regla de agrupación" : "Asignar"} tone={a.tipoFila === "agrupadora" ? "ink" : "warn"} />}
                   </button> : <span>{a.cuenta6Russell ? `${a.cuenta6Russell} · ${nombreStd ?? ""}` : "—"}</span>}
                 </td>
-                <td className="px-3 py-3"><Chip label={a.tipoFila === "agrupadora" && !a.cuenta6Russell ? "Agrupadora" : !a.enMemoria ? "Último balance" : !a.cuenta6Russell ? "Sin asignar" : esExcepcionCuenta(a.origenMapeo) ? "Solo esta cuenta" : esMapeoManual(a.origenMapeo) ? "Manual" : "Automático"} tone={esMapeoManual(a.origenMapeo) ? "blue" : "ink"} /></td>
+                <td className="px-3 py-3"><Chip label={a.tipoFila === "agrupadora" && !a.cuenta6Russell ? "Agrupadora" : !a.enMemoria ? "Último balance" : !a.cuenta6Russell ? "Sin asignar" : esReglaNivel(a.origenMapeo) ? `Todas las ${a.code}*` : esExcepcionCuenta(a.origenMapeo) ? "Solo esta cuenta" : esMapeoManual(a.origenMapeo) ? "Manual" : "Automático"} tone={esMapeoManual(a.origenMapeo) ? "blue" : "ink"} /></td>
                 <td className="px-3 py-3 tabular-nums text-ink-600">{a.coincidencia != null ? `${a.coincidencia}%` : "—"}</td>
                 <td className="px-3 py-3 text-[11px] text-ink-500">{a.actualizadoEn ? fmtDateTimeLong(a.actualizadoEn) : "—"}{a.actualizadoPor && <span className="block">{a.actualizadoPor}</span>}<OrigenHomologacion cuenta={a} /></td>
-                {puedeMapear && <td className="px-3 py-3">{a.code.length >= 4 && <button type="button" onClick={() => onEditar(a)} className="rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-navy-700 hover:bg-blue-50">{an ? "Corregir" : porConfirmar(a) ? "Confirmar / editar" : "Editar"}</button>}</td>}
+                {puedeMapear && <td className="px-3 py-3">{(a.code.length >= 4 || esReglaNivel(a.origenMapeo)) && <button type="button" onClick={() => onEditar(a)} className="rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-navy-700 hover:bg-blue-50">{an ? "Corregir" : porConfirmar(a) ? "Confirmar / editar" : "Editar"}</button>}</td>}
               </tr>;
             })}{rows.length === 0 && <tr><td colSpan={puedeMapear ? 7 : 6} className="px-4 py-8 text-center text-ink-500">{revisar ? "No hay inconsistencias que coincidan con estos filtros." : "No hay cuentas que coincidan con estos filtros."}</td></tr>}</tbody>
           </table>
@@ -167,7 +167,45 @@ export function MapeoClienteTab({ accounts, std, anomalias, clienteId, clienteNi
   );
 }
 
-export function HomologacionClienteForm({ cuenta, clienteId, std, accounts, onClose }: {
+export function HomologacionClienteForm(props: {
+  cuenta: CuentaPucCliente | null; clienteId: number; std: StdAccount[]; accounts: CuentaPucCliente[]; onClose: () => void;
+}) {
+  // Una regla de nivel («74*») se pone desde el balance; aquí se consulta y se quita.
+  if (props.cuenta && esReglaNivel(props.cuenta.origenMapeo)) {
+    return <ReglaNivelModal regla={props.cuenta} std={props.std} accounts={props.accounts} onClose={props.onClose} />;
+  }
+  return <FormularioHomologacionCuenta {...props} />;
+}
+
+/** Regla «Todas las cuentas que empiezan por…» de 2 o 4 dígitos: qué cubre y «Quitar regla». */
+function ReglaNivelModal({ regla, std, accounts, onClose }: {
+  regla: CuentaPucCliente; std: StdAccount[]; accounts: CuentaPucCliente[]; onClose: () => void;
+}) {
+  const router = useRouter();
+  const nombreStd = std.find((s) => s.code === regla.cuenta6Russell)?.name ?? "";
+  const cubiertas = accounts.filter((a) => a.code !== regla.code && a.code.startsWith(regla.code) && a.tipoFila !== "agrupadora");
+  const conOtroDestino = cubiertas.filter((a) => a.cuenta6Russell && a.cuenta6Russell !== regla.cuenta6Russell);
+  return (
+    <Modal open size="2xl" onClose={onClose} title={`Regla de nivel · ${regla.code}*`} footer={
+      <ActionForm action={eliminarMapeoCliente.bind(null, undefined)} successMessage="Regla retirada para próximas cargas." errorMessage="No se pudo quitar la regla." onSuccess={() => { router.refresh(); onClose(); }}>
+        {(eliminando) => <><input type="hidden" name="id" value={regla.id} /><button disabled={eliminando} type="submit" className="rounded-md bg-err-700 px-3 py-2 text-[12px] font-semibold text-white">{eliminando ? "Quitando…" : "Quitar regla"}</button></>}
+      </ActionForm>
+    }>
+      <div className="space-y-3 text-[12.5px] leading-relaxed text-ink-700">
+        <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-600">Todas las cuentas que empiezan por {regla.code}</p>
+          <p className="mt-1 font-semibold text-blue-700"><span className="tabular-nums">{regla.code}*</span> <span aria-hidden>→</span> <span className="tabular-nums">{regla.cuenta6Russell}</span> {nombreStd}</p>
+          <div className="mt-1 text-[12px] text-ink-600">{regla.actualizadoEn ? fmtDateTimeLong(regla.actualizadoEn) : null}{regla.actualizadoPor ? ` · ${regla.actualizadoPor}` : ""}<OrigenHomologacion cuenta={regla} /></div>
+        </div>
+        <p>Vale para toda cuenta {regla.code}* del cliente sin una regla manual más específica, también las que aparezcan en próximas cargas. Hoy cubre <b>{cubiertas.length} cuenta(s)</b> del PUC acumulado{conOtroDestino.length > 0 ? <>; <b>{conOtroDestino.length}</b> tienen hoy otro destino (revisa si es una regla más específica)</> : null}.</p>
+        <p>Para cambiar el destino, homologa de nuevo desde un balance con «Todas las cuentas que empiezan por» <span className="tabular-nums">{regla.code}*</span>.</p>
+        <p className="rounded-md bg-warn-50 px-3 py-2 text-[12px] text-warn-800">«Quitar regla» retira también la homologación guardada de las cuentas {regla.code}*: en la próxima carga se vuelven a homologar automáticamente. Los balances ya cargados se conservan.</p>
+      </div>
+    </Modal>
+  );
+}
+
+function FormularioHomologacionCuenta({ cuenta, clienteId, std, accounts, onClose }: {
   cuenta: CuentaPucCliente | null; clienteId: number; std: StdAccount[]; accounts: CuentaPucCliente[]; onClose: () => void;
 }) {
   const router = useRouter();

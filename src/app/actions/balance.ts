@@ -16,7 +16,7 @@ import { documentoAuditoria } from "@/lib/auditoria/documento-auditoria";
 import { authorizePermiso } from "@/lib/rbac";
 import { clienteDeBalance } from "@/lib/rbac/contexto";
 import { parseId } from "@/lib/ids";
-import { parseAlcanceHomologacion, resolverAlcanceHomologacion } from "@/lib/balance/alcance-homologacion";
+import { nivelesDisponibles, parseAlcanceHomologacion, parseNivelGrupo, resolverAlcanceHomologacion } from "@/lib/balance/alcance-homologacion";
 import {
   alcancesEliminacionPermitidos,
   MENSAJE_HISTORIAL_SOLO_ADMIN,
@@ -139,7 +139,7 @@ import { iaBalanceDisponible, proveedorIABalance, type ProveedorIABalance } from
 import { proveedorIABalanceSesion } from "@/lib/ia/proveedor-balance-sesion";
 import { registrarConsumoIA, type UsoIA } from "@/lib/ia/uso";
 import { aplicarPreferenciasCarga } from "@/lib/balance/preferencias-carga";
-import { construirConfigMapeoCliente, esCodigoCuentaCliente, esPendiente, esPendienteCodigo, esProtegidoDeAutomatico, nivelPorCodigo, ORIGEN_PENDIENTE, resolverMapeoCliente } from "@/lib/balance/mapeo-cliente-config";
+import { construirConfigMapeoCliente, esCodigoCuentaCliente, esPendiente, esPendienteCodigo, esProtegidoDeAutomatico, nivelPorCodigo, ORIGEN_MANUAL_CUENTA, ORIGEN_MANUAL_GRUPO, ORIGEN_MANUAL_NIVEL, ORIGEN_PENDIENTE, resolverMapeoCliente } from "@/lib/balance/mapeo-cliente-config";
 import { cruzaClaseContable } from "@/lib/balance/clase-contable";
 import {
   contextoAccesoBorradorActual,
@@ -1491,8 +1491,9 @@ export async function descongelarBalance(input: { id: number; justificacion: str
  * encabezado.
  *
  * La corrección SIEMPRE se memoriza en `cuentas_cliente` para que la próxima
- * carga del cliente la respete; el alcance solo decide la granularidad (regla del
- * grupo de 6 díg. o excepción de esa sola cuenta).
+ * carga del cliente la respete; el alcance solo decide la granularidad (excepción
+ * de esa sola cuenta, regla del grupo de 6 díg. o regla de nivel de 4 o 2 díg.:
+ * «Todas las cuentas que empiezan por 74»).
  */
 export async function asignarCuentaEstandar(formData: FormData): Promise<ActionState> {
   // Homologar una línea del balance cargado al plan estándar lo hace el senior
@@ -1503,11 +1504,14 @@ export async function asignarCuentaEstandar(formData: FormData): Promise<ActionS
   const detalleId = parseId(formData.get("detalleId"));
   const codigo = String(formData.get("codigo") ?? "").trim();
   const alcanceMapeo = parseAlcanceHomologacion(formData.get("alcance"));
+  // Largo del prefijo de «Todas las cuentas que empiezan por…»; sin él, el grupo de 6.
+  const nivelGrupo = parseNivelGrupo(formData.get("nivel"));
   if (!detalleId) return { ok: false, message: "Cuenta del balance inexistente." };
   if (!codigo) return { ok: false, message: "Selecciona una cuenta estándar." };
   if (!alcanceMapeo) {
     return { ok: false, message: "Confirma si deseas homologar solo esta cuenta o todo el grupo." };
   }
+  if (!nivelGrupo) return { ok: false, message: "Elige el nivel de las cuentas que reciben el cambio." };
 
   try {
     const fila = await prisma.balancePruebaDetalle.findUnique({
@@ -1585,19 +1589,9 @@ export async function asignarCuentaEstandar(formData: FormData): Promise<ActionS
       if (filaActual.encabezado.estaCongelado) {
         return { ok: false as const, message: "No se puede homologar una cuenta de un balance cerrado." };
       }
-      // Conciliación EN FIRME: ni tocar una cuenta conciliada ni homologar una cuenta
-      // nueva hacia las cuentas Russell de un módulo cerrado en este período.
-      const bloqueoFirme = await bloqueoHomologacionBalance({
-        clienteId: filaActual.encabezado.clienteId,
-        balance: { periodo: filaActual.encabezado.periodo, periodoFin: filaActual.encabezado.periodoFin },
-        cuenta8: filaActual.cuenta8,
-        cuenta6: filaActual.cuenta6,
-        alcanceGrupo: alcanceMapeo === "grupo",
-        codigoDestino: std.code,
-      }, tx);
-      if (bloqueoFirme) {
-        await registrarIntentoBloqueado({ clienteId: filaActual.encabezado.clienteId, entidad: `${filaActual.encabezado.nombreCliente} · ${filaActual.encabezado.periodo}`, operacion: `Homologar ${filaActual.cuenta8} → ${std.code}`, cierres: bloqueoFirme.cierres });
-        return { ok: false as const, message: bloqueoFirme.message };
+      // Un prefijo de 2 o 4 tiene que ser más corto que la cuenta: «7405*» desde 7405 no es un nivel.
+      if (alcanceMapeo === "grupo" && nivelGrupo !== 6 && !nivelesDisponibles(filaActual.cuenta8).includes(nivelGrupo)) {
+        return { ok: false as const, message: `La cuenta ${filaActual.cuenta8} no tiene un nivel de ${nivelGrupo} dígitos por encima.` };
       }
 
       const encId = filaActual.encabezado.id;
@@ -1606,11 +1600,29 @@ export async function asignarCuentaEstandar(formData: FormData): Promise<ActionS
         encabezadoId: encId,
         cuenta6: filaActual.cuenta6,
         cuenta8: filaActual.cuenta8,
-      });
+      }, nivelGrupo);
       const memoria = planAlcance.memoriaCliente;
       const aplicarAlGrupo = memoria.propagaGrupo;
-      // El usuario decide el alcance antes de homologar: una sola línea imputable
-      // o el comportamiento histórico sobre todas las cuentas del mismo nivel 6.
+      const reglaNivel = memoria.origen === ORIGEN_MANUAL_NIVEL;
+
+      // Conciliación EN FIRME: ni tocar una cuenta conciliada ni homologar una cuenta
+      // nueva hacia las cuentas Russell de un módulo cerrado en este período.
+      const bloqueoFirme = await bloqueoHomologacionBalance({
+        clienteId: filaActual.encabezado.clienteId,
+        balance: { periodo: filaActual.encabezado.periodo, periodoFin: filaActual.encabezado.periodoFin },
+        cuenta8: filaActual.cuenta8,
+        cuenta6: filaActual.cuenta6,
+        alcanceGrupo: alcanceMapeo === "grupo",
+        prefijo: planAlcance.prefijo,
+        codigoDestino: std.code,
+      }, tx);
+      if (bloqueoFirme) {
+        await registrarIntentoBloqueado({ clienteId: filaActual.encabezado.clienteId, entidad: `${filaActual.encabezado.nombreCliente} · ${filaActual.encabezado.periodo}`, operacion: `Homologar ${reglaNivel ? `${memoria.codigo}*` : filaActual.cuenta8} → ${std.code}`, cierres: bloqueoFirme.cierres });
+        return { ok: false as const, message: bloqueoFirme.message };
+      }
+
+      // El usuario decide el alcance antes de homologar: una sola línea imputable,
+      // todas las del mismo grupo de 6 o todas las que empiezan por el prefijo elegido.
       const afectadas = await tx.balancePruebaDetalle.updateMany({
         where: planAlcance.filtroDetalle,
         data: { cuenta6Russell: std.code, coincidencia: 100 },
@@ -1620,29 +1632,44 @@ export async function asignarCuentaEstandar(formData: FormData): Promise<ActionS
       const terceroId = await encabezadoTerceroLigado(tx, encId);
       if (terceroId !== null) {
         await tx.balanceTerceroDetalle.updateMany({
-          where: { encabezadoId: terceroId, ...(aplicarAlGrupo ? { cuenta6: filaActual.cuenta6 } : { cuenta8: filaActual.cuenta8 }) },
+          where: { encabezadoId: terceroId, ...planAlcance.filtroTercero },
           data: { cuenta6Russell: std.code, coincidencia: 100 },
         });
       }
 
-      // La memoria de `cuentas_cliente` se escribe en AMBOS alcances: un ajuste
+      // La memoria de `cuentas_cliente` se escribe en TODOS los alcances: un ajuste
       // hecho a mano no se puede perder en la siguiente carga. Con alcance grupal
-      // es la regla del grupo de 6 díg (`manual`, se propaga a sus imputables);
-      // con alcance individual es una EXCEPCIÓN de esa cuenta (`manual_cuenta`),
-      // que no toca al resto del grupo.
+      // es la regla del grupo de 6 díg (`manual`) o del prefijo de 4 o 2
+      // (`manual_nivel`), y se propaga a sus cuentas; con alcance individual es una
+      // EXCEPCIÓN de esa cuenta (`manual_cuenta`), que no toca al resto del grupo.
       const ahora = new Date();
+      const clienteId = filaActual.encabezado.clienteId;
+      // Reglas puestas a mano dentro del alcance con otro destino: la regla nueva las
+      // reemplaza (se informa en el mensaje). Se cuentan antes de pisarlas.
+      const reglasReemplazadas = aplicarAlGrupo
+        ? await tx.clientAccount.count({
+            where: {
+              clienteId,
+              code: { startsWith: memoria.codigo },
+              origenMapeo: { in: [ORIGEN_MANUAL_GRUPO, ORIGEN_MANUAL_CUENTA, ORIGEN_MANUAL_NIVEL] },
+              NOT: [{ code: memoria.codigo }, { cuenta6Russell: std.code }],
+            },
+          })
+        : 0;
       await tx.clientAccount.upsert({
-        where: { clienteId_code: { clienteId: filaActual.encabezado.clienteId, code: memoria.codigo } },
-        create: { clientName: filaActual.encabezado.nombreCliente, clienteId: filaActual.encabezado.clienteId, nit: filaActual.encabezado.nit, code: memoria.codigo, level: nivelPorCodigo(memoria.codigo), name: aplicarAlGrupo ? memoria.codigo : filaActual.nombreCuenta || memoria.codigo, cuenta6Russell: std.code, coincidencia: 100, origenMapeo: memoria.origen, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaBalance(filaActual.encabezado), actualizadoEn: ahora },
+        where: { clienteId_code: { clienteId, code: memoria.codigo } },
+        create: { clientName: filaActual.encabezado.nombreCliente, clienteId, nit: filaActual.encabezado.nit, code: memoria.codigo, level: nivelPorCodigo(memoria.codigo), name: aplicarAlGrupo ? memoria.codigo : filaActual.nombreCuenta || memoria.codigo, cuenta6Russell: std.code, coincidencia: 100, origenMapeo: memoria.origen, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaBalance(filaActual.encabezado), actualizadoEn: ahora },
         update: { nit: filaActual.encabezado.nit, cuenta6Russell: std.code, coincidencia: 100, origenMapeo: memoria.origen, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaBalance(filaActual.encabezado), actualizadoEn: ahora },
       });
       if (aplicarAlGrupo) {
-        // Propaga el estándar a las cuentas IMPUTABLES del mismo grupo (display
-        // consistente) y, de paso, deja sin efecto excepciones previas: una
-        // decisión explícita de grupo manda sobre los ajustes cuenta a cuenta.
+        // Propaga el estándar a las cuentas que cubre la regla (display
+        // consistente) y, de paso, deja sin efecto las reglas manuales de debajo:
+        // una decisión explícita sobre todo el prefijo manda sobre los ajustes más
+        // finos. Quedan como `manual` de su grupo: una regla de nivel de debajo
+        // («7410*» bajo «74*») deja de serlo.
         await tx.clientAccount.updateMany({
-          where: { clienteId: filaActual.encabezado.clienteId, code: { startsWith: filaActual.cuenta6 }, NOT: { code: filaActual.cuenta6 } },
-          data: { cuenta6Russell: std.code, coincidencia: 100, origenMapeo: memoria.origen, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaBalance(filaActual.encabezado), actualizadoEn: ahora },
+          where: { clienteId, code: { startsWith: memoria.codigo }, NOT: { code: memoria.codigo } },
+          data: { cuenta6Russell: std.code, coincidencia: 100, origenMapeo: ORIGEN_MANUAL_GRUPO, actualizadoPor: user?.name ?? null, procedenciaMapeo: procedenciaBalance(filaActual.encabezado), actualizadoEn: ahora },
         });
       }
 
@@ -1661,27 +1688,37 @@ export async function asignarCuentaEstandar(formData: FormData): Promise<ActionS
       return {
         ok: true as const,
         encId,
-        clienteId: filaActual.encabezado.clienteId,
+        clienteId,
         cuenta6: filaActual.cuenta6,
         cuenta8: filaActual.cuenta8,
         nombreCuenta: filaActual.nombreCuenta,
         aplicarAlGrupo,
+        reglaNivel,
+        prefijo: memoria.codigo,
         afectadas: afectadas.count,
+        reglasReemplazadas,
       };
     });
     if (!resultado.ok) return resultado;
 
-    const detalleAlcance = resultado.aplicarAlGrupo
-      ? `${resultado.cuenta6} (${resultado.afectadas} cuenta(s) del grupo) → ${std.code} · memoria del grupo`
-      : `${resultado.cuenta6} (solo ${resultado.nombreCuenta}) → ${std.code} · memoria de la cuenta ${resultado.cuenta8}`;
-    await logAudit({ user: user?.name ?? "Sistema", action: "ASIGNÓ CUENTA ESTÁNDAR", entity: resultado.cuenta6, detail: detalleAlcance, clientId: resultado.clienteId, documento: documentoAuditoria("balance", resultado.encId) });
+    const reemplazo = resultado.reglasReemplazadas > 0
+      ? ` Reemplazó ${resultado.reglasReemplazadas} regla(s) manual(es) que había dentro de ${resultado.prefijo}*.`
+      : "";
+    const detalleAlcance = resultado.reglaNivel
+      ? `${resultado.prefijo}* (${resultado.afectadas} cuenta(s) del balance) → ${std.code} · regla de nivel${resultado.reglasReemplazadas > 0 ? ` · ${resultado.reglasReemplazadas} regla(s) manual(es) reemplazada(s)` : ""}`
+      : resultado.aplicarAlGrupo
+        ? `${resultado.cuenta6} (${resultado.afectadas} cuenta(s) del grupo) → ${std.code} · memoria del grupo`
+        : `${resultado.cuenta6} (solo ${resultado.nombreCuenta}) → ${std.code} · memoria de la cuenta ${resultado.cuenta8}`;
+    await logAudit({ user: user?.name ?? "Sistema", action: "ASIGNÓ CUENTA ESTÁNDAR", entity: resultado.reglaNivel ? `${resultado.prefijo}*` : resultado.cuenta6, detail: detalleAlcance, clientId: resultado.clienteId, documento: documentoAuditoria("balance", resultado.encId) });
     revalidatePath(`/balance/${resultado.encId}`);
     revalidatePath("/config/mapeo-cliente");
     return {
       ok: true,
-      message: resultado.aplicarAlGrupo
-        ? `${resultado.afectadas} cuenta(s) ${resultado.cuenta6}* homologada(s) a ${std.code}. Se recordará para el grupo en las próximas cargas.`
-        : `${resultado.nombreCuenta} homologada a ${std.code} sin modificar las demás cuentas del grupo. Se recordará para la cuenta ${resultado.cuenta8} en las próximas cargas.`,
+      message: resultado.reglaNivel
+        ? `${resultado.afectadas} cuenta(s) ${resultado.prefijo}* homologada(s) a ${std.code}. Se recordará para todas las cuentas ${resultado.prefijo}* en las próximas cargas.${reemplazo}`
+        : resultado.aplicarAlGrupo
+          ? `${resultado.afectadas} cuenta(s) ${resultado.cuenta6}* homologada(s) a ${std.code}. Se recordará para el grupo en las próximas cargas.${reemplazo}`
+          : `${resultado.nombreCuenta} homologada a ${std.code} sin modificar las demás cuentas del grupo. Se recordará para la cuenta ${resultado.cuenta8} en las próximas cargas.`,
     };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("asignarCuentaEstandar", e) };
