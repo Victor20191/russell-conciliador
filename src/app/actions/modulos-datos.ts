@@ -870,6 +870,15 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
       );
     }
     const hojaElegida = String(formData.get("hoja") ?? "").trim();
+    // La hoja que escogió el usuario («Hoja del archivo» o el selector del mapeo) acota la búsqueda;
+    // si no llegó con datos, se dice en vez de leer otra en silencio.
+    if (hojaElegida && !ingesta.hojas.some((h) => h.nombre === hojaElegida)) {
+      return {
+        ok: false,
+        recepcionLoteId: loteId,
+        message: `La hoja «${hojaElegida}» no trae datos que se puedan leer. Escoge otra en «Hoja del archivo» o deja que el sistema la busque.`,
+      };
+    }
     const nombreHoja = await resolverHojaModulo(ingesta.hojas, hojaElegida, clienteId, moduloCodigo, seleccionHoja?.propuesta ?? null);
     const hoja = ingesta.hojas.find((h) => h.nombre === nombreHoja);
     if (!hoja) return noProcesable("El archivo no tiene hojas legibles.");

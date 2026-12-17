@@ -144,6 +144,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             condiciones: [
               ...(esNomina(d) ? ["Al elegir un cliente sin catálogo de conceptos de nómina, la carga lo avisa con el enlace a Conceptos de nómina. No impide cargar el archivo."] : []),
               "El archivo pesa como máximo 60 MB. Uno más grande se rechaza al elegirlo: se parte (por ejemplo, por meses o semestres), se carga el primero y los demás se agregan al mismo cargue.",
+              "Si el Excel trae varias hojas, «Hoja del archivo» deja escoger en cuál están los datos (las ocultas dicen «(oculta)»): el patrón o el formato se busca solo en esa hoja. Con «Que el sistema la busque» se revisan todas las hojas visibles y se lee la que más coincide.",
               "El período es el mes de corte de la conciliación, aunque el archivo traiga varios meses. No puede ser futuro y se confirma con «Sí, es correcto».",
               "No se carga sobre un período con la conciliación en firme.",
             ],
@@ -251,7 +252,7 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
           {
             nombre: "Archivo sin patrón",
             queHace:
-              "Si ningún patrón del aplicativo coincide (80 % o más y todas las columnas obligatorias), la carga se detiene: no se crea el borrador y el original queda guardado. La lectura no se configura en la carga ni se guarda un patrón al confirmar: un administrador crea el patrón en «Patrones» y después se vuelve a cargar el archivo.",
+              "Si ningún patrón del aplicativo coincide (80 % o más y todas las columnas obligatorias), la carga se detiene: no se crea el borrador y el original queda guardado. El aviso dice la versión que más se acercó, con su porcentaje y su hoja, y si se buscó en la hoja escogida o en todas; con «Atrás» se puede escoger otra hoja y analizar de nuevo. La lectura no se configura en la carga ni se guarda un patrón al confirmar: un administrador crea el patrón en «Patrones» y después se vuelve a cargar el archivo.",
             regla: REGLAS.cargarModulo,
           },
           {

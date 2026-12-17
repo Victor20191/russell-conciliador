@@ -52,6 +52,7 @@ import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { tieneValorFormula, validarValorFormula } from "@/lib/modulos/extraccion/valor-formula";
 import { confirmacionValor, impedimentoValorSinConfirmar } from "@/lib/modulos/extraccion/valor-sin-impuestos";
 import { columnaLetra } from "@/lib/balance/extraccion/hojas-cliente";
+import { leerHojasLibro, type HojaLibro } from "@/lib/modulos/hojas-libro";
 import { fmt } from "@/lib/format";
 import {
   CONTENIDOS_ARCHIVO,
@@ -914,11 +915,19 @@ function CargarModal({
   const router = useRouter();
   // El archivo se conserva como File sin leer ni descomprimir en el navegador.
   // ExcelJS puede bloquear el hilo principal incluso con XLSX pequeños pero muy
-  // comprimibles; la inspección completa pertenece al Server Action.
+  // comprimibles; la inspección completa pertenece al Server Action. Del libro solo se lee
+  // el índice de hojas (`leerHojasLibro`), para que quien carga diga en cuál están los datos.
   // Al corregir una lectura no hay File: se usa el original que conservó el borrador.
   const archivoRef = useRef<File | null>(null);
   const [tieneArchivo, setTieneArchivo] = useState(correccion != null);
   const [nombreArchivo, setNombreArchivo] = useState(correccion?.nombreArchivo ?? "");
+  // «Hoja del archivo»: con dos o más hojas se ofrece escoger una ("" = el sistema la busca).
+  // La escogida acota cada análisis del archivo; el selector del mapeo la cambia solo para esa lectura.
+  const [hojasArchivo, setHojasArchivo] = useState<HojaLibro[] | null>(null);
+  const [hojaCarga, setHojaCarga] = useState("");
+  const lecturaHojasRef = useRef(0);
+  // La hoja en que se buscó el patrón en el último análisis (null = en todas): la dice el aviso sin patrón.
+  const [hojaBuscada, setHojaBuscada] = useState<string | null>(null);
   const [clienteId, setClienteId] = useState<number | null>(anexo?.clienteId ?? correccion?.clienteId ?? (moduloCodigo === "INV" && clientes.length === 1 ? clientes[0].id : null));
   const [fase, setFase] = useState<Fase>("archivo");
   // Inventarios: el ejemplo sobre la grilla del original necesita ancho mientras está abierto.
@@ -1105,6 +1114,10 @@ function CargarModal({
     const f = e.target.files?.[0];
     if (!f) return;
     reiniciarAnalisis();
+    // Otro archivo: sus hojas se leen de nuevo y la lectura pendiente del anterior se descarta.
+    const turnoHojas = ++lecturaHojasRef.current;
+    setHojasArchivo(null);
+    setHojaCarga("");
     // Un archivo por encima del tope llegaría cortado al servidor: se dice aquí, antes de enviarlo.
     const muyGrande = mensajeArchivoModuloMuyGrande(f.size);
     if (muyGrande) {
@@ -1118,6 +1131,10 @@ function CargarModal({
     archivoRef.current = f;
     setNombreArchivo(f.name);
     setTieneArchivo(true);
+    // Si el índice no se puede leer aquí, la carga sigue como siempre: el sistema busca la hoja.
+    leerHojasLibro(f)
+      .then((hojas) => { if (turnoHojas === lecturaHojasRef.current) setHojasArchivo(hojas.length > 1 ? hojas : null); })
+      .catch(() => {});
   };
 
   const cambiarEleccion = (valor: string) => {
@@ -1180,6 +1197,8 @@ function CargarModal({
     if (errorMes) { notifyError(errorMes); return; }
     if (!periodoListo) { notifyError("Confirma el período del archivo."); return; }
     if (!eleccionLista) { notifyError("Confirma de qué aplicativo es el archivo."); return; }
+    // Sin una hoja puntual (la del mapeo o la del borrador que se corrige), la de «Hoja del archivo».
+    const hojaPedida = hojaArg ?? (hojaCarga || undefined);
     startAnalizar(async () => {
       try {
         const aplicativo = await resolverAplicativo();
@@ -1188,7 +1207,7 @@ function CargarModal({
         fd.set("moduloCodigo", moduloCodigo);
         fd.set("clienteId", String(clienteId));
         fd.set("erpId", String(aplicativo.id));
-        if (hojaArg) fd.set("hoja", hojaArg);
+        if (hojaPedida) fd.set("hoja", hojaPedida);
         if (recepcionLoteId && !correccion) fd.set("recepcionLoteId", recepcionLoteId);
         fd.set("softwareOrigen", aplicativo.nombre);
         // Solo para ubicar el cargue vigente del período (oferta de agregar un archivo de notas crédito).
@@ -1205,6 +1224,7 @@ function CargarModal({
           notifyError(r.message ?? "No se pudo analizar el archivo.");
           return;
         }
+        setHojaBuscada(hojaPedida ?? null);
         // «Formato propio» sin un formato guardado que coincida: solo un administrador mapea el archivo.
         const sinFormatoGuardado = r.modo === "manual" && !puedeAdministrarPatrones && !r.formatoManual;
         // Corregir lectura, primer análisis: la carga queda como se leyó el borrador.
@@ -1240,7 +1260,7 @@ function CargarModal({
               recepcionLoteId: r.recepcionLoteId,
               periodo: mes,
               erpId: aplicativo.id,
-              ...(hojaArg ? { hoja: hojaArg } : {}),
+              ...(hojaPedida ? { hoja: hojaPedida } : {}),
               ...(anexo ? { anexoEncabezadoId: anexo.encabezadoId } : {}),
             });
             setAsistencia(preparada);
@@ -2004,6 +2024,25 @@ function CargarModal({
             </label>
           )}
 
+          {!correccion && hojasArchivo && (
+            <label className="flex w-full max-w-md flex-col gap-1">
+              <span className="text-[11px] font-medium text-ink-600">Hoja del archivo</span>
+              <span className="text-[11px] text-ink-500">
+                El archivo trae {hojasArchivo.length} hojas. Si sabes en cuál están los datos, escógela y solo se lee esa; si no, el sistema la busca.
+              </span>
+              <select
+                value={hojaCarga}
+                onChange={(e) => setHojaCarga(e.target.value)}
+                className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12px] text-ink-700 outline-none focus:border-blue-400"
+              >
+                <option value="">Que el sistema la busque</option>
+                {hojasArchivo.map((h) => (
+                  <option key={h.nombre} value={h.nombre}>{h.nombre}{h.oculta ? " (oculta)" : ""}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
           {!anexo && (
             <div className="flex w-full max-w-md flex-col gap-1.5">
               <label className="flex w-full max-w-xs flex-col gap-1">
@@ -2105,6 +2144,17 @@ function CargarModal({
             )}
             {(analisis.sinPatron?.mejor?.faltantes.length ?? 0) > 0 && (
               <p className="mt-1">Rótulos del patrón que no están en el archivo: {analisis.sinPatron!.mejor!.faltantes.join(", ")}.</p>
+            )}
+            {hojaBuscada ? (
+              <p className="mt-1">
+                Se buscó solo en la hoja «{hojaBuscada}», la que escogiste.
+                {hojasArchivo ? " Si los datos están en otra, vuelve «Atrás» y cámbiala en «Hoja del archivo»." : ""}
+              </p>
+            ) : (analisis.hojas?.length ?? 0) > 1 && (
+              <p className="mt-1">
+                Se buscó en todas las hojas visibles del archivo.
+                {hojasArchivo ? " Si sabes en cuál están los datos, vuelve «Atrás» y escógela en «Hoja del archivo»." : ""}
+              </p>
             )}
             <p className="mt-1.5">
               {puedeAdministrarPatrones
