@@ -16,7 +16,7 @@ export const CLASE_FILTRO = "min-w-0 rounded-md border border-ink-200 bg-white p
 export const CLASE_CAMPO = "w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12.5px] text-ink-700 outline-none placeholder:text-ink-400 focus:border-blue-400";
 export const CLASE_ETIQUETA = "text-[11.5px] font-medium text-ink-600";
 export const CLASE_ARCHIVO =
-  "rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white";
+  "rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700";
 
 /** Sin tildes ni mayúsculas, para las búsquedas de la pantalla. */
 export function textoBusqueda(valor: string | null | undefined): string {

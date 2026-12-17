@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { crearNovedadInterna } from "@/app/actions/soporte";
@@ -242,13 +243,12 @@ export default function NuevaNovedadForm({
             </span>
             {storageReady ? (
               <>
-                <input
+                <CampoArchivo
                   name="adjuntos"
-                  type="file"
                   accept={ACCEPT_ADJUNTOS_TICKET}
                   multiple
                   onChange={onPick}
-                  className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-navy-600 focus:outline-none"
+                  className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700"
                 />
                 <p className="text-[11px] text-ink-500">
                   Hasta {ADJUNTOS_MAX} archivos: imágenes (JPG, PNG, WEBP, GIF o SVG, máximo 4 MB) o documentos (PDF, Excel XLSX/XLS o TXT, máximo 10 MB).

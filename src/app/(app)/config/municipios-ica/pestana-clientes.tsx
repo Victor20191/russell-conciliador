@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { startTransition, useActionState, useEffect, useEffectEvent, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Alerta, RotuloNivel } from "@/components/alerta";
@@ -478,8 +479,7 @@ function CargaMunicipiosClienteModal({ onClose }: { onClose: () => void }) {
             </a>
             <label className="flex flex-col gap-1.5">
               <span className={CLASE_ETIQUETA}>Archivo Excel (.xlsx)</span>
-              <input
-                type="file"
+              <CampoArchivo
                 name="archivo"
                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 onChange={(e) => {

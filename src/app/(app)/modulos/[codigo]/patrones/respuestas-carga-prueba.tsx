@@ -20,6 +20,7 @@ import {
   SIGNOS_VENTAS,
 } from "@/lib/modulos/ingresos/contenido-archivo";
 import { CONTENIDOS_ACTIVOS, INFO_CONTENIDO_ACTIVOS } from "@/lib/modulos/activos/contenido-archivo";
+import { CampoMes } from "@/components/campo-mes";
 
 const claseCampo = "rounded-md border border-ink-200 bg-white px-2 py-1 text-[12px] text-ink-800";
 const claseEtiqueta = "flex min-w-0 flex-col gap-1 text-[11px] font-medium text-ink-600";
@@ -136,7 +137,7 @@ export function RespuestasCargaPrueba({
         {visibles.mes && (
           <label className={claseEtiqueta}>
             <span>Mes de corte (opcional)</span>
-            <input type="month" value={valor.mes} onChange={(e) => cambiar("mes", e.target.value)} className={claseCampo} />
+            <CampoMes value={valor.mes} onChange={(mes) => cambiar("mes", mes)} placeholder="Sin mes" className={claseCampo} />
           </label>
         )}
         <label className={claseEtiqueta}>

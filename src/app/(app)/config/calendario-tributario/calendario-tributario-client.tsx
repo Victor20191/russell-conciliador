@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { EstadoProcesando } from "@/components/estado-procesando";
@@ -163,13 +164,13 @@ export default function CalendarioTributarioClient({
           puedeEditar && (
           <form action={lecturaAction} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="anio" value={anio} />
-            <input
-              type="file"
+            <CampoArchivo
               name="archivo"
               accept="application/pdf,.pdf"
               required
               aria-label="PDF del calendario tributario de la DIAN"
-              className="max-w-[240px] text-[12px] text-ink-600 file:mr-2 file:rounded-md file:border file:border-ink-200 file:bg-white file:px-2.5 file:py-1 file:text-[12px] file:font-semibold file:text-ink-600"
+              className="max-w-[240px] text-[12px] text-ink-600"
+              claseBoton="rounded-md border border-ink-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-600 group-hover:bg-ink-50"
             />
             <button type="submit" disabled={ocupado} className={BOTON_PRIMARIO} title={`Lee del PDF de la DIAN las ${CLAVES_CALENDARIO.length} secciones del calendario de ${anio}`}>
               {leyendo ? <EstadoProcesando>Leyendo con IA</EstadoProcesando> : "Cargar todos los calendarios"}

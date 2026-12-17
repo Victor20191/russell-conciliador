@@ -45,6 +45,7 @@ import type { RolModulo } from "../../editor-mapeo-modulo";
 import type { EstadoAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-estado";
 import { mesActualColombia, motivoPeriodoFuturo, nombrePeriodo, rangoDelPeriodo } from "@/lib/fecha-cargue";
 import { ConfirmacionFecha } from "@/components/confirmacion-fecha";
+import { CampoMes } from "@/components/campo-mes";
 
 export type FilaBorradorModulo = {
   filaNum: number;
@@ -1553,14 +1554,14 @@ export default function BorradorModuloClient({
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-ink-600">Período (AAAA-MM)</span>
+            <span className="text-[11px] font-medium text-ink-600">Período (mes)</span>
             {/* En un anexo el período es el del cargue destino: cambiarlo aquí haría que la
                 confirmación dejara de encontrarlo y se convirtiera en versión nueva sin avisar. */}
-            <input
-              type="month"
+            <CampoMes
+              required
               value={periodo}
               max={mesActualColombia()}
-              onChange={(e) => setPeriodo(e.target.value)}
+              onChange={setPeriodo}
               disabled={anexo?.vigente === true}
               title={anexo?.vigente ? `Fijo: este archivo se agrega al cargue de ${anexo.periodo}` : undefined}
               className="rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-[12.5px] text-ink-700 outline-none focus:border-blue-400 disabled:bg-ink-50 disabled:font-semibold"

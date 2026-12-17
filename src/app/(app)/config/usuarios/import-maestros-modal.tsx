@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { EstadoProcesando } from "@/components/estado-procesando";
 
 import { useActionState, useEffect, useState } from "react";
@@ -74,13 +75,12 @@ function ImportMaestrosModal({ onClose }: { onClose: () => void }) {
           </p>
           <label className="flex flex-col gap-1.5">
             <span className="text-[11.5px] font-medium text-ink-600">Archivo Excel (.xlsx)</span>
-            <input
-              type="file"
+            <CampoArchivo
               name="archivo"
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               required
               onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")}
-              className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white"
+              className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700"
             />
           </label>
           {state?.message && <p className="text-[12px] font-medium text-err-700">{state.message}</p>}

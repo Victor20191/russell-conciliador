@@ -565,7 +565,7 @@ export function fichaModuloBorrador(d: DescriptorModulo): FichaAyuda {
             aplica: esNomina,
           },
           {
-            nombre: "Período (AAAA-MM)",
+            nombre: "Período (mes)",
             queHace: "Cambia el período del borrador; se confirma con «Sí, es correcto» y se guarda.",
             regla: REGLAS.cargarModulo,
             condiciones: ["No un mes futuro.", "Fijo si el archivo se agrega a la versión vigente."],

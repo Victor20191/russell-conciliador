@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
@@ -1039,15 +1040,15 @@ function AgregarDocumentosModal({
         </div>
         <label className="flex flex-col gap-1">
           <span className="font-semibold text-ink-700">Documentos</span>
-          <input
+          <CampoArchivo
             ref={entrada}
-            type="file"
             accept={ACEPTA_ARCHIVO_FORMULARIO}
             multiple
             disabled={ocupado}
             onChange={(e) => setArchivos(Array.from(e.target.files ?? []))}
             aria-label="PDF o imágenes de las declaraciones de ICA"
-            className="max-w-full text-[12px] text-ink-600 file:mr-2 file:rounded-md file:border-0 file:bg-navy-700 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-white"
+            className="max-w-full text-[12px] text-ink-600"
+            claseBoton="rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white group-hover:bg-navy-600"
           />
           <span className="text-[11.5px] text-ink-500">Puedes elegir varios a la vez; se leen de a dos. Un soporte de pago, otro documento o la declaración de otro contribuyente se rechaza y no se guarda.</span>
         </label>

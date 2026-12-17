@@ -9,6 +9,7 @@
 //    patrón en «Patrones»; la carga nunca configura ni guarda un patrón;
 //  - «Formato propio» (aplicativo MANUAL; antes «Archivo manual»): mapeo de columnas a mano, memorizado por cliente.
 
+import { BOTON_ARCHIVO_SUAVE, CampoArchivo } from "@/components/campo-archivo";
 import { useEffect, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -21,6 +22,7 @@ import { mensajeArchivoModuloMuyGrande } from "@/lib/modulos/limites-archivo";
 import { Alerta } from "@/components/alerta";
 import { totalesQueSeSumarian, type FilaRotuloGranTotal } from "@/lib/modulos/extraccion/rotulo-gran-total";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
+import { CampoMes } from "@/components/campo-mes";
 import { fechaCorteSugeridaDe, mesActualColombia, motivoFechaFutura, motivoPeriodoFuturo, nombrePeriodo, rangoDelPeriodo } from "@/lib/fecha-cargue";
 import { letraColumnaModulo } from "@/lib/modulos/perfil-modulo";
 import { etiquetaAgrupador, faltaAgrupador } from "@/lib/modulos/etiqueta-agrupador";
@@ -1997,7 +1999,7 @@ function CargarModal({
             <label className="flex flex-col gap-1">
               <span className="text-[11px] font-medium text-ink-600">Archivo (Excel/CSV)</span>
               <span className="text-[11px] text-ink-500">Selecciónalo con el botón o arrástralo y suéltalo sobre este campo.</span>
-              <input type="file" accept=".xlsx,.xlsm,.xls,.xlsb,.csv,.txt" onChange={onArchivo} className="min-w-0 max-w-full text-[12px] text-ink-600 file:mr-3 file:rounded-md file:border-0 file:bg-ink-100 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-ink-700 hover:file:bg-ink-200" />
+              <CampoArchivo accept=".xlsx,.xlsm,.xls,.xlsb,.csv,.txt" onChange={onArchivo} nombre={nombreArchivo} claseBoton={BOTON_ARCHIVO_SUAVE} className="min-w-0 max-w-full text-[12px] text-ink-600" />
               {tieneArchivo && <span className="break-words text-[11px] text-ok-700">Listo: {nombreArchivo}</span>}
             </label>
           )}
@@ -2007,7 +2009,7 @@ function CargarModal({
               <label className="flex w-full max-w-xs flex-col gap-1">
                 <span className="text-[11px] font-medium text-ink-600">Período de {moduloLabel.toLowerCase()} <span className="text-err-600">*</span></span>
                 <span className="text-[11px] text-ink-400">Mes de corte de la conciliación</span>
-                <input type="month" value={mes} max={mesActualColombia()} onChange={(e) => setMes(e.target.value)} className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-ink-700 outline-none focus:border-blue-400" />
+                <CampoMes required value={mes} max={mesActualColombia()} onChange={setMes} className="w-full rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-ink-700 outline-none focus:border-blue-400" />
               </label>
               {mesValido && (
                 <ConfirmacionFecha

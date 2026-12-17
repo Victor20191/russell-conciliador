@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { EstadoProcesando } from "@/components/estado-procesando";
 
 import { useActionState, useCallback, useEffect, useState } from "react";
@@ -130,14 +131,13 @@ function FotoUploader({
           <span className="text-[11.5px] font-medium text-ink-600">
             Foto de perfil (JPG, PNG o WEBP · máx. 4 MB)
           </span>
-          <input
-            type="file"
+          <CampoArchivo
             name="foto"
             accept="image/jpeg,image/png,image/webp"
             required
             disabled={!storageReady}
             onChange={onPick}
-            className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white disabled:opacity-60"
+            className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700"
           />
         </label>
         {subir?.message && (

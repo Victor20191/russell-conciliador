@@ -4,6 +4,7 @@
 // día de un mes, así que los campos no dejan escoger días. Quien lo usa sigue guardando las dos
 // fechas completas («AAAA-MM-DD»); aquí se convierten desde y hacia el mes elegido.
 // Devuelve los dos campos sueltos (un fragmento) para que caigan en la rejilla de quien lo usa.
+import { CampoMes } from "@/components/campo-mes";
 import { finDePeriodo } from "@/lib/modulos/cartera/fecha-corte";
 import { inicioDeMes, mesDeFecha, ultimoMesCerradoColombia } from "@/lib/fecha-cargue";
 
@@ -15,7 +16,7 @@ export function CamposPeriodoMeses({
   hasta,
   onDesde,
   onHasta,
-  onBlur,
+  onCambio,
   conNombres = false,
   obligatorio = false,
   claseEtiqueta = "text-[11.5px] font-medium text-ink-600",
@@ -27,7 +28,8 @@ export function CamposPeriodoMeses({
   onDesde: (fecha: string) => void;
   /** Recibe el último día del mes elegido, o "" si se borró. */
   onHasta: (fecha: string) => void;
-  onBlur?: () => void;
+  /** Tras elegir cualquiera de los dos meses, con el período completo ya actualizado (para guardarlo). */
+  onCambio?: (desde: string, hasta: string) => void;
   /** Envía `periodoInicio` y `periodoFin` (fechas completas) con el formulario que los contiene. */
   conNombres?: boolean;
   obligatorio?: boolean;
@@ -39,26 +41,30 @@ export function CamposPeriodoMeses({
     <>
       <label className="flex flex-col gap-1.5">
         <span className={claseEtiqueta}>Período desde (mes){marca}</span>
-        <input
-          type="month"
+        <CampoMes
           required
           max={max}
           value={mesDeFecha(desde)}
-          onChange={(e) => onDesde(inicioDeMes(e.target.value))}
-          onBlur={onBlur}
+          onChange={(mes) => {
+            const fecha = inicioDeMes(mes);
+            onDesde(fecha);
+            onCambio?.(fecha, hasta);
+          }}
           className={CLASE_CAMPO}
         />
         {conNombres && <input type="hidden" name="periodoInicio" value={desde} />}
       </label>
       <label className="flex flex-col gap-1.5">
         <span className={claseEtiqueta}>Período hasta (mes){marca}</span>
-        <input
-          type="month"
+        <CampoMes
           required
           max={max}
           value={mesDeFecha(hasta)}
-          onChange={(e) => onHasta(finDePeriodo(e.target.value) ?? "")}
-          onBlur={onBlur}
+          onChange={(mes) => {
+            const fecha = finDePeriodo(mes) ?? "";
+            onHasta(fecha);
+            onCambio?.(desde, fecha);
+          }}
           className={CLASE_CAMPO}
         />
         {conNombres && <input type="hidden" name="periodoFin" value={hasta} />}

@@ -4,6 +4,7 @@
 // que forman el borrador y aviso de cuentas de movimiento repetidas entre partes.
 // La unión la hace `agregarParteBorrador`; la lógica pura vive en
 // `lib/balance/partes-archivo.ts`.
+import { CampoArchivo } from "@/components/campo-archivo";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
@@ -135,8 +136,7 @@ export function AgregarParteBalance({
             </div>
             <label className="flex flex-col gap-1.5">
               <span className="text-[11.5px] font-medium text-ink-600">Parte {partes.length + 1} (Excel, CSV o TXT)</span>
-              <input
-                type="file"
+              <CampoArchivo
                 accept={ACCEPT_TABULAR}
                 disabled={procesando}
                 onChange={(e) => {
@@ -145,7 +145,7 @@ export function AgregarParteBalance({
                   setSolicitudId(elegido ? crypto.randomUUID() : null);
                   setError(null);
                 }}
-                className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white"
+                className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700"
               />
             </label>
             <p className="text-[11.5px] text-ink-500">

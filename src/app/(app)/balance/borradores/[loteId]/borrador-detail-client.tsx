@@ -1756,7 +1756,7 @@ export default function BorradorDetailClient({
               hasta={periodoFin}
               onDesde={(fecha) => { setPeriodoIni(fecha); guardadoPeriodo.descartar(); }}
               onHasta={(fecha) => { setPeriodoFin(fecha); guardadoPeriodo.descartar(); }}
-              onBlur={() => guardarPeriodo()}
+              onCambio={(inicio, fin) => guardarPeriodo(inicio, fin)}
               conNombres
             />
             <div className="flex flex-col gap-1.5">

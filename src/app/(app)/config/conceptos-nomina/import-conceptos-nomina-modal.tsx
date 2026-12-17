@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { EstadoProcesando } from "@/components/estado-procesando";
@@ -15,7 +16,7 @@ import type { ErrorImport } from "@/lib/import/maestros";
 export type ClienteOpcionConceptos = { id: number; name: string; nit: string };
 
 const CLASE_BOTON = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink-700 transition hover:bg-ink-50";
-const CLASE_ARCHIVO = "rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white";
+const CLASE_ARCHIVO = "rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700";
 
 /** Descarga la plantilla Excel sin abrir la ventana de carga. */
 export function DescargarPlantillaConceptosButton() {
@@ -158,8 +159,7 @@ function ImportConceptosNominaModal({ onClose }: { onClose: () => void }) {
           </a>
           <label className="flex flex-col gap-1.5">
             <span className="text-[11.5px] font-medium text-ink-600">Archivo Excel (.xlsx)</span>
-            <input
-              type="file"
+            <CampoArchivo
               name="archivo"
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               required
@@ -262,8 +262,7 @@ function ImportCatalogoErpModal({
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="text-[11.5px] font-medium text-ink-600">Catálogo del ERP (.xlsx, .xls o .csv)</span>
-            <input
-              type="file"
+            <CampoArchivo
               name="archivo"
               accept=".xlsx,.xlsm,.xls,.xlsb,.csv,.txt"
               required

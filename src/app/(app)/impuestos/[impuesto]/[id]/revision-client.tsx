@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { useRouter } from "next/navigation";
 import { LeyendaAlertas } from "@/components/leyenda-alertas";
 import { ICONO_NIVEL } from "@/lib/alertas/nivel";
@@ -707,15 +708,15 @@ function Importador({ revisionId, codigo, onTerminar }: { revisionId: number; co
           <h2 className="text-[14px] font-semibold text-navy-800">Importar formularios</h2>
           <p className="mt-0.5 text-[12px] text-ink-500">PDF de los formularios {codigo} y 490 tal como salen de la DIAN, o una imagen de cada uno (JPG, PNG, WEBP o GIF); puedes elegir varios a la vez. La IA los lee y quedan por confirmar.</p>
         </div>
-        <input
+        <CampoArchivo
           ref={entrada}
-          type="file"
           accept={ACEPTA_ARCHIVO_FORMULARIO}
           multiple
           disabled={trabajando}
           onChange={(e) => leer(Array.from(e.target.files ?? []))}
           aria-label={`PDF o imágenes de formularios ${codigo} y 490`}
-          className="max-w-[280px] text-[12px] text-ink-600 file:mr-2 file:rounded-md file:border-0 file:bg-navy-700 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-white"
+          className="max-w-[280px] text-[12px] text-ink-600"
+          claseBoton="rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white group-hover:bg-navy-600"
         />
       </div>
       <ProgresoCola cola={cola} trabajando={trabajando} />

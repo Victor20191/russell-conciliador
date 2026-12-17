@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { EstadoProcesando } from "@/components/estado-procesando";
 
 import { useActionState, useEffect, useId, useMemo, useState } from "react";
@@ -529,12 +530,11 @@ function CreateUserForm({
           <label className="text-[12px] font-medium text-ink-700">
             Foto de perfil <span className="font-normal text-ink-500">(opcional)</span>
           </label>
-          <input
-            type="file"
+          <CampoArchivo
             name="foto"
             accept="image/jpeg,image/png,image/webp"
             disabled={pending}
-            className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white disabled:opacity-60"
+            className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700"
           />
           <p className="text-[11px] text-ink-500">
             JPG, PNG o WEBP · máximo 4 MB. Si no adjuntas una foto, se mostrarán las iniciales.
@@ -721,12 +721,11 @@ function EditUserForm({
               </p>
             </div>
           </div>
-          <input
-            type="file"
+          <CampoArchivo
             name="foto"
             accept="image/jpeg,image/png,image/webp"
             disabled={pending}
-            className="mt-3 w-full rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-navy-700 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-white disabled:opacity-60"
+            className="mt-3 w-full rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700"
           />
           <p className="mt-1.5 text-[11px] text-ink-500">
             JPG, PNG o WEBP · máximo 4 MB. Si no seleccionas un archivo, la foto actual no cambia.

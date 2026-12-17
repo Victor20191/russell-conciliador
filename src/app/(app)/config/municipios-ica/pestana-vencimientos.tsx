@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoArchivo } from "@/components/campo-archivo";
 import { useActionState, useEffect, useEffectEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -369,8 +370,7 @@ function CargaVencimientosModal({ anio, plantilla, onClose }: { anio: number; pl
             </a>
             <label className="flex flex-col gap-1.5">
               <span className={CLASE_ETIQUETA}>Archivo Excel (.xlsx)</span>
-              <input
-                type="file"
+              <CampoArchivo
                 name="archivo"
                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 required

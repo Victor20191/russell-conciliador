@@ -19,7 +19,10 @@ const SELECTOR = 'input[type="date"], input[type="month"]';
 const ZONA_ICONO_PX = 34;
 
 function inicial(campo: HTMLInputElement): Abierto {
-  const tipo = campo.type === "month" ? "month" : "date";
+  // Por el atributo, no por `campo.type`: Firefox y Safari no tienen `type="month"` y
+  // allí `campo.type` dice "text"; el calendario mostraba días y el `max` del mes
+  // («2026-11») bloqueaba todos los de ese mes.
+  const tipo = campo.getAttribute("type")?.toLowerCase() === "month" ? "month" : "date";
   const hoy = hoyIso();
   const base = deIso(campo.value) ?? deIso(campo.max && campo.max < hoy ? campo.max : hoy)!;
   const foco = tipo === "month" ? aIso(base.anio, base.mes) : aIso(base.anio, base.mes, base.dia ?? 1);

@@ -3,6 +3,7 @@
 // Crear o editar una versión de patrón de archivo. El mapeo se hace sobre la MUESTRA del
 // aplicativo (obligatoria para guardar); puede partir del archivo de un cliente que no coincidió
 // o de otra versión, y se traslada por rótulo a las columnas de la muestra.
+import { BOTON_ARCHIVO_SUAVE, CampoArchivo } from "@/components/campo-archivo";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -436,7 +437,7 @@ export default function EditorPatronClient({
             {edicion ? (
               <span className="break-words rounded-md border border-ink-200 bg-ink-50 px-2.5 py-1.5 text-ink-700">{edicion.muestraNombre}</span>
             ) : (
-              <input type="file" accept=".xlsx,.xlsm,.xls,.xlsb,.csv,.txt" onChange={onMuestra} className="min-w-0 max-w-full text-[12px] text-ink-600 file:mr-3 file:rounded-md file:border-0 file:bg-ink-100 file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-ink-700 hover:file:bg-ink-200" />
+              <CampoArchivo accept=".xlsx,.xlsm,.xls,.xlsb,.csv,.txt" onChange={onMuestra} claseBoton={BOTON_ARCHIVO_SUAVE} className="min-w-0 max-w-full text-[12px] text-ink-600" />
             )}
             {!edicion && (
               <span className="text-[11px] leading-snug text-ink-400">

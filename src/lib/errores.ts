@@ -95,6 +95,9 @@ export function mensajeErrorBD(contexto: string, e: unknown): string {
   return MENSAJE_GENERICO;
 }
 
+export const MENSAJE_IA_SIN_CREDITOS =
+  "La lectura con IA no está disponible: la cuenta del servicio de IA (Anthropic) se quedó sin créditos. El archivo no tiene problema. Avisa al administrador para que recargue el saldo y vuelve a intentarlo.";
+
 /**
  * Mensaje claro para fallos de la extracción con IA (Anthropic o Gemini). Traduce los
  * errores de la API (429/529/5xx/timeout/credenciales) a algo accionable y
@@ -113,6 +116,8 @@ export function mensajeErrorIA(contexto: string, e: unknown): string {
     if (status === 529) return "El servicio de IA está sobrecargado. Reintenta en un momento.";
     if (typeof status === "number" && status >= 500) return "El servicio de IA tuvo un error temporal. Reintenta en un momento.";
     if (status === 401 || status === 403) return "La extracción con IA no está disponible por un problema de credenciales. Avisa al administrador.";
+    // Anthropic responde 400 cuando la cuenta se queda sin saldo: no es el archivo.
+    if (status === 402 || /credit balance|billing/i.test(msg)) return MENSAJE_IA_SIN_CREDITOS;
     if (/timeout|ETIMEDOUT|ECONNRESET|connection/i.test(`${nombre} ${msg}`)) return "La lectura con IA tardó demasiado. Prueba con un archivo más pequeño o reintenta.";
     return "No se pudo leer el archivo con IA. Revisa el formato del archivo o reintenta.";
   }
