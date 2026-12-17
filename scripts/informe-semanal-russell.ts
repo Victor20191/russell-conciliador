@@ -255,7 +255,7 @@ async function main() {
 
   {
     const ws = wb.addWorksheet("Balances cerrados", { views: [{ state: "frozen", xSplit: 2, ySplit: 4 }] });
-    ws.columns = [{ width: 6 }, { width: 44 }, { width: 10 }, { width: 30 }, { width: 13 }, { width: 11 }, { width: 38 }, { width: 34 }, { width: 13 }, { width: 13 }];
+    ws.columns = [{ width: 6 }, { width: 44 }, { width: 14 }, { width: 30 }, { width: 12 }, { width: 12 }, { width: 38 }, { width: 34 }, { width: 12 }, { width: 12 }];
     ws.addRow(["Balances cerrados (homologados) — todos los clientes"]).font = { bold: true, size: 13, color: { argb: EXCEL.titulo } };
     ws.addRow([`${generadoTexto} ${clientesConCierre.size} clientes con balance cerrado, ${filasCerrados.length} períodos. ${ventanaTexto}`]).font = { color: { argb: EXCEL.textoSecundario } };
     ws.addRow([]);
@@ -353,7 +353,7 @@ async function main() {
   {
     const ws = wb.addWorksheet("25 clientes", { views: [{ state: "frozen", xSplit: 2, ySplit: 6 }] });
     const nCols = 3 + MODULOS.length * 2 + 2;
-    ws.columns = [{ width: 6 }, { width: 40 }, { width: 26 }, ...MODULOS.flatMap(() => [{ width: 30 }, { width: 24 }]), { width: 11 }, { width: 13 }];
+    ws.columns = [{ width: 6 }, { width: 40 }, { width: 30 }, ...MODULOS.flatMap(() => [{ width: 30 }, { width: 24 }]), { width: 14 }, { width: 16 }];
     ws.addRow(["Los 25 clientes seleccionados — módulos cargados y conciliaciones cerradas"]).font = { bold: true, size: 13, color: { argb: EXCEL.titulo } };
     ws.addRow([`${generadoTexto} Cada línea: período · quién · fecha. ${ventanaTexto} En naranja, módulos con borrador sin confirmar.`]).font = { color: { argb: EXCEL.textoSecundario } };
     ws.addRow([]);
