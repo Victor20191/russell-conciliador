@@ -28,6 +28,16 @@ Código puro en `src/lib/balance/corte.ts`.
 del cliente (`cuenta8`): suma las filas repetidas, toma una cuenta ausente como cero y redondea a
 centavos. Se guardan todas las cuentas con diferencia.
 
+**Nivel común** (17/Dic/2026): si un balance no trae una cuenta pero sí un prefijo suyo de 4 dígitos
+o más, no detalla más abajo y las cuentas del otro se suman hasta ese prefijo
+(`llavesNivelComun`, transitivo; la llave es el código más corto del grupo). Caso de origen:
+MONTACARGAS MASTER (HGI), cuyo por terceros llega a subcuentas de 6 dígitos y el por cuenta a
+auxiliares de 8; cruzados por código completo daban 566 «diferencias» y al nivel común, ninguna. Una
+cuenta que los dos traen se compara tal cual, así que dos balances con el mismo detalle siguen
+cuenta a cuenta. Clase y grupo (1–2 dígitos) nunca agrupan. La diferencia guarda `agrupadas`
+(cuántas cuentas de cada lado sumó) y la tabla lo dice bajo el nombre. Las comparaciones guardadas
+antes no traen ese campo y siguen siendo válidas; se ponen al día con el siguiente recálculo.
+
 **Umbral del corte** (18/Oct/2026): «Diferencia entre balances del mismo corte» (`corte_saldo_final`
 en /config/parametros, fábrica $1.000). Solo una cuenta que difiere desde ese monto (inclusive)
 vuelve inconsistente el par e impide cerrar; las menores se muestran en el panel y en el borrador

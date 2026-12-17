@@ -8,10 +8,20 @@ import { revisarComparacionCorte } from "@/app/actions/balance-corte";
 import type { BalanceCorteVm, ComparacionCorteVm, VistaCorte } from "@/lib/balance/comparacion-corte-servidor";
 import { tonoEstadoBalance } from "@/lib/balance/estado-balance";
 import { fmt, fmtContable, fmtDateTime } from "@/lib/format";
-import { esDiferenciaMaterialCorte } from "@/lib/balance/comparacion-corte";
+import { esDiferenciaMaterialCorte, type DiferenciaCorte } from "@/lib/balance/comparacion-corte";
 import { notifyError, notifyInfo } from "@/lib/client-notifications";
 
 const ETIQUETA_ESTADO_DIFERENCIA = { descuadre: "", solo_a: "Solo en este balance", solo_b: "Solo en el otro balance" } as const;
+
+/**
+ * Leyenda de una cuenta comparada al nivel común: un balance no detalla más abajo (subcuentas de 6
+ * dígitos contra auxiliares de 8) y las cuentas del otro se sumaron hasta ese código.
+ */
+export function textoNivelComun(d: Pick<DiferenciaCorte, "cuenta8" | "agrupadas">, etiquetaA: string, etiquetaB: string): string | null {
+  if (!d.agrupadas) return null;
+  const cuentas = (n: number) => `${n} cuenta${n === 1 ? "" : "s"}`;
+  return `Comparada a ${d.cuenta8.length} dígitos, el nivel que traen los dos · ${etiquetaA}: ${cuentas(d.agrupadas.a)} · ${etiquetaB}: ${cuentas(d.agrupadas.b)}`;
+}
 
 /**
  * Tabla de diferencias de saldo final (este − el otro), con búsqueda y carga por tramos. Con
@@ -47,11 +57,13 @@ export function DiferenciasCorte({ comparacion, etiquetaA = "Este balance", etiq
           <tbody>
             {filtradas.slice(0, limite).map((d) => {
               const menor = tolerancia != null && !esDiferenciaMaterialCorte(d.diferencia, tolerancia);
+              const nivelComun = textoNivelComun(d, etiquetaA, etiquetaB);
               return (
                 <tr key={d.cuenta8} className="border-t border-ink-100">
                   <td className="px-4 py-2">
                     <span className="tabular-nums font-semibold">{d.cuenta8}</span> · {d.nombre}
                     {d.estado !== "descuadre" && <span className="ml-2 text-err-700">{ETIQUETA_ESTADO_DIFERENCIA[d.estado]}</span>}
+                    {nivelComun && <span className="block text-[10.5px] text-ink-500">{nivelComun}</span>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-ink-600">{fmtContable(d.saldoA)}</td>
                   <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-ink-600">{fmtContable(d.saldoB)}</td>
@@ -145,7 +157,7 @@ export function CortePanel({ balanceId, vista, puedeRevisar, accionesPorBalance 
         <div>
           <h2 className={`text-[14px] font-semibold ${inconsistentes > 0 ? "text-err-700" : "text-navy-800"}`}>{titulo}</h2>
           <p className="mt-1 text-[12px] text-ink-500">
-            {vista.etiqueta}. Los balances que terminan en la misma fecha —mensual, anual, por cuenta o por terceros— deben coincidir en sus saldos finales: los módulos concilian contra esa columna. Una diferencia desde {fmt(vista.tolerancia)} en una cuenta los vuelve inconsistentes y se resuelve eliminando uno de los balances; por debajo se muestra, pero no impide cerrar.
+            {vista.etiqueta}. Los balances que terminan en la misma fecha —mensual, anual, por cuenta o por terceros— deben coincidir en sus saldos finales: los módulos concilian contra esa columna. Si uno trae menos detalle que el otro —subcuentas de 6 dígitos contra auxiliares de 8—, se comparan al nivel que traen los dos. Una diferencia desde {fmt(vista.tolerancia)} en una cuenta los vuelve inconsistentes y se resuelve eliminando uno de los balances; por debajo se muestra, pero no impide cerrar.
           </p>
           {aviso && <div className="mt-2 text-[12px]">{aviso}</div>}
         </div>

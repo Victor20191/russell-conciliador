@@ -218,7 +218,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
     {
       etiqueta: "Balances del mismo corte",
       significado:
-        "Compara el borrador con los balances ya cargados que terminan en la misma fecha. Si difiere se puede cargar igual y queda «Inconsistente».",
+        "Compara el borrador con los balances ya cargados que terminan en la misma fecha, al nivel que traen los dos (las auxiliares de 8 dígitos se suman hasta la subcuenta de 6 si el otro no detalla más). Si difiere se puede cargar igual y queda «Inconsistente».",
     },
   ],
   preguntas: [

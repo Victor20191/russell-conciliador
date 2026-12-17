@@ -7,6 +7,10 @@
 //
 // Reglas (las mismas a centavos del control anterior entre aperturas):
 //  - La llave es el código completo de la cuenta del cliente (`cuenta8`); las filas repetidas se suman.
+//  - Nivel común (17/Dic/2026, MONTACARGAS MASTER): si un balance llega a un nivel menos detallado
+//    —el por terceros de HGI llega a subcuentas de 6 dígitos y el por cuenta a auxiliares de 8—,
+//    las cuentas del otro se suman hasta ese código y se compara ahí (`llavesNivelComun`). Antes
+//    11052001 nunca encontraba a 110520 y salían cientos de diferencias que no existían.
 //  - Una cuenta ausente en un balance vale 0: si el otro la trae en 0, coincide.
 //  - Se guardan TODAS las diferencias a centavos. Solo las que alcanzan el umbral «Diferencia entre
 //    balances del mismo corte» (`corte_saldo_final` de /config/parametros, inclusive) vuelven
@@ -28,6 +32,11 @@ export type DiferenciaCorte = {
   /** A − B. */
   diferencia: number;
   estado: EstadoDiferenciaCorte;
+  /**
+   * Solo cuando la cuenta se comparó al nivel común: cuántas cuentas de cada balance se sumaron en
+   * ella (p. ej. `{ a: 6, b: 1 }`: seis auxiliares de A contra la subcuenta de B).
+   */
+  agrupadas?: { a: number; b: number };
 };
 
 export type ResultadoComparacionCorte = {
@@ -47,9 +56,76 @@ export function agregarSaldosFinales(filas: readonly FilaSaldoFinal[]): Map<stri
   return porCuenta;
 }
 
+/**
+ * Largo mínimo de la cuenta en que se agrupa al nivel común: la cuenta PUC (4 dígitos). Una clase o
+ * un grupo nunca son el detalle de un balance; si una fila suelta de clase llegara al detalle, no
+ * debe sumar toda la clase del otro balance y esconder sus diferencias.
+ */
+const LARGO_MINIMO_NIVEL_COMUN = 4;
+
+/**
+ * Llave de comparación de cada código de los dos balances. Un código que el otro balance no trae,
+ * pero del que trae un prefijo (el más largo, de 4 dígitos o más), se suma hasta ese prefijo: el
+ * otro no detalla más abajo. Se cierra de forma transitiva y la llave de cada grupo es su código
+ * más corto, que es prefijo de todos los demás. Un código que los dos traen queda como está, así
+ * que dos balances con el mismo detalle se comparan cuenta a cuenta, como siempre.
+ */
+export function llavesNivelComun(codigosA: Iterable<string>, codigosB: Iterable<string>): Map<string, string> {
+  const a = new Set(codigosA);
+  const b = new Set(codigosB);
+  const padre = new Map<string, string>();
+  for (const c of [...a, ...b]) padre.set(c, c);
+  const raiz = (c: string): string => {
+    let r = c;
+    while (padre.get(r) !== r) r = padre.get(r)!;
+    for (let x = c; x !== r; ) { const siguiente = padre.get(x)!; padre.set(x, r); x = siguiente; }
+    return r;
+  };
+  const unir = (x: string, y: string) => {
+    const rx = raiz(x);
+    const ry = raiz(y);
+    if (rx === ry) return;
+    const xPrimero = rx.length < ry.length || (rx.length === ry.length && rx < ry);
+    padre.set(xPrimero ? ry : rx, xPrimero ? rx : ry);
+  };
+  const prefijoEnOtro = (codigo: string, otro: ReadonlySet<string>): string | null => {
+    if (otro.has(codigo)) return null;
+    for (let largo = codigo.length - 1; largo >= LARGO_MINIMO_NIVEL_COMUN; largo--) {
+      const prefijo = codigo.slice(0, largo);
+      if (otro.has(prefijo)) return prefijo;
+    }
+    return null;
+  };
+  for (const c of a) { const p = prefijoEnOtro(c, b); if (p) unir(c, p); }
+  for (const c of b) { const p = prefijoEnOtro(c, a); if (p) unir(c, p); }
+  return new Map([...padre.keys()].map((c) => [c, raiz(c)]));
+}
+
+type LadoNivelComun = { saldoFinal: number; codigos: Set<string>; nombre: string | null; nombreLlave: string | null };
+
+function agregarPorLlave(porCuenta: Map<string, { nombre: string; saldoFinal: number }>, llaves: Map<string, string>): Map<string, LadoNivelComun> {
+  const porLlave = new Map<string, LadoNivelComun>();
+  for (const [cuenta8, { nombre, saldoFinal }] of porCuenta) {
+    const llave = llaves.get(cuenta8) ?? cuenta8;
+    const lado = porLlave.get(llave) ?? { saldoFinal: 0, codigos: new Set<string>(), nombre: null, nombreLlave: null };
+    lado.saldoFinal = redondearMonto(lado.saldoFinal + saldoFinal);
+    lado.codigos.add(cuenta8);
+    lado.nombre ??= nombre;
+    if (cuenta8 === llave) lado.nombreLlave = nombre;
+    porLlave.set(llave, lado);
+  }
+  return porLlave;
+}
+
+/** ¿El lado se sumó desde otras cuentas (no trae solo la de la llave)? */
+const agrupaOtras = (lado: LadoNivelComun | undefined, llave: string) => lado != null && (lado.codigos.size > 1 || !lado.codigos.has(llave));
+
 export function compararSaldosFinales(filasA: readonly FilaSaldoFinal[], filasB: readonly FilaSaldoFinal[]): ResultadoComparacionCorte {
-  const a = agregarSaldosFinales(filasA);
-  const b = agregarSaldosFinales(filasB);
+  const porCuentaA = agregarSaldosFinales(filasA);
+  const porCuentaB = agregarSaldosFinales(filasB);
+  const llaves = llavesNivelComun(porCuentaA.keys(), porCuentaB.keys());
+  const a = agregarPorLlave(porCuentaA, llaves);
+  const b = agregarPorLlave(porCuentaB, llaves);
   const cuentas = [...new Set([...a.keys(), ...b.keys()])].sort();
   const diferencias: DiferenciaCorte[] = [];
   for (const cuenta8 of cuentas) {
@@ -59,13 +135,15 @@ export function compararSaldosFinales(filasA: readonly FilaSaldoFinal[], filasB:
     const saldoB = ladoB?.saldoFinal ?? 0;
     const diferencia = redondearMonto(saldoA - saldoB);
     if (diferencia === 0) continue;
+    const agrupada = agrupaOtras(ladoA, cuenta8) || agrupaOtras(ladoB, cuenta8);
     diferencias.push({
       cuenta8,
-      nombre: ladoA?.nombre ?? ladoB?.nombre ?? cuenta8,
+      nombre: ladoA?.nombreLlave ?? ladoB?.nombreLlave ?? ladoA?.nombre ?? ladoB?.nombre ?? cuenta8,
       saldoA,
       saldoB,
       diferencia,
       estado: !ladoB ? "solo_a" : !ladoA ? "solo_b" : "descuadre",
+      ...(agrupada ? { agrupadas: { a: ladoA?.codigos.size ?? 0, b: ladoB?.codigos.size ?? 0 } } : {}),
     });
   }
   return { coincide: diferencias.length === 0, cuentasComparadas: cuentas.length, diferencias };
@@ -104,6 +182,8 @@ const DiferenciaSchema = z.object({
   saldoB: z.number().finite(),
   diferencia: z.number().finite(),
   estado: z.enum(["descuadre", "solo_a", "solo_b"]),
+  // Opcional: las comparaciones guardadas antes del nivel común no lo traen y siguen siendo válidas.
+  agrupadas: z.object({ a: z.number().int().nonnegative(), b: z.number().int().nonnegative() }).optional(),
 });
 
 export const SnapshotComparacionCorteSchema = z.object({
@@ -128,5 +208,6 @@ export function diferenciasDesde(diferencias: readonly DiferenciaCorte[], desdeE
     saldoB: d.saldoA,
     diferencia: redondearMonto(-d.diferencia),
     estado: d.estado === "solo_a" ? "solo_b" : d.estado === "solo_b" ? "solo_a" : d.estado,
+    ...(d.agrupadas ? { agrupadas: { a: d.agrupadas.b, b: d.agrupadas.a } } : {}),
   }));
 }

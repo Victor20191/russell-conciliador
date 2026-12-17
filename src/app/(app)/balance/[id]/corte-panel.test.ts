@@ -5,7 +5,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/app/actions/balance-corte", () => ({ revisarComparacionCorte: vi.fn() }));
 // El runner sin plugin React transforma JSX con el runtime clásico.
 vi.stubGlobal("React", React);
-import { CortePanel } from "./corte-panel";
+import { CortePanel, textoNivelComun } from "./corte-panel";
 import type { BalanceCorteVm, VistaCorte } from "@/lib/balance/comparacion-corte-servidor";
 
 const otro = (over: Partial<BalanceCorteVm> = {}): BalanceCorteVm => ({
@@ -41,6 +41,18 @@ describe("CortePanel", () => {
     expect(html).toContain("Difiere en 1 cuenta(s) · 1 menor(es) a $ 1.000");
     expect(html).toContain("15920505");
     expect(html).toContain("Diferencia menor de $ 1.000");
+  });
+
+  it("dice a qué nivel se comparó una cuenta que suma auxiliares del otro balance", () => {
+    const html = render(vista({
+      estado: "inconsistente",
+      otros: [otro({ comparacion: { inconsistente: true, materiales: 1, menores: 0, cuentasComparadas: 204, actualizadoEn: "2026-12-17T12:00:00.000Z", diferencias: [
+        { cuenta8: "261005", nombre: "PROVISION COSTOS", saldoA: -167_347_965, saldoB: -167_406_898, diferencia: 58_933, estado: "descuadre", agrupadas: { a: 1, b: 4 } },
+      ] } })],
+    }));
+    expect(html).toContain("Comparada a 6 dígitos, el nivel que traen los dos · Este balance: 1 cuenta · Enero 2025 – Diciembre 2025 · Por terceros v1: 4 cuentas");
+    expect(html).toContain("se comparan al nivel que traen los dos");
+    expect(textoNivelComun({ cuenta8: "110505" }, "Este archivo", "El otro")).toBeNull();
   });
 
   it("una diferencia menor al umbral se muestra, pero el corte coincide (no impide cerrar)", () => {

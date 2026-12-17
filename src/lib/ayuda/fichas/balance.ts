@@ -427,6 +427,11 @@ export const FICHA_BALANCE_DETALLE: FichaAyuda = {
         "En «Balances del mismo corte» se ven las cuentas que difieren. Se elimina el que sobra (si está cerrado, se abre antes); si tiene una conciliación de módulo en firme, se usa «Reemplazar el balance conciliado».",
     },
     {
+      pregunta: "¿Cómo se comparan un balance por terceros a 6 dígitos y uno por cuenta a 8?",
+      respuesta:
+        "Al nivel que traen los dos: las auxiliares de 8 dígitos se suman hasta su subcuenta de 6 y se compara ahí. Bajo el nombre de la cuenta se dice a cuántos dígitos se comparó y cuántas cuentas sumó cada balance. Si los dos traen el mismo detalle, se compara cuenta a cuenta.",
+    },
+    {
       pregunta: "¿Qué significa «Diferencia menor de $X»?",
       respuesta:
         "Una diferencia entre balances del mismo corte por debajo del umbral configurado en Parámetros de alertas. Se muestra, pero no impide cerrar.",
