@@ -5,7 +5,6 @@ import { join } from "node:path";
 import ExcelJS from "exceljs";
 import prisma from "../src/lib/prisma";
 import { EXCEL, escribirLibroMarca, estiloEncabezado, rellenoMarca } from "../src/lib/export/marca-excel";
-import { ESTADO_CERRADO, estadoBalance } from "../src/lib/balance/estado-balance";
 import { fechaColombiaISO, fechaHoraColombiaISO } from "../src/lib/fecha-hora";
 import { actorUnificado, aliasDeActores, esCuentaInterna, normalizarNombre } from "../src/lib/auditoria/reporte-ejecutivo/usuarios-reporte";
 import { ORIGEN_AUTOMATICO } from "../src/lib/balance/mapeo-cliente-config";
@@ -146,17 +145,11 @@ async function main() {
   const nombreCliente = new Map(clientes.map((c) => [c.id, c.name.trim().replace(/\s+/g, " ")]));
   const sinXentriaEnCierre = new Set(SIN_XENTRIA_EN_CIERRE.map(claveCliente));
 
-  const [cerrados, balances25, borradoresBalance25, cargues, borradoresModulo, cierres] = await Promise.all([
+  const [cerrados, cargues, borradoresModulo, cierres] = await Promise.all([
     prisma.balancePruebaEncabezado.findMany({
       where: { estaCongelado: true },
       select: { id: true, clienteId: true, periodo: true, periodoFin: true, version: true, congeladoPor: true, congeladoEn: true, creadoEn: true },
     }),
-    prisma.balancePruebaEncabezado.findMany({
-      where: { clienteId: { in: [...ids25] } },
-      select: { clienteId: true, periodo: true, periodoFin: true, estaCongelado: true, estado: true, congeladoPor: true, congeladoEn: true, creadoEn: true },
-      orderBy: [{ periodoFin: "desc" }, { creadoEn: "desc" }],
-    }),
-    prisma.balanceImportacionLote.groupBy({ by: ["clienteId"], where: { clienteId: { in: [...ids25] } }, _count: { _all: true } }),
     prisma.moduloDatoEncabezado.findMany({
       where: { clienteId: { in: [...ids25] } },
       select: { clienteId: true, moduloCodigo: true, periodo: true, periodoDesde: true, version: true, esOficial: true, cargadoPor: true, creadoEn: true },
@@ -271,7 +264,6 @@ async function main() {
   const wb = new ExcelJS.Workbook();
   const generado = fechaHoraColombiaISO(ahora);
   const generadoTexto = `Datos de la plataforma al ${dmy(hoy)} a las ${generado.slice(11, 16)} (hora de Colombia).`;
-  const ventanaTexto = `En verde, lo del ${dmy(desdeReciente)} al ${dmy(hoy)} (últimos ${DIAS_RECIENTES} días).`;
   const alinear: Partial<ExcelJS.Alignment> = { vertical: "top", wrapText: true };
 
   {
@@ -315,7 +307,7 @@ async function main() {
 
   // ════════ Hoja 2: los 25 clientes, módulo por módulo ════════
 
-  type Celda = { texto: string; reciente: boolean; soloBorrador: boolean; vacia: boolean };
+  type Celda = { texto: string; vacia: boolean };
   const cargadoEn = (clienteId: number, modulo: string): Celda & { cargado: boolean } => {
     const propios = cargues.filter((c) => c.clienteId === clienteId && c.moduloCodigo === modulo);
     const porPeriodo = new Map<string, (typeof propios)[number]>();
@@ -336,13 +328,7 @@ async function main() {
       borradores.set(periodo, l);
     }
     for (const [periodo, l] of borradores) lineas.push(`Borrador ${etiquetaPeriodo(periodo || null)} · ${persona(l.cargadoPor) ?? "—"} · ${dmy(fechaColombiaISO(l.creadoEn))}`);
-    return {
-      texto: lineas.join("\n"),
-      reciente: vigentes.some((c) => esReciente(c.creadoEn)) || [...borradores.values()].some((l) => esReciente(l.creadoEn)),
-      soloBorrador: vigentes.length === 0 && borradores.size > 0,
-      vacia: lineas.length === 0,
-      cargado: vigentes.length > 0,
-    };
+    return { texto: lineas.join("\n"), vacia: lineas.length === 0, cargado: vigentes.length > 0 };
   };
   const conciliacionEn = (clienteId: number, modulo: string, cargado: boolean): Celda & { cerrada: boolean } => {
     const propios = cierres.filter((c) => c.clienteId === clienteId && c.moduloCodigo === modulo);
@@ -352,55 +338,21 @@ async function main() {
         : `${etiquetaPeriodo(c.periodo)} · desbloqueada por ${persona(c.desbloqueadoPor) ?? "—"}${c.desbloqueadoEn ? ` · ${dmy(fechaColombiaISO(c.desbloqueadoEn))}` : ""}`,
     );
     const cerrada = propios.some((c) => c.estado === "firme");
-    return {
-      texto: lineas.join("\n") || (cargado ? "Sin cerrar" : ""),
-      reciente: propios.some((c) => esReciente(c.estado === "firme" ? c.cerradoEn : c.desbloqueadoEn)),
-      soloBorrador: false,
-      vacia: lineas.length === 0,
-      cerrada,
-    };
-  };
-
-  /** El balance de corte más reciente: su estado y, si está cerrado, quién lo cerró y cuándo. */
-  const balanceMasReciente = (clienteId: number): { texto: string; cerrado: boolean; cerradoPor: string; reciente: boolean } => {
-    const propios = balances25.filter((b) => b.clienteId === clienteId);
-    if (propios.length === 0) {
-      const texto = borradoresBalance25.some((b) => b.clienteId === clienteId) ? "Solo borrador" : "Sin balance";
-      return { texto, cerrado: false, cerradoPor: "", reciente: false };
-    }
-    const corte = propios[0].periodoFin.getTime();
-    const delCorte = propios.filter((b) => b.periodoFin.getTime() === corte);
-    const cerrado = delCorte.find((b) => b.estaCongelado);
-    const b = cerrado ?? delCorte[0];
-    const texto = `${b.periodo} · ${cerrado ? ESTADO_CERRADO : estadoBalance(b)}`;
-    if (!cerrado) return { texto, cerrado: false, cerradoPor: "", reciente: false };
-    const cliente = nombreCliente.get(clienteId) ?? "";
-    const quien = persona(cerrado.congeladoPor);
-    const visible = quien && !(quien === XENTRIA && sinXentriaEnCierre.has(claveCliente(cliente))) ? quien : "—";
-    const fecha = cerrado.congeladoEn ? ` · ${dmy(fechaColombiaISO(cerrado.congeladoEn))}` : "";
-    return { texto, cerrado: true, cerradoPor: `${visible}${fecha}`, reciente: esReciente(cerrado.congeladoEn) };
+    return { texto: lineas.join("\n") || (cargado ? "Sin cerrar" : ""), vacia: lineas.length === 0, cerrada };
   };
 
   {
     const ws = wb.addWorksheet("25 clientes", { views: [{ state: "frozen", xSplit: 2, ySplit: 6 }] });
-    // Columnas: N.º, Cliente, Balance más reciente, Balance cerrado por; luego dos por módulo y los totales.
-    const COL_MODULOS = 5;
+    // Columnas: N.º, Cliente; luego dos por módulo (Cargado, Conciliación cerrada) y los totales.
+    const COL_MODULOS = 3;
     const nCols = COL_MODULOS - 1 + MODULOS.length * 2 + 2;
-    ws.columns = [{ width: 6 }, { width: 40 }, { width: 30 }, { width: 40 }, ...MODULOS.flatMap(() => [{ width: 30 }, { width: 24 }]), { width: 14 }, { width: 16 }];
+    ws.columns = [{ width: 6 }, { width: 40 }, ...MODULOS.flatMap(() => [{ width: 30 }, { width: 24 }]), { width: 14 }, { width: 16 }];
     ws.addRow(["Los 25 clientes seleccionados — módulos cargados y conciliaciones cerradas"]).font = { bold: true, size: 13, color: { argb: EXCEL.titulo } };
-    ws.addRow([`${generadoTexto} Cada línea: período · quién · fecha. ${ventanaTexto} En naranja, módulos con borrador sin confirmar.`]).font = { color: { argb: EXCEL.textoSecundario } };
+    ws.addRow([`${generadoTexto} Cada línea: período · quién · fecha. «Borrador»: archivo leído y sin confirmar.`]).font = { color: { argb: EXCEL.textoSecundario } };
     ws.addRow([]);
 
-    const grupo = ws.addRow(["", "", "", "", ...MODULOS.flatMap((m) => [m.titulo, m.titulo]), "Total", "Total"]);
-    const titulos = ws.addRow([
-      "N.º",
-      "Cliente",
-      "Balance más reciente",
-      "Balance cerrado por",
-      ...MODULOS.flatMap(() => ["Cargado", "Conciliación cerrada"]),
-      "Módulos cargados",
-      "Conciliaciones cerradas",
-    ]);
+    const grupo = ws.addRow(["", "", ...MODULOS.flatMap((m) => [m.titulo, m.titulo]), "Total", "Total"]);
+    const titulos = ws.addRow(["N.º", "Cliente", ...MODULOS.flatMap(() => ["Cargado", "Conciliación cerrada"]), "Módulos cargados", "Conciliaciones cerradas"]);
     for (const r of [grupo, titulos]) {
       estiloEncabezado(r);
       r.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
@@ -416,14 +368,12 @@ async function main() {
         const carga = cargadoEn(s.id, m.codigo);
         return { carga, conciliacion: conciliacionEn(s.id, m.codigo, carga.cargado) };
       });
-      return { s, balance: balanceMasReciente(s.id), porModulo };
+      return { s, porModulo };
     });
 
     const totales = ws.addRow([
       "",
       "Clientes con…",
-      `${datos.filter((d) => d.balance.cerrado).length} con el más reciente cerrado`,
-      "",
       ...MODULOS.flatMap((_, i) => [datos.filter((d) => d.porModulo[i].carga.cargado).length, datos.filter((d) => d.porModulo[i].conciliacion.cerrada).length]),
       datos.reduce((n, d) => n + d.porModulo.filter((p) => p.carga.cargado).length, 0),
       datos.reduce((n, d) => n + d.porModulo.filter((p) => p.conciliacion.cerrada).length, 0),
@@ -437,25 +387,28 @@ async function main() {
       const fila = ws.addRow([
         d.s.numero,
         d.s.nombre,
-        d.balance.texto,
-        d.balance.cerradoPor,
         ...d.porModulo.flatMap((p) => [p.carga.texto, p.conciliacion.texto]),
         d.porModulo.filter((p) => p.carga.cargado).length,
         d.porModulo.filter((p) => p.conciliacion.cerrada).length,
       ]);
       fila.alignment = alinear;
       for (const c of [1, nCols - 1, nCols]) fila.getCell(c).alignment = { ...alinear, horizontal: "center" };
-      if (d.balance.cerrado) fila.getCell(3).font = { bold: true };
-      if (d.balance.reciente) fila.getCell(4).fill = rellenoMarca(EXCEL.exito);
       d.porModulo.forEach((p, i) => {
-        const [cCarga, cConc] = [fila.getCell(COL_MODULOS + i * 2), fila.getCell(COL_MODULOS + 1 + i * 2)];
-        if (p.carga.reciente) cCarga.fill = rellenoMarca(EXCEL.exito);
-        else if (p.carga.soloBorrador) cCarga.fill = rellenoMarca(EXCEL.advertencia);
-        if (p.conciliacion.reciente) cConc.fill = rellenoMarca(EXCEL.exito);
-        if (p.conciliacion.vacia) cConc.font = { italic: true, color: { argb: EXCEL.textoApagado } };
+        if (p.conciliacion.vacia) fila.getCell(COL_MODULOS + 1 + i * 2).font = { italic: true };
       });
     }
     ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 6 + datos.length, column: nCols } };
+
+    // Separación entre módulos: línea gruesa antes de cada módulo y de los totales (blanca sobre los
+    // títulos, que ya son azules; azul en el resto) y una fina gris entre «Cargado» y «Conciliación cerrada».
+    const inicioDeGrupo = [...MODULOS.map((_, i) => COL_MODULOS + i * 2), nCols - 1];
+    const gruesa = (argb: string): Partial<ExcelJS.Border> => ({ style: "medium", color: { argb } });
+    const fina: Partial<ExcelJS.Border> = { style: "thin", color: { argb: EXCEL.borde } };
+    for (let r = 4; r <= ws.rowCount; r++) {
+      const enTitulos = r <= 5;
+      for (const c of inicioDeGrupo) ws.getCell(r, c).border = { left: gruesa(enTitulos ? EXCEL.textoEncabezado : EXCEL.titulo) };
+      if (!enTitulos) MODULOS.forEach((_, i) => (ws.getCell(r, COL_MODULOS + 1 + i * 2).border = { left: fina }));
+    }
   }
 
   // ════════ Hoja 3: criterios ════════
@@ -472,11 +425,8 @@ async function main() {
       ["Cerrado (homologado) por", "Quien cerró el balance (el último cierre de cada versión). «—»: el cierre lo hizo el equipo de soporte de la plataforma."],
       ["De los 25", "«Sí» si el cliente está en la lista de los 25 seleccionados."],
       ["Últimos 7 días", `«Sí» si el balance se cerró del ${dmy(desdeReciente)} al ${dmy(hoy)}. Un balance que se abrió y se volvió a cerrar cuenta por su último cierre.`],
-      ["Balance más reciente", "El balance con la fecha de corte más reciente del cliente y su estado (Cerrado, En proceso o En proceso con alertas). «Solo borrador»: tiene un balance leído sin confirmar."],
-      ["Balance cerrado por", "Si el balance más reciente está cerrado: quién lo cerró y cuándo. «—»: el cierre lo hizo el equipo de soporte de la plataforma."],
       ["Cargado", "Cada período del módulo con un cargue confirmado: la versión vigente, quién la cargó y cuándo. «Borrador»: un archivo leído y sin confirmar, de un período que todavía no tiene cargue."],
       ["Conciliación cerrada", "La conciliación del módulo contra el balance, cerrada en firme: período, quién la cerró y cuándo. «Sin cerrar»: el módulo está cargado pero su conciliación no se ha cerrado. «Desbloqueada»: se cerró y luego se abrió de nuevo."],
-      ["Verde (hoja «25 clientes»)", `Lo ocurrido del ${dmy(desdeReciente)} al ${dmy(hoy)} (últimos ${DIAS_RECIENTES} días).`],
       ["Nombres", "Las cuentas «Pruebas» de Camilo Pérez y Yuli Atehortúa se suman a su cuenta personal. «Xentria»: lo hizo el equipo que construye la plataforma durante el montaje. «(cuenta genérica)»: una cuenta compartida de Russell, sin persona asignada."],
     ];
     for (const [dato, texto] of criterios) {
