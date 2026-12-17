@@ -208,6 +208,9 @@ export function controlConcuerda(si: number, db: number, cr: number, saldo: numb
   return Math.abs(saldo - (si + db - cr)) <= tol || Math.abs(saldo - (si - db + cr)) <= tol;
 }
 
+/** Qué pide la excepción de una cuenta que no pasa `controlConcuerda`: se carga igual. */
+export const ACCION_CONTROL_POR_CUENTA = "Se carga con el saldo final del archivo; revisa la cuenta.";
+
 /**
  * Elige los movimientos (débito/crédito) que EXPLICAN el saldo final reportado.
  * El SIGNO ya viene NORMALIZADO por columna aguas arriba (`transformarTabular`
@@ -1336,8 +1339,11 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
         campo: "saldo",
         valor: `${f.code}: SI ${f.si} + D ${f.db} − C ${f.cr} ≠ ${f.saldo}`,
         regla: "Descuadre (SALDO ≠ SALDO_INICIAL + DÉBITOS − CRÉDITOS)",
-        accion: "Revisar la cuenta; no se importa.",
+        accion: ACCION_CONTROL_POR_CUENTA,
       });
+      // Queda fuera de `importReady`, pero NO del balance: `reclasificarHuerfanas` rescata
+      // la hoja «descuadre» como movimiento al preparar el borrador y al cargarlo, y entra
+      // con su saldo final. El borrador la señala con «No cuadra su control».
       for (const idx of crudasPorCodigo.get(f.code) ?? []) filasCrudas[idx].tipoFila = "descuadre";
       continue;
     }
@@ -1620,7 +1626,7 @@ export function validarDirecta(extr: ExtraccionDirecta, params: ParamsExtraccion
     const hayMov = f.db !== 0 || f.cr !== 0 || f.si !== 0;
     if (hayMov && !controlConcuerda(f.si, f.db, f.cr, f.saldo)) {
       filasDescuadre++;
-      excepciones.push({ hoja: null, fila: null, campo: "saldo", valor: `${f.code}`, regla: "Descuadre (SALDO ≠ SALDO_INICIAL + DÉBITOS − CRÉDITOS)", accion: "Revisar la cuenta; no se importa." });
+      excepciones.push({ hoja: null, fila: null, campo: "saldo", valor: `${f.code}`, regla: "Descuadre (SALDO ≠ SALDO_INICIAL + DÉBITOS − CRÉDITOS)", accion: ACCION_CONTROL_POR_CUENTA });
       for (const idx of crudasPorCodigo.get(f.code) ?? []) filasCrudas[idx].tipoFila = "descuadre";
       continue;
     }

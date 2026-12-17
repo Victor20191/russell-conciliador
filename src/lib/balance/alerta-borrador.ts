@@ -12,8 +12,9 @@ import type { FiltroValidacionDetalle } from "./filtros-detalle";
  * ¿La fila merece «Alerta»? Una AGRUPADORA cuyo total ≠ suma de sus hijos (Δ), una
  * agrupadora fijada manualmente que quedó sin hijos pero conserva valores materiales, o un
  * MOVIMIENTO problemático: con un valor de MAGNITUD (débito o crédito que vino con signo
- * CONTRARIO al dominante de su columna → se subió en negativo) o marcado «descuadre» (no
- * cuadra en ninguna orientación). Las filas omitidas no alertan.
+ * CONTRARIO al dominante de su columna → se subió en negativo) o que no pasa el control por
+ * cuenta (`controlNoCuadra`, o la marca «descuadre» de la lectura): no cuadra en ninguna
+ * orientación. Las filas omitidas no alertan.
  */
 export function esAlertaNodo(n: NodoBorrador, umbrales: UmbralesAlertas): boolean {
   if (esDescuadreAccionable(n.descuadre, umbrales)) return true;
@@ -30,10 +31,21 @@ export function esAlertaNodo(n: NodoBorrador, umbrales: UmbralesAlertas): boolea
     && [n.saldoInicial, n.debitos, n.creditos, n.saldoFinal]
       .some((valor) => esDescuadreAccionable(valor, umbrales))
   ) return true;
-  const diferenciaControl = n.saldoInicial + n.debitos - n.creditos - n.saldoFinal;
-  if (n.tipoFila === "descuadre") return esDescuadreAccionable(diferenciaControl, umbrales);
-  if (n.tipoFila !== "movimiento") return false;
+  const control = diferenciaControlNodo(n);
+  if (control != null && esDescuadreAccionable(control, umbrales)) return true;
+  if (n.tipoFila !== "movimiento" && n.tipoFila !== "descuadre") return false;
   return esMagnitudAccionable(n.debitos) || esMagnitudAccionable(n.creditos);
+}
+
+/**
+ * Diferencia del control por cuenta de una hoja que no lo pasa; null si lo pasa o no aplica.
+ * La vista la deja en `controlNoCuadra`; una fila que la lectura dejó como «descuadre» (y la
+ * vista no volvió a probar) usa la diferencia directa.
+ */
+function diferenciaControlNodo(n: NodoBorrador): number | null {
+  if (n.controlNoCuadra != null) return n.controlNoCuadra;
+  if (n.tipoFila === "descuadre") return n.saldoInicial + n.debitos - n.creditos - n.saldoFinal;
+  return null;
 }
 
 /**
@@ -56,10 +68,10 @@ export function estadoValidacionBorrador(
   if (esAlertaNodo(n, umbrales) || riesgos.has(n.filaNum)) return "alerta";
 
   if (esDescuadreInformativo(n.descuadre, umbrales)) return "informativa";
-  const diferenciaControl = n.saldoInicial + n.debitos - n.creditos - n.saldoFinal;
-  if (n.tipoFila === "descuadre" && esDescuadreInformativo(diferenciaControl, umbrales)) {
-    return "informativa";
-  }
+  // Falló el control por menos del umbral: igual se informa, porque la cuenta se carga con
+  // el saldo final del archivo.
+  const control = diferenciaControlNodo(n);
+  if (control != null && !n.omitida) return "informativa";
   if (
     !n.omitida
     && (n.tipoFila === "movimiento" || n.tipoFila === "descuadre")

@@ -211,6 +211,11 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
     { etiqueta: "Clase cruzada", significado: "Cuenta reubicada a otra clase contable; necesita justificación." },
     { etiqueta: "Subtotal duplicado · no se carga", significado: "Subtotal del archivo que repite lo que ya suman sus cuentas." },
     {
+      etiqueta: "No cuadra su control",
+      significado:
+        "Cuenta cuyo saldo inicial + débitos − créditos no da su saldo final (tolera $1 y acepta las dos naturalezas). Se carga con el saldo final del archivo: revisa cuál de los cuatro valores está mal. Desde el umbral de descuadre sale como «Alerta» azul; por debajo, como «Informativo». Un aviso arriba dice cuántas hay.",
+    },
+    {
       etiqueta: "Balances del mismo corte",
       significado:
         "Compara el borrador con los balances ya cargados que terminan en la misma fecha. Si difiere se puede cargar igual y queda «Inconsistente».",

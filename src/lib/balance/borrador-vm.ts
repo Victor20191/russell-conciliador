@@ -9,6 +9,7 @@ import { marcarRelistadoGuiones } from "./relistado";
 import { diagnosticarBorrador, type Hallazgo, type PartidaDobleInfo } from "./diagnostico";
 import { contarFormasCodigo, contarCodigosRepetidos, contarDescuadres, type DiagnosticoLectura } from "./diagnostico-lectura";
 import { UMBRALES_ALERTAS_DEFECTO, type UmbralesAlertas } from "./umbrales-alertas";
+import { marcarControlPorCuenta } from "./control-cuenta";
 
 export type AgrupadoraRef = { codigo: string; nombre: string; saldoFinal: number; descuadre: number | null };
 export type TotalesPyGArchivo = { ingresos: number; gastos: number; costos: number };
@@ -29,6 +30,7 @@ export type VistaBorrador = {
   clasesCorregidas: number; // nº de rollups de clase SIIGO con código placeholder corregido
   nitTachados: number; // nº de filas NIT (repiten su cuenta) tachadas (SIIGO por cuenta)
   filasContabilizadas: number[]; // filas efectivas usadas en validación, tras omisiones/duplicados/consolidación
+  cuentasSinControl: number; // nº de cuentas que se cargan sin pasar el control por cuenta (0 = ninguna o sin la opción)
   diagnostico: DiagnosticoLectura; // huella observacional de la lectura (para medir)
 };
 
@@ -180,7 +182,13 @@ function aplanar(nodos: NodoBorrador[]): NodoBorrador[] {
  */
 export function construirVistaBorrador(
   filas: FilaBorrador[],
-  opciones: { preservarAgrupadorasForzadas?: boolean; consolidarAuxiliares?: boolean; umbrales?: UmbralesAlertas } = {},
+  opciones: {
+    preservarAgrupadorasForzadas?: boolean;
+    consolidarAuxiliares?: boolean;
+    umbrales?: UmbralesAlertas;
+    /** El archivo trae saldo inicial y movimientos: marca las cuentas que no pasan su control. */
+    controlPorCuenta?: boolean;
+  } = {},
 ): VistaBorrador {
   const umbrales = opciones.umbrales ?? UMBRALES_ALERTAS_DEFECTO;
   // Pies rotulados «TOTAL <clase>»: se leen del archivo CRUDO, antes de cualquier
@@ -241,6 +249,8 @@ export function construirVistaBorrador(
   // fresco es fiable como señal (esta pasada no se aplica en la extracción).
   const nHuerfanas = reclasificarHuerfanas(base, opciones).length;
   const arbol = construirArbolBorrador(base);
+  // Solo señala (`controlNoCuadra`): la cuenta se carga igual y ninguna cifra cambia.
+  const cuentasSinControl = opciones.controlPorCuenta ? marcarControlPorCuenta(arbol) : 0;
 
   // Las filas OMITIDAS se conservan en el árbol (crudo) pero NO cuentan en los cálculos.
   const movimiento = base.filter((f) => f.tipoFila === "movimiento" && !f.omitida);
@@ -303,5 +313,5 @@ export function construirVistaBorrador(
     ecuacionDiff: calc.diffCuadre,
   };
 
-  return { arbol, validacion, partidaDoble, hallazgos, agrupadoras, porTercero, relistadoGuiones, filasOcultas, clasesCorregidas, nitTachados, filasContabilizadas, diagnostico };
+  return { arbol, validacion, partidaDoble, hallazgos, agrupadoras, porTercero, relistadoGuiones, filasOcultas, clasesCorregidas, nitTachados, filasContabilizadas, cuentasSinControl, diagnostico };
 }

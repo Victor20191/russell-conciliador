@@ -110,6 +110,8 @@ import {
 import { ReubicacionesAprobadasPanel } from "@/components/reubicaciones-aprobadas";
 import { AdvertenciaArchivoFuenteDetalle } from "@/components/advertencia-archivo-fuente";
 import { EfectoCarga } from "@/components/efecto-carga";
+import { Alerta } from "@/components/alerta";
+import { controlPorCuentaDesdeFilas } from "@/lib/balance/control-cuenta";
 import { notifyActionState, notifySuccess, notifyError, notifyInfo } from "@/lib/client-notifications";
 import {
   esFalloTransporteCarga,
@@ -657,7 +659,7 @@ function NotasCargaCliente({
 }
 
 export default function BorradorDetailClient({
-  loteId, numeroBorrador = null, archivoNombre, nitDetectado, periodoInicial, periodoFinal, aperturaGuardada = null, filasCompactas, porTerceroDetectado, revisionesReubicacion = [], clientes, clienteSugeridoId, clientePersistido = false, correccionesAplicadas, umbrales, version = null, hermanos = [], partes = [], archivoTam = null, soloLectura = false,
+  loteId, numeroBorrador = null, archivoNombre, nitDetectado, periodoInicial, periodoFinal, aperturaGuardada = null, filasCompactas, porTerceroDetectado, revisionesReubicacion = [], clientes, clienteSugeridoId, clientePersistido = false, correccionesAplicadas, umbrales, version = null, hermanos = [], partes = [], archivoTam = null, soloLectura = false, controlPorCuenta = null,
 }: {
   loteId: string;
   /** N.º del borrador (id de su lote); null = lote recuperado del staging, sin encabezado. */
@@ -693,6 +695,8 @@ export default function BorradorDetailClient({
    * vincula cliente ni período y no lo carga (eso es de quien carga).
    */
   soloLectura?: boolean;
+  /** El mapeo del lote trae saldo inicial y movimientos (`controlPorCuentaDelMapeo`); null = sin mapeo guardado. */
+  controlPorCuenta?: boolean | null;
 }) {
   const router = useRouter();
   // Una sola expansión por payload; el resto del componente trabaja con las filas
@@ -832,14 +836,20 @@ export default function BorradorDetailClient({
     [filasEditadas, partes],
   );
   // View-model recomputado LOCALMENTE con los cambios temporales (sin tocar la BD).
-  const { arbol, validacion, partidaDoble, hallazgos, porTercero: porTerceroCalculado, relistadoGuiones, filasOcultas, clasesCorregidas, nitTachados, filasContabilizadas } = useMemo(
+  // Sin mapeo guardado se decide por las cifras: alguna cuenta con saldo inicial y alguna con movimientos.
+  const controlActivo = useMemo(
+    () => controlPorCuenta ?? controlPorCuentaDesdeFilas(filas),
+    [controlPorCuenta, filas],
+  );
+  const { arbol, validacion, partidaDoble, hallazgos, porTercero: porTerceroCalculado, relistadoGuiones, filasOcultas, clasesCorregidas, nitTachados, filasContabilizadas, cuentasSinControl } = useMemo(
     () => construirVistaBorrador(
       filasEditadas.map((fila) => ({ ...fila })),
       // consolidarAuxiliares: SOLO para la vista — agrupa por auxiliar los balances
       // abiertos por NIT (mismo código repetido). El staging y la exportación no cambian.
-      { preservarAgrupadorasForzadas: true, consolidarAuxiliares: true, umbrales },
+      // controlPorCuenta: marca las cuentas que se cargan sin pasar su control (solo señala).
+      { preservarAgrupadorasForzadas: true, consolidarAuxiliares: true, umbrales, controlPorCuenta: controlActivo },
     ),
-    [filasEditadas, umbrales],
+    [filasEditadas, umbrales, controlActivo],
   );
   const manipulacionesRiesgosas = useMemo(
     () => detectarManipulacionesRiesgosas(filasEditadas),
@@ -1439,6 +1449,18 @@ export default function BorradorDetailClient({
             </p>
           </div>
         </div>
+      )}
+      {cuentasSinControl > 0 && (
+        // La tabla de excepciones de la lectura ya no se ve aquí: sin este aviso nada decía
+        // que estas cuentas entran al balance con un saldo que sus propias cifras no explican.
+        <Alerta
+          nivel="informativa"
+          titulo={`${cuentasSinControl} cuenta(s) no cuadran su control por cuenta`}
+        >
+          En cada una, saldo inicial + débitos − créditos no da el saldo final. Se cargan con el saldo final del
+          archivo, así que conviene revisarlas antes de cargar: llevan la marca <span className="font-semibold">«No cuadra su control»</span>.
+          Si son muchas, las columnas se leyeron corridas: corrige la lectura antes de seguir.
+        </Alerta>
       )}
       {relistadoGuiones > 0 && (
         <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-800">
@@ -3536,6 +3558,14 @@ function ArbolTabla({ arbol, riesgosPorFila, onReclasificar, onGestionarAgrupado
             ) : n.tipoFila === "total" ? (
               <Chip label="Total" tone="ink" />
             ) : null}
+            {n.controlNoCuadra != null && (
+              <AyudaInstantanea
+                className="cursor-help rounded border border-info-300 bg-info-100 px-1.5 py-0.5 text-[10.5px] font-medium text-info-700"
+                texto={`Saldo inicial ${fmt(n.saldoInicial)}, débitos ${fmt(n.debitos)}, créditos ${fmt(n.creditos)} y saldo final ${fmt(n.saldoFinal)} no cuadran en ninguna de las dos naturalezas: la diferencia es ${fmt(n.controlNoCuadra)}. La cuenta se carga con el saldo final del archivo; revisa cuál de los cuatro valores está mal.`}
+              >
+                No cuadra su control
+              </AyudaInstantanea>
+            )}
             {descuadrado && (
               <AyudaInstantanea
                 className={`cursor-help rounded px-1.5 py-0.5 text-[10.5px] ${descuadreAccionable ? "border border-warn-300 bg-warn-100 font-semibold text-warn-700" : "border border-info-300 bg-info-100 font-medium text-info-700"}`}

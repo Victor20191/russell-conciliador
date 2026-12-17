@@ -15,6 +15,7 @@ import { asignarVersionesBorrador } from "@/lib/balance/versiones-borrador";
 import { getUmbralesAlertas } from "@/lib/parametros/umbrales";
 import { leerPartesArchivo } from "@/lib/balance/partes-archivo";
 import BorradorDetailClient from "./borrador-detail-client";
+import { controlPorCuentaDelMapeo } from "@/lib/balance/control-cuenta";
 
 // La homologación de un balance pesado puede incluir mapeo por IA y escritura
 // del PUC. El host debe permitir más que los 10 minutos del proveedor externo.
@@ -212,6 +213,7 @@ export default async function BorradorDetailPage({ params }: { params: Promise<{
         version={versionActual?.claveGrupo ? versionActual.version : null}
         hermanos={hermanosBorrador}
         soloLectura={!carga.ok}
+        controlPorCuenta={controlPorCuentaDelMapeo(lote?.specJson)}
       />
     </div>
   );

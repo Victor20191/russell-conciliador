@@ -46,6 +46,9 @@ export type NodoBorrador = FilaBorrador & {
   // Subtotal de 6 díg duplicado de un detalle de 8 díg idéntico: no se importa ni
   // se cuenta en el descuadre (su detalle ya lleva el valor).
   subtotalDuplicado: boolean;
+  // Hoja que se carga pero no pasa el control por cuenta (inicial + débitos − créditos ≠
+  // final): su diferencia. Solo la marca la vista con `controlPorCuenta` (control-cuenta.ts).
+  controlNoCuadra?: number;
   hijos: NodoBorrador[];
 };
 
