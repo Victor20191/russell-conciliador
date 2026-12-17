@@ -54,12 +54,17 @@ export function ValidacionDeMarca() {
   useEffect(() => {
     if (!mensaje) return;
     const cerrar = () => setMensaje(null);
-    const reloj = window.setTimeout(cerrar, 6000);
+    // Sin tiempo límite: el mensaje se queda hasta que el usuario escribe, sale del campo o
+    // desplaza la página. Solo se revisa que el campo siga en pantalla (un modal que se cierra
+    // lo quita sin que el navegador avise que el campo perdió el foco).
+    const reloj = window.setInterval(() => {
+      if (!mensaje.campo.isConnected) cerrar();
+    }, 500);
     mensaje.campo.addEventListener("input", cerrar);
     mensaje.campo.addEventListener("blur", cerrar);
     window.addEventListener("scroll", cerrar, true);
     return () => {
-      window.clearTimeout(reloj);
+      window.clearInterval(reloj);
       mensaje.campo.removeEventListener("input", cerrar);
       mensaje.campo.removeEventListener("blur", cerrar);
       window.removeEventListener("scroll", cerrar, true);
