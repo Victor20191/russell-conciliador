@@ -29,7 +29,11 @@ export type UsoTokens = {
 
 export const TARIFAS_USD: Record<string, Tarifa> = {
   "claude-opus-5-5": { entrada: 4, salida: 20, cacheCreacion: 5, cacheLectura: 0.2 },
-  "claude-sonnet-5-5": { entrada: 2, salida: 10, cacheCreacion: 2.5, cacheLectura: 0.2 },
+  "claude-sonnet-5-5": { entrada: 2, salida: 10, cacheCreacion: 2.5, cacheLectura: 0.1 },
+  // Fable 5.2: el modelo más capaz de uso general (se compara con `npm run balance:probar`).
+  "claude-fable-5-2": { entrada: 8, salida: 40, cacheCreacion: 10, cacheLectura: 0.2 },
+  // Haiku 5.5: tarifa de prompts de hasta 100K tokens.
+  "claude-haiku-5-5": { entrada: 0.1, salida: 0.5, cacheCreacion: 0.125, cacheLectura: 0.01 },
   "claude-opus-4-8": { entrada: 5, salida: 25, cacheCreacion: 6.25, cacheLectura: 0.5 },
   "claude-opus-4-7": { entrada: 5, salida: 25, cacheCreacion: 6.25, cacheLectura: 0.5 },
   "claude-opus-4-6": { entrada: 5, salida: 25, cacheCreacion: 6.25, cacheLectura: 0.5 },

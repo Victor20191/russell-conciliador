@@ -18,6 +18,8 @@ import {
   type LeerBalanceState,
   type SugerenciaBalance,
 } from "@/app/actions/balance";
+import { probarVariantesBalance } from "@/app/actions/balance-variantes";
+import { ProbarVariantesPanel, type ProbarVariantesFn } from "@/app/(app)/balance/probar-variantes-panel";
 import { aperturaSugerida, type AperturaBalance } from "@/lib/balance/apertura-balance";
 import { SelectorAperturaBalance } from "@/app/(app)/balance/selector-apertura-balance";
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/client-notifications";
@@ -98,9 +100,12 @@ async function leerBalanceRecuperable(
 export function CargarBalanceButton({
   clients,
   configuracionIA,
+  probarVariantes = false,
 }: {
   clients: ClienteOpcion[];
   configuracionIA: ConfiguracionIABalanceUI | null;
+  /** «Probar variantes (Beta)»: función encendida y usuario con el permiso. */
+  probarVariantes?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // `instancia` reinicia el asistente por completo (incluye los useActionState).
@@ -119,6 +124,7 @@ export function CargarBalanceButton({
           key={instancia}
           clients={clients}
           configuracionIA={configuracionIA}
+          probarVariantes={probarVariantes}
           onClose={() => setOpen(false)}
           onReiniciar={reiniciar}
         />
@@ -130,11 +136,13 @@ export function CargarBalanceButton({
 function CargarBalanceModal({
   clients,
   configuracionIA,
+  probarVariantes,
   onClose,
   onReiniciar,
 }: {
   clients: ClienteOpcion[];
   configuracionIA: ConfiguracionIABalanceUI | null;
+  probarVariantes: boolean;
   onClose: () => void;
   onReiniciar: () => void;
 }) {
@@ -405,6 +413,33 @@ function CargarBalanceModal({
         notifyError(res.message ?? "No se pudo reprocesar el archivo.");
       }
     });
+  };
+
+  // «Probar variantes (Beta)»: sube el archivo retenido por el canal temporal con
+  // un identificador propio (cada prueba consume el suyo) y pide al servidor las
+  // variantes. Solo lectura: no toca la sugerencia ni el borrador.
+  const probarVariantesLectura = async (spec: SpecCarga, clientId: number | null) => {
+    const archivoFile = reconstruirArchivoRetenido();
+    if (!archivoFile) {
+      notifyError("Vuelve a seleccionar el archivo para probar variantes.");
+      return null;
+    }
+    const loteIdPrueba = generarUuidLecturaOAvisar();
+    if (!loteIdPrueba) return null;
+    const fd = new FormData();
+    fd.set("spec", JSON.stringify(spec));
+    fd.set("loteIdSolicitud", loteIdPrueba);
+    if (clientId != null) fd.set("clienteId", String(clientId));
+    if (!await prepararArchivoTemporal(fd, archivoFile, loteIdPrueba)) return null;
+    try {
+      return await probarVariantesBalance(fd);
+    } catch (error) {
+      if (esFalloTransporteCarga(error)) {
+        notifyError("Se perdió la conexión mientras se probaban las variantes. Vuelve a intentarlo.");
+        return null;
+      }
+      throw error;
+    }
   };
 
   // «Releer con IA usando este contexto» (panel «Reconocer terceros»): reenvía el
@@ -826,6 +861,7 @@ function CargarBalanceModal({
           asignandoCliente={asignandoCliente || progresoSubida != null}
           onAsignarCliente={asignarClienteRevision}
           onReprocesar={reprocesar}
+          onProbarVariantes={probarVariantes ? probarVariantesLectura : undefined}
           apertura={aperturaEfectiva}
           aperturaConfirmada={aperturaRevision != null}
           porTerceroDetectado={sug.render.porTercero}
@@ -1019,6 +1055,7 @@ function FormRevisar({
   asignandoCliente,
   onAsignarCliente,
   onReprocesar,
+  onProbarVariantes,
   apertura,
   aperturaConfirmada,
   porTerceroDetectado,
@@ -1042,6 +1079,7 @@ function FormRevisar({
     proveedorIA?: ProveedorIABalance,
     clientId?: number | null,
   ) => void;
+  onProbarVariantes?: (spec: SpecCarga, clientId: number | null) => ReturnType<ProbarVariantesFn>;
   apertura: AperturaBalance | null;
   aperturaConfirmada: boolean;
   porTerceroDetectado: boolean;
@@ -1135,6 +1173,16 @@ function FormRevisar({
           onAplicar={(s) => onReprocesar(s, sug.payload.loteId, sug.payload.proveedorIA, clienteId)}
           onGuardar={onGuardarPerfil}
           guardando={guardandoPerfil}
+        />
+      )}
+
+      {puedeEditar && sug.render.spec && onProbarVariantes && (
+        <ProbarVariantesPanel
+          key={sug.payload.loteId}
+          spec={sug.render.spec}
+          reprocesando={reprocesando}
+          onProbar={(s) => onProbarVariantes(s, clienteId)}
+          onUsar={(s) => onReprocesar(s, sug.payload.loteId, sug.payload.proveedorIA, clienteId)}
         />
       )}
 

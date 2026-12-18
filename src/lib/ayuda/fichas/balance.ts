@@ -52,6 +52,21 @@ export const FICHA_BALANCE_LISTADO: FichaAyuda = {
           regla: REGLAS.cargarBalance,
         },
         {
+          nombre: "Probar variantes de lectura (Beta)",
+          queHace:
+            "Junto a «Ajustar estructura del archivo»: vuelve a leer el archivo combinando opciones por rondas (convención del crédito, débitos y créditos, las columnas de montos que cuadran fila a fila, la columna de código, la primera fila, otra hoja (solo si la elegida no se deja leer), cuentas de detalle, terceros, «Imputar solo hojas» y las correcciones guardadas del cliente, todas o una a una) y muestra cuál deja el borrador cuadrado. Si ninguna lo logra, propone los arreglos por cuenta que faltan en el borrador (desacoplar, mover, convertir en agrupadora, incluir de nuevo una fila tachada como repetición u omitir) y dice si la diferencia que queda viene del archivo. «Usar esta variante» reprocesa sin IA con esa estructura.",
+          regla: REGLAS.funcionesBeta,
+          condiciones: [
+            "Solo aparece si la función está encendida en Configuración › Parámetros › Funciones en beta.",
+            "No usa IA ni guarda nada: la lectura cambia solo al pulsar «Usar esta variante».",
+            "Las variantes de «Imputar solo hojas» y de las correcciones guardadas son opciones del cliente: la pantalla indica cómo aplicarlas.",
+            "Una variante que cuadra cargando menos cuentas que la lectura actual trae un aviso: omitir cuentas también cuadra. La que lee menos del 80 % de las cuentas, o cuyas cuentas no cumplen saldo inicial + débitos − créditos = saldo final, queda al final de la lista.",
+            "Los arreglos por cuenta se hacen a mano en el borrador; al pulsar «Guardar cambios» quedan memorizados para las próximas cargas, salvo los de un código repetido. Omitir se propone solo si nada más ayuda.",
+            "La búsqueda dura hasta 20 segundos; si se corta, la pantalla lo dice y muestra lo mejor que encontró.",
+          ],
+          fuente: { archivo: "src/app/actions/balance-variantes.ts", funcion: "probarVariantesBalance" },
+        },
+        {
           nombre: "Tipo de balance",
           queHace: "Indicas si el balance viene «Por cuenta» o «Por terceros» (con el detalle de cada tercero).",
           regla: REGLAS.cargarBalance,

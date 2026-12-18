@@ -75,7 +75,7 @@ describe("tarifas de la familia 5.5", () => {
       cache_creation_input_tokens: 1_000_000,
       cache_read_input_tokens: 1_000_000,
     };
-    // 2 + 10 + 2,5 + 0,2 = 14,7 USD
-    expect(calcularCostoUsd("claude-sonnet-5-5", usage)).toBeCloseTo(14.7, 6);
+    // 2 + 10 + 2,5 + 0,1 = 14,6 USD
+    expect(calcularCostoUsd("claude-sonnet-5-5", usage)).toBeCloseTo(14.6, 6);
   });
 });

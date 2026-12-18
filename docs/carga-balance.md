@@ -80,6 +80,27 @@ El cargador admite también Excel binario (`.xlsb`), con selección de hoja y le
 
 Estas correcciones se aplican al leer o reprocesar el archivo. Para corregir un borrador previo, revisar las columnas de identificación y nombre en el editor de estructura, adjuntar nuevamente el original y pulsar **Reprocesar sin IA**. Los balances ya guardados no se recalculan automáticamente.
 
+### Probar variantes de lectura (Beta)
+
+Cuando la lectura de un archivo sale «Descuadrado», los administradores ven, junto a **Ajustar estructura del archivo**, el panel **Probar variantes de lectura (Beta)**. Vuelve a leer el archivo con la estructura actual y busca por rondas una lectura que cuadre. Prueba cada opción sola y luego suma, a las mejores lecturas, una opción más cada vez. Las opciones son:
+
+- débitos y créditos intercambiados y la convención del crédito;
+- las columnas de montos que cumplen saldo inicial + débitos − créditos = saldo final en más filas;
+- otra columna de código, otra primera fila de datos y, solo si la hoja elegida no se deja leer, otra hoja del libro (en un libro con una hoja por mes, otra hoja es otro corte);
+- la detección de cuentas de detalle (jerarquía, lista plana o una columna marcadora) y cómo vienen los terceros;
+- «Imputar solo hojas» y las correcciones guardadas del cliente, todas o una a una (para decir cuál estorba).
+
+Cada variante se juzga con las mismas cuatro condiciones del borrador (ecuación, partida doble, clases y agrupadoras), así que una variante «Cuadrado» sale «Cuadrado» al reprocesar. Si ninguna cuadra, busca sobre la mejor los **arreglos por cuenta** que el auditor hace en el borrador: desacoplar una cuenta colgada de una agrupadora ajena, moverla bajo su padre por código, convertir en agrupadora el padre que quedó como movimiento, incluir de nuevo una fila que la lectura tachó por repetir los valores de la de arriba (la regla «Cuenta + NIT» no distingue dos registros con el mismo valor, como un gasto repartido por igual entre dos centros de costo) y, solo si nada más ayuda, omitir una fila repetida. Si aun así no cuadra, el **diagnóstico** dice si la diferencia viene del archivo (por ejemplo, un saldo inicial que ya no cuadra o unos totales por clase que no cuadran entre sí) o si hay señales de una lectura equivocada (cuentas que no cumplen la identidad del saldo, códigos repetidos como agrupadora).
+
+- No usa IA ni guarda nada. **Usar esta variante** reprocesa sin IA con esa estructura; para las próximas cargas se guarda como perfil desde el editor.
+- «Imputar solo hojas» y las correcciones guardadas son opciones del cliente: el panel indica cómo aplicarlas.
+- Los arreglos por cuenta se hacen en el borrador y quedan memorizados al pulsar «Guardar cambios» (salvo los de un código repetido, que son solo de ese borrador).
+- Una variante que cuadra cargando menos cuentas que la lectura actual trae un aviso, porque omitir cuentas también cuadra. Las que leen menos del 80 % de las cuentas o cuyas cuentas no cumplen la identidad del saldo quedan al final: cuadrar así no es leer bien.
+- La búsqueda dura hasta 20 segundos en la app y cede el servidor entre lectura y lectura; si se corta, la pantalla lo dice.
+- Se apaga en **Configuración › Parámetros › Funciones en beta**. Apagarla solo la oculta.
+
+Para el equipo técnico, `npm run balance:probar -- "<archivo>" --spec spec.json` hace la misma prueba desde la consola (con `--tiempo <segundos>`, 90 por defecto), y `--modelos sonnet,opus,fable` pide la estructura a cada modelo tal como lo hace la app (esas llamadas tienen costo). El procedimiento completo está en la skill `.claude/skills/parametrizar-balance`.
+
 ### Clientes sin balance por terceros
 
 Si el cliente tiene la excepción «No maneja balance por terceros», el balance se carga por cuenta y, para los impuestos, se le agregan en **Adjuntar terceros** (el balance queda «Por cuenta con terceros agregados») los terceros del reporte del ERP con los movimientos de enero al corte por cuenta y tercero. El movimiento de cada cuenta debe amarrar con el del balance. Detalle en `docs/impuestos/movimientos-tercero-erp.md`.

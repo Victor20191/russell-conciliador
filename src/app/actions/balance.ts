@@ -105,7 +105,7 @@ import { okHeredables, resumenAlertasBalance, TIPO_VALIDACION_NATURALEZA } from 
 import { recalcularEstadoBalance, resumenAlertasDeBalance, type ContextoAlertas } from "@/lib/balance/alertas-balance-datos";
 import type { UmbralesAlertas } from "@/lib/balance/umbrales-alertas";
 import type { FilaDetalle } from "@/lib/balance/calcular";
-import { detectarManipulacionesRiesgosas, reclasificarHuerfanas, reclasificarSoloHojas, corregirCodigosPlaceholder, marcarNoContables, validarReubicacionesBorrador, type FilaBorrador } from "@/lib/balance/borrador";
+import { detectarManipulacionesRiesgosas, reclasificarHuerfanas, corregirCodigosPlaceholder, marcarNoContables, validarReubicacionesBorrador, type FilaBorrador } from "@/lib/balance/borrador";
 import { esBalancePorTercero, colapsarTerceros, esBalancePorTerceroSufijo, consolidarTercerosPorSufijo, marcarCuentaNit } from "@/lib/balance/terceros";
 import { leerIdentidadTercero, diagnosticarIdentidadTerceros, type DiagnosticoIdentidadTerceros } from "@/lib/balance/identidad-tercero";
 import { claveTerceroDeCaptura, derivarStagingTercero, evaluarCoberturaTercero, prepararCapturaTercero, PREFIJOS_TERCERO_OBLIGATORIO, type CoberturaTercero } from "@/lib/balance/staging-tercero";
@@ -134,6 +134,7 @@ import {
   filtrarHallazgosClaseResueltos,
 } from "@/lib/balance/conciliacion-reubicaciones";
 import { claveCuenta, construirCorrecciones, planAplicarCorrecciones, type CorreccionCuenta, type FilaStagingCorreccion } from "@/lib/balance/correcciones";
+import { correccionesDeRegistros, prepararFilasBorradorLectura } from "@/lib/balance/filas-lectura";
 import { registrarDiagnosticoInicial, cerrarDiagnostico, acumularIntervencionManual } from "@/lib/balance/diagnostico-lectura-registro";
 import { iaBalanceDisponible, proveedorIABalance, type ProveedorIABalance } from "@/lib/ia/proveedor-balance";
 import { proveedorIABalanceSesion } from "@/lib/ia/proveedor-balance-sesion";
@@ -694,96 +695,6 @@ async function filasStagingCorreccion(
     reubicacionRevisadaPorId: f.reubicacionRevisadaPorId,
     reubicacionRevisadaEn: f.reubicacionRevisadaEn,
   }));
-}
-
-type FilaPersistenciaBorrador = FilaCruda & {
-  tipoFilaForzado: "agrupadora" | "movimiento" | null;
-  desacoplada: boolean;
-  omitida: boolean | null;
-  padreManual: number | null;
-};
-
-function filaPersistenciaAStagingCorreccion(
-  fila: FilaPersistenciaBorrador,
-): FilaStagingCorreccion {
-  return {
-    filaNum: fila.filaNum,
-    codigo: fila.codigo,
-    codigoCrudo: fila.codigoCrudo,
-    nombre: fila.nombre,
-    tipoFila: fila.tipoFila,
-    tipoFilaForzado: fila.tipoFilaForzado,
-    saldoInicial: fila.saldoInicial,
-    debitos: fila.debitos,
-    creditos: fila.creditos,
-    saldoFinal: fila.saldoFinal,
-    desacoplada: fila.desacoplada,
-    omitida: fila.omitida,
-    padreManual: fila.padreManual,
-  };
-}
-
-function filaPersistenciaABorrador(
-  fila: FilaPersistenciaBorrador,
-): FilaBorrador {
-  return {
-    filaNum: fila.filaNum,
-    codigo: fila.codigo,
-    codigoCrudo: fila.codigoCrudo,
-    nombre: fila.nombre,
-    nivel: fila.nivel,
-    tipoFila: fila.tipoFila,
-    tipoFilaForzado: fila.tipoFilaForzado,
-    desacoplada: fila.desacoplada,
-    omitida: fila.omitida ?? undefined,
-    padreManual: fila.padreManual,
-    saldoInicial: fila.saldoInicial,
-    debitos: fila.debitos,
-    creditos: fila.creditos,
-    saldoFinal: fila.saldoFinal,
-  };
-}
-
-function prepararFilasConCorreccionesGuardadas(
-  filasCrudas: FilaCruda[],
-  correcciones: CorreccionCuenta[],
-): {
-  filas: FilaPersistenciaBorrador[];
-  cuentasAplicadas: string[];
-  cantidad: number;
-} {
-  const filas: FilaPersistenciaBorrador[] = filasCrudas.map((fila) => ({
-    ...fila,
-    tipoFilaForzado: null,
-    desacoplada: false,
-    omitida: null,
-    padreManual: null,
-  }));
-  if (correcciones.length === 0) {
-    return { filas, cuentasAplicadas: [], cantidad: 0 };
-  }
-
-  const plan = planAplicarCorrecciones(
-    filas.map(filaPersistenciaAStagingCorreccion),
-    correcciones,
-  );
-  const porFila = new Map(filas.map((fila) => [fila.filaNum, fila]));
-  for (const cambio of plan.cambios) {
-    const fila = porFila.get(cambio.filaNum);
-    if (!fila) continue;
-    if (cambio.tipoFila !== undefined) fila.tipoFila = cambio.tipoFila;
-    if (cambio.tipoFilaForzado !== undefined) {
-      fila.tipoFilaForzado = cambio.tipoFilaForzado;
-    }
-    if (cambio.desacoplada !== undefined) fila.desacoplada = cambio.desacoplada;
-    if (cambio.omitida !== undefined) fila.omitida = cambio.omitida;
-    if (cambio.padreManual !== undefined) fila.padreManual = cambio.padreManual;
-  }
-  return {
-    filas,
-    cuentasAplicadas: plan.cuentasAplicadas,
-    cantidad: plan.cambios.length,
-  };
 }
 
 /**
@@ -3739,51 +3650,19 @@ async function prepararFilasLectura(
   clienteId: number,
   ajustesCliente: AjustesCarga | null,
 ) {
-  // Pie/total sin código («Total general», «Totales», marca del ERP) mal marcado
-  // como movimiento → «total»: si no, se cuelga de la última agrupadora inflando su
-  // Δ y se cuenta al cargar. MUTA `filasCrudas` (staging las guarda ya como total).
-  reclasificarNoImputables(extr.filasCrudas);
-  // Export TOTALMENTE JERÁRQUICO (opción del cliente `imputarSoloHojas`): imputar SOLO
-  // las hojas — los subtotales (subcuenta + auxiliares listados como filas) se marcan
-  // agrupadora para no contar doble. ANTES de reclasificarHuerfanas (para que el árbol
-  // anide el detalle por orden) y de calcBorrador (para que el snapshot del encabezado
-  // no cuente doble). `importReady` se sincroniza quitando los códigos promovidos.
+  // Correcciones por cuenta memorizadas del cliente. El resto (pies sin código,
+  // «imputar solo hojas», huérfanas y re-aplicación de las correcciones) es puro y
+  // lo comparte la prueba de variantes de lectura: `prepararFilasBorradorLectura`.
+  // MUTA `extr.filasCrudas`/`extr.importReady` (el staging guarda las filas ya
+  // reclasificadas).
   const correccionesGuardadas = await prisma.correccionCargaBalance.findMany({
     where: { clienteId },
   });
-  if (ajustesCliente?.imputarSoloHojas) {
-    const promovidas = reclasificarSoloHojas(extr.filasCrudas);
-    if (promovidas.length > 0) {
-      const codigosProm = new Set(promovidas.map((f) => f.codigo));
-      extr.importReady = extr.importReady.filter((c) => !codigosProm.has(c.code));
-    }
-  }
-  // Agrupadoras HUÉRFANAS (sin hijos, con saldo) → movimiento: hojas imputables
-  // que el ERP exportó sin desglose. MUTA `filasCrudas` (staging las guarda ya
-  // como movimiento) y las suma al detalle para que el snapshot del encabezado
-  // (chip Cuadrado/Descuadrado) refleje lo mismo que verá la vista del borrador.
-  const huerfanas = reclasificarHuerfanas(extr.filasCrudas);
-  for (const f of huerfanas) {
-    extr.importReady.push({ code: f.codigo, name: f.nombre, prevBalance: f.saldoInicial, balance: f.saldoFinal, debitos: f.debitos, creditos: f.creditos });
-  }
-  const correcciones: CorreccionCuenta[] = correccionesGuardadas.map((correccion) => ({
-    cuenta: correccion.cuenta,
-    nombre: correccion.nombre,
-    tipoFilaForzado:
-      correccion.tipoFilaForzado === "agrupadora" ||
-      correccion.tipoFilaForzado === "movimiento"
-        ? correccion.tipoFilaForzado
-        : null,
-    desacoplada: correccion.desacoplada,
-    omitida: correccion.omitida,
-    padreCodigo: correccion.padreCodigo,
-  }));
-  const preparacionCorrecciones = prepararFilasConCorreccionesGuardadas(
-    extr.filasCrudas,
-    correcciones,
+  const { preparacionCorrecciones, filasPersistencia, filasBorrador } = prepararFilasBorradorLectura(
+    extr,
+    correccionesDeRegistros(correccionesGuardadas),
+    { imputarSoloHojas: ajustesCliente?.imputarSoloHojas === true },
   );
-  const filasPersistencia = preparacionCorrecciones.filas;
-  const filasBorrador = filasPersistencia.map(filaPersistenciaABorrador);
   // Staging PARALELO del detalle por tercero: el spec manda (columna Tercero
   // mapeada/negrita); sin él se derivan los formatos con la fila NIT embebida.
   // Un informe normal produce [] y no inserta nada.

@@ -24,6 +24,8 @@ export const REGLAS = {
   descartarBorradorBalance: [via("balance:crear", "escritura"), via("balance:revisar", "lectura")],
   /** Registro de auditoría (pestaña «Audit log»): solo administradores desde el 22/Oct/2026. */
   verAuditoria: [via("auditoria:ver", "ninguno")],
+  /** «Probar variantes de lectura» (Beta) de la carga y el interruptor de las funciones en beta. */
+  funcionesBeta: [via("perfiles_carga:administrar", "ninguno")],
 
   // ----- Módulos de conciliación -----
   verModulo: [via("modulos_datos:ver", "lectura")],

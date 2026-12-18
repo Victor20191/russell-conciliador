@@ -7,6 +7,8 @@ import { Icon } from "@/components/icons";
 import { fmt, fmtDateTime } from "@/lib/format";
 import { notifyActionState } from "@/lib/client-notifications";
 import { actualizarUmbral, restaurarUmbral } from "@/app/actions/parametros";
+import { cambiarFuncionBeta } from "@/app/actions/funciones-beta";
+import type { FuncionBetaVista } from "@/lib/beta/funciones";
 import type { ActionState } from "@/lib/definitions";
 import { valorUmbralTexto, type SeccionUmbral } from "@/lib/balance/umbrales-alertas";
 import type { UmbralVista } from "@/lib/parametros/umbrales";
@@ -39,13 +41,25 @@ const SECCIONES: { seccion: SeccionUmbral; titulo: string; retroactivo: string }
 export default function ParametrosClient({
   umbrales,
   puedeEditar,
+  funcionesBeta,
 }: {
   umbrales: UmbralVista[];
   /** `parametros:administrar`. Sin él se ven los montos vigentes, sin editarlos (19/Oct/2026). */
   puedeEditar: boolean;
+  /** Funciones en beta que este usuario puede encender o apagar (vacío: no ve la sección). */
+  funcionesBeta: FuncionBetaVista[];
 }) {
   return (
     <div className="flex flex-col gap-6">
+      {funcionesBeta.length > 0 && (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">Funciones en beta</h2>
+          <p className="text-[12.5px] leading-relaxed text-ink-500">
+            Funciones nuevas que se pueden apagar en cualquier momento. Apagarlas solo las oculta: no borra ningún dato.
+          </p>
+          {funcionesBeta.map((f) => <FuncionBetaInterruptor key={f.clave} funcion={f} />)}
+        </section>
+      )}
       {SECCIONES.map(({ seccion, titulo, retroactivo }) => {
         const propios = umbrales.filter((u) => u.seccion === seccion);
         if (propios.length === 0) return null;
@@ -64,6 +78,55 @@ export default function ParametrosClient({
         );
       })}
     </div>
+  );
+}
+
+function FuncionBetaInterruptor({ funcion }: { funcion: FuncionBetaVista }) {
+  const [estado, accion, cambiando] = useActionState<ActionState, FormData>(cambiarFuncionBeta, {});
+  useEffect(() => {
+    notifyActionState(estado, { success: "Función actualizada.", error: "No se pudo cambiar la función." });
+  }, [estado]);
+
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Icon name="sliders" size={15} />
+            <h3 className="text-[14px] font-semibold text-navy-800">{funcion.nombre}</h3>
+            <Chip label="Beta" tone="ai" />
+            <Chip label={funcion.activa ? "Encendida" : "Apagada"} tone={funcion.activa ? "ok" : "ink"} />
+          </div>
+          <p className="mt-1 text-[12px] leading-relaxed text-ink-500">{funcion.descripcion}</p>
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-400">
+            <span className="font-semibold text-ink-500">Dónde aplica:</span> {funcion.dondeAplica}
+          </p>
+        </div>
+        <div className="shrink-0 text-right text-[11px] text-ink-400">
+          {funcion.actualizadoEn ? (
+            <>
+              Cambiada {fmtDateTime(funcion.actualizadoEn)}
+              {funcion.actualizadoPor ? ` · ${funcion.actualizadoPor}` : ""}
+            </>
+          ) : (
+            `Sin cambios · ${funcion.defecto ? "encendida" : "apagada"} de fábrica`
+          )}
+        </div>
+      </div>
+      <form action={accion} className="mt-3">
+        <input type="hidden" name="clave" value={funcion.clave} />
+        <input type="hidden" name="activa" value={funcion.activa ? "false" : "true"} />
+        <button
+          type="submit"
+          disabled={cambiando}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            funcion.activa ? "border border-ink-200 text-ink-700 hover:bg-ink-50" : "bg-navy-700 text-white hover:bg-navy-600"
+          }`}
+        >
+          {cambiando ? <EstadoProcesando>{funcion.activa ? "Apagando" : "Encendiendo"}</EstadoProcesando> : funcion.activa ? "Apagar" : "Encender"}
+        </button>
+      </form>
+    </Card>
   );
 }
 

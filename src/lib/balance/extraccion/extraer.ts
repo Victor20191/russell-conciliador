@@ -18,56 +18,14 @@ import { MappingSpecSchema, ExtraccionDirectaSchema } from "./esquema";
 import { transformarTabular, validarDirecta, type ParamsExtraccion, type ResultadoTransform } from "./transformar";
 import { esTransformacionAceptable, debeEscalarExtraccion } from "./validacion";
 import { veredictoOrientacion, invertirColumnasMovimiento } from "./verificacion";
-import { PREFIJO_LETRAS_PEGADAS } from "@/lib/balance/identidad-tercero";
+import { bloqueIndicacionesTerceros, bloqueParametros, mensajeEstructura, promptSistemaEstructura, type ContextoUsuarioTerceros } from "./instruccion-estructura";
 import type { GridHoja } from "./ingesta";
-import type { MappingSpec, SubtotalesTercero } from "./esquema";
+import type { MappingSpec } from "./esquema";
 import type { UsoIA } from "@/lib/ia/uso";
 
-function bloqueParametros(params: ParamsExtraccion): string {
-  return [
-    "PARÁMETROS EXTERNOS (tienen prioridad):",
-    `- NIT_ESPERADO: ${params.nit ?? "(vacío)"}`,
-    `- PERIODO_ESPERADO: ${params.periodoInicial ?? "?"} a ${params.periodoFinal ?? "?"}`,
-    `- ESTANDAR_CONTABLE: ${params.estandar}`,
-  ].join("\n");
-}
-
-/** Contexto declarado por el usuario en el panel «Reconocer terceros» del
- * modal de carga (o memorizado como indicación libre del cliente), para
- * "Releer con IA usando este contexto". Todo opcional. */
-export type ContextoUsuarioTerceros = {
-  colDocumento?: number;
-  colNombre?: number;
-  colTipoDocumento?: number;
-  colDv?: number;
-  prefijoDocumento?: string | null;
-  subtotales?: SubtotalesTercero;
-  indicaciones?: string | null;
-};
-
-/** Bloque de instrucciones para el prompt; null si no hay nada que decir. */
-export function bloqueIndicacionesTerceros(ctx: ContextoUsuarioTerceros | undefined): string | null {
-  if (!ctx) return null;
-  const partes: string[] = [];
-  if (ctx.indicaciones) partes.push(ctx.indicaciones);
-  if (ctx.prefijoDocumento === PREFIJO_LETRAS_PEGADAS) {
-    partes.push("El documento del tercero puede traer letras pegadas al inicio del número (p. ej. \"C0709802\"): no son parte del número, la plataforma las separa sola.");
-  } else if (ctx.prefijoDocumento) {
-    partes.push(
-      `El documento del tercero trae pegado el prefijo de letras "${ctx.prefijoDocumento}" (p. ej. "${ctx.prefijoDocumento}0709802"): no es parte del número, la plataforma lo separa sola.`,
-    );
-  }
-  if (ctx.subtotales === "tercero_totalizado") {
-    partes.push("Cada tercero aparece en UN solo renglón por cuenta, ya totalizado.");
-  } else if (ctx.subtotales === "total_mas_detalle") {
-    partes.push("Cada tercero trae un renglón de TOTAL y debajo renglones de detalle del mismo tercero (p. ej. por centro de costo) que suman ese total: la plataforma conserva solo el total.");
-  }
-  if (partes.length === 0) return null;
-  return [
-    "INDICACIONES DEL USUARIO SOBRE TERCEROS (verifícalas contra la vista previa; si contradicen el archivo, repórtalo en excepciones):",
-    ...partes.map((p) => `- ${p}`),
-  ].join("\n");
-}
+// Los textos del mensaje al modelo viven en `instruccion-estructura.ts` (puro):
+// los comparte `npm run balance:probar` al comparar modelos.
+export { bloqueIndicacionesTerceros, type ContextoUsuarioTerceros } from "./instruccion-estructura";
 
 /**
  * Fuerza sobre el spec de la IA las columnas de identidad, el prefijo y los
@@ -239,10 +197,7 @@ export async function extraerBalance(
     // previa del archivo: cambia por carga y no es cacheable.
     // El contrato vigente se adjunta también a los prompts personalizados de
     // BD: algunos todavía llaman «tercero» indistintamente al NIT o al nombre.
-    const promptTexto = [
-      await getPromptContenido(CLAVE_EXTRACCION),
-      "Contrato vigente de columnas de identidad: columnas.tercero es la columna del documento (Identificación, NIT, cédula o Código SN); columnas.nombreTercero es la columna del nombre o razón social (Tercero si contiene nombres, Nombre NIT, Nombre SN o Razón social). Si ambas existen, mapea ambas por separado; columnas.nombre sigue siendo el nombre de la cuenta. Usa 0 para un rol ausente. Si documento y nombre comparten celda, mapea esa celda en tercero y deja nombreTercero=0. Un nombre con documento vacío sigue siendo un tercero.",
-    ].join("\n\n");
+    const promptTexto = promptSistemaEstructura(await getPromptContenido(CLAVE_EXTRACCION));
     const system = [{ type: "text" as const, text: promptTexto, cache_control: { type: "ephemeral" as const } }];
 
     // Hoja elegida por el usuario: solo la mandamos a la IA (y luego la forzamos
@@ -251,18 +206,7 @@ export async function extraerBalance(
     const hojasVista = soloElegida.length > 0 ? soloElegida : ingesta.hojas;
     const vista = construirVistaPrevia(hojasVista);
 
-    const bloqueTerceros = bloqueIndicacionesTerceros(contextoUsuario);
-    const lineas = [
-      bloqueParametros(params),
-      ...(bloqueTerceros ? ["", bloqueTerceros] : []),
-      "",
-      "Modo ESTRUCTURA: describe el mapa del balance (no transcribas filas). Índices de columna 1-based (A=1).",
-    ];
-    if (elegida) {
-      lineas.push(`HOJA SELECCIONADA POR EL USUARIO (obligatoria): «${elegida}». Devuelve el mapeo SOLO de esta hoja; ignora cualquier otra.`);
-    }
-    lineas.push("Vista previa del archivo:", vista);
-    const instruccion = lineas.join("\n");
+    const instruccion = mensajeEstructura({ params, contexto: contextoUsuario, hojaElegida: elegida, vistaPrevia: vista });
 
     // En desarrollo/pruebas se puede usar el modelo económico de Gemini. Es una
     // sola llamada estructurada; toda la transformación de filas y montos sigue

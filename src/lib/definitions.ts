@@ -5,6 +5,7 @@ import { DIAS_ALERTA_VENCIMIENTO_MAXIMO, DIAS_ALERTA_VENCIMIENTO_MINIMO } from "
 import { ESTADOS_TICKET, esUrlHttp } from "@/lib/soporte-estados";
 import { DECISIONES_VALIDACION } from "@/lib/soporte-validacion";
 import { SpecCargaSchema } from "@/lib/balance/extraccion/esquema";
+import { CLAVES_FUNCION_BETA } from "@/lib/beta/catalogo";
 import { SpecModuloSchema } from "@/lib/modulos/extraccion/esquema";
 import { motivoFechaFutura, motivoMesesCompletos } from "@/lib/fecha-cargue";
 import { esFechaDespliegueValida } from "@/lib/novedades/despliegue";
@@ -446,6 +447,18 @@ export const ConfirmarBalanceSchema = z
 export const ActualizarPromptSchema = z.object({
   clave: z.string().trim().min(1, { error: "Prompt inválido." }),
   contenido: z.string().trim().min(20, { error: "El prompt debe tener al menos 20 caracteres." }),
+});
+
+// Interruptor de una función en beta (Configuración › Parámetros).
+export const CambiarFuncionBetaSchema = z.object({
+  clave: z.enum(CLAVES_FUNCION_BETA, { error: "Función desconocida." }),
+  activa: z.enum(["true", "false"], { error: "Estado inválido." }).transform((v) => v === "true"),
+});
+
+// Probar variantes de lectura de un balance (solo lectura: no guarda nada).
+export const ProbarVariantesBalanceSchema = z.object({
+  spec: SpecCargaSchema,
+  clienteId: z.number().int().positive().nullable(),
 });
 
 // Edición de un umbral de alertas del balance (Administrador/Superadministrador).

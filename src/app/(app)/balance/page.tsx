@@ -18,6 +18,8 @@ import { porcentajeCompletitud } from "@/lib/balance/completitud";
 import { descriptorModulo } from "@/lib/modulos/descriptores";
 import { configuracionIABalanceUISesion } from "@/lib/ia/proveedor-balance-sesion";
 import { ORIGEN_MOVIMIENTOS_ERP } from "@/lib/balance/movimientos-tercero-constantes";
+import { funcionBetaActiva } from "@/lib/beta/funciones";
+import { getFuncionBetaDef } from "@/lib/beta/catalogo";
 
 // La extracción asistida puede tardar hasta 10 minutos. Vercel usa este valor
 // para que la Server Action no sea terminada antes que su proveedor de IA.
@@ -37,6 +39,11 @@ export default async function BalancePage() {
   // Pestaña «Audit log»: solo los administradores (`auditoria:ver`, 22/Oct/2026). Sin el permiso
   // ni se consulta la bitácora.
   const puedeVerAuditoria = (await authorizePermiso("auditoria:ver")).ok;
+  // «Probar variantes (Beta)» en el editor de estructura: función encendida en
+  // Configuración › Parámetros y permiso de la función (administradores).
+  const probarVariantes = canUpload
+    && (await funcionBetaActiva("balance_probar_variantes"))
+    && (await authorizePermiso(getFuncionBetaDef("balance_probar_variantes").permiso)).ok;
   const [encabezados, carteraClientes, configuracionIA, auditoria, usuariosAuditoria, comparaciones, cierresEnFirme] = await Promise.all([
     prisma.balancePruebaEncabezado.findMany({
       where: whereCliente,
@@ -193,6 +200,7 @@ export default async function BalancePage() {
         uploadClients={uploadClients}
         canUpload={canUpload}
         configuracionIA={configuracionIA}
+        probarVariantes={probarVariantes}
       />
     </div>
   );

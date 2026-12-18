@@ -3121,6 +3121,21 @@ model UmbralAlerta {
   @@map("umbrales_alertas")
 }
 
+// Funciones en BETA de la plataforma: un interruptor por función, que los
+// administradores encienden o apagan en /config/parametros. Sin fila manda el
+// valor de fábrica del catálogo (`src/lib/beta/catalogo.ts`), así una función
+// nueva funciona sin sembrar datos. Apagarla solo oculta la función: no borra nada.
+model FuncionBeta {
+  id             Int      @id @default(autoincrement()) @map("id")
+  clave          String   @unique @map("clave") // identificador estable: "balance_probar_variantes"
+  activa         Boolean  @map("activa")
+  actualizadoPor String?  @map("actualizado_por")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  @@map("funciones_beta")
+}
+
 // ===== Reportes internos (antes mesa de ayuda publica) =====
 // Preferencia personal compartida entre dispositivos. Sin fila se usan los
 // estados iniciales; un arreglo vacio guardado significa no ocultar ninguno.

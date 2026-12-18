@@ -167,7 +167,7 @@ export function opcionesFiltroDatos(clients: ClientGroup[], anio: string | null)
 const plural = (n: number, singular: string, varios: string) => `${n} ${n === 1 ? singular : varios}`;
 
 export default function BalanceIndexClient({
-  clients, puedeVerAuditoria = false, auditRows, auditClients, uploadClients, canUpload, configuracionIA,
+  clients, puedeVerAuditoria = false, auditRows, auditClients, uploadClients, canUpload, configuracionIA, probarVariantes = false,
 }: {
   clients: ClientGroup[];
   /** Pestaña «Audit log»: solo los administradores (`auditoria:ver`). */
@@ -176,12 +176,13 @@ export default function BalanceIndexClient({
   auditClients: { id: number; name: string }[];
   uploadClients: ClienteOpcion[]; canUpload: boolean;
   configuracionIA: ConfiguracionIABalanceUI | null;
+  probarVariantes?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("clients");
 
   return (
     <div>
-      <BarraPestanas etiqueta="Vistas de Balance de comprobación" className="mb-4" acciones={canUpload && <CargarBalanceButton clients={uploadClients} configuracionIA={configuracionIA} />}>
+      <BarraPestanas etiqueta="Vistas de Balance de comprobación" className="mb-4" acciones={canUpload && <CargarBalanceButton clients={uploadClients} configuracionIA={configuracionIA} probarVariantes={probarVariantes} />}>
         <TabBtn on={tab === "clients"} onClick={() => setTab("clients")} label="Clientes" count={clients.length} />
         {puedeVerAuditoria && <TabBtn on={tab === "audit"} onClick={() => setTab("audit")} label="Audit log" count={auditRows.length} />}
       </BarraPestanas>
