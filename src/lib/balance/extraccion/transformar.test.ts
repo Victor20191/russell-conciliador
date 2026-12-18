@@ -11,6 +11,7 @@ import {
   validarDirecta,
   ajustarPrimeraFilaDatos,
   resolverCuentaDeReferencia,
+  REGLA_SALDO_SIN_TERCERO,
   REGLA_TERCEROS_NO_SUMAN_CUENTA,
   type ParamsExtraccion,
 } from "./transformar";
@@ -1105,6 +1106,37 @@ describe("transformarTabular — fila de la cuenta con NIT y tercero en «0» (L
     const r = transformarTabular(spec({ hoja: "Sep X Terceros", columnas }), [hojaLms()], PARAMS);
     const aviso = r.excepciones.find((e) => e.regla === REGLA_TERCEROS_NO_SUMAN_CUENTA);
     expect(aviso?.valor).toBe("1 cuenta(s): 13551505");
+  });
+});
+
+describe("transformarTabular — NIT «0» como saldo sin tercero en una lista plana (ISUZU REMANUFACTURA)", () => {
+  // Una fila por cuenta y NIT, sin total por cuenta. La 42102005 trae un renglón con NIT «0»
+  // y sin nombre, que es su saldo sin tercero; la partida doble solo cuadra si se suma todo.
+  const columnas = { ...spec().columnas, codigo: 1, nombre: 2, tercero: 3, nombreTercero: 4, saldoInicial: 5, debitos: 6, creditos: 7, saldoFinal: 8 };
+  const hojaIsuzu = (): GridHoja => ({
+    nombre: "Sheet",
+    filas: [
+      ["codigo", "cuenta", "nit", "razon_social", "saldo_ant", "debito", "credito", "saldo_nuevo"],
+      ["11100505", "BANCOLOMBIA", "0", "", 350000, 1100000, 0, 1450000],
+      ["42102005", "DIFERENCIA EN CAMBIO", "0", "", 0, 0, 100000, -100000],
+      ["42102005", "DIFERENCIA EN CAMBIO", "801791849", "DIESEL SOUTH PARTS, LLC", -100000, 0, 0, -100000],
+      ["42102005", "DIFERENCIA EN CAMBIO", "501070100090", "ISUZU MOTORS LIMITED", -250000, 0, 1000000, -1250000],
+    ],
+  });
+
+  it("suma la fila con NIT «0» con los demás terceros de la cuenta", () => {
+    const r = transformarTabular(spec({ hoja: "Sheet", columnas, agregarPorTercero: true }), [hojaIsuzu()], PARAMS);
+    expect(r.importReady.map((c) => [c.code, c.balance])).toEqual([["11100505", 1450000], ["42102005", -1450000]]);
+    expect(r.filasCrudas.filter((f) => f.tipoFila === "movimiento")).toHaveLength(4);
+  });
+
+  it("guarda el saldo sin tercero para que los terceros sumen la cuenta, y lo informa", () => {
+    const r = transformarTabular(spec({ hoja: "Sheet", columnas, agregarPorTercero: true }), [hojaIsuzu()], PARAMS);
+    const terceros = (r.filasTercero ?? []).filter((t) => t.codigo === "42102005");
+    expect(terceros.map((t) => [t.nitTercero, t.nombreTercero])).toContainEqual([null, "Sin tercero"]);
+    expect(terceros.reduce((s, t) => s + t.saldoFinal, 0)).toBe(-1450000);
+    expect(r.excepciones.find((e) => e.regla === REGLA_SALDO_SIN_TERCERO)?.valor).toBe("1 cuenta(s): 42102005");
+    expect(r.excepciones.some((e) => e.regla === REGLA_TERCEROS_NO_SUMAN_CUENTA)).toBe(false);
   });
 });
 

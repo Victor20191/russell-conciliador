@@ -13,6 +13,8 @@ import type { FilaTerceroCruda } from "@/lib/balance/staging-tercero";
 import { normalizarTerceroModulo } from "@/lib/modulos/tercero";
 import { PREFIJO_LETRAS_PEGADAS, detectarLetrasPegadasDocumento, reconocerIdentidadTercero } from "@/lib/balance/identidad-tercero";
 import { clasificarBloquesCuentaTercero, mismoNombre, type FilaBloque } from "./bloques-cuenta-tercero";
+import { cuentasConSaldoSinTercero } from "./saldo-sin-tercero";
+import { UMBRALES_ALERTAS_DEFECTO } from "@/lib/balance/umbrales-alertas";
 
 // Nivel mínimo de imputación del PUC: ninguna cuenta de MOVIMIENTO es más corta
 // que la subcuenta (6 dígitos). Clases/grupos/cuentas (1/2/4 díg.) nunca son
@@ -25,6 +27,7 @@ export const REGLA_CUENTA_CONSTRUIDA_DESDE_TERCEROS = "Saldo de la cuenta constr
 export const REGLA_TERCEROS_NO_SUMAN_TOTAL_PIE = "Los terceros no suman el total al pie de la cuenta";
 export const REGLA_TERCERO_EN_COLUMNA_DE_CUENTA = "Tercero en la columna de la cuenta";
 export const REGLA_TERCEROS_NO_SUMAN_CUENTA = "Los terceros no suman el saldo de su cuenta";
+export const REGLA_SALDO_SIN_TERCERO = "Saldo sin tercero sumado a su cuenta";
 
 export type Cabecera = {
   nit: Origen;
@@ -649,6 +652,7 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
     spec.reglaDetalle.tipo !== "columna" &&
     codigosConConsolidado.has(code) &&
     codigosConDetalleTercero.has(code) &&
+    !saldoSinTercero.has(code) &&
     tieneIdentidadTercero(fila, cols);
   // Renglones de DETALLE bajo el total de su tercero (p. ej. el mismo tercero
   // partido por centro de costo): se omiten para no sumar dos veces al tercero
@@ -764,9 +768,9 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
   // de la cuenta en otra notación no se suma y las filas sin documento del detalle
   // («*SIN NOMBRE*») son terceros de la cuenta, no más cuenta. Solo con el detalle inferido
   // por fila consolidada (sin columna marcadora ni el formato de cuentas en negrita).
+  const filasBloque: FilaBloque[] = [];
   const bloques = ((): ReturnType<typeof clasificarBloquesCuentaTercero> | null => {
     if (!tieneColumnaTercero || spec.reglaDetalle.tipo === "columna" || descartarTerceroNegrita) return null;
-    const filasBloque: FilaBloque[] = [];
     for (let r = spec.primeraFilaDatos - 1; r < hoja.filas.length; r++) {
       if (detalleBajoTotalTercero.has(r)) continue;
       const fila = hoja.filas[r] ?? [];
@@ -789,6 +793,14 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
     }
     return clasificarBloquesCuentaTercero(filasBloque);
   })();
+  // Cuentas cuya fila sin tercero (NIT «0») es una parte de su saldo y no su total: el archivo
+  // solo cuadra si se suma con sus terceros. Ver `saldo-sin-tercero.ts`.
+  const saldoSinTercero = cuentasConSaldoSinTercero(
+    filasBloque
+      .filter((f) => f.codigo.length >= LONGITUD_MIN_IMPUTABLE && !ancestros.has(f.codigo))
+      .map((f) => ({ ...f, debitos: normDb(f.debitos), creditos: normCr(f.creditos) })),
+    UMBRALES_ALERTAS_DEFECTO.descuadre,
+  );
   let filasRepeticionCuenta = 0;
   let filasTerceroSinDocumento = 0;
   // Cuentas cuya fila consolidada mandó sobre su detalle por tercero (se avisa si no suman).
@@ -1310,6 +1322,8 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
       const esLaCuenta = terceroEnColumnaCodigo && !texto(cell(fila, cols.nombreTercero ?? 0));
       if (identidadPresente && esLaCuenta) filasCuentaNoCapturadasComoTercero++;
       else if (identidadPresente) capturarTercero(code, name, terceroCelda, { si, db: mov.db, cr: mov.cr, saldo });
+      // El saldo sin tercero se guarda como uno más: sin él, los terceros no suman la cuenta.
+      else if (saldoSinTercero.has(code)) capturarTercero(code, name, "", { si, db: mov.db, cr: mov.cr, saldo }, { documento: "", nombre: "Sin tercero" });
     }
     (crudasPorCodigo.get(code) ?? crudasPorCodigo.set(code, []).get(code)!).push(idx);
     parciales.push({
@@ -1410,6 +1424,17 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
       valor: `${filasTerceroSinDocumento} fila(s)`,
       regla: REGLA_TERCERO_SIN_DOCUMENTO,
       accion: "Filas sin NIT dentro del detalle de una cuenta (p. ej. «*SIN NOMBRE*»): se guardaron como tercero sin documento y no se sumaron otra vez a la cuenta. Con ellas, los terceros suman el total de cada cuenta.",
+    });
+  }
+  if (saldoSinTercero.size > 0) {
+    const cuentas = [...saldoSinTercero];
+    excepciones.push({
+      hoja: hoja.nombre,
+      fila: null,
+      campo: "tercero",
+      valor: `${cuentas.length} cuenta(s): ${cuentas.slice(0, 15).join(", ")}${cuentas.length > 15 ? "…" : ""}`,
+      regla: REGLA_SALDO_SIN_TERCERO,
+      accion: "La fila sin NIT (o con NIT «0») de estas cuentas no es su total, es el saldo que no tiene tercero: se sumó con los demás terceros. Así cuadra el archivo. No hay que corregir nada.",
     });
   }
   if (cuentasConstruidasDesdeTerceros > 0) {
