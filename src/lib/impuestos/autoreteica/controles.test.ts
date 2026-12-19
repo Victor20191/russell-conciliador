@@ -18,6 +18,7 @@ import {
   NEIVA_ENERO,
   NEIVA_SEPTIEMBRE,
   NIT_FICTICIO_ICA,
+  RAZON_SOCIAL_FICTICIA_ICA,
   OTRO_DOCUMENTO,
   PALMIRA_AGOSTO,
   PEREIRA_BM1,
@@ -47,6 +48,7 @@ import {
   mensajeSancionesSinTipoIca,
   pareceRetencionATercerosIca,
   pistaSumaIca,
+  razonSocialDelClienteIca,
   sumaDeclaracionIca,
   TOLERANCIA_SUMA_ICA,
   type ContextoControlesIca,
@@ -58,7 +60,7 @@ import type { PeriodicidadIca } from "./municipios";
 
 /** Contexto de un cargue de 2026 con cierre a diciembre (salvo que se diga otra cosa). */
 function ctx(nombre: string, departamento: string, periodicidad: PeriodicidadIca, extra: Partial<ContextoControlesIca> = {}): ContextoControlesIca {
-  return { nitCliente: NIT_FICTICIO_ICA, municipio: { nombre, departamento }, anio: 2026, mesCorte: 12, periodicidadElegida: periodicidad, nombreArchivo: "declaracion.pdf", ...extra };
+  return { nitCliente: NIT_FICTICIO_ICA, nombreCliente: RAZON_SOCIAL_FICTICIA_ICA, municipio: { nombre, departamento }, anio: 2026, mesCorte: 12, periodicidadElegida: periodicidad, nombreArchivo: "declaracion.pdf", ...extra };
 }
 
 function evaluar(lectura: LecturaCrudaIca | DeclaracionCrudaIca, contexto: ContextoControlesIca): EvaluacionIca {
@@ -551,8 +553,43 @@ describe("rechazos: no se guarda nada", () => {
   });
 
   it("el NIT de otro contribuyente", () => {
-    const e = evaluar({ ...NEIVA_ENERO, nit: "800999888", dv: "1" }, NEIVA);
+    const e = evaluar({ ...NEIVA_ENERO, nit: "800999888", dv: "1", razonSocial: "OTRA EMPRESA S.A.S." }, NEIVA);
     expect(e.rechazo).toBe(`El NIT del declarante (800999888) no es el del cliente (${NIT_FICTICIO_ICA}).`);
+    // Sin razón social legible tampoco hay con qué dudar del NIT.
+    expect(evaluar({ ...NEIVA_ENERO, nit: "800999888", dv: "", razonSocial: "" }, NEIVA).rechazo).toContain("no es el del cliente");
+  });
+
+  it("un NIT casi igual al del cliente con otro nombre se rechaza, y dice que puede ser la calidad", () => {
+    const e = evaluar({ ...NEIVA_ENERO, nit: "900123458", dv: "", razonSocial: "Tienda del Centro" }, NEIVA);
+    expect(e.rechazo).toContain(`El NIT del declarante (900123458) no es el del cliente (${NIT_FICTICIO_ICA}). Se parecen:`);
+    expect(e.rechazo).toContain("súbela con mejor calidad");
+  });
+
+  it("otro NIT con la razón social del cliente no se rechaza: avisa, y vale la pena releer", () => {
+    for (const nit of ["900128456", "800999888"]) {
+      const e = evaluar({ ...NEIVA_ENERO, nit, dv: "", razonSocial: "Comercializadora Ejemplo SAS" }, NEIVA);
+      expect(e.rechazo, nit).toBeNull();
+      expect(control(e, "nit_distinto"), nit).toEqual({
+        clave: "nit_distinto",
+        nivel: "informativa",
+        mensaje: `El NIT se leyó ${nit} y el del cliente es ${NIT_FICTICIO_ICA}, pero la razón social es la del cliente. Puede que el documento no se lea bien: comprueba en el original el NIT y los valores.`,
+        releer: true,
+      });
+      expect(claves(e), nit).not.toContain("dv");
+      expect(convieneReleer(e), nit).toBe(true);
+    }
+    expect(claves(evaluar(NEIVA_ENERO, NEIVA))).not.toContain("nit_distinto");
+  });
+
+  it("la razón social del cliente: sin contar tildes, puntos, espacios ni una letra; la forma jurídica, si las dos la traen", () => {
+    const cliente = "COMERCIALIZADORA EJEMPLO S.A.S";
+    for (const leida of ["Comercializadora Ejemplo S.A.S.", "COMERCIALIZADORAEJEMPLO S.A.S", "COMERCIALIZADORA EJEMPL0 SAS", "Comercializadora Ejemplo"]) {
+      expect(razonSocialDelClienteIca(leida, cliente), leida).toBe(true);
+    }
+    for (const leida of ["COMERCIALIZADORA EJEMPLO LTDA", "COMERCIALIZADORA EJEMPLO S.A.", "COMERCIALIZADORA EJEMPLO DEL NORTE S.A.S.", "EJEMPLO", "", null]) {
+      expect(razonSocialDelClienteIca(leida, cliente), String(leida)).toBe(false);
+    }
+    expect(razonSocialDelClienteIca("", "")).toBe(false);
   });
 
   it("el mismo NIT con o sin DV no se rechaza", () => {

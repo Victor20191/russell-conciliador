@@ -408,7 +408,7 @@ async function dondeEstaCargado(clienteId: number, municipioId: number, huella: 
 }
 
 /** Lo que la lectura de un archivo necesita del cargue. */
-type CargueParaLeerIca = { clienteId: number; nitCliente: string; anio: number; mesCorte: number };
+type CargueParaLeerIca = { clienteId: number; nombreCliente: string; nitCliente: string; anio: number; mesCorte: number };
 
 /** Un archivo leído y evaluado como al cargarlo, o por qué no sirve (`leyo`: la IA sí devolvió la lectura). */
 type ArchivoLeidoIca =
@@ -443,6 +443,7 @@ async function leerArchivoDeclaracionIca(p: {
   });
   const ctx = {
     nitCliente: cargue.nitCliente,
+    nombreCliente: cargue.nombreCliente,
     municipio,
     anio: cargue.anio,
     mesCorte: cargue.mesCorte,
@@ -554,7 +555,7 @@ function datosCampoLeidoIca(c: DeclaracionLeidaIca["campos"][number]) {
 /**
  * Lee UN archivo de un municipio del cargue (la pantalla los manda de a uno, dos a la vez): tipo y
  * tamaño, huella, lectura con IA, controles, original al almacén y declaración «por confirmar» con
- * sus campos. Un rechazo (soporte de pago, otro documento, NIT de otro contribuyente, archivo repetido
+ * sus campos. Un rechazo (soporte de pago, otro documento, otro contribuyente, archivo repetido
  * o que no se pudo leer) no guarda nada.
  */
 export async function importarDeclaracionIca(formData: FormData): Promise<ResultadoImportacionIca> {

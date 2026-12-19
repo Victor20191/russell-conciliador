@@ -454,6 +454,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               condiciones: [
                 "Cada declaración queda guardada en cuanto se lee: al terminar no hay que pulsar nada más. La ventana se cierra con la X; antes, se pueden elegir más archivos de ese u otro municipio y el botón para leerlos vuelve a aparecer.",
                 "Se rechaza, sin guardar nada: un soporte de pago, un documento que no es una declaración de ICA, la declaración de otro contribuyente (otro NIT) y un archivo que ya está cargado para el cliente (el aviso dice en qué municipio y período).",
+                "Si el NIT que se leyó no es el del cliente pero la razón social sí, no se rechaza: suele ser una imagen que no se lee bien. Queda por confirmar con un aviso en azul claro para comprobar en el original el NIT y los valores. Si la razón social tampoco es la del cliente y el NIT se parece, el rechazo pide subirla con mejor calidad.",
                 "Un PDF con las declaraciones de dos municipios se carga en cada municipio: en cada uno se toma la suya y se avisa la otra.",
                 "Si la IA no logra leer el documento, se rechaza con «No se pudo leer» y se puede volver a intentar o subirlo como imagen.",
                 "Cada renglón leído llega con un campo propuesto: el de la homologación del municipio; si no la hay, el de otros municipios que tienen el mismo rótulo homologado (si todos coinciden); si no, el que propone la IA.",
@@ -942,7 +943,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y la fecha de presentación, no.",
-            "El cliente se reconoce por el NIT, sin la DV. Si la DV impresa no es la del cliente, se avisa en azul claro; no impide confirmar. En 0 se toma como una casilla sin diligenciar: no se avisa y la fila «NIT y DV» dice cuál es la del cliente.",
+            "El cliente se reconoce por el NIT, sin la DV. Si se leyó otro NIT y la razón social es la del cliente, se avisa en azul claro para comprobar en el original el NIT y los valores; no impide confirmar. Si la DV impresa no es la del cliente, se avisa en azul claro; no impide confirmar. En 0 se toma como una casilla sin diligenciar: no se avisa y la fila «NIT y DV» dice cuál es la del cliente.",
             "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
             "El período sale del formulario. Si el nombre del archivo dice un bimestre o un mes que no es el leído («BIM 4» en una declaración leída como bimestre 05), se avisa en azul claro para comprobarlo en el original; no impide confirmar. Si se leyó mal, se elige el período correcto y el aviso desaparece.",
             "Si la clase del formulario no es la del municipio en Municipios ICA, se avisa en azul claro; no impide confirmar. Si se leyó mal, se corrige la clase; si la del municipio está mal, se cambia en Municipios ICA.",

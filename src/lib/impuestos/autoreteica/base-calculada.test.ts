@@ -44,6 +44,7 @@ import {
 const PERIODO = (mesFinal: number) => ({ mesFinal, periodicidad: "Mensual" as const, origen: "texto" as const });
 const CTX: ContextoRevisionIca = {
   nitCliente: "900123456",
+  nombreCliente: "COMERCIALIZADORA EJEMPLO S.A.S.",
   municipio: { nombre: "Bucaramanga", departamento: "Santander" },
   anio: 2026,
   mesCorte: 12,

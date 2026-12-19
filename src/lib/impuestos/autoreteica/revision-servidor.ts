@@ -417,6 +417,7 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
   const propuestas = porConfirmar ? propuestasRenglonesIca(guardado, d.municipioId, homologaciones) : [];
   const contexto: ContextoRevisionIca = {
     nitCliente: cargue.nitCliente,
+    nombreCliente: cargue.nombreCliente,
     municipio: { nombre: d.municipio.nombre, departamento: d.municipio.departamento },
     anio: cargue.anio,
     mesCorte: cargue.mesCorte,

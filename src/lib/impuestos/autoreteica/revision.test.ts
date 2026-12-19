@@ -8,6 +8,7 @@ import {
   NEIVA_FEBRERO,
   NEIVA_SEPTIEMBRE,
   NIT_FICTICIO_ICA,
+  RAZON_SOCIAL_FICTICIA_ICA,
   PALMIRA_AGOSTO,
   reclasificar,
   SINCELEJO_Y_DOSQUEBRADAS,
@@ -61,6 +62,7 @@ const VALLEDUPAR = 3;
 function ctx(nombre: string, departamento: string, periodicidad: PeriodicidadIca, extra: Partial<ContextoRevisionIca> = {}): ContextoRevisionIca {
   return {
     nitCliente: NIT_FICTICIO_ICA,
+    nombreCliente: RAZON_SOCIAL_FICTICIA_ICA,
     municipio: { nombre, departamento },
     anio: 2026,
     mesCorte: 12,
@@ -269,6 +271,16 @@ describe("qué impide confirmar y qué solo avisa", () => {
     expect(r.controles.map((k) => k.clave)).toEqual(expect.arrayContaining(["suma", "total_cero", "dv", "periodo_posterior", "sin_constancia", "sin_vencimiento"]));
     expect(impidenConfirmarIca(r.controles)).toEqual([]);
     expect(claves(marcarFaltantesComoAusentesIca(estadoDe(BARRANQUILLA_BM1_DECLARACION, "Bimestral")), ctx("Barranquilla", "Atlántico", "Bimestral"))).not.toContain("doble_conteo_5");
+  });
+
+  it("un NIT mal leído con la razón social del cliente avisa y no impide confirmar", () => {
+    const e = marcarFaltantesComoAusentesIca(estadoDe({ ...NEIVA_ENERO, nit: "900128456", dv: "" }, "Mensual"));
+    const r = controlesRevisionIca(e, CTX_NEIVA);
+    expect(r.controles.find((k) => k.clave === "nit_distinto")?.mensaje).toContain("la razón social es la del cliente");
+    expect(impidenConfirmarIca(r.controles)).toEqual([]);
+    // Otra declaración del mismo archivo, al pasarla de municipio: sin la razón social, pide ver de quién es.
+    const otra = { ...e, cabecera: { ...e.cabecera, razonSocial: "OTRA EMPRESA S.A.S." } };
+    expect(controlesRevisionIca(otra, CTX_NEIVA).controles.find((k) => k.clave === "nit_distinto")?.mensaje).toContain("que la declaración sea del cliente");
   });
 
   it("el aviso del nombre del archivo no impide confirmar y se va al elegir el período", () => {

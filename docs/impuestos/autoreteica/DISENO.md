@@ -81,7 +81,8 @@ muestra la página 1 de cada PDF como imagen. El script quedó fuera del reposit
 8. **El NIT y la DV impresos pueden fallar.** Armenia y Manizales de BOSI imprimen «Dv 0». La
    razón social cambia de un municipio a otro («Bosi», «Calzado Bosi», el nombre del
    establecimiento). Se compara solo el núcleo del NIT; una DV distinta solo avisa, y en 0 no avisa
-   (casilla sin diligenciar).
+   (casilla sin diligenciar). La razón social no rechaza nada: si es la del cliente, evita el rechazo de
+   un NIT mal leído.
 9. **El NIT de la alcaldía viene impreso** en Girardot, Bello, Cúcuta, Neiva, Itagüí y Valledupar.
 10. **Hay códigos grandes que no son período ni radicado:** «350» en Neiva (el mismo número del
     formulario DIAN), «038» en Valledupar, «01» en Girardot, «F-GFP-054» en Piedecuesta.
@@ -506,7 +507,8 @@ Campos leídos                                        [Marcar los que faltan com
 3. Lectura con IA (modelo rápido; si algo bloquea o la suma no cuadra, se relee con el capaz y se
    queda la mejor lectura). En «Revisar», «Leer de nuevo con el modelo capaz» relee el original
    guardado solo con el capaz y reemplaza la lectura (si ya se leyó con el capaz, no se ofrece).
-4. Rechazos: no es una declaración, o el NIT es de otro contribuyente.
+4. Rechazos: no es una declaración, o el NIT es de otro contribuyente. Con otro NIT y la razón social
+   del cliente no se rechaza: entra con un aviso, porque suele ser un NIT mal leído.
 5. Original al almacén y declaración «por confirmar» con sus campos.
 6. A cada campo se le propone una clasificación: homologación del municipio (exacta, casi igual o,
    si el renglón llegó sin rótulo, por su número y columna), luego la de otros municipios si todas

@@ -25,7 +25,7 @@ import {
   type ClaveCampoRevisionIca,
 } from "./campos";
 import { type CampoLeidoIca, type ClaseDeclaracionIca, type ClaseMunicipioIca, type DeclaracionLeidaIca, type LecturaIca } from "./lectura";
-import { departamentoCanonico, esMesFinalValido, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio, type PeriodicidadIca } from "./municipios";
+import { departamentoCanonico, distanciaEdicion, esMesFinalValido, etiquetaMesFinal, nombreMes, nombresCasiIguales, normalizarTextoMunicipio, type PeriodicidadIca } from "./municipios";
 import { formatoPesosIca } from "./numeros";
 import { normalizarRotuloIca } from "./rotulos";
 import { periodoDistintoEnArchivo, resolverPeriodoIca, type PeriodoIca } from "./periodo";
@@ -67,6 +67,8 @@ export type SumaIca = { esperado: number; total: number; diferencia: number; cua
 
 export type ContextoControlesIca = {
   nitCliente: string;
+  /** La razón social del cliente: si es la del documento, un NIT mal leído avisa en vez de rechazar. */
+  nombreCliente: string;
   /** El municipio que eligió el usuario. */
   municipio: { nombre: string; departamento: string };
   /** Año y mes del corte del cargue. */
@@ -384,6 +386,41 @@ export function dvDistintaIca(dv: string | null, nitCliente: string): { esperada
   return { esperada, sinDiligenciar: Number(dv) === 0 };
 }
 
+/** ¿Se leyó un NIT (no una cadena corta o basura) que no es el del cliente? */
+const nitNoEsDelCliente = (nit: string | null, nitCliente: string): nit is string =>
+  nit != null && nucleoNit(nit).length >= 5 && !nitCoincide(nit, nitCliente);
+
+/** La razón social sin la forma jurídica, y la forma aparte («EJEMPLO S.A.S.» → EJEMPLO, SAS). */
+function partesRazonSocial(nombre: string): { base: string; forma: string | null } {
+  const texto = normalizarTextoMunicipio(nombre);
+  const formas: [RegExp, string][] = [
+    [/ S ?A ?S( BIC)?$/, "SAS"],
+    [/ S ?A( E ?S ?P)?$/, "SA"],
+    [/ (LTDA|LIMITADA)$/, "LTDA"],
+  ];
+  for (const [patron, forma] of formas) if (patron.test(texto)) return { base: texto.replace(patron, ""), forma };
+  return { base: texto, forma: null };
+}
+
+/**
+ * ¿La razón social del documento es la del cliente? Igual o con una letra de diferencia, sin contar la
+ * forma jurídica si falta en una; si las dos la traen, tiene que ser la misma. Muchos formularios
+ * imprimen el nombre comercial, así que un «no» no dice que sea de otro: solo el NIT identifica.
+ */
+export function razonSocialDelClienteIca(leida: string | null, nombreCliente: string): boolean {
+  const a = partesRazonSocial(leida ?? "");
+  const b = partesRazonSocial(nombreCliente);
+  return nombresCasiIguales(a.base, b.base) && (a.forma == null || b.forma == null || a.forma === b.forma);
+}
+
+/** El rechazo por el NIT; si se parece al del cliente, dice que puede ser la calidad del documento. */
+function rechazoPorNit(nit: string, nitCliente: string): string {
+  const leido = nucleoNit(nit);
+  const esperado = nucleoNit(nitCliente);
+  const parecido = leido.length === esperado.length && distanciaEdicion(leido, esperado) <= 2;
+  return `El NIT del declarante (${nit}) no es el del cliente (${esperado}).${parecido ? " Se parecen: si la declaración es del cliente, puede que no se lea bien; súbela con mejor calidad (el PDF original o una imagen más grande)." : ""}`;
+}
+
 /**
  * Los controles de UNA declaración frente al cargue (sin los rechazos del archivo). Los usa la
  * lectura (al importar) y «Revisar» (con lo que el usuario cambió).
@@ -407,9 +444,19 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     }
   }
 
-  // NIT: solo el núcleo (el de otro contribuyente ya se rechazó). Una DV distinta avisa; en 0, no.
+  // NIT: solo el núcleo (el de otro contribuyente ya se rechazó, salvo que la razón social sea la del
+  // cliente). Una DV distinta avisa; en 0, no.
   if (!d.nit) {
     avisa("nit_ilegible", "No se pudo leer el NIT del declarante: revisa que la declaración sea del cliente.", true);
+  } else if (nitNoEsDelCliente(d.nit, ctx.nitCliente)) {
+    const esperado = nucleoNit(ctx.nitCliente);
+    avisa(
+      "nit_distinto",
+      razonSocialDelClienteIca(d.razonSocial, ctx.nombreCliente)
+        ? `El NIT se leyó ${d.nit} y el del cliente es ${esperado}, pero la razón social es la del cliente. Puede que el documento no se lea bien: comprueba en el original el NIT y los valores.`
+        : `El NIT se leyó ${d.nit} y el del cliente es ${esperado}: comprueba en el original que la declaración sea del cliente.`,
+      true,
+    );
   } else {
     const dv = dvDistintaIca(d.dv, ctx.nitCliente);
     if (dv && !dv.sinDiligenciar) avisa("dv", `La DV impresa (${d.dv}) no es la del cliente (${dv.esperada}).`);
@@ -578,9 +625,11 @@ export function evaluarLecturaIca(lectura: LecturaIca, ctx: ContextoControlesIca
     periodicidadElegida: ctx.periodicidadElegida,
     nombreArchivo: ctx.nombreArchivo,
   });
-  if (d.nit && nucleoNit(d.nit).length >= 5 && !nitCoincide(d.nit, ctx.nitCliente)) {
+  // Otro NIT es otro contribuyente. Con la razón social del cliente, lo más probable es que el NIT se
+  // haya leído mal (una imagen pequeña): entra por confirmar, con el aviso `nit_distinto`.
+  if (nitNoEsDelCliente(d.nit, ctx.nitCliente) && !razonSocialDelClienteIca(d.razonSocial, ctx.nombreCliente)) {
     return {
-      rechazo: `El NIT del declarante (${d.nit}) no es el del cliente (${nucleoNit(ctx.nitCliente)}).`,
+      rechazo: rechazoPorNit(d.nit, ctx.nitCliente),
       indice: eleccion.indice,
       declaracion: d,
       periodo,

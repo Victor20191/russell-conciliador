@@ -1157,3 +1157,20 @@ bimestre anterior no habría avisado.
   leída es el que se guardó: si quedó mal, se elige en «Cabecera».
 - Pruebas: `municipios.test.ts`, `periodo.test.ts`, `controles.test.ts` y `revision.test.ts`. Comparado con los nombres de los 45
   archivos cargados, solo avisa en el caso que lo motivó.
+
+## Ajuste · Un NIT mal leído con la razón social del cliente no se rechaza (19/Dic/2026)
+
+Cartagena, bimestre 1: la declaración es una imagen de 555 × 716 píxeles. El NIT se leyó mal y el archivo
+se rechazó como de otro contribuyente, sin guardar nada y sin una salida distinta de conseguir otra
+imagen.
+
+- `razonSocialDelClienteIca`: la razón social leída es la del cliente, sin contar tildes, puntos, espacios
+  ni una letra de diferencia. La forma jurídica tiene que ser la misma si las dos la traen.
+- Con otro NIT y la razón social del cliente, la lectura no se rechaza: control `nit_distinto` (azul claro,
+  no impide confirmar, no entra en la confirmación en bloque). Motiva la relectura con el modelo capaz,
+  como antes el rechazo, y gana la lectura que traiga el NIT bueno.
+- Con otro nombre sigue rechazándose: el nombre comercial no identifica a nadie. Si el NIT difiere en una o
+  dos cifras, el rechazo dice que puede ser la calidad y pide el PDF original o una imagen más grande.
+- El NIT leído se guarda como se leyó; «NIT y DV» de «Revisar» muestra al lado el del cliente.
+- El pedido a la IA sigue sin llevar el NIT del cliente: no se le sugiere la respuesta.
+- Sin migración. Pruebas: `controles.test.ts`, `revision.test.ts` y `lectura-servidor.test.ts`.

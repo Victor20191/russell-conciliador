@@ -1,6 +1,6 @@
 // La llamada a la IA con la API simulada (`vi.mock`): nunca se llama a la API real.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { lecturaDe, NEIVA_ENERO, NIT_FICTICIO_ICA, reclasificar, SOPORTE_DE_PAGO } from "./__fixtures__/declaraciones-ica";
+import { lecturaDe, NEIVA_ENERO, NIT_FICTICIO_ICA, RAZON_SOCIAL_FICTICIA_ICA, reclasificar, SOPORTE_DE_PAGO } from "./__fixtures__/declaraciones-ica";
 import type { ContextoControlesIca } from "./controles";
 
 type Respuesta = { texto: string; stop_reason: string };
@@ -53,6 +53,7 @@ const PDF = { base64: "JVBERi0=", mime: "application/pdf" as const };
 const PEDIDO = { municipio: "Neiva", departamento: "Huila", anio: 2026, periodicidad: "Mensual" };
 const CTX: ContextoControlesIca = {
   nitCliente: NIT_FICTICIO_ICA,
+  nombreCliente: RAZON_SOCIAL_FICTICIA_ICA,
   municipio: { nombre: "Neiva", departamento: "Huila" },
   anio: 2026,
   mesCorte: 12,
@@ -98,6 +99,19 @@ describe("leerDeclaracionIcaConIA", () => {
     const r = await leerDeclaracionIcaConIA(PDF, PEDIDO, CTX);
     expect(mocks.llamadas).toHaveLength(2);
     expect(r.ok && r.evaluacion.rechazo).toBe("Es un soporte de pago. Por ahora solo se cargan declaraciones.");
+  });
+
+  it("un NIT mal leído con la razón social del cliente se relee y gana la lectura con el NIT bueno", async () => {
+    const mal = lecturaDe({ ...reclasificar(NEIVA_ENERO, { "19": "total_a_pagar", "22": "no_se_usa" }), nit: "900128456", dv: "" });
+    mocks.respuestas.push(json(mal), json(NEIVA_BIEN));
+    const r = await leerDeclaracionIcaConIA(PDF, PEDIDO, CTX);
+    expect(r.ok && r.modelo).toBe("modelo-capaz");
+    expect(r.ok && r.evaluacion.controles.map((c) => c.clave)).not.toContain("nit_distinto");
+    // Si el capaz lee lo mismo, entra con el aviso en vez de rechazarse.
+    mocks.respuestas.push(json(mal), json(mal));
+    const igual = await leerDeclaracionIcaConIA(PDF, PEDIDO, CTX);
+    expect(igual.ok && igual.evaluacion.rechazo).toBeNull();
+    expect(igual.ok && igual.evaluacion.controles.map((c) => c.clave)).toContain("nit_distinto");
   });
 
   it("una respuesta cortada (max_tokens) no lanza: relee con el capaz", async () => {
