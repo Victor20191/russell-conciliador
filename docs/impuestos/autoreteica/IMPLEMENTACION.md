@@ -1111,3 +1111,17 @@ repartió de otra forma entre Sanción 1, Sanción 2 y «otro valor que suma».
 - Solo en el mismo municipio. Al confirmar se guarda también la llave con la columna leída.
 - Sin migración ni relectura: las que están por confirmar lo toman al abrirlas.
 - Pruebas: `homologacion.test.ts`.
+
+## Ajuste · El radicado cuenta como constancia si la IA no responde (19/Dic/2026)
+
+Itagüí: cuatro declaraciones del mismo formulario, todas con radicado y sin sello. En tres la IA dijo que
+había constancia de presentación, por el radicado; en una dejó la respuesta en blanco y salió el aviso
+«No se ve constancia de presentación».
+
+- `normalizarDeclaracionIca`: si la IA no responde y no hay señales de borrador, el radicado impreso
+  (`radicadoImpresoIca`) cuenta como constancia: «Constancia: Radicado …».
+- Si la IA responde, manda su respuesta: con un «no» el aviso sigue.
+- No cuentan «N/A» ni «0», el radicado de otra declaración (la que se corrige, la anterior, la inicial),
+  una fecha de radicación ni el número del formulario, que puede venir preimpreso.
+- Sin migración ni relectura: se calcula desde la lectura guardada al abrir la declaración y en la lista.
+- Pruebas: `lectura.test.ts` y `controles.test.ts`.

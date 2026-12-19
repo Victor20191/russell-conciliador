@@ -472,6 +472,10 @@ describe("presentación y borradores", () => {
 
   it("sin constancia de presentación avisa; «solo pago» también", () => {
     expect(claves(evaluar({ ...NEIVA_ENERO, presentada: "no" }, NEIVA))).toContain("sin_constancia");
+    const sinRespuesta = { ...NEIVA_ENERO, presentada: "" as const, constanciaPresentacion: "" };
+    const sinRadicado = sinRespuesta.campos.filter((c) => !/radicad/i.test(c.rotulo));
+    expect(claves(evaluar({ ...sinRespuesta, campos: sinRadicado }, NEIVA))).toContain("sin_constancia");
+    expect(claves(evaluar({ ...sinRespuesta, campos: [...sinRadicado, f("", "Radicado", "26010100012345", "radicado")] }, NEIVA))).not.toContain("sin_constancia");
     expect(claves(evaluar({ ...NEIVA_ENERO, opcionUso: "solo_pago" }, NEIVA))).toContain("solo_pago");
   });
 });

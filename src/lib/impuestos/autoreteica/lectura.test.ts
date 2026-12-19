@@ -14,7 +14,7 @@ import {
   SOPORTE_DE_PAGO,
   VALLEDUPAR_BIM4,
 } from "./__fixtures__/declaraciones-ica";
-import { convertirFechaIca, esRotuloSancion, LecturaDeclaracionIcaSchema, normalizarDeclaracionIca, normalizarLecturaIca, parsearLecturaGuardadaIca } from "./lectura";
+import { convertirFechaIca, esRotuloSancion, LecturaDeclaracionIcaSchema, normalizarDeclaracionIca, normalizarLecturaIca, parsearLecturaGuardadaIca, radicadoImpresoIca } from "./lectura";
 
 describe("esquema de la salida de la IA", () => {
   it("los fixtures cumplen el esquema", () => {
@@ -97,6 +97,42 @@ describe("normalizarLecturaIca", () => {
     const d = normalizarDeclaracionIca(CUCUTA_BM4_CORRECCION);
     expect(d.tipo).toBe("correccion");
     expect(d.numeroCorregido).toBe("042408");
+  });
+
+  describe("la constancia de presentación, cuando la IA no dice si la hay", () => {
+    const leer = (campos: ReturnType<typeof f>[], extra: Parameters<typeof declaracion>[3] = {}) => {
+      const d = normalizarDeclaracionIca(declaracion("MUNICIPIO DE ITAGUI", "Antioquia", campos, { presentada: "", constanciaPresentacion: "", ...extra }));
+      return { presentada: d.presentada, constancia: d.constancia };
+    };
+    const RADICADO = f("", "Radicado", "26010100012345", "radicado");
+
+    it("cuenta el radicado impreso, lo haya propuesto la IA para el campo 3 o no", () => {
+      const esperado = { presentada: true, constancia: "Radicado 26010100012345" };
+      expect(leer([RADICADO])).toEqual(esperado);
+      expect(leer([f("", "Radicado", "26010100012345", "")])).toEqual(esperado);
+      expect(leer([f("", "No. de radicación", "26010100012345", "")])).toEqual(esperado);
+    });
+
+    it("si respondió, manda su respuesta", () => {
+      expect(leer([RADICADO], { presentada: "no" })).toEqual({ presentada: false, constancia: null });
+      expect(leer([RADICADO], { presentada: "si", constanciaPresentacion: "Sello RECIBIDO" })).toEqual({ presentada: true, constancia: "Sello RECIBIDO" });
+    });
+
+    it("con señales de borrador no se supone presentada", () => {
+      expect(leer([RADICADO], { borrador: "si" })).toEqual({ presentada: null, constancia: null });
+    });
+
+    it("no cuentan el radicado vacío, «0» o «N/A», el de otra declaración, una fecha ni el número del formulario", () => {
+      const no = { presentada: null, constancia: null };
+      for (const valor of ["", "0", "N/A"]) expect(leer([f("", "Radicado", valor, "radicado")])).toEqual(no);
+      for (const rotulo of ["Radicado que se corrige", "Radicado de la declaración anterior", "Radicado declaración inicial", "Fecha de radicación", "No. de formulario"]) {
+        expect(leer([f("", rotulo, "26010100012345", "radicado")])).toEqual(no);
+      }
+    });
+
+    it("toma el radicado propio aunque antes esté el de la que se corrige", () => {
+      expect(radicadoImpresoIca([{ rotulo: "Radicado que se corrige", valorTexto: "111" }, { rotulo: "RADICADO", valorTexto: "222" }])).toBe("222");
+    });
   });
 
   it("la fecha de pago está en pausa: si la IA la propone, el renglón queda sin campo", () => {

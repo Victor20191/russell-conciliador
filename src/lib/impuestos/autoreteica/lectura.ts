@@ -158,7 +158,7 @@ export type DeclaracionLeidaIca = {
   opcionUso: OpcionUsoIca | null;
   tipo: "inicial" | "correccion";
   numeroCorregido: string | null;
-  /** true si hay constancia de presentación; null si la IA no lo pudo decir. */
+  /** true si hay constancia de presentación; null si la IA no lo dijo y tampoco se leyó un radicado con número. */
   presentada: boolean | null;
   constancia: string | null;
   borrador: boolean;
@@ -255,6 +255,30 @@ function fechaDeCampo(campos: CampoLeidoIca[], clave: ClasificacionIca): FechaLe
   return escritas.find((f) => f.iso) ?? escritas[0] ?? null;
 }
 
+/**
+ * El radicado impreso, si lo hay: un renglón cuyo rótulo lo dice, con número («N/A» y «0» no cuentan).
+ * No cuenta el radicado de otra declaración (la que se corrige, la anterior, la inicial), una fecha de
+ * radicación ni un número de formulario, aunque la IA lo proponga para el campo 3: ese viene preimpreso.
+ */
+export function radicadoImpresoIca(campos: readonly Pick<CampoLeidoIca, "rotulo" | "valorTexto">[]): string | null {
+  const c = campos.find((x) => {
+    const rotulo = normalizarTextoMunicipio(x.rotulo);
+    return /\bRADICA(DO|DA|CION)\b/.test(rotulo) && !/\bFECHA\b|\bCORR[EI]|\bANTERIOR\b|\bINICIAL\b/.test(rotulo) && /[1-9]/.test(x.valorTexto);
+  });
+  return c ? c.valorTexto : null;
+}
+
+/**
+ * La constancia de presentación: manda lo que dijo la IA. Si no respondió (ni sí ni no) y no hay señales
+ * de borrador, cuenta el radicado impreso, que es una de las constancias que se le piden.
+ */
+function constanciaDeLectura(d: DeclaracionCrudaIca, campos: readonly CampoLeidoIca[]): Pick<DeclaracionLeidaIca, "presentada" | "constancia"> {
+  const constancia = texto(d.constanciaPresentacion);
+  if (d.presentada !== "") return { presentada: d.presentada === "si", constancia };
+  const radicado = d.borrador === "si" ? null : radicadoImpresoIca(campos);
+  return radicado ? { presentada: true, constancia: constancia ?? `Radicado ${radicado}` } : { presentada: null, constancia };
+}
+
 /** Normaliza una declaración leída: filas con valor, clasificación y llave, y la cabecera. */
 export function normalizarDeclaracionIca(d: DeclaracionCrudaIca): DeclaracionLeidaIca {
   const llaves = llavesRotulosIca(d.campos.map((c) => ({ rotulo: c.rotulo, columna: c.columna, renglon: c.renglon })));
@@ -304,8 +328,7 @@ export function normalizarDeclaracionIca(d: DeclaracionCrudaIca): DeclaracionLei
     opcionUso,
     tipo: d.tipo === "correccion" || opcionUso === "correccion" ? "correccion" : "inicial",
     numeroCorregido: texto(d.numeroCorregido),
-    presentada: d.presentada === "" ? null : d.presentada === "si",
-    constancia: texto(d.constanciaPresentacion),
+    ...constanciaDeLectura(d, campos),
     borrador: d.borrador === "si",
     senalesBorrador: texto(d.senalesBorrador),
     tipoSancionMarcado,
