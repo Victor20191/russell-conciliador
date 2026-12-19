@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
-import { completitudIca, textoCeldaCompletitudIca, type DeclaracionCompletitudIca, type MunicipioCargueCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import type { FilaAuxiliarIca } from "@/lib/impuestos/autoreteica/auxiliar-mapeo";
+import { completitudIca, textoCeldaCompletitudIca, valoresIca, type DeclaracionCompletitudIca, type MunicipioCargueCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import { conciliarIca } from "@/lib/impuestos/autoreteica/conciliacion";
+import { claveMunicipioIca, valorarExclusionesIca } from "@/lib/impuestos/autoreteica/marcas-conciliacion";
 import type { ValoresConfirmadosIca } from "@/lib/impuestos/autoreteica/revision";
-import { excelAutoreteica, libroAutoreteica } from "./autoreteica";
+import { excelAutoreteica, libroAutoreteica, type DatosCargueIcaExcel } from "./autoreteica";
 
 // Fixture ANONIMIZADO: cliente ficticio; municipios y cifras de los casos del PROMPT §8.
 
@@ -47,7 +50,7 @@ const causales = [{ municipioId: 2, mesFinal: 2, causal: "Sin operaciones en el 
 const vencimientos = [{ municipioId: 1, mesFinal: 1, fecha: "2026-02-18" }];
 const completitud = completitudIca({ mesCorte: 8, municipios, declaraciones, causales, vencimientos });
 const meta = { cliente: "COMERCIALIZADORA EJEMPLO S.A.S.", nit: "900123456", anio: 2026, corte: "Precierre con fecha de corte al 31 de agosto de 2026" };
-const datos = { completitud, declaraciones, vencimientos };
+const datos: DatosCargueIcaExcel = { completitud, declaraciones, vencimientos, conciliacion: { archivos: [], mesesSinAuxiliar: [], resultado: null, balance: null, exclusiones: [] } };
 
 function filas(ws: ExcelJS.Worksheet): ExcelJS.Row[] {
   const salida: ExcelJS.Row[] = [];
@@ -56,7 +59,7 @@ function filas(ws: ExcelJS.Worksheet): ExcelJS.Row[] {
 }
 
 describe("Excel de un cargue de AutoReteICA", () => {
-  it("dos hojas: Completitud y Declaraciones", () => {
+  it("sin el auxiliar de ingresos, dos hojas: Completitud y Declaraciones", () => {
     expect(libroAutoreteica(meta, datos).worksheets.map((w) => w.name)).toEqual(["Completitud", "Declaraciones"]);
   });
 
@@ -135,6 +138,58 @@ describe("Excel de un cargue de AutoReteICA", () => {
   it("el texto de la celda dice la corrección, los establecimientos y lo que queda por confirmar", () => {
     const celda = completitud.filas.find((f) => f.nombre === "Cúcuta")!.celdas.find((c) => c.mesFinal === 8)!;
     expect(textoCeldaCompletitudIca({ ...celda, establecimientos: 3, porConfirmar: 1 })).toBe("Completo · con corrección · 3 establecimientos · 1 por confirmar");
+  });
+
+  it("Conciliación: los totales, cada municipio con sus marcas, las cuentas excluidas y lo que no cae en un municipio", () => {
+    const ingreso = (valor: string, extra: Partial<FilaAuxiliarIca>): FilaAuxiliarIca => ({ cuenta: "413501", nombreCuenta: "Ventas", centro: null, nombreCentro: null, municipio: null, mes: null, valor, ...extra });
+    const delCargue = [municipio(1, "Neiva", "Mensual"), municipio(2, "Cúcuta", "Mensual")];
+    const bases = [declaracion(11, 1, "Neiva", 1, { valores: { ...VACIOS, base: "100000.00" } }), declaracion(12, 2, "Cúcuta", 1, { estado: "por_confirmar" })];
+    const enero = completitudIca({ mesCorte: 1, municipios: delCargue, declaraciones: bases, causales: [] });
+    const resultado = conciliarIca({
+      completitud: enero,
+      valores: valoresIca(enero, bases),
+      auxiliar: [
+        ingreso("150000.50", { municipio: "Neiva" }),
+        ingreso("7000.00", { cuenta: "421005", nombreCuenta: "Rendimientos", municipio: "Neiva" }),
+        ingreso("900.00", { municipio: "Sabaneta" }),
+        ingreso("80.00", { centro: "12", nombreCentro: "Bodega" }),
+      ],
+      catalogo: [],
+      ubicaciones: [],
+      excluidas: new Set(["421005"]),
+      marcas: [
+        { clave: claveMunicipioIca(1), numero: 2, nota: "Facturado desde otra ciudad", referenciaAnexo: "PT-1", diferencia: 50_000.5, monto: 50_000, marcadoPor: "Ana", marcadoEn: "2026-10-02T15:00:00.000Z" },
+        { clave: claveMunicipioIca(9), numero: 3, nota: "De un municipio retirado", referenciaAnexo: null, diferencia: 10, monto: 10, marcadoPor: "Ana", marcadoEn: "2026-10-02T15:00:00.000Z" },
+      ],
+      umbral: 2_000,
+      mesCorte: 1,
+    });
+    const exclusiones = valorarExclusionesIca(
+      [{ numero: 1, nota: "No se declaran en el ICA", referenciaAnexo: null, marcadoPor: "Ana", marcadoEn: "2026-10-02T15:00:00.000Z", soportes: [], cuentas: [{ cuenta: "421005", nombre: "Rendimientos" }] }],
+      resultado.cuentas,
+    );
+    const ws = libroAutoreteica(meta, {
+      ...datos,
+      completitud: enero,
+      conciliacion: { archivos: [], mesesSinAuxiliar: [], resultado, balance: { hay: false, mensaje: "No hay un balance cerrado." }, exclusiones },
+    }).getWorksheet("Conciliación")!;
+    const todas = filas(ws);
+    const fila = (columnaA: string, desde = 0) => todas.find((f) => f.number > desde && f.getCell(1).value === columnaA)!;
+    expect(fila("Base declarada (campo 4)").getCell(5).value).toBe(100_000);
+    expect(fila("Auxiliar de ingresos").getCell(5).value).toBe(157_980.5);
+    expect(fila("Balance cerrado (cuentas 4)").getCell(6).value).toBe("No hay un balance cerrado.");
+    expect(fila("Cuentas excluidas de la base").getCell(5).value).toBe(7_000);
+    const tabla = fila("Por municipio").number;
+    const neiva = fila("Neiva", tabla);
+    expect([5, 6, 7, 8, 9, 10, 11].map((c) => neiva.getCell(c).value)).toEqual([100_000, 150_000.5, 50_000.5, "2", 50_000, 0.5, "Explicada"]);
+    expect(neiva.getCell(12).value).toBe("Aparte, 7.000 de cuentas excluidas de la base");
+    expect([7, 9, 11].map((c) => fila("Cúcuta", tabla).getCell(c).value)).toEqual([null, null, "Falta confirmar"]);
+    const marcas = fila("Marcas de los municipios").number;
+    expect([2, 3, 5, 6, 12].map((c) => fila("Neiva", marcas).getCell(c).value)).toEqual([2, "PT-1", 50_000, "Ana", "Facturado desde otra ciudad"]);
+    expect(fila("Municipio (retirado del cargue)", marcas).getCell(5).value).toBe(10);
+    expect([2, 5, 12].map((c) => fila("421005 · Rendimientos").getCell(c).value)).toEqual([1, 7_000, "No se declaran en el ICA"]);
+    expect(fila("Sabaneta").getCell(5).value).toBe(900);
+    expect(fila("12 · Bodega").getCell(5).value).toBe(80);
   });
 
   it("se escribe con la marca (Arial)", async () => {

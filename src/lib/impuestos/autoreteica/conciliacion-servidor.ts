@@ -3,6 +3,7 @@ import "server-only";
 // balance cerrado del corte, con lo que `conciliarIca` calcula. El cálculo es puro (`conciliacion.ts`).
 import prisma from "@/lib/prisma";
 import { requiereMarcaPorUmbral } from "@/lib/balance/umbrales-alertas";
+import { cargarMarcasImpuesto } from "@/lib/impuestos/retencion/marcas-servidor";
 import { cargarCandidatosBalanceCruce, resolverBalanceCruceDelPeriodo } from "@/lib/modulos/balance-cruce-servidor";
 import { describirBalanceCruce, motivoSinBalanceCruce } from "@/lib/modulos/compuerta-cruce";
 import { getUmbralesAlertas } from "@/lib/parametros/umbrales";
@@ -10,11 +11,24 @@ import { cuentasAgrupadorasIca } from "./auxiliar-ingresos";
 import { mesesSinAuxiliarIca, type FilaAuxiliarIca, type MapeoGuardadoIca } from "./auxiliar-mapeo";
 import { centavosIca, sumarValoresIca, textoDeCentavosIca, type CompletitudIca, type VistaValoresIca } from "./completitud";
 import { centrosDelAuxiliarIca, conciliarIca, type MunicipioIcaRef, type UbicacionIngresoIca } from "./conciliacion";
+import {
+  CLAVE_EXCLUSION_ICA,
+  CODIGO_MARCAS_ICA,
+  cuentasExcluidasIca,
+  exclusionesParaTraerIca,
+  periodoMarcasIca,
+  valorarExclusionesIca,
+  type ExclusionGuardadaIca,
+} from "./marcas-conciliacion";
+import { nombreMes } from "./municipios";
 import type { BalanceConciliacionIcaVista, ConciliacionIcaVista } from "./pantalla";
 
 const CERO = BigInt(0);
 /** Llave con la que se buscaría un balance escogido a mano para esta conciliación. */
 const CODIGO_CONCILIACION = "autoreteica";
+
+/** «2026-08» → «agosto de 2026». */
+const corteDePeriodo = (periodo: string) => `${nombreMes(Number(periodo.slice(5)))} de ${periodo.slice(0, 4)}`;
 
 type CargueConciliacion = { id: number; clienteId: number; anio: number; mesCorte: number; completitud: CompletitudIca; valores: VistaValoresIca };
 
@@ -46,6 +60,43 @@ export async function mapeoGuardadoDelClienteIca(clienteId: number): Promise<Map
   const ultimo = await prisma.auxiliarIngresoIca.findFirst({ where: { cargue: { clienteId } }, orderBy: { id: "desc" }, select: { mapeoJson: true } });
   const mapeo = ultimo?.mapeoJson as (MapeoGuardadoIca & { hoja?: string }) | null | undefined;
   return mapeo?.titulos ? { modo: mapeo.modo, titulos: mapeo.titulos } : null;
+}
+
+/**
+ * Las cuentas excluidas del corte y las del último corte anterior del cliente que tuvo alguna, para
+ * traerlas sin escribirlas otra vez.
+ */
+export async function exclusionesDelCargueIca(
+  cargue: { clienteId: number; anio: number; mesCorte: number },
+  db: Pick<typeof prisma, "marcaCruceModulo"> = prisma,
+): Promise<{ actuales: ExclusionGuardadaIca[]; anteriores: { periodo: string; exclusiones: ExclusionGuardadaIca[] } | null }> {
+  const periodo = periodoMarcasIca(cargue);
+  const filas = await db.marcaCruceModulo.findMany({
+    where: { clienteId: cargue.clienteId, moduloCodigo: CODIGO_MARCAS_ICA, dimension: "control", clave: CLAVE_EXCLUSION_ICA, periodo: { lte: periodo } },
+    orderBy: [{ periodo: "desc" }, { numero: "asc" }],
+    select: {
+      periodo: true,
+      numero: true,
+      nota: true,
+      referenciaAnexo: true,
+      marcadoPor: true,
+      marcadoEn: true,
+      noModulares: { select: { cuenta8: true, nombreCuenta: true } },
+      adjuntos: { select: { id: true, nombreArchivo: true, tipoContenido: true, tamanoBytes: true }, orderBy: { id: "asc" } },
+    },
+  });
+  const del = (p: string) =>
+    filas.filter((f) => f.periodo === p).map((f): ExclusionGuardadaIca => ({
+      numero: f.numero,
+      nota: f.nota,
+      referenciaAnexo: f.referenciaAnexo,
+      marcadoPor: f.marcadoPor,
+      marcadoEn: f.marcadoEn.toISOString(),
+      soportes: f.adjuntos,
+      cuentas: f.noModulares.map((c) => ({ cuenta: c.cuenta8, nombre: c.nombreCuenta || null })),
+    }));
+  const anterior = filas.find((f) => f.periodo !== periodo)?.periodo;
+  return { actuales: del(periodo), anteriores: anterior ? { periodo: anterior, exclusiones: del(anterior) } : null };
 }
 
 /**
@@ -96,15 +147,26 @@ export async function cargarConciliacionIca(cargue: CargueConciliacion): Promise
     mesesSinAuxiliar: archivos.length > 0 ? mesesSinAuxiliarIca(archivos, cargue.mesCorte) : [],
     umbral,
   };
-  if (archivos.length === 0) return { ...vista, resultado: null, balance: null, centros: [], municipios: [] };
+  if (archivos.length === 0) return { ...vista, resultado: null, balance: null, exclusiones: [], exclusionesAnteriores: null, centros: [], municipios: [] };
 
-  const [auxiliar, ubicaciones, municipios] = await Promise.all([ingresosDelCargueIca(cargue.id), ubicacionesDelClienteIca(cargue.clienteId), municipiosActivosIca()]);
-  const resultado = conciliarIca({ completitud: cargue.completitud, valores: cargue.valores, auxiliar, catalogo: municipios, ubicaciones, umbral, mesCorte: cargue.mesCorte });
+  const [auxiliar, ubicaciones, municipios, marcas, { actuales, anteriores }] = await Promise.all([
+    ingresosDelCargueIca(cargue.id),
+    ubicacionesDelClienteIca(cargue.clienteId),
+    municipiosActivosIca(),
+    cargarMarcasImpuesto({ clienteId: cargue.clienteId, moduloCodigo: CODIGO_MARCAS_ICA, periodo: periodoMarcasIca(cargue), dimension: "control" }),
+    exclusionesDelCargueIca(cargue),
+  ]);
+  const excluidas = cuentasExcluidasIca(actuales);
+  const resultado = conciliarIca({ completitud: cargue.completitud, valores: cargue.valores, auxiliar, catalogo: municipios, ubicaciones, excluidas, marcas, umbral, mesCorte: cargue.mesCorte });
+  const paraTraer = exclusionesParaTraerIca(anteriores?.exclusiones ?? [], resultado.cuentas, excluidas);
   return {
     ...vista,
     resultado,
     balance: await ingresosDelBalance(cargue, resultado.totales.auxiliar, umbral),
-    centros: centrosDelAuxiliarIca(auxiliar, ubicaciones, municipios),
+    exclusiones: valorarExclusionesIca(actuales, resultado.cuentas),
+    exclusionesAnteriores: anteriores && paraTraer.length > 0 ? { corte: corteDePeriodo(anteriores.periodo), cuentas: paraTraer.flatMap((e) => e.cuentas.map((c) => c.cuenta)) } : null,
+    // Un centro que solo tiene cuentas excluidas no necesita municipio.
+    centros: centrosDelAuxiliarIca(auxiliar.filter((f) => !excluidas.has(f.cuenta)), ubicaciones, municipios),
     municipios,
   };
 }

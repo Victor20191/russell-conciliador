@@ -218,7 +218,7 @@ export const UMBRALES_CATALOGO: UmbralDef[] = [
     seccion: "impuestos",
     nombre: "Ingresos por municipio de AutoReteICA",
     descripcion:
-      "Desde este monto (inclusive), la diferencia acumulada de enero a la fecha de corte entre la base declarada de un municipio y sus ingresos en el auxiliar del cliente queda «Por explicar»; por debajo es «Diferencia informativa». Los formularios redondean la base a miles en cada período, así que varios períodos pueden acumular unos miles de pesos solo por redondeo.",
+      "Desde este monto (inclusive), la diferencia acumulada de enero a la fecha de corte entre la base declarada de un municipio y sus ingresos en el auxiliar del cliente queda «Por explicar» hasta que sus marcas la expliquen; por debajo es «Diferencia informativa». Los formularios redondean la base a miles en cada período, así que varios períodos pueden acumular unos miles de pesos solo por redondeo.",
     dondeAplica: "Pestaña «Conciliación» de los cargues de AutoReteICA.",
     defecto: UMBRAL_ICA_INGRESOS_MUNICIPIO,
     minimo: 0,

@@ -12,6 +12,7 @@ qué falta y qué no se verificó.
 | 3. Confirmar y homologar | Código terminado (10/Dic/2026), sin commit | `20261210210000_autoreteica_homologacion`: aplicada en producción el 10/Dic/2026 |
 | 4. Completitud, vistas y Excel | Código terminado (11/Dic/2026), sin commit | `20261211090000_autoreteica_completitud`: aplicada en producción el 11/Dic/2026 |
 | Conciliación · 1. Ingresos por municipio | Código terminado (18/Dic/2026) | `20261218100000_autoreteica_conciliacion`: aplicada en producción el 18/Dic/2026 |
+| Conciliación · 2. Exclusiones, marcas y Excel | Código terminado (19/Dic/2026), sin desplegar | Ninguna |
 
 Versión: se conserva la 3.11.0, sin borrador de Novedades. La release minor es de la Fase 4 y la prepara
 quien encarga el trabajo, con permiso del usuario.
@@ -872,7 +873,7 @@ es un parámetro más de «Parámetros de alertas».
     título) y se comprueban con una muestra. Con fecha, entra lo del año hasta el corte; sin fecha,
     quien lo adjunta indica los meses y los confirma. Dice qué meses faltan.
   - **Total de la empresa**: base declarada, auxiliar y balance cerrado a la fecha de corte (cuentas
-    4), y de qué se compone la diferencia. Las cinco partes suman la diferencia al centavo.
+    4), y de qué se compone la diferencia. Sus partes suman la diferencia al centavo.
   - **Por municipio**: hasta el último período que el municipio ya declara; los meses del bimestre
     abierto van aparte. Se abre por cuenta y por centro de costo.
   - **Ingresos sin declaración en el cargue**: solo informa; una ciudad escrita de otra forma se
@@ -927,7 +928,57 @@ es un parámetro más de «Parámetros de alertas».
 
 ### Lo que falta
 
-- Fase 2: cuentas excluidas con su explicación, marcas para las diferencias por explicar y la hoja
-  «Conciliación» en el Excel del cargue.
 - El archivo original no se guarda: quedan su nombre, su huella y los ingresos sumados.
 - Un auxiliar a diciembre no debe traer el asiento de cierre del año: dejaría en cero las cuentas 4.
+
+## Conciliación · Fase 2: cuentas excluidas, marcas y Excel (19/Dic/2026)
+
+### Qué trae
+
+- **Cuentas excluidas de la base** (`exclusiones-client.tsx`): las cuentas 4 que el cliente no declara
+  en el ICA, cada grupo con su explicación, referencia y soportes. Salen de todos los municipios y son
+  la sexta parte de la diferencia total. Si el corte anterior del cliente excluyó cuentas que en este
+  todavía entran, se traen con un botón, sin sus soportes.
+- **Marcas por municipio**: las mismas piezas de Retención e IVA (`marca-modal.tsx` recibe las
+  acciones con que guarda). Varias por municipio, cada una con su monto, y una que explica también a
+  otros. Con lo que falta por debajo de `ica_ingresos_municipio`, el municipio queda «Explicada».
+- **Hoja «Conciliación»** en el Excel del cargue, solo si hay auxiliar.
+
+### Reglas
+
+- El balance se compara con el auxiliar completo, también con las cuentas excluidas.
+- Solo se marca un municipio con diferencia. Mientras no se pueda comparar, sus marcas se conservan y
+  no piden nada; las de un municipio retirado siguen en Observaciones.
+- Permiso: `impuestos:editar` con alcance de escritura. Los soportes se abren con `impuestos:ver`.
+
+### Cómo se guarda
+
+Sin migración. Todo va en `marca_cruce_modulo` con `modulo_codigo = 'ICA'`, el período del cargue
+(`2026-08`), `dimension = 'control'` y una sola numeración:
+
+| Qué | `clave` | Además |
+|---|---|---|
+| Marca de un municipio | `municipio:<id>` | Los otros municipios que explica, en `renglon_marca_cruce` |
+| Exclusión de cuentas | `exclusion` | Sus cuentas, en `cuenta_no_modular_cruce` |
+
+Son del cliente y del corte, no del cargue: al eliminarlo se conservan y reaparecen si se crea otra vez.
+
+### Archivos
+
+- `src/lib/impuestos/autoreteica/marcas-conciliacion.ts` (puro, con pruebas); `conciliacion.ts` y
+  `conciliacion-servidor.ts`.
+- `src/app/actions/autoreteica-marcas.ts`; `src/lib/export/autoreteica.ts`;
+  `src/app/api/modulos/marcas/soportes/[id]/route.ts`, que reconoce el código `ICA`.
+
+### Validación
+
+- La pestaña se probó en el navegador con datos inventados y las acciones simuladas: excluir, editar,
+  marcar dos municipios con la misma marca y la vista de solo lectura.
+- El 19/Dic/2026 se guardó, se editó y se quitó una exclusión en un cargue real con auxiliar. Las
+  partes siguieron sumando la diferencia al centavo y, al quitarla, las cuentas volvieron a la base.
+
+### No verificado
+
+- En la base: las marcas de un municipio (hacen falta declaraciones confirmadas), los soportes y traer
+  las exclusiones del corte anterior.
+- La descarga del Excel desde la app con la hoja nueva.

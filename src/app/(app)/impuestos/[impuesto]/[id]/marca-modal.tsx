@@ -25,6 +25,25 @@ import { marcasParaUsar, textoMontoFila, type MarcaCruceRetencion, type MarcaFil
 // del cruce (o de Pagos) puede explicar también otra fila de la misma pestaña. La de oportunidad es
 // una por mes y sin monto.
 
+// La conciliación de AutoReteICA usa las mismas piezas con sus propias acciones (`acciones`); allí
+// `revisionId` es el id del cargue.
+
+/** Con qué se guardan las marcas. */
+export type AccionesMarcas = {
+  guardar: typeof guardarMarcaImpuesto;
+  quitar: typeof quitarMarcaImpuesto;
+  usarEnFila: typeof usarMarcaImpuestoEnFila;
+  quitarDeFila: typeof quitarMarcaImpuestoDeFila;
+  eliminarSoporte: typeof eliminarSoporteMarcaImpuesto;
+};
+const ACCIONES_REVISION: AccionesMarcas = {
+  guardar: guardarMarcaImpuesto,
+  quitar: quitarMarcaImpuesto,
+  usarEnFila: usarMarcaImpuestoEnFila,
+  quitarDeFila: quitarMarcaImpuestoDeFila,
+  eliminarSoporte: eliminarSoporteMarcaImpuesto,
+};
+
 const BOTON_PRIMARIO = "rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 const BOTON_SECUNDARIO = "rounded-md border border-ink-200 px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
 const MAX_NOTA = 2000;
@@ -62,6 +81,7 @@ export function MarcaModal({
   monto,
   compartibles = [],
   placeholder,
+  acciones = ACCIONES_REVISION,
   onClose,
 }: {
   revisionId: number;
@@ -75,10 +95,11 @@ export function MarcaModal({
   /** Marcas de otras filas que se pueden usar en esta (solo al poner una nueva). */
   compartibles?: MarcaCompartible[];
   placeholder: string;
+  acciones?: AccionesMarcas;
   onClose: () => void;
 }) {
-  const [state, action, guardando] = useActionState<ActionState, FormData>(guardarMarcaImpuesto, {});
-  const [stateQuitar, actionQuitar, quitando] = useActionState<ActionState, FormData>(quitarMarcaImpuesto, {});
+  const [state, action, guardando] = useActionState<ActionState, FormData>(acciones.guardar, {});
+  const [stateQuitar, actionQuitar, quitando] = useActionState<ActionState, FormData>(acciones.quitar, {});
   const [nota, setNota] = useState(marca?.nota ?? "");
   const [referencia, setReferencia] = useState(marca?.referenciaAnexo ?? "");
   // Los soportes nuevos se suben al guardar la marca; los ya guardados se eliminan en el acto.
@@ -116,7 +137,7 @@ export function MarcaModal({
   const usarExistente = () => {
     if (elegida == null || montoUso == null || ocupado) return;
     startUsar(async () => {
-      const r = await usarMarcaImpuestoEnFila({ revisionId, numero: elegida, clave, monto: montoUso });
+      const r = await acciones.usarEnFila({ revisionId, numero: elegida, clave, monto: montoUso });
       if (r.ok) {
         notifySuccess(r.message ?? "Marca aplicada a esta fila.");
         router.refresh();
@@ -254,7 +275,7 @@ export function MarcaModal({
           nuevos={nuevos}
           onCambiarNuevos={setNuevos}
           disabled={ocupado}
-          eliminarSoporte={(soporteId) => eliminarSoporteMarcaImpuesto({ revisionId, soporteId })}
+          eliminarSoporte={(soporteId) => acciones.eliminarSoporte({ revisionId, soporteId })}
         />
       </form>
       {marca && (
@@ -293,12 +314,14 @@ function ModalMontoCompartido({
   numero,
   fila,
   montoActual,
+  acciones,
   onClose,
 }: {
   revisionId: number;
   numero: number;
   fila: FilaConMarcas;
   montoActual: number;
+  acciones: AccionesMarcas;
   onClose: () => void;
 }) {
   const otras = redondear2(fila.marcas.explicado - montoActual);
@@ -329,7 +352,7 @@ function ModalMontoCompartido({
           <button
             type="button"
             disabled={guardando}
-            onClick={() => ejecutar(() => quitarMarcaImpuestoDeFila({ revisionId, numero, clave: fila.clave }), "Marca quitada de la fila.", "No se pudo quitar la marca de la fila.")}
+            onClick={() => ejecutar(() => acciones.quitarDeFila({ revisionId, numero, clave: fila.clave }), "Marca quitada de la fila.", "No se pudo quitar la marca de la fila.")}
             className="rounded-md border border-err-100 px-2.5 py-1 text-[12px] font-semibold text-err-700 hover:bg-err-100 disabled:opacity-60"
           >
             Quitar de esta fila
@@ -337,7 +360,7 @@ function ModalMontoCompartido({
           <button
             type="button"
             disabled={monto == null || guardando}
-            onClick={() => monto != null && ejecutar(() => usarMarcaImpuestoEnFila({ revisionId, numero, clave: fila.clave, monto }), "Monto actualizado.", "No se pudo cambiar el monto.")}
+            onClick={() => monto != null && ejecutar(() => acciones.usarEnFila({ revisionId, numero, clave: fila.clave, monto }), "Monto actualizado.", "No se pudo cambiar el monto.")}
             className={`ml-auto ${BOTON_PRIMARIO}`}
           >
             {guardando ? <EstadoProcesando>Guardando</EstadoProcesando> : "Guardar monto"}
@@ -428,6 +451,7 @@ export function ObservacionesDeMarcas({
   puedeEditar,
   onEditar,
   vacio,
+  acciones = ACCIONES_REVISION,
 }: {
   revisionId: number;
   titulo: string;
@@ -436,6 +460,7 @@ export function ObservacionesDeMarcas({
   onEditar: (clave: string, numero: number) => void;
   /** Texto cuando no hay marcas; sin él, nada. */
   vacio?: string;
+  acciones?: AccionesMarcas;
 }) {
   const [cambiando, setCambiando] = useState<{ numero: number; clave: string; monto: number } | null>(null);
   const filaDe = new Map(filas.map((f) => [f.clave, f]));
@@ -515,6 +540,7 @@ export function ObservacionesDeMarcas({
           // Una fila que ya no está en la revisión solo se puede quitar: su cifra no se conoce.
           fila={filaCambiando ?? { clave: cambiando.clave, titulo: cambiando.clave, cifra: cambiando.monto, marcas: { marcas: [], explicado: cambiando.monto, porExplicar: 0, explicada: true } }}
           montoActual={cambiando.monto}
+          acciones={acciones}
           onClose={() => setCambiando(null)}
         />
       )}

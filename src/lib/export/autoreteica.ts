@@ -6,6 +6,9 @@
 //     los datos de la presentación (el vencimiento del calendario del municipio, la presentación, el
 //     radicado y los días de la presentación frente al vencimiento), los campos de dinero (de las
 //     sumas guardadas al confirmar) con la ReteICA a terceros, y si cuenta.
+//   · «Conciliación», si el cargue tiene el auxiliar de ingresos: los totales y de qué se compone la
+//     diferencia, una fila por municipio con sus marcas, la explicación de cada marca, las cuentas
+//     excluidas de la base y los ingresos que no caen en un municipio del cargue.
 
 import ExcelJS from "exceljs";
 import {
@@ -20,9 +23,14 @@ import {
   type VencimientoCompletitudIca,
 } from "@/lib/impuestos/autoreteica/completitud";
 import { numeroCampoIca } from "@/lib/impuestos/autoreteica/campos";
+import type { NivelAlerta } from "@/lib/alertas/nivel";
+import { fmtDateTime } from "@/lib/format";
+import { textoRangoMesesIca } from "@/lib/impuestos/autoreteica/auxiliar-mapeo";
+import { NIVEL_ESTADO_CONCILIACION_ICA, notasMunicipioIca, partesDiferenciaIca, ROTULO_ESTADO_CONCILIACION_ICA } from "@/lib/impuestos/autoreteica/conciliacion";
 import { nombreMes } from "@/lib/impuestos/autoreteica/municipios";
-import { ETIQUETA_CLASE_ICA } from "@/lib/impuestos/autoreteica/pantalla";
+import { ETIQUETA_CLASE_ICA, type ConciliacionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
 import { textoTipoSancionIca } from "@/lib/impuestos/autoreteica/sanciones";
+import type { MarcaFila } from "@/lib/impuestos/retencion/marcas";
 import { argb, COLOR } from "@/lib/marca/paleta";
 import { EXCEL, escribirLibroMarca, estiloEncabezado, rellenoMarca } from "./marca-excel";
 
@@ -42,6 +50,7 @@ export type DatosCargueIcaExcel = {
   /** Las declaraciones no descartadas del cliente y el año. */
   declaraciones: readonly DeclaracionCompletitudIca[];
   vencimientos: readonly VencimientoCompletitudIca[];
+  conciliacion: Pick<ConciliacionIcaVista, "archivos" | "mesesSinAuxiliar" | "resultado" | "balance" | "exclusiones">;
 };
 
 /** El color del estado: verde lo resuelto, ámbar lo que se confirma, magenta lo que falta. */
@@ -243,12 +252,138 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   ws.views = [{ state: "frozen", xSplit: 3, ySplit: encabezado.number }];
 }
 
-/** El libro sin la marca (para las pruebas): «Completitud» y «Declaraciones». */
+const RELLENO_NIVEL: Record<NivelAlerta, string> = {
+  informativa: argb(COLOR.infoFondo),
+  accion: argb(COLOR.advertenciaFondo),
+  bloquea: argb(COLOR.errorFondo),
+  resuelta: argb(COLOR.exitoFondo),
+};
+
+const COLUMNAS_CONCILIACION = 12;
+
+/** Escribe una fila y pone formato de pesos a las columnas de dinero. */
+function filaConPesos(ws: ExcelJS.Worksheet, valores: (string | number | null)[], dinero: readonly number[]): ExcelJS.Row {
+  const fila = ws.addRow(valores);
+  for (const c of dinero) fila.getCell(c).numFmt = PESOS_CENTAVOS;
+  return fila;
+}
+
+function ajustarTexto(fila: ExcelJS.Row, columnas: readonly number[]): void {
+  fila.alignment = { vertical: "top" };
+  for (const c of columnas) fila.getCell(c).alignment = { wrapText: true, vertical: "top" };
+}
+
+const textoSoportes = (soportes: readonly { nombreArchivo: string }[] | undefined) => (soportes ?? []).map((s) => s.nombreArchivo).join("\n");
+
+function hojaConciliacion(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos: DatosCargueIcaExcel): void {
+  const { archivos, mesesSinAuxiliar, resultado, balance, exclusiones } = datos.conciliacion;
+  if (!resultado) return;
+  const { mesCorte, retirados } = datos.completitud;
+  const ws = wb.addWorksheet("Conciliación");
+  encabezadoLibro(ws, meta, "conciliación de ingresos");
+  const seccion = (titulo: string, encabezados: string[]) => {
+    ws.addRow([]);
+    filaSeccion(ws, titulo, COLUMNAS_CONCILIACION);
+    if (encabezados.length > 0) estiloEncabezado(ws.addRow(encabezados), EXCEL.encabezadoSecundario);
+  };
+  const t = resultado.totales;
+  const total = (texto: string, valor: string | null, nota = "") => {
+    const fila = filaConPesos(ws, [texto, null, null, null, numeroExcel(valor), nota], [5]);
+    return fila;
+  };
+
+  filaSeccion(ws, `Total de ingresos de la empresa · enero a ${nombreMes(mesCorte)}`, COLUMNAS_CONCILIACION);
+  total("Base declarada (campo 4)", t.declarado, "Declaraciones confirmadas que cuentan");
+  total("Auxiliar de ingresos", t.auxiliar, archivos.map((a) => `${a.nombreArchivo} (${textoRangoMesesIca(a)})`).join("; "));
+  total("Auxiliar menos declarado", t.diferencia).font = { bold: true };
+  if (balance?.hay) {
+    total("Balance cerrado (cuentas 4)", balance.total, balance.descripcion);
+    const fila = total("Auxiliar menos balance", balance.diferencia, balance.coincide ? "Coincide" : "No coincide");
+    fila.getCell(6).fill = rellenoMarca(RELLENO_NIVEL[balance.coincide ? "resuelta" : "bloquea"]);
+  } else if (balance) total("Balance cerrado (cuentas 4)", null, balance.mensaje);
+  if (mesesSinAuxiliar.length > 0) total("Meses sin auxiliar", null, mesesSinAuxiliar.map(nombreMes).join(", ")).getCell(6).fill = rellenoMarca(RELLENO_NIVEL.bloquea);
+
+  const partes = partesDiferenciaIca(t);
+  if (partes.length > 0) {
+    seccion("De qué se compone la diferencia entre el auxiliar y lo declarado", []);
+    for (const p of partes) total(p.texto, p.valor);
+  }
+
+  seccion("Por municipio", ["Municipio", "Departamento", "Periodicidad", "Hasta", "Base declarada (4)", "Ingresos del auxiliar", "Diferencia", "Marcas", "Explicado", "Por explicar", "Estado", "Notas"]);
+  for (const f of resultado.filas) {
+    const conMarcas = f.diferencia != null && f.marcas.marcas.length > 0;
+    const fila = filaConPesos(
+      ws,
+      [
+        f.nombre,
+        f.departamento,
+        f.periodicidad,
+        f.mesHasta > 0 ? mayuscula(nombreMes(f.mesHasta)) : "",
+        numeroExcel(f.declarado),
+        numeroExcel(f.auxiliar),
+        numeroExcel(f.diferencia),
+        f.marcas.marcas.map((m) => m.numero).join(", "),
+        conMarcas ? f.marcas.explicado : null,
+        conMarcas ? f.marcas.porExplicar : null,
+        ROTULO_ESTADO_CONCILIACION_ICA[f.estado],
+        notasMunicipioIca(f, archivos, mesCorte).join("\n"),
+      ],
+      [5, 6, 7, 9, 10],
+    );
+    ajustarTexto(fila, [12]);
+    fila.getCell(11).fill = rellenoMarca(RELLENO_NIVEL[NIVEL_ESTADO_CONCILIACION_ICA[f.estado]]);
+  }
+  if (resultado.filas.length === 0) ws.addRow(["El cargue no tiene municipios activos."]).font = { italic: true, color: { argb: EXCEL.textoSecundario } };
+
+  const observaciones: { municipio: string; marca: MarcaFila }[] = [
+    ...resultado.filas.flatMap((f) => f.marcas.marcas.map((marca) => ({ municipio: f.nombre, marca }))),
+    ...resultado.marcasSinFila.flatMap(({ municipioId, marcas }) => {
+      const municipio = `${retirados.find((r) => r.municipioId === municipioId)?.nombre ?? "Municipio"} (retirado del cargue)`;
+      return marcas.map((marca) => ({ municipio, marca }));
+    }),
+  ].sort((a, b) => a.marca.numero - b.marca.numero || a.municipio.localeCompare(b.municipio, "es"));
+  if (observaciones.length > 0) {
+    seccion("Marcas de los municipios", ["Municipio", "Marca", "Referencia", "", "Explica", "Por", "Fecha", "Soportes", "", "", "", "Explicación"]);
+    for (const { municipio, marca: m } of observaciones) {
+      const fila = filaConPesos(ws, [municipio, m.numero, m.referenciaAnexo ?? "", "", m.monto, m.marcadoPor ?? "", fmtDateTime(m.marcadoEn), textoSoportes(m.soportes), "", "", "", m.nota], [5]);
+      ajustarTexto(fila, [7, 8, 12]);
+    }
+  }
+
+  if (exclusiones.length > 0) {
+    seccion("Cuentas excluidas de la base", ["Cuenta", "Marca", "Referencia", "", "Ingresos", "Por", "Fecha", "Soportes", "", "", "", "Explicación"]);
+    for (const e of exclusiones) {
+      for (const c of e.cuentas) {
+        const cuenta = c.nombre ? `${c.cuenta} · ${c.nombre}` : c.cuenta;
+        const fila = filaConPesos(ws, [cuenta, e.numero, e.referenciaAnexo ?? "", "", numeroExcel(c.valor), e.marcadoPor ?? "", fmtDateTime(e.marcadoEn), textoSoportes(e.soportes), "", "", "", e.nota], [5]);
+        ajustarTexto(fila, [1, 7, 8, 12]);
+      }
+    }
+  }
+
+  const detalle = (titulo: string, columna: string, renglones: readonly { texto: string; valor: string }[]) => {
+    if (renglones.length === 0) return;
+    seccion(titulo, [columna, "", "", "", "Ingresos"]);
+    for (const r of renglones) total(r.texto, r.valor);
+  };
+  const conNombre = (r: { codigo: string; nombre: string | null; valor: string }) => ({ texto: r.nombre ? `${r.codigo} · ${r.nombre}` : r.codigo, valor: r.valor });
+  detalle("Ingresos de municipios sin declaración en el cargue", "Municipio", resultado.sinDeclaracion.map((c) => ({ texto: c.nombre, valor: c.valor })));
+  detalle("Ingresos de centros de costo sin municipio", "Centro de costo", resultado.sinUbicar.map(conNombre));
+  detalle("Ingresos sin municipio ni centro de costo", "Cuenta", resultado.sinCentro.map(conNombre));
+
+  [34, 18, 14, 13, 20, 24, 20, 18, 18, 18, 24, 70].forEach((ancho, i) => {
+    ws.getColumn(i + 1).width = ancho;
+  });
+  ws.views = [{ state: "frozen", xSplit: 1, ySplit: 2 }];
+}
+
+/** El libro sin la marca (para las pruebas): «Completitud», «Declaraciones» y, con auxiliar, «Conciliación». */
 export function libroAutoreteica(meta: MetaCargueIcaExcel, datos: DatosCargueIcaExcel): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Russell Conciliador";
   hojaCompletitud(wb, meta, datos.completitud);
   hojaDeclaraciones(wb, meta, datos);
+  hojaConciliacion(wb, meta, datos);
   return wb;
 }
 

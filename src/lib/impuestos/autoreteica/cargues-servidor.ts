@@ -24,6 +24,7 @@ import {
   type CargueIcaResumen,
   type CargueIcaVista,
   type ClienteOpcionIca,
+  type ConciliacionIcaVista,
   type DeclaracionConfirmadaIca,
   type DeclaracionPorConfirmarIca,
   type MunicipioOpcionIca,
@@ -214,7 +215,7 @@ async function datosCompletitudIca(cargue: { clienteId: number; nitCliente: stri
   return { declaraciones, vencimientos: delCalendario, completitud, valores: valoresIca(completitud, declaraciones) };
 }
 
-/** Para el Excel del cargue: la completitud, los valores y las declaraciones del cliente y el año. */
+/** Para el Excel del cargue: la completitud, los valores, las declaraciones del cliente y el año, y la conciliación. */
 export type ExcelCargueIcaDatos = {
   id: number;
   clienteId: number;
@@ -226,6 +227,7 @@ export type ExcelCargueIcaDatos = {
   vencimientos: VencimientoCompletitudIca[];
   completitud: CompletitudIca;
   valores: VistaValoresIca;
+  conciliacion: ConciliacionIcaVista;
 };
 
 export async function cargarExcelCargueIca(id: number): Promise<ExcelCargueIcaDatos | null> {
@@ -243,6 +245,7 @@ export async function cargarExcelCargueIca(id: number): Promise<ExcelCargueIcaDa
     anio: cargue.anio,
     mesCorte: cargue.mesCorte,
     ...datos,
+    conciliacion: await cargarConciliacionIca({ ...cargue, completitud: datos.completitud, valores: datos.valores }),
   };
 }
 

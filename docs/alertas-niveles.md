@@ -81,5 +81,5 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 |---|---|
 | Meses que ningún auxiliar trae, auxiliar que no coincide con el balance, municipio con declaraciones faltantes o sin ingresos en el auxiliar | bloquea |
 | Diferencia por explicar (desde el monto de Parámetros de alertas), municipio con declaraciones por confirmar, centros de costo sin municipio | acción |
-| Diferencia por debajo del monto | informativa |
-| Municipio que cuadra, auxiliar que coincide con el balance | resuelta |
+| Diferencia por debajo del monto, cuentas excluidas en el corte anterior que en este todavía entran | informativa |
+| Municipio que cuadra o con su diferencia explicada por sus marcas, auxiliar que coincide con el balance | resuelta |

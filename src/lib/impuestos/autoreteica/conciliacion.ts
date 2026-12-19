@@ -7,12 +7,16 @@
 //  - global: el total declarado contra el total del auxiliar y contra la clase 4 del balance.
 // El municipio de cada renglón sale de la columna del archivo o, si no la trae, del centro de costo con
 // la tabla del cliente (`ubicacion_ingreso_ica`). Lo que no cae en un municipio del cargue se muestra
-// aparte: así se ve de qué se compone la diferencia global.
+// aparte: así se ve de qué se compone la diferencia global. Las cuentas excluidas no entran en ningún
+// municipio, y las marcas de un municipio explican su diferencia (`marcas-conciliacion.ts`).
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import { requiereMarcaPorUmbral } from "@/lib/balance/umbrales-alertas";
+import { bajoUmbral, explicarFila, marcasPorFila, SIN_MARCAS, type MarcaFila, type MarcaGuardada, type MarcasFila } from "@/lib/impuestos/retencion/marcas";
 import type { FilaAuxiliarIca, RangoMesesIca } from "./auxiliar-mapeo";
 import { centavosIca, textoDeCentavosIca, type CompletitudIca, type VistaValoresIca } from "./completitud";
-import { normalizarTextoMunicipio } from "./municipios";
+import { claveMunicipioIca, municipioDeClaveIca } from "./marcas-conciliacion";
+import { nombreMes, normalizarTextoMunicipio } from "./municipios";
+import { formatoPesosIca } from "./numeros";
 
 const CERO = BigInt(0);
 
@@ -120,11 +124,12 @@ function ubicador(delCargue: readonly MunicipioIcaRef[], catalogo: readonly Muni
 // Resultado
 // ---------------------------------------------------------------------------------------------
 
-export type EstadoConciliacionIca = "cuadra" | "informativa" | "por_explicar" | "por_confirmar" | "incompleto" | "sin_ingresos";
+export type EstadoConciliacionIca = "cuadra" | "informativa" | "explicada" | "por_explicar" | "por_confirmar" | "incompleto" | "sin_ingresos";
 
 export const ROTULO_ESTADO_CONCILIACION_ICA: Record<EstadoConciliacionIca, string> = {
   cuadra: "Cuadra",
   informativa: "Diferencia informativa",
+  explicada: "Explicada",
   por_explicar: "Por explicar",
   por_confirmar: "Falta confirmar",
   incompleto: "Faltan declaraciones",
@@ -134,6 +139,7 @@ export const ROTULO_ESTADO_CONCILIACION_ICA: Record<EstadoConciliacionIca, strin
 export const NIVEL_ESTADO_CONCILIACION_ICA: Record<EstadoConciliacionIca, NivelAlerta> = {
   cuadra: "resuelta",
   informativa: "informativa",
+  explicada: "resuelta",
   por_explicar: "accion",
   por_confirmar: "accion",
   incompleto: "bloquea",
@@ -159,6 +165,10 @@ export type FilaConciliacionIca = {
   pendientes: string[];
   /** Ingresos de los meses posteriores a `mesHasta`: todavía no se declaran y no entran en la diferencia. */
   posterior: string | null;
+  /** Ingresos suyos en cuentas excluidas: no entran en la diferencia. */
+  excluido: string | null;
+  /** Las marcas que explican la diferencia. Mientras no se pueda comparar, no falta nada por explicar. */
+  marcas: MarcasFila;
   cuentas: RenglonDetalleIca[];
   centros: RenglonDetalleIca[];
 };
@@ -171,8 +181,10 @@ export type TotalesConciliacionIca = {
   auxiliar: string;
   /** Auxiliar − declarado. */
   diferencia: string;
-  /** De qué se compone la diferencia: estas cinco partes la suman exacta. */
+  /** De qué se compone la diferencia: estas seis partes la suman exacta. */
   porMunicipios: string;
+  /** Cuentas excluidas de la base, de todos los municipios. */
+  excluido: string;
   sinDeclaracion: string;
   /** Centros de costo a los que falta asignarles el municipio. */
   sinUbicar: string;
@@ -181,6 +193,36 @@ export type TotalesConciliacionIca = {
   posterior: string;
 };
 
+/** De qué se compone la diferencia entre el auxiliar y lo declarado; solo las partes con valor. */
+export function partesDiferenciaIca(t: TotalesConciliacionIca): { texto: string; valor: string }[] {
+  return [
+    { texto: "Diferencias de los municipios del cargue", valor: t.porMunicipios },
+    { texto: "Cuentas excluidas de la base", valor: t.excluido },
+    { texto: "Ingresos de municipios sin declaración en el cargue", valor: t.sinDeclaracion },
+    { texto: "Ingresos de centros de costo sin municipio", valor: t.sinUbicar },
+    { texto: "Ingresos sin municipio ni centro de costo", valor: t.sinCentro },
+    { texto: "Ingresos de meses que todavía no se declaran (bimestre abierto)", valor: t.posterior },
+  ].filter((p) => Number(p.valor) !== 0);
+}
+
+/** Por qué un municipio todavía no se compara, o qué ingresos suyos quedan por fuera o mezclados. */
+export function notasMunicipioIca(
+  fila: FilaConciliacionIca,
+  archivos: readonly (RangoMesesIca & { conFecha: boolean; nombreArchivo: string })[],
+  mesCorte: number,
+  maximoPendientes = Infinity,
+): string[] {
+  const mezclados = fila.mesHasta < mesCorte ? archivosSinSepararIca(archivos, fila.mesHasta) : [];
+  const deMas = fila.pendientes.length - maximoPendientes;
+  return [
+    ...fila.pendientes.slice(0, maximoPendientes),
+    ...(deMas > 0 ? [deMas === 1 ? "y 1 período más" : `y ${deMas} períodos más`] : []),
+    ...(fila.excluido ? [`Aparte, ${formatoPesosIca(Number(fila.excluido))} de cuentas excluidas de la base`] : []),
+    ...(fila.posterior ? [`Aparte, ${formatoPesosIca(Number(fila.posterior))} posteriores a ${nombreMes(fila.mesHasta)}, que todavía no se declaran`] : []),
+    ...mezclados.map((a) => `«${a.nombreArchivo}» no trae fecha y llega hasta ${nombreMes(a.mesHasta)}: incluye ingresos que todavía no se declaran`),
+  ];
+}
+
 export type ConciliacionIca = {
   filas: FilaConciliacionIca[];
   sinDeclaracion: CiudadSinDeclaracionIca[];
@@ -188,6 +230,10 @@ export type ConciliacionIca = {
   sinUbicar: RenglonDetalleIca[];
   /** Por cuenta. */
   sinCentro: RenglonDetalleIca[];
+  /** Todas las cuentas del auxiliar, también las excluidas. */
+  cuentas: RenglonDetalleIca[];
+  /** Marcas de municipios que ya no están en la tabla (retirados del cargue). */
+  marcasSinFila: { municipioId: number; marcas: MarcaFila[] }[];
   totales: TotalesConciliacionIca;
 };
 
@@ -197,6 +243,10 @@ export type EntradaConciliacionIca = {
   auxiliar: readonly FilaAuxiliarIca[];
   catalogo: readonly MunicipioIcaRef[];
   ubicaciones: readonly UbicacionIngresoIca[];
+  /** Cuentas que no entran en la base. */
+  excluidas: ReadonlySet<string>;
+  /** Las marcas de los municipios. */
+  marcas: readonly MarcaGuardada[];
   umbral: number;
   mesCorte: number;
 };
@@ -234,19 +284,28 @@ export function conciliarIca(e: EntradaConciliacionIca): ConciliacionIca {
   // Hasta dónde se compara cada municipio: su último período cerrado al corte.
   const hastaDe = new Map(e.completitud.filas.map((f) => [f.municipioId, Math.max(0, ...f.celdas.map((c) => c.mesFinal))]));
 
-  const ingresosDe = new Map(delCargue.map((m) => [m.id, { cuentas: new Detalle(), centros: new Detalle(), posterior: CERO }]));
+  const marcasDe = marcasPorFila(e.marcas);
+
+  const ingresosDe = new Map(delCargue.map((m) => [m.id, { cuentas: new Detalle(), centros: new Detalle(), posterior: CERO, excluido: CERO }]));
   const ciudades = new Map<string, { nombre: string; enCatalogo: boolean; valor: bigint }>();
   const sinUbicar = new Detalle();
   const sinCentro = new Detalle();
-  let auxiliar = CERO;
+  const cuentas = new Detalle();
+  let excluido = CERO;
   let sinDeclaracion = CERO;
 
   for (const f of e.auxiliar) {
     // Lo posterior al corte no es de este cargue: ni siquiera entra en el total.
     if (f.mes != null && f.mes > e.mesCorte) continue;
     const valor = centavosIca(f.valor) ?? CERO;
-    auxiliar += valor;
+    cuentas.sumar(f.cuenta, f.nombreCuenta, valor);
     const destino = ubicar(f);
+    if (e.excluidas.has(f.cuenta)) {
+      excluido += valor;
+      const municipio = destino.tipo === "municipio" ? ingresosDe.get(destino.municipio.id) : undefined;
+      if (municipio) municipio.excluido += valor;
+      continue;
+    }
     if (destino.tipo === "sin_ubicar") {
       if (destino.centro) sinUbicar.sumar(destino.centro, f.nombreCentro, valor);
       else sinCentro.sumar(f.cuenta, f.nombreCuenta, valor);
@@ -269,6 +328,7 @@ export function conciliarIca(e: EntradaConciliacionIca): ConciliacionIca {
     suyo.centros.sumar(f.centro, f.nombreCentro, valor);
   }
 
+  const auxiliar = cuentas.total;
   let declaradoTotal = CERO;
   let porMunicipios = CERO;
   let posteriorTotal = CERO;
@@ -287,12 +347,15 @@ export function conciliarIca(e: EntradaConciliacionIca): ConciliacionIca {
     declaradoTotal += declarado ?? CERO;
     porMunicipios += diferencia;
     posteriorTotal += suyo.posterior;
-    const estado: EstadoConciliacionIca =
-      pendientes.length > 0
-        ? fila.faltan === 0 && fila.celdas.some((c) => c.estado === "por_confirmar") ? "por_confirmar" : "incompleto"
-        : ingresos === CERO && declarado
-          ? "sin_ingresos"
-          : estadoPorDiferencia(diferencia, e.umbral);
+    const comparable = pendientes.length === 0;
+    const suyas = marcasDe.get(claveMunicipioIca(fila.municipioId)) ?? [];
+    const marcas: MarcasFila = comparable ? explicarFila(Number(diferencia) / 100, suyas, bajoUmbral(e.umbral)) : { ...SIN_MARCAS, marcas: suyas, explicada: suyas.length > 0 };
+    const sinExplicar: EstadoConciliacionIca = !comparable
+      ? fila.faltan === 0 && fila.celdas.some((c) => c.estado === "por_confirmar") ? "por_confirmar" : "incompleto"
+      : ingresos === CERO && declarado
+        ? "sin_ingresos"
+        : estadoPorDiferencia(diferencia, e.umbral);
+    const estado = marcas.explicada && (sinExplicar === "por_explicar" || sinExplicar === "sin_ingresos") ? "explicada" : sinExplicar;
     return {
       municipioId: fila.municipioId,
       nombre: fila.nombre,
@@ -301,10 +364,12 @@ export function conciliarIca(e: EntradaConciliacionIca): ConciliacionIca {
       mesHasta: hastaDe.get(fila.municipioId) ?? 0,
       declarado: declarado == null ? null : textoDeCentavosIca(declarado),
       auxiliar: textoDeCentavosIca(ingresos),
-      diferencia: pendientes.length > 0 ? null : textoDeCentavosIca(diferencia),
+      diferencia: comparable ? textoDeCentavosIca(diferencia) : null,
       estado,
       pendientes,
       posterior: suyo.posterior === CERO ? null : textoDeCentavosIca(suyo.posterior),
+      excluido: suyo.excluido === CERO ? null : textoDeCentavosIca(suyo.excluido),
+      marcas,
       cuentas: suyo.cuentas.renglones("codigo"),
       centros: suyo.centros.renglones("valor"),
     };
@@ -318,17 +383,30 @@ export function conciliarIca(e: EntradaConciliacionIca): ConciliacionIca {
       .map(([llave, c]) => ({ llave, nombre: c.nombre, enCatalogo: c.enCatalogo, valor: textoDeCentavosIca(c.valor) })),
     sinUbicar: sinUbicar.renglones("valor"),
     sinCentro: sinCentro.renglones("valor"),
+    cuentas: cuentas.renglones("codigo"),
+    marcasSinFila: [...marcasDe].flatMap(([clave, marcas]) => {
+      const municipioId = municipioDeClaveIca(clave);
+      return municipioId == null || ingresosDe.has(municipioId) ? [] : [{ municipioId, marcas }];
+    }),
     totales: {
       declarado: textoDeCentavosIca(declaradoTotal),
       auxiliar: textoDeCentavosIca(auxiliar),
       diferencia: textoDeCentavosIca(auxiliar - declaradoTotal),
       porMunicipios: textoDeCentavosIca(porMunicipios),
+      excluido: textoDeCentavosIca(excluido),
       sinDeclaracion: textoDeCentavosIca(sinDeclaracion),
       sinUbicar: textoDeCentavosIca(sinUbicar.total),
       sinCentro: textoDeCentavosIca(sinCentro.total),
       posterior: textoDeCentavosIca(posteriorTotal),
     },
   };
+}
+
+/** Los ingresos del auxiliar por cuenta, sin distinguir municipio ni mes. */
+export function cuentasDelAuxiliarIca(filas: readonly FilaAuxiliarIca[]): RenglonDetalleIca[] {
+  const cuentas = new Detalle();
+  for (const f of filas) cuentas.sumar(f.cuenta, f.nombreCuenta, centavosIca(f.valor) ?? CERO);
+  return cuentas.renglones("codigo");
 }
 
 /** Un centro de costo del auxiliar, con el municipio que tiene en la tabla del cliente. */

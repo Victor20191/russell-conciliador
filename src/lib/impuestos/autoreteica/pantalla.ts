@@ -5,6 +5,7 @@
 
 import type { CentroIngresoIca, ConciliacionIca, MunicipioIcaRef } from "./conciliacion";
 import type { CompletitudIca, VistaValoresIca } from "./completitud";
+import type { ExclusionIca } from "./marcas-conciliacion";
 import type { ConflictoHomologacionIca } from "./homologacion";
 import type { TipoParecido } from "./municipios";
 import type { CabeceraRevisionIca, ContextoRevisionIca, CorreccionesIca, EstadoRevisionIca, PropuestaRenglonIca, ValoresConfirmadosIca } from "./revision";
@@ -220,6 +221,10 @@ export type ConciliacionIcaVista = {
   /** null mientras no haya un archivo. */
   resultado: ConciliacionIca | null;
   balance: BalanceConciliacionIcaVista | null;
+  /** Las cuentas que no entran en la base, con su explicación. */
+  exclusiones: ExclusionIca[];
+  /** Cuentas que se excluyeron en el último corte anterior del cliente y que en este todavía entran. */
+  exclusionesAnteriores: { corte: string; cuentas: string[] } | null;
   centros: CentroIngresoIca[];
   /** Municipios activos del catálogo, para asignarlos a un centro o a una ciudad. */
   municipios: MunicipioIcaRef[];

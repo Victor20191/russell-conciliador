@@ -11,7 +11,9 @@ import {
   type MunicipioIcaRef,
   type UbicacionIngresoIca,
 } from "./conciliacion";
+import { claveMunicipioIca } from "./marcas-conciliacion";
 import type { ValoresConfirmadosIca } from "./revision";
+import type { MarcaGuardada } from "@/lib/impuestos/retencion/marcas";
 
 const NEIVA = { id: 1, nombre: "Neiva", departamento: "Huila" };
 const CARTAGENA = { id: 2, nombre: "Cartagena", departamento: "Bolívar" };
@@ -44,11 +46,17 @@ function conciliar(datos: {
   ubicaciones?: UbicacionIngresoIca[];
   causales?: CausalSinDeclaracionIca[];
   mesCorte?: number;
+  excluidas?: string[];
+  marcas?: MarcaGuardada[];
 }) {
   const mesCorte = datos.mesCorte ?? 2;
   const completitud = completitudIca({ mesCorte, municipios: datos.municipios, declaraciones: datos.declaraciones, causales: datos.causales ?? [] });
-  return conciliarIca({ completitud, valores: valoresIca(completitud, datos.declaraciones), auxiliar: datos.auxiliar, catalogo: CATALOGO, ubicaciones: datos.ubicaciones ?? [], umbral: 2_000, mesCorte });
+  return conciliarIca({ completitud, valores: valoresIca(completitud, datos.declaraciones), auxiliar: datos.auxiliar, catalogo: CATALOGO, ubicaciones: datos.ubicaciones ?? [], excluidas: new Set(datos.excluidas), marcas: datos.marcas ?? [], umbral: 2_000, mesCorte });
 }
+
+const marca = (numero: number, m: MunicipioIcaRef, monto: number, extra: Partial<MarcaGuardada> = {}): MarcaGuardada => ({
+  clave: claveMunicipioIca(m.id), numero, nota: "Ventas facturadas desde otra ciudad", referenciaAnexo: null, diferencia: monto, monto, marcadoPor: "Ana", marcadoEn: "2026-10-02T15:00:00.000Z", ...extra,
+});
 
 describe("municipioDeTextoIca", () => {
   it("reconoce el nombre sin tildes, con el departamento o en su forma larga", () => {
@@ -170,17 +178,69 @@ describe("conciliarIca", () => {
     expect(r.totales).toMatchObject({ auxiliar: "33.00", declarado: "23.00", diferencia: "10.00", posterior: "10.00" });
   });
 
-  it("las cinco partes suman la diferencia total", () => {
+  it("una cuenta excluida no entra en ningún municipio, pero sigue en el total del auxiliar", () => {
+    const r = conciliar({
+      municipios: [delCargue(NEIVA, "Bimestral")],
+      declaraciones: [declaracion(NEIVA, 2, "100.00")],
+      excluidas: ["421005"],
+      auxiliar: [
+        ingreso("100.00", { municipio: "Neiva" }),
+        ingreso("7000.00", { cuenta: "421005", nombreCuenta: "Rendimientos", municipio: "Neiva" }),
+        ingreso("3000.00", { cuenta: "421005", nombreCuenta: "Rendimientos" }),
+      ],
+    });
+    expect(r.filas[0]).toMatchObject({ estado: "cuadra", auxiliar: "100.00", excluido: "7000.00", cuentas: [{ codigo: "413501", nombre: "Ventas", valor: "100.00" }] });
+    expect(r.sinCentro).toEqual([]);
+    expect(r.cuentas).toEqual([{ codigo: "413501", nombre: "Ventas", valor: "100.00" }, { codigo: "421005", nombre: "Rendimientos", valor: "10000.00" }]);
+    expect(r.totales).toMatchObject({ auxiliar: "10100.00", excluido: "10000.00", porMunicipios: "0.00", diferencia: "10000.00" });
+  });
+
+  it("las marcas explican la diferencia cuando lo que falta queda por debajo del umbral", () => {
+    const base = { municipios: [delCargue(NEIVA, "Bimestral")], declaraciones: [declaracion(NEIVA, 2, "100000.00")], auxiliar: [ingreso("160000.50", { municipio: "Neiva" })] };
+    const insuficiente = conciliar({ ...base, marcas: [marca(1, NEIVA, 50_000)] });
+    expect(insuficiente.filas[0]).toMatchObject({ estado: "por_explicar", diferencia: "60000.50", marcas: { explicado: 50_000, porExplicar: 10_000.5, explicada: false } });
+    expect(municipiosPorExplicarIca(insuficiente)).toBe(1);
+    const cubierta = conciliar({ ...base, marcas: [marca(2, NEIVA, 9_000), marca(1, NEIVA, 50_000)] });
+    expect(cubierta.filas[0]).toMatchObject({ estado: "explicada", marcas: { porExplicar: 1_000.5, explicada: true } });
+    expect(cubierta.filas[0]!.marcas.marcas.map((m) => m.numero)).toEqual([1, 2]);
+    expect(municipiosPorExplicarIca(cubierta)).toBe(0);
+  });
+
+  it("una marca explica también otro municipio y lo declarado sin ingresos en el auxiliar", () => {
+    const compartida = marca(1, NEIVA, 5_000, { compartidaEn: [{ clave: claveMunicipioIca(CARTAGENA.id), monto: -5_000, diferencia: -5_000 }] });
+    const r = conciliar({
+      municipios: [delCargue(NEIVA, "Bimestral"), delCargue(CARTAGENA, "Bimestral")],
+      declaraciones: [declaracion(NEIVA, 2, "1000.00"), declaracion(CARTAGENA, 2, "5000.00")],
+      auxiliar: [ingreso("6000.00", { municipio: "Neiva" })],
+      marcas: [compartida],
+    });
+    expect(r.filas.map((f) => f.estado)).toEqual(["explicada", "explicada"]);
+  });
+
+  it("sin diferencia que comparar, las marcas se conservan sin pedir nada; las de un municipio retirado salen aparte", () => {
+    const r = conciliar({
+      municipios: [delCargue(NEIVA, "Bimestral"), { ...delCargue(ITAGUI, "Bimestral"), estado: "retirado" }],
+      declaraciones: [declaracion(NEIVA, 2, "1000.00", "por_confirmar")],
+      auxiliar: [ingreso("9000.00", { municipio: "Neiva" })],
+      marcas: [marca(1, NEIVA, 8_000), marca(2, ITAGUI, 3_000)],
+    });
+    expect(r.filas).toHaveLength(1);
+    expect(r.filas[0]).toMatchObject({ estado: "por_confirmar", diferencia: null, marcas: { porExplicar: 0, explicada: true } });
+    expect(r.marcasSinFila).toMatchObject([{ municipioId: ITAGUI.id, marcas: [{ numero: 2 }] }]);
+  });
+
+  it("las seis partes suman la diferencia total", () => {
     const r = conciliar({
       mesCorte: 3,
       municipios: [delCargue(CARTAGENA, "Bimestral"), delCargue(NEIVA, "Mensual")],
       declaraciones: [declaracion(CARTAGENA, 2, "1234.56"), declaracion(NEIVA, 1, "50.00", "por_confirmar")],
-      auxiliar: [ingreso("2000.10", { municipio: "Cartagena", mes: 1 }), ingreso("7.07", { municipio: "Cartagena", mes: 3 }), ingreso("80.00", { municipio: "Neiva", mes: 1 }), ingreso("300.00", { municipio: "Sabaneta", mes: 2 }), ingreso("11.11", { centro: "X", mes: 2 }), ingreso("3.03", { mes: 2 })],
+      auxiliar: [ingreso("2000.10", { municipio: "Cartagena", mes: 1 }), ingreso("7.07", { municipio: "Cartagena", mes: 3 }), ingreso("80.00", { municipio: "Neiva", mes: 1 }), ingreso("300.00", { municipio: "Sabaneta", mes: 2 }), ingreso("11.11", { centro: "X", mes: 2 }), ingreso("3.03", { mes: 2 }), ingreso("0.09", { cuenta: "421005", mes: 3 })],
+      excluidas: ["421005"],
     });
     const t = r.totales;
-    const suma = [t.porMunicipios, t.sinDeclaracion, t.sinUbicar, t.sinCentro, t.posterior].reduce((a, v) => a + Math.round(Number(v) * 100), 0);
+    const suma = [t.porMunicipios, t.excluido, t.sinDeclaracion, t.sinUbicar, t.sinCentro, t.posterior].reduce((a, v) => a + Math.round(Number(v) * 100), 0);
     expect(suma).toBe(Math.round(Number(t.diferencia) * 100));
-    expect(t).toMatchObject({ declarado: "1234.56", auxiliar: "2401.31", sinDeclaracion: "300.00", sinUbicar: "11.11", sinCentro: "3.03", posterior: "7.07" });
+    expect(t).toMatchObject({ declarado: "1234.56", auxiliar: "2401.40", excluido: "0.09", sinDeclaracion: "300.00", sinUbicar: "11.11", sinCentro: "3.03", posterior: "7.07" });
   });
 });
 

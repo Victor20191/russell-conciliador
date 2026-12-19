@@ -16,9 +16,9 @@ export const dynamic = "force-dynamic";
 const RUTA_LOG = "GET /api/impuestos/autoreteica/cargues/[id]/excel";
 
 /**
- * Excel de un cargue de AutoReteICA: la completitud a la fecha de corte y una fila por declaración
- * confirmada o por confirmar del cliente y el año. Reverifica el permiso, la publicación del módulo y
- * el alcance de lectura sobre el cliente.
+ * Excel de un cargue de AutoReteICA: la completitud a la fecha de corte, una fila por declaración
+ * confirmada o por confirmar del cliente y el año y, si tiene el auxiliar de ingresos, la conciliación.
+ * Reverifica el permiso, la publicación del módulo y el alcance de lectura sobre el cliente.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const actor = await getCurrentUser();
@@ -41,7 +41,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const corte = descripcionCorte(datos.anio, datos.mesCorte).replace(/^./, (c) => c.toUpperCase());
     const buffer = await excelAutoreteica(
       { cliente: datos.nombreCliente, nit: datos.nitCliente, anio: datos.anio, corte },
-      { completitud: datos.completitud, declaraciones: datos.declaraciones, vencimientos: datos.vencimientos },
+      { completitud: datos.completitud, declaraciones: datos.declaraciones, vencimientos: datos.vencimientos, conciliacion: datos.conciliacion },
     );
     const nombre = `AutoReteICA ${datos.nombreCliente} ${datos.anio}-${String(datos.mesCorte).padStart(2, "0")}.xlsx`;
     await registrarExportacion({

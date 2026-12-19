@@ -615,7 +615,7 @@ cuando el usuario lo autoriza.
 | 3. Confirmar y homologar | `homologacion_campo_ica` | «Revisar», controles, confirmación (también en bloque), «Homologación de campos ICA» |
 | 4. Completitud, vistas y Excel | `periodo_sin_declaracion_ica` | Completitud, valores, Excel, retirar municipio, borrador de release (minor) |
 | 5. Conciliación: ingresos por municipio | `auxiliar_ingreso_ica`, `auxiliar_ingreso_ica_renglon`, `ubicacion_ingreso_ica` | Pestaña «Conciliación»: auxiliar de ingresos, tabla de centros de costo, total de la empresa y por municipio |
-| 6. Conciliación: explicaciones | Por definir | Cuentas excluidas con su explicación, marcas y hoja en el Excel |
+| 6. Conciliación: explicaciones | Sin migración: las tablas de marcas de los módulos con el código `ICA` | Cuentas excluidas con su explicación, marcas por municipio y hoja «Conciliación» en el Excel |
 
 ## Preguntas abiertas
 

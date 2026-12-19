@@ -67,12 +67,15 @@ const rutaRevisar = (cargueId: number, id: number) => `/impuestos/autoreteica/${
 export default function CargueIcaClient({
   cargue,
   puedeCargar,
+  puedeMarcar,
   puedeEliminar,
   municipiosCatalogo,
   periodicidadesCliente,
 }: {
   cargue: CargueIcaVista;
   puedeCargar: boolean;
+  /** Excluye cuentas de la conciliación y pone marcas a sus diferencias (`impuestos:editar`). */
+  puedeMarcar: boolean;
   /** Descarta declaraciones confirmadas (`impuestos:eliminar`). */
   puedeEliminar: boolean;
   municipiosCatalogo: MunicipioOpcionIca[];
@@ -142,7 +145,7 @@ export default function CargueIcaClient({
 
       {tab === "oportunidad" && <PestanaOportunidad valores={cargue.valores} />}
       {tab === "valores" && <PestanaValores valores={cargue.valores} />}
-      {tab === "conciliacion" && <PestanaConciliacion cargue={cargue} puedeCargar={puedeCargar} />}
+      {tab === "conciliacion" && <PestanaConciliacion cargue={cargue} puedeCargar={puedeCargar} puedeMarcar={puedeMarcar} />}
 
       {tab === "municipios" && cargue.sinIncluir.length > 0 && <SinIncluir cargue={cargue} puedeCargar={puedeCargar} />}
 

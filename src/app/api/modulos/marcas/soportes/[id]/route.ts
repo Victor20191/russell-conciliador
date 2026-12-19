@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/dal";
 import { authorizePermiso } from "@/lib/rbac";
 import { registrarError } from "@/lib/errores";
 import { tipoContenidoSoporte } from "@/lib/modulos/marcas-adjuntos";
+import { autorizarAutoreteica } from "@/lib/impuestos/autoreteica/acceso-servidor";
+import { CODIGO_MARCAS_ICA } from "@/lib/impuestos/autoreteica/marcas-conciliacion";
 import { impuestoPorClave } from "@/lib/impuestos/impuestos-dian";
 import { obtenerObjeto } from "@/lib/storage/objetos";
 
@@ -12,7 +14,8 @@ import { obtenerObjeto } from "@/lib/storage/objetos";
 // el almacenamiento de objetos; esta ruta lo sirve con la misma autorización que la
 // pantalla: permiso de lectura del módulo Y alcance sobre el cliente de la marca (un id
 // adivinado no puede sacar los papeles de otro cliente). Las marcas de Impuestos · DIAN viven en la
-// misma tabla, con el código del impuesto (RET, IVA, RST): las suyas piden el permiso de impuestos.
+// misma tabla, con el código del impuesto (RET, IVA, RST): las suyas piden el permiso de impuestos. Las
+// de la conciliación de AutoReteICA (ICA) piden además que su módulo esté publicado para el rol.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -42,9 +45,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   });
   if (!soporte) return new Response("No encontrado", { status: 404 });
 
-  const autorizado = impuestoPorClave(soporte.marca.moduloCodigo)
-    ? await authorizePermiso("impuestos:ver", { clientId: soporte.marca.clienteId, modo: "lectura" })
-    : await authorizePermiso("modulos_datos:ver", { clientId: soporte.marca.clienteId });
+  const { clienteId, moduloCodigo } = soporte.marca;
+  const autorizado = moduloCodigo === CODIGO_MARCAS_ICA
+    ? await autorizarAutoreteica("impuestos:ver", { clientId: clienteId, modo: "lectura" })
+    : impuestoPorClave(moduloCodigo)
+    ? await authorizePermiso("impuestos:ver", { clientId: clienteId, modo: "lectura" })
+    : await authorizePermiso("modulos_datos:ver", { clientId: clienteId });
   if (!autorizado.ok) return new Response("No autorizado", { status: 403 });
 
   try {

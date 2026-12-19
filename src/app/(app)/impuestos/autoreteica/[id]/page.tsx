@@ -15,6 +15,7 @@ import CargueIcaClient from "./cargue-client";
  * documentos, incluyen o retiran municipios, registran la causal de un período sin declaración,
  * adjuntan el auxiliar de ingresos, asignan los centros de costo,
  * confirman y descartan las por confirmar quienes tienen `impuestos:cargar` y alcance de escritura;
+ * excluyen cuentas de la base y ponen marcas a las diferencias quienes tienen `impuestos:editar`, y
  * descartan una confirmada quienes tienen `impuestos:eliminar`.
  */
 export default async function CargueIcaPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,8 +27,9 @@ export default async function CargueIcaPage({ params }: { params: Promise<{ id: 
   // Sin alcance de lectura sobre el cliente, el cargue no existe para quien consulta.
   const lectura = await autorizarAutoreteica("impuestos:ver", { clientId: cargue.clienteId, modo: "lectura" });
   if (!lectura.ok) notFound();
-  const [cargar, eliminar] = await Promise.all([
+  const [cargar, editar, eliminar] = await Promise.all([
     autorizarAutoreteica("impuestos:cargar", { clientId: cargue.clienteId, modo: "escritura" }),
+    autorizarAutoreteica("impuestos:editar", { clientId: cargue.clienteId, modo: "escritura" }),
     autorizarAutoreteica("impuestos:eliminar", { clientId: cargue.clienteId, modo: "escritura" }),
   ]);
   const puedeCargar = cargar.ok;
@@ -41,7 +43,7 @@ export default async function CargueIcaPage({ params }: { params: Promise<{ id: 
         title={`AutoReteICA · ${cargue.nombreCliente}`}
         subtitle="Los municipios del cliente con sus declaraciones de ICA del año y la completitud a la fecha de corte. Agrega los documentos de cada municipio: la IA los lee, los controla y quedan por confirmar."
       />
-      <CargueIcaClient cargue={cargue} puedeCargar={puedeCargar} puedeEliminar={eliminar.ok} municipiosCatalogo={municipios} periodicidadesCliente={periodicidades} />
+      <CargueIcaClient cargue={cargue} puedeCargar={puedeCargar} puedeMarcar={editar.ok} puedeEliminar={eliminar.ok} municipiosCatalogo={municipios} periodicidadesCliente={periodicidades} />
     </div>
   );
 }

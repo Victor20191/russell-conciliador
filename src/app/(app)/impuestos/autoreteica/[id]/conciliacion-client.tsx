@@ -1,12 +1,14 @@
 "use client";
 
 // Pestaña «Conciliación» de un cargue de AutoReteICA: los ingresos del auxiliar del cliente frente a la
-// base declarada, en total y por municipio, y la tabla que lleva cada centro de costo a su municipio.
+// base declarada, en total y por municipio, las cuentas que no entran en la base, las marcas que explican
+// las diferencias y la tabla que lleva cada centro de costo a su municipio.
 // Los datos ya llegan calculados del servidor (`conciliarIca`).
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useActionState, useEffect, useMemo, useState, useTransition } from "react";
+import { CeldaMarcas, compartiblesPara, MarcaModal, ObservacionesDeMarcas, type AccionesMarcas, type FilaConMarcas } from "@/app/(app)/impuestos/[impuesto]/[id]/marca-modal";
 import { Alerta, RotuloNivel } from "@/components/alerta";
 import { CampoArchivo } from "@/components/campo-archivo";
 import { EstadoProcesando } from "@/components/estado-procesando";
@@ -16,12 +18,14 @@ import { SelectBuscable, type OpcionBuscable } from "@/components/select-buscabl
 import { BotonPantallaCompleta, CLASE_TARJETA, claseScrollTabla, propsRegionPantallaCompleta, usePantallaCompletaTabla } from "@/components/tabla-pantalla-completa";
 import { Card, CardHeader } from "@/components/ui";
 import { cargarCentrosIca, guardarUbicacionesIca, quitarAuxiliarIca } from "@/app/actions/autoreteica-conciliacion";
+import { eliminarSoporteMarcaIca, guardarMarcaIca, quitarMarcaIca, quitarMarcaIcaDeFila, usarMarcaIcaEnFila } from "@/app/actions/autoreteica-marcas";
 import { notifyActionState, notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { ActionState } from "@/lib/definitions";
 import { textoRangoMesesIca } from "@/lib/impuestos/autoreteica/auxiliar-mapeo";
 import {
-  archivosSinSepararIca,
   NIVEL_ESTADO_CONCILIACION_ICA,
+  notasMunicipioIca,
+  partesDiferenciaIca,
   ROTULO_ESTADO_CONCILIACION_ICA,
   type CentroIngresoIca,
   type CiudadSinDeclaracionIca,
@@ -29,10 +33,12 @@ import {
   type FilaConciliacionIca,
   type RenglonDetalleIca,
 } from "@/lib/impuestos/autoreteica/conciliacion";
+import { claveMunicipioIca } from "@/lib/impuestos/autoreteica/marcas-conciliacion";
 import { nombreMes } from "@/lib/impuestos/autoreteica/municipios";
 import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
 import type { ArchivoAuxiliarIcaVista, BalanceConciliacionIcaVista, CargueIcaVista, ConciliacionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
 import { AdjuntarAuxiliarModal } from "./auxiliar-modal";
+import { CuentasExcluidas, ExcluirCuentasModal, type AperturaExclusion } from "./exclusiones-client";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 const BOTON_SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
@@ -45,10 +51,19 @@ const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const lista = (textos: readonly string[]) => (textos.length < 2 ? (textos[0] ?? "") : `${textos.slice(0, -1).join(", ")} y ${textos[textos.length - 1]}`);
 
-export function PestanaConciliacion({ cargue, puedeCargar }: { cargue: CargueIcaVista; puedeCargar: boolean }) {
+const ACCIONES_MARCAS: AccionesMarcas = {
+  guardar: guardarMarcaIca,
+  quitar: quitarMarcaIca,
+  usarEnFila: usarMarcaIcaEnFila,
+  quitarDeFila: quitarMarcaIcaDeFila,
+  eliminarSoporte: eliminarSoporteMarcaIca,
+};
+
+export function PestanaConciliacion({ cargue, puedeCargar, puedeMarcar }: { cargue: CargueIcaVista; puedeCargar: boolean; puedeMarcar: boolean }) {
   const { conciliacion } = cargue;
   const { resultado } = conciliacion;
   const [adjuntando, setAdjuntando] = useState(false);
+  const [excluyendo, setExcluyendo] = useState<AperturaExclusion | null>(null);
   const sinMunicipio = conciliacion.centros.filter((c) => c.municipioId == null && !c.municipio).length;
 
   return (
@@ -57,20 +72,22 @@ export function PestanaConciliacion({ cargue, puedeCargar }: { cargue: CargueIca
       {resultado && (
         <>
           <Totales resultado={resultado} balance={conciliacion.balance} mesCorte={cargue.mesCorte} />
+          <CuentasExcluidas cargueId={cargue.id} conciliacion={conciliacion} puedeMarcar={puedeMarcar} onAbrir={setExcluyendo} />
           {sinMunicipio > 0 && (
             <Alerta nivel="accion" rotulo="Falta el municipio" titulo={`${sinMunicipio} ${sinMunicipio === 1 ? "centro de costo no tiene" : "centros de costo no tienen"} municipio`}>
               Sus ingresos ({pesos(resultado.totales.sinUbicar)}) no están en ningún municipio de la tabla. Asígnalos en «Centros de costo», más abajo.
             </Alerta>
           )}
-          <TablaMunicipios conciliacion={conciliacion} filas={resultado.filas} mesCorte={cargue.mesCorte} />
+          <Municipios cargue={cargue} resultado={resultado} puedeMarcar={puedeMarcar} />
           {resultado.sinDeclaracion.length > 0 && <SinDeclaracion cargue={cargue} ciudades={resultado.sinDeclaracion} puedeCargar={puedeCargar} />}
-          {resultado.sinCentro.length > 0 && <SinCentro cuentas={resultado.sinCentro} />}
+          {resultado.sinCentro.length > 0 && <SinCentro cuentas={resultado.sinCentro} onExcluir={puedeMarcar ? (cuenta) => setExcluyendo({ exclusion: null, cuentas: [cuenta] }) : null} />}
           {conciliacion.centros.length > 0 && (
             // Al guardar, lo que faltaba cambia: la tabla se monta de nuevo con lo guardado.
             <CentrosDeCosto key={conciliacion.centros.map((c) => `${c.centro}:${c.municipioId ?? c.municipio ?? ""}`).join("|")} cargue={cargue} puedeCargar={puedeCargar} />
           )}
         </>
       )}
+      {excluyendo && <ExcluirCuentasModal cargueId={cargue.id} conciliacion={conciliacion} apertura={excluyendo} onCerrar={() => setExcluyendo(null)} />}
       {adjuntando && <AdjuntarAuxiliarModal cargueId={cargue.id} anio={cargue.anio} mesCorte={cargue.mesCorte} onCerrar={() => setAdjuntando(false)} />}
     </div>
   );
@@ -211,13 +228,7 @@ function Total({ titulo, valor, children }: { titulo: string; valor: string; chi
 
 function Totales({ resultado, balance, mesCorte }: { resultado: ConciliacionIca; balance: BalanceConciliacionIcaVista | null; mesCorte: number }) {
   const t = resultado.totales;
-  const partes = [
-    { texto: "Diferencias de los municipios del cargue", valor: t.porMunicipios },
-    { texto: "Ingresos de municipios sin declaración en el cargue", valor: t.sinDeclaracion },
-    { texto: "Ingresos de centros de costo sin municipio", valor: t.sinUbicar },
-    { texto: "Ingresos sin municipio ni centro de costo", valor: t.sinCentro },
-    { texto: "Ingresos de meses que todavía no se declaran (bimestre abierto)", valor: t.posterior },
-  ].filter((p) => !esCero(p.valor));
+  const partes = partesDiferenciaIca(t);
   return (
     <Card>
       <CardHeader title={`Total de ingresos de la empresa · enero a ${nombreMes(mesCorte)}`} />
@@ -225,6 +236,7 @@ function Totales({ resultado, balance, mesCorte }: { resultado: ConciliacionIca;
         <Total titulo="Base declarada (campo 4)" valor={pesos(t.declarado)}>Suma de las declaraciones confirmadas que cuentan.</Total>
         <Total titulo="Auxiliar de ingresos" valor={pesos(t.auxiliar)}>
           Frente a lo declarado: <b className="tabular-nums">{pesos(t.diferencia)}</b>
+          {!esCero(t.excluido) && <span className="block">Incluye <b className="tabular-nums">{pesos(t.excluido)}</b> de cuentas excluidas de la base.</span>}
         </Total>
         {balance?.hay ? (
           <Total titulo="Balance cerrado (cuentas 4)" valor={pesos(balance.total)}>
@@ -263,9 +275,88 @@ function Totales({ resultado, balance, mesCorte }: { resultado: ConciliacionIca;
 // Por municipio
 // ---------------------------------------------------------------------------------------------
 
-const pideAlgo = (f: FilaConciliacionIca) => f.estado !== "cuadra" && f.estado !== "informativa";
+const pideAlgo = (f: FilaConciliacionIca) => NIVEL_ESTADO_CONCILIACION_ICA[f.estado] === "accion" || NIVEL_ESTADO_CONCILIACION_ICA[f.estado] === "bloquea";
 
-function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: ConciliacionIcaVista; filas: FilaConciliacionIca[]; mesCorte: number }) {
+/**
+ * Un municipio como lo piden las piezas de las marcas. Mientras no se pueda comparar no hay cifra: se
+ * muestra lo que sus marcas explicaban.
+ */
+function conMarcas(f: FilaConciliacionIca): FilaConMarcas {
+  return f.diferencia == null
+    ? { clave: claveMunicipioIca(f.municipioId), titulo: `${f.nombre} (todavía no se compara)`, cifra: f.marcas.marcas.reduce((s, m) => s + m.monto, 0), marcas: f.marcas }
+    : { clave: claveMunicipioIca(f.municipioId), titulo: f.nombre, cifra: Number(f.diferencia), marcas: f.marcas };
+}
+
+/** La tabla por municipio y, debajo, la explicación de cada marca. */
+function Municipios({ cargue, resultado, puedeMarcar }: { cargue: CargueIcaVista; resultado: ConciliacionIca; puedeMarcar: boolean }) {
+  const [marcando, setMarcando] = useState<{ clave: string; numero: number | null } | null>(null);
+  const filas = [
+    ...resultado.filas.map(conMarcas),
+    ...resultado.marcasSinFila.map(({ municipioId, marcas }): FilaConMarcas => ({
+      clave: claveMunicipioIca(municipioId),
+      titulo: `${cargue.completitud.retirados.find((r) => r.municipioId === municipioId)?.nombre ?? "Municipio"} (retirado del cargue)`,
+      cifra: marcas.reduce((s, m) => s + m.monto, 0),
+      marcas: { marcas, explicado: 0, porExplicar: 0, explicada: true },
+    })),
+  ];
+  const fila = marcando ? filas.find((f) => f.clave === marcando.clave) : undefined;
+  const municipio = fila && resultado.filas.find((f) => claveMunicipioIca(f.municipioId) === fila.clave);
+  const marca = fila?.marcas.marcas.find((m) => m.numero === marcando?.numero) ?? null;
+  return (
+    <>
+      <TablaMunicipios
+        conciliacion={cargue.conciliacion}
+        filas={resultado.filas}
+        mesCorte={cargue.mesCorte}
+        puedeMarcar={puedeMarcar}
+        onMarcar={(municipioId) => setMarcando({ clave: claveMunicipioIca(municipioId), numero: null })}
+      />
+      <ObservacionesDeMarcas
+        revisionId={cargue.id}
+        titulo="marcas de los municipios"
+        filas={filas}
+        puedeEditar={puedeMarcar}
+        onEditar={(clave, numero) => setMarcando({ clave, numero })}
+        acciones={ACCIONES_MARCAS}
+      />
+      {fila && (
+        <MarcaModal
+          key={`${fila.clave}|${marca?.numero ?? "nueva"}`}
+          revisionId={cargue.id}
+          clave={fila.clave}
+          titulo={fila.titulo}
+          marca={marca}
+          monto={{ cifra: fila.cifra, fila: fila.marcas }}
+          compartibles={marca ? [] : compartiblesPara(filas, fila)}
+          placeholder="Ej.: ventas de julio que el almacén facturó desde otra ciudad. El detalle va en el anexo."
+          resumen={
+            municipio?.diferencia != null && (
+              <>
+                Diferencia de hoy: <b className="tabular-nums text-ink-800">{pesos(municipio.diferencia)}</b> (auxiliar {pesos(municipio.auxiliar)} − base declarada {pesos(municipio.declarado ?? "0")}).
+              </>
+            )
+          }
+          acciones={ACCIONES_MARCAS}
+          onClose={() => setMarcando(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function TablaMunicipios({
+  conciliacion,
+  filas,
+  mesCorte,
+  puedeMarcar,
+  onMarcar,
+}: {
+  conciliacion: ConciliacionIcaVista;
+  filas: FilaConciliacionIca[];
+  mesCorte: number;
+  puedeMarcar: boolean;
+  onMarcar: (municipioId: number) => void;
+}) {
   const { pantallaCompleta, alternar } = usePantallaCompletaTabla();
   const [soloPendientes, setSoloPendientes] = useState(false);
   const [abiertos, setAbiertos] = useState<ReadonlySet<number>>(new Set());
@@ -282,7 +373,7 @@ function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: Conc
         <div className="min-w-0">
           <h2 className="text-[13px] font-semibold text-navy-800">Por municipio</h2>
           <p className="text-[11.5px] text-ink-500">
-            Acumulado de enero al último período que cada municipio ya declara. La diferencia es el auxiliar menos la base declarada; desde {formatoPesosIca(conciliacion.umbral)} queda «Por explicar».
+            Acumulado de enero al último período que cada municipio ya declara. La diferencia es el auxiliar menos la base declarada; desde {formatoPesosIca(conciliacion.umbral)} queda «Por explicar» y se explica con una marca.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -293,7 +384,7 @@ function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: Conc
         </div>
       </div>
       <div className={claseScrollTabla(pantallaCompleta, null)}>
-        <table className="w-full min-w-[860px] text-[12px]">
+        <table className="w-full min-w-[920px] text-[12px]">
           <thead>
             <tr className={FILA_TITULOS}>
               <th className={TITULO_TABLA}>Municipio</th>
@@ -301,6 +392,7 @@ function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: Conc
               <th className={`${TITULO_TABLA} text-right`}>Base declarada (4)</th>
               <th className={`${TITULO_TABLA} text-right`}>Ingresos del auxiliar</th>
               <th className={`${TITULO_TABLA} text-right`}>Diferencia</th>
+              <th className={`${TITULO_TABLA} text-center`}>Marcas</th>
               <th className={TITULO_TABLA}>Estado</th>
             </tr>
           </thead>
@@ -321,6 +413,16 @@ function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: Conc
                   <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{pesos(f.declarado)}</td>
                   <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{pesos(f.auxiliar)}</td>
                   <td className="whitespace-nowrap px-2 py-2 text-right font-semibold tabular-nums">{pesos(f.diferencia)}</td>
+                  <td className="px-2 py-2 text-center">
+                    <CeldaMarcas
+                      fila={f.marcas}
+                      cifra={Number(f.diferencia ?? 0)}
+                      requiereMarca={f.estado === "por_explicar"}
+                      admiteMarca={f.diferencia != null && !esCero(f.diferencia)}
+                      puedeEditar={puedeMarcar}
+                      onAgregar={() => onMarcar(f.municipioId)}
+                    />
+                  </td>
                   <td className="px-2 py-2">
                     <RotuloNivel nivel={NIVEL_ESTADO_CONCILIACION_ICA[f.estado]} rotulo={ROTULO_ESTADO_CONCILIACION_ICA[f.estado]} />
                     <NotasDelMunicipio fila={f} archivos={conciliacion.archivos} mesCorte={mesCorte} />
@@ -328,7 +430,7 @@ function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: Conc
                 </tr>
                 {abiertos.has(f.municipioId) && (
                   <tr className="border-b border-ink-150 bg-ink-50/60">
-                    <td colSpan={6} className="px-4 py-3">
+                    <td colSpan={7} className="px-4 py-3">
                       <div className="grid gap-4 lg:grid-cols-2">
                         <DetalleIngresos titulo="Por cuenta" renglones={f.cuentas} />
                         <DetalleIngresos titulo="Por centro de costo" renglones={f.centros} />
@@ -340,7 +442,7 @@ function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: Conc
             ))}
             {visibles.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-[12.5px] text-ink-500">
+                <td colSpan={7} className="px-4 py-6 text-center text-[12.5px] text-ink-500">
                   {filas.length === 0 ? "El cargue no tiene municipios activos." : "Ningún municipio tiene algo pendiente."}
                 </td>
               </tr>
@@ -354,13 +456,7 @@ function TablaMunicipios({ conciliacion, filas, mesCorte }: { conciliacion: Conc
 
 /** Por qué todavía no se compara, o qué ingresos quedan por fuera o mezclados. */
 function NotasDelMunicipio({ fila, archivos, mesCorte }: { fila: FilaConciliacionIca; archivos: ArchivoAuxiliarIcaVista[]; mesCorte: number }) {
-  const mezclados = fila.mesHasta < mesCorte ? archivosSinSepararIca(archivos, fila.mesHasta) : [];
-  const notas = [
-    ...fila.pendientes.slice(0, 3),
-    ...(fila.pendientes.length > 3 ? [`y ${fila.pendientes.length - 3} períodos más`] : []),
-    ...(fila.posterior ? [`Aparte, ${pesos(fila.posterior)} posteriores a ${nombreMes(fila.mesHasta)}, que todavía no se declaran`] : []),
-    ...mezclados.map((a) => `«${a.nombreArchivo}» no trae fecha y llega hasta ${nombreMes(a.mesHasta)}: incluye ingresos que todavía no se declaran`),
-  ];
+  const notas = notasMunicipioIca(fila, archivos, mesCorte, 3);
   if (notas.length === 0) return null;
   return (
     <ul className="mt-1 text-[11px] text-ink-600">
@@ -463,12 +559,12 @@ function SinDeclaracion({ cargue, ciudades, puedeCargar }: { cargue: CargueIcaVi
 }
 
 /** Lo que el archivo no ubica: ni ciudad ni centro de costo. Se muestra por cuenta, para saber qué es. */
-function SinCentro({ cuentas }: { cuentas: RenglonDetalleIca[] }) {
+function SinCentro({ cuentas, onExcluir }: { cuentas: RenglonDetalleIca[]; onExcluir: ((cuenta: string) => void) | null }) {
   return (
     <Card>
       <CardHeader title={`Ingresos sin municipio ni centro de costo (${cuentas.length} ${cuentas.length === 1 ? "cuenta" : "cuentas"})`} />
       <p className="px-4 pt-3 text-[12px] text-ink-600">
-        Estas filas del auxiliar no traen ninguno de los dos, así que no se pueden llevar a un municipio. Si son ventas de un almacén, pide el auxiliar con su centro de costo y adjúntalo de nuevo.
+        Estas filas del auxiliar no traen ninguno de los dos, así que no se pueden llevar a un municipio. Si son ventas de un almacén, pide el auxiliar con su centro de costo y adjúntalo de nuevo; si el cliente no las declara en el ICA, exclúyelas con su explicación.
       </p>
       <div className="max-h-96 overflow-auto px-4 pb-4 pt-2">
         <table className="w-full min-w-[480px] text-[12px]">
@@ -477,6 +573,7 @@ function SinCentro({ cuentas }: { cuentas: RenglonDetalleIca[] }) {
               <th className={TITULO_TABLA}>Cuenta</th>
               <th className={TITULO_TABLA}>Nombre</th>
               <th className={`${TITULO_TABLA} text-right`}>Ingresos</th>
+              {onExcluir && <th className={TITULO_TABLA}><span className="sr-only">Acciones</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -485,6 +582,11 @@ function SinCentro({ cuentas }: { cuentas: RenglonDetalleIca[] }) {
                 <td className="px-2 py-1.5 tabular-nums">{c.codigo}</td>
                 <td className="px-2 py-1.5">{c.nombre ?? ""}</td>
                 <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{pesos(c.valor)}</td>
+                {onExcluir && (
+                  <td className="px-2 py-1 text-right">
+                    <button type="button" onClick={() => onExcluir(c.codigo)} aria-label={`Excluir la cuenta ${c.codigo}`} className={BOTON_SECUNDARIO}>Excluir</button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

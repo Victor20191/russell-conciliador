@@ -264,6 +264,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
 
 const ACCIONES_CARGUES = "src/app/actions/autoreteica-cargues.ts";
 const ACCIONES_CONCILIACION = "src/app/actions/autoreteica-conciliacion.ts";
+const ACCIONES_MARCAS = "src/app/actions/autoreteica-marcas.ts";
 const ORIGINAL_DECLARACION = "src/app/api/impuestos/autoreteica/declaraciones/[id]/route.ts";
 const EXCEL_CARGUE = "src/app/api/impuestos/autoreteica/cargues/[id]/excel/route.ts";
 
@@ -327,6 +328,7 @@ export const FICHA_AUTORETEICA_LISTADO: FichaAyuda = {
           condiciones: [
             "Las declaraciones del cliente y el año se conservan: las usan los otros cargues del año.",
             "El auxiliar de ingresos adjunto al cargue se borra con él; la tabla de centros de costo es del cliente y se conserva.",
+            "Las marcas y las cuentas excluidas de la conciliación son del cliente y la fecha de corte: si se crea otra vez el cargue de ese corte, vuelven a aparecer.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "eliminarCargueIca" },
         },
@@ -340,7 +342,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
   id: "impuestos.autoreteica_cargue",
   titulo: "Cargue de AutoReteICA",
   proposito:
-    "Los municipios del cliente con sus declaraciones de ICA del año. Se agregan los documentos de cada municipio: la IA los lee, los controla y quedan por confirmar; cada una se revisa y se confirma en «Revisar», o en bloque las que no tienen nada pendiente. «Completitud» dice, período por período hasta la fecha de corte, qué está completo y qué falta; «Valores» muestra los campos de las declaraciones que cuentan, y el Excel lleva las dos cosas; «Conciliación» compara la base declarada con los ingresos de la contabilidad, por municipio.",
+    "Los municipios del cliente con sus declaraciones de ICA del año. Se agregan los documentos de cada municipio: la IA los lee, los controla y quedan por confirmar; cada una se revisa y se confirma en «Revisar», o en bloque las que no tienen nada pendiente. «Completitud» dice, período por período hasta la fecha de corte, qué está completo y qué falta; «Valores» muestra los campos de las declaraciones que cuentan, y «Conciliación» compara la base declarada con los ingresos de la contabilidad, por municipio. El Excel lleva las tres cosas.",
   antesDeEmpezar: [
     "Se cargan declaraciones en PDF o imagen (JPG, PNG, WEBP o GIF), de hasta 10 MB. Un documento de Word se guarda primero como PDF o imagen.",
     "La lectura con IA tarda unos segundos por documento; se leen de a dos.",
@@ -378,7 +380,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en dos hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción y si cuenta en la completitud).",
+            "Descarga el cargue con la marca, en hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción y si cuenta en la completitud). Si el cargue tiene el auxiliar de ingresos, trae también «Conciliación»: los totales y de qué se compone la diferencia, cada municipio con sus marcas y su estado, la explicación de cada marca, las cuentas excluidas y los ingresos que no caen en un municipio del cargue.",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -739,10 +741,10 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Total de ingresos de la empresa",
               queHace:
-                "La base declarada en todos los municipios, el total del auxiliar y el total de las cuentas 4 del balance cerrado del cliente que termina en la fecha de corte, con sus diferencias. Debajo, de qué se compone la diferencia entre el auxiliar y lo declarado: los municipios del cargue, los que no tienen declaración, lo que no tiene municipio y los meses que todavía no se declaran.",
+                "La base declarada en todos los municipios, el total del auxiliar y el total de las cuentas 4 del balance cerrado del cliente que termina en la fecha de corte, con sus diferencias. Debajo, de qué se compone la diferencia entre el auxiliar y lo declarado: los municipios del cargue, las cuentas excluidas, los municipios sin declaración, lo que no tiene municipio y los meses que todavía no se declaran.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
-                "Si el auxiliar no coincide con el balance, el archivo está incompleto o trae algo de más: se revisa antes de explicar diferencias.",
+                "El auxiliar se compara con el balance completo, también con las cuentas excluidas. Si no coinciden, el archivo está incompleto o trae algo de más: se revisa antes de explicar diferencias.",
                 "Sin un balance cerrado a la fecha de corte, lo dice; la comparación por municipio se puede hacer igual.",
               ],
             },
@@ -753,7 +755,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Solo cuentan las declaraciones confirmadas. Con un período por confirmar o sin declaración no hay diferencia: el renglón dice cuál falta.",
-                "Con un bimestre abierto a la fecha de corte, los ingresos de ese mes van aparte, porque todavía no se declaran.",
+                "Con un bimestre abierto a la fecha de corte, los ingresos de ese mes van aparte, porque todavía no se declaran. Los de las cuentas excluidas también.",
                 "El monto desde el que una diferencia queda «Por explicar» se cambia en Parámetros de alertas («Ingresos por municipio de AutoReteICA»).",
               ],
             },
@@ -766,7 +768,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Ingresos sin municipio ni centro de costo",
               queHace:
-                "Por cuenta, los ingresos del auxiliar que no traen ninguno de los dos, como los rendimientos financieros. No se pueden llevar a un municipio: si son ventas de un almacén, se pide el auxiliar con su centro de costo y se adjunta de nuevo.",
+                "Por cuenta, los ingresos del auxiliar que no traen ninguno de los dos, como los rendimientos financieros. No se pueden llevar a un municipio: si son ventas de un almacén, se pide el auxiliar con su centro de costo y se adjunta de nuevo; si el cliente no las declara en el ICA, «Excluir» las saca de la base con su explicación.",
               regla: REGLAS.verRevisionImpuestos,
             },
             {
@@ -774,6 +776,61 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               queHace: "Cuando el auxiliar escribe de otra forma un municipio del cargue, se elige cuál es: sus ingresos pasan al municipio y queda recordado para los demás cargues del cliente.",
               regla: REGLAS.cargarImpuestos,
               fuente: { archivo: ACCIONES_CONCILIACION, funcion: "guardarUbicacionesIca" },
+            },
+          ],
+        },
+        {
+          titulo: "Cuentas excluidas de la base",
+          acciones: [
+            {
+              nombre: "Excluir cuentas",
+              queHace:
+                "La base son todas las cuentas 4 del auxiliar. Aquí se escogen las que el cliente no declara en el ICA y se escribe por qué, con la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV) si hacen falta. Salen de todos los municipios y su total queda en «De qué se compone la diferencia».",
+              regla: REGLAS.marcarImpuestos,
+              condiciones: ["La explicación tiene al menos 10 caracteres.", "Una cuenta está en una sola exclusión.", "Cada exclusión toma un número de la misma serie de las marcas."],
+              fuente: { archivo: ACCIONES_MARCAS, funcion: "guardarExclusionIca" },
+            },
+            {
+              nombre: "Editar · Quitar la exclusión",
+              queHace: "«Editar» cambia las cuentas, la explicación, la referencia o los soportes. Dentro, «Quitar la exclusión» la borra con sus soportes y sus cuentas vuelven a la base.",
+              regla: REGLAS.marcarImpuestos,
+              fuente: { archivo: ACCIONES_MARCAS, funcion: "quitarMarcaIca" },
+            },
+            {
+              nombre: "Excluirlas también aquí",
+              queHace: "Si en el último corte anterior del cliente se excluyeron cuentas que en este todavía entran, un aviso las nombra y este botón las excluye con la misma explicación, sin sus soportes.",
+              regla: REGLAS.marcarImpuestos,
+              fuente: { archivo: ACCIONES_MARCAS, funcion: "traerExclusionesIca" },
+            },
+          ],
+        },
+        {
+          titulo: "Explicar diferencias",
+          acciones: [
+            {
+              nombre: "Poner una marca",
+              queHace:
+                "En la columna «Marcas» de cada municipio: explica su diferencia con una nota y, si se quiere, la referencia del anexo y soportes. La marca toma un número y dice el monto que explica (propone lo que falta). Un municipio puede llevar varias: queda «Explicada» cuando lo que falta entre todas baja del monto de Parámetros de alertas, y vuelve a «Por explicar» si la diferencia cambia.",
+              regla: REGLAS.marcarImpuestos,
+              condiciones: [
+                "El municipio tiene una diferencia. Si es informativa, la marca es opcional.",
+                "Mientras falten declaraciones o estén por confirmar no hay diferencia que marcar; las marcas que ya tenía se conservan.",
+                "La explicación tiene al menos 10 caracteres.",
+              ],
+              fuente: { archivo: ACCIONES_MARCAS, funcion: "guardarMarcaIca" },
+            },
+            {
+              nombre: "Editar o quitar una marca",
+              queHace: "Desde Observaciones, debajo de la tabla. Editar cambia la explicación, la referencia, el monto o los soportes; quitarla la borra con sus soportes, también de los otros municipios donde se usa.",
+              regla: REGLAS.marcarImpuestos,
+              fuente: { archivo: ACCIONES_MARCAS, funcion: "quitarMarcaIca" },
+            },
+            {
+              nombre: "Usar una marca que ya existe",
+              queHace:
+                "Una marca de un municipio puede explicar también otro, con el monto que se indique allí: sirve cuando lo que sobra en uno falta en otro. En Observaciones, «Cambiar o quitar» ajusta ese monto o la quita de ese municipio.",
+              regla: REGLAS.marcarImpuestos,
+              fuente: { archivo: ACCIONES_MARCAS, funcion: "usarMarcaIcaEnFila" },
             },
           ],
         },
@@ -813,7 +870,8 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
     { etiqueta: "Falta", significado: "El período no tiene declaración ni causal (magenta): se carga el documento o se registra la causal." },
     { etiqueta: "Cuadra", significado: "Los ingresos del auxiliar son iguales a la base declarada del municipio (verde)." },
     { etiqueta: "Diferencia informativa", significado: "Hay una diferencia menor que el monto de Parámetros de alertas (azul claro): solo informa." },
-    { etiqueta: "Por explicar", significado: "La diferencia del municipio llega al monto de Parámetros de alertas (ámbar)." },
+    { etiqueta: "Por explicar", significado: "La diferencia del municipio llega al monto de Parámetros de alertas (ámbar): se explica con una marca." },
+    { etiqueta: "Explicada", significado: "Las marcas del municipio explican su diferencia: lo que falta está por debajo del monto de Parámetros de alertas (verde)." },
     { etiqueta: "Falta confirmar", significado: "Algún período del municipio solo tiene declaraciones por confirmar (ámbar): se confirman en «Municipios»." },
     { etiqueta: "Faltan declaraciones", significado: "Algún período del municipio no tiene declaración ni causal, o la confirmada no trae la base (magenta)." },
     { etiqueta: "Sin ingresos en el auxiliar", significado: "El municipio declaró, pero el auxiliar no trae ventas suyas (magenta): suele faltar un centro de costo por asignar o estar escrito de otra forma." },
