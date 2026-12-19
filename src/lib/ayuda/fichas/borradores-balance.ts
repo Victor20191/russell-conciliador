@@ -131,7 +131,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
         {
           nombre: "Control de manipulaciones manuales",
           queHace:
-            "Lista los ajustes manuales que hay que justificar («Revisar y justificar») o deshacer («Deshacer y no repetir»). Con la marca «Bloquea la carga», el balance no se carga hasta resolverlos.",
+            "Lista las cuentas movidas a otra clase contable, con la marca «Bloquea la carga hasta comentarlo». «Revisar y justificar» pide una justificación por cuenta, la guarda en el acto y deja cargar; «Deshacer y no repetir» devuelve la cuenta a su lugar. La justificación no queda en el perfil del cliente: si la reubicación viene de ahí, se pide en cada borrador nuevo. Si después se mueve la cuenta a otro destino, se pide de nuevo.",
           regla: REGLAS.cargarBalance,
         },
       ],
@@ -141,7 +141,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
       acciones: [
         {
           nombre: "Avisos del borrador: bloquean o no",
-          queHace: "Cada aviso dice qué hace con la carga. «Bloquea la carga»: «Cargar balance» no deja seguir (reubicaciones entre clases pendientes, falta el cliente, cambios sin guardar o una versión cerrada del mismo corte). «Bloquea la carga hasta comentarlo»: un borrador descuadrado o la advertencia del archivo fuente; con el comentario pasa a «Comentado · ya no bloquea la carga». «Informativa · no bloquea la carga»: cuentas repetidas entre partes. «No bloquea la carga · se atiende al cerrar»: diferencias con otro balance del mismo corte, que dejan el corte sin cerrar hasta resolverlas.",
+          queHace: "Cada aviso dice qué hace con la carga. «Bloquea la carga»: «Cargar balance» no deja seguir (falta el cliente, cambios sin guardar o una versión cerrada del mismo corte). «Bloquea la carga hasta comentarlo»: un borrador descuadrado o la advertencia del archivo fuente, que con el comentario pasan a «Comentado · ya no bloquea la carga», y una cuenta movida a otra clase contable, que deja de bloquear al justificarla. «Informativa · no bloquea la carga»: cuentas repetidas entre partes. «No bloquea la carga · se atiende al cerrar»: diferencias con otro balance del mismo corte, que dejan el corte sin cerrar hasta resolverlas.",
           regla: REGLAS.verBorradoresBalance,
         },
         {
@@ -179,7 +179,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
           regla: REGLAS.cargarBalance,
           condiciones: [
             "Cliente, período y tipo de balance elegidos; período no futuro y confirmado con «Sí, es correcto».",
-            "Sin cambios sin guardar ni reubicaciones pendientes.",
+            "Sin cambios sin guardar ni cuentas movidas a otra clase contable sin justificar.",
             "Un comentario por cada condición que falla, si está descuadrado.",
             "El cliente tiene su aplicativo de contabilidad (ERP) en la ficha.",
             "La versión vigente de ese período no está cerrada.",
@@ -225,7 +225,7 @@ export const FICHA_BORRADOR_BALANCE: FichaAyuda = {
     {
       pregunta: "¿Por qué está deshabilitado «Cargar balance»?",
       respuesta:
-        "Falta algo de lo que pide: cliente, período confirmado, tipo de balance, guardar los cambios, los comentarios de un borrador descuadrado o resolver las reubicaciones pendientes.",
+        "Falta algo de lo que pide: cliente, período confirmado, tipo de balance, guardar los cambios, los comentarios de un borrador descuadrado o justificar o deshacer las cuentas movidas a otra clase contable.",
     },
     {
       pregunta: "¿Se pierden mis correcciones en la próxima carga?",
