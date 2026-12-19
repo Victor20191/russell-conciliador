@@ -276,6 +276,8 @@ export type RenglonParaHomologar = {
   columna: string | null;
   renglon: string | null;
   campo: ClasificacionIca | null;
+  /** «usuario» sin campo: quien revisa le quitó el campo a mano. */
+  origenCampo?: OrigenCampoIca | null;
   digitado?: boolean;
 };
 
@@ -302,12 +304,19 @@ export type PlanHomologacionIca = {
   conflictos: (ConflictoHomologacionIca & { id: number; renglonDoc: RenglonParaHomologar })[];
 };
 
+/** ¿Quien revisa dejó el renglón «Sin clasificar» a mano? */
+export function sinClasificarAManoIca(r: { campo: ClasificacionIca | null; origenCampo?: OrigenCampoIca | null }): boolean {
+  return r.campo == null && r.origenCampo === "usuario";
+}
+
 /**
  * Qué hace la confirmación con la homologación del municipio: crea las que faltan, suma un uso a las
  * iguales y separa los conflictos. Las sanciones van por su posición en el formulario (10 y 11), no
  * por su tipo, así que se homologan como los demás campos. Una homologación con la columna por su
  * número («16») es la misma que la del renglón leído con su texto («16. Ingresos gravables…»): no se
- * crea otra.
+ * crea otra. El renglón que quien revisa dejó «Sin clasificar» a mano se recuerda como «No se usa»
+ * (si no, la IA lo volvería a proponer en la siguiente declaración del municipio); el que nadie tocó
+ * y no tiene campo, no se guarda.
  */
 export function planHomologacionIca(renglones: readonly RenglonParaHomologar[], existentes: readonly HomologacionExistenteIca[]): PlanHomologacionIca {
   const porLlave = new Map(existentes.map((h) => [h.llave, h]));
@@ -315,10 +324,12 @@ export function planHomologacionIca(renglones: readonly RenglonParaHomologar[], 
   for (const h of existentes) if (!porComparable.has(llaveComparableIca(h.llave))) porComparable.set(llaveComparableIca(h.llave), h);
   const plan: PlanHomologacionIca = { nuevas: [], iguales: [], conflictos: [] };
   const vistas = new Set<string>();
-  for (const r of renglones) {
-    const comparable = llaveComparableIca(r.llave);
-    if (r.digitado || r.campo == null || vistas.has(comparable)) continue;
+  for (const leido of renglones) {
+    const comparable = llaveComparableIca(leido.llave);
+    const campo = leido.campo ?? (sinClasificarAManoIca(leido) ? "no_se_usa" : null);
+    if (leido.digitado || campo == null || vistas.has(comparable)) continue;
     vistas.add(comparable);
+    const r = { ...leido, campo };
     const h = porLlave.get(r.llave) ?? porComparable.get(comparable);
     if (!h) plan.nuevas.push(r);
     else if (h.campo === r.campo) plan.iguales.push({ id: h.id, renglon: r });

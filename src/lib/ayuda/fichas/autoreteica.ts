@@ -1070,7 +1070,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
         {
           nombre: "Confirmar",
           queHace:
-            "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos.",
+            "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos. Un renglón que se dejó «Sin clasificar» a mano se guarda como «No se usa», para que la IA no lo vuelva a proponer.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe, una fecha de presentación (2) que no sea posterior a hoy, el tipo de cada sanción con valor y, si la base gravable se calcula, la tarifa de cada renglón con valor y un cálculo que no dé 0 cuando hay autorretención.",
@@ -1115,6 +1115,10 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
     {
       pregunta: "¿Qué significa «Como en Neiva»?",
       respuesta: "Que el municipio todavía no tiene ese rótulo homologado, pero otros municipios sí, y todos al mismo campo. Si no coinciden, se propone lo que dice la IA.",
+    },
+    {
+      pregunta: "¿Qué pasa con un renglón que dejo «Sin clasificar»?",
+      respuesta: "Si le quitas el campo a mano, no suma en esta declaración y al confirmar se recuerda como «No se usa»: en las siguientes del municipio llega así y la IA no lo vuelve a proponer. Si ya estaba homologado a un campo, al confirmar se pregunta si se actualiza la homologación. El que nadie tocó y no tiene campo no se guarda. Con un valor distinto de 0 hay que elegirle campo o «No se usa» antes de confirmar.",
     },
     {
       pregunta: "¿Cómo se reconoce la ReteICA a terceros en un formato nuevo?",

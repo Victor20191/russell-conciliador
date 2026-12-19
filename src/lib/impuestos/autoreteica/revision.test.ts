@@ -134,6 +134,18 @@ describe("Neiva: el campo 11 pasa al 19 y el mes siguiente llega homologado (§8
     expect(bloqueos(lista, CTX_NEIVA)).toEqual([]);
   });
 
+  it("un renglón que se dejó «Sin clasificar» a mano en enero no lo vuelve a proponer la IA en febrero", () => {
+    const leida = estadoDe(NEIVA_ENERO, "Mensual", NEIVA);
+    expect(leida.renglones.find((r) => r.renglon === "22")).toMatchObject({ campo: "total_a_pagar", origenCampo: "ia" });
+    const enero = marcarFaltantesComoAusentesIca(clasificar(leida, { "19": "total_a_pagar", "22": null }));
+    expect(enero.renglones.find((r) => r.renglon === "22")).toMatchObject({ campo: null, origenCampo: "usuario" });
+    expect(bloqueos(enero, CTX_NEIVA)).toEqual([]);
+
+    const febrero = estadoDe(NEIVA_FEBRERO, "Mensual", NEIVA, homologar(enero, NEIVA, "Neiva"));
+    expect(febrero.renglones.find((r) => r.renglon === "22")).toMatchObject({ campo: "no_se_usa", origenCampo: "homologado" });
+    expect(bloqueos(febrero, CTX_NEIVA)).not.toContain("campo_8_varios");
+  });
+
   it("febrero llega homologado (sin tocar nada) y Villavicencio, «como en Neiva»", () => {
     const enero = marcarFaltantesComoAusentesIca(clasificar(estadoDe(NEIVA_ENERO, "Mensual", NEIVA), { "19": "total_a_pagar", "22": "no_se_usa" }));
     const homologaciones = homologar(enero, NEIVA, "Neiva");

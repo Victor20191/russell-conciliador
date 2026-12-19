@@ -59,7 +59,7 @@ import {
   type TipoSancionElegidaIca,
   type TipoSancionIca,
 } from "@/lib/impuestos/autoreteica/sanciones";
-import { etiquetaOrigenCampoIca } from "@/lib/impuestos/autoreteica/homologacion";
+import { etiquetaOrigenCampoIca, sinClasificarAManoIca } from "@/lib/impuestos/autoreteica/homologacion";
 import type { OrigenCampoIca } from "@/lib/impuestos/autoreteica/lectura";
 import { etiquetaMesFinal, mesesFinalesValidos, nombreMes, PERIODICIDADES_ICA, type PeriodicidadIca } from "@/lib/impuestos/autoreteica/municipios";
 import { convertirImporte, formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
@@ -1463,6 +1463,9 @@ function TablaRenglones({
                       {CAMPOS_AUXILIARES_ICA.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}
                     </optgroup>
                   </select>
+                  {editable && sinClasificarAManoIca(r) && !sinCampoConValor && (
+                    <div className="mt-0.5 text-[11px] text-ink-500">Al confirmar se recuerda como «No se usa» para el municipio.</div>
+                  )}
                   {puedeVolver && editable && (
                     <button type="button" onClick={() => setRenglon(r.orden, (x) => ({ ...x, aMano: false }))} className="mt-1 text-[11px] font-semibold text-blue-600 hover:underline">
                       Volver a lo propuesto ({propuesto.campo ? nombreClasificacionIca(propuesto.campo) : "sin clasificar"})

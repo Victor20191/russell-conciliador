@@ -1077,3 +1077,21 @@ tolerancia aparte para las bases calculadas.
 ### No verificado
 
 - Confirmar una declaración real con la base calculada y, con eso, la propuesta en el mes siguiente.
+
+## Ajuste · «Sin clasificar» a mano se recuerda como «No se usa» (19/Dic/2026)
+
+Bucaramanga: en la primera declaración se dejaron «Sin clasificar» cuatro renglones que la IA había
+propuesto para la ReteICA (7) y las retenciones a favor (8), porque el total del formulario ya los
+trae. Al confirmar solo se guardaban los renglones con campo, así que en el mes siguiente la IA los
+volvió a proponer y el 7 y el 8 llegaron con el detalle y el total.
+
+- `planHomologacionIca`: un renglón sin campo con origen «usuario» (`sinClasificarAManoIca`) entra al
+  plan como `no_se_usa`: crea la homologación, suma un uso si ya estaba así o es conflicto si estaba
+  en otro campo (se pregunta en «Revisar»; en bloque queda por confirmar). El que nadie tocó y no
+  tiene campo sigue sin guardarse. Vale para «Confirmar» y para confirmar en bloque.
+- El renglón de la declaración confirmada queda como se dejó, «Sin clasificar».
+- «Revisar»: bajo la lista de campos, «Al confirmar se recuerda como «No se usa» para el municipio».
+- Sin migración. Lo que ya quedó homologado a un campo no cambia solo: se corrige en «Homologación de
+  campos ICA» o al confirmar la siguiente con «Actualizar la homologación».
+- Pruebas: `homologacion.test.ts` y `revision.test.ts`. El texto de «Revisar» se vio en el navegador con
+  datos inventados. No se ha confirmado así una declaración real.

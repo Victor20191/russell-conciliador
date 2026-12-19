@@ -321,6 +321,19 @@ describe("al confirmar: plan de la homologación y conflictos", () => {
     expect(mensajeConflictoHomologacionIca(plan.conflictos[0]!)).toBe("El renglón 22 «TOTAL A PAGAR» está homologado a «No se usa» y aquí va a «13 · Total a pagar».");
   });
 
+  it("lo que se dejó «Sin clasificar» a mano se recuerda como «No se usa»; lo que nadie tocó, no se guarda", () => {
+    const aMano = { ...r("1", "RETENCIÓN POR COMPRA DE BIENES", null, "IND Y CIO"), origenCampo: "usuario" as const };
+    const sinTocar = { ...r("2", "NOMBRE DEL CONTADOR", null), origenCampo: null };
+    const nuevo = planHomologacionIca([aMano, sinTocar], []);
+    expect(nuevo.nuevas).toMatchObject([{ renglon: "1", campo: "no_se_usa" }]);
+
+    // Ya en «No se usa»: solo suma un uso. Homologado a un campo: se pregunta.
+    expect(planHomologacionIca([aMano], [{ id: 8, llave: aMano.llave, campo: "no_se_usa" }]).iguales.map((x) => x.id)).toEqual([8]);
+    const otra = planHomologacionIca([aMano], [{ id: 8, llave: aMano.llave, campo: "reteica_terceros" }]);
+    expect(otra.nuevas).toEqual([]);
+    expect(otra.conflictos).toMatchObject([{ id: 8, campoHomologado: "reteica_terceros", campoDocumento: "no_se_usa" }]);
+  });
+
   it("las sanciones se homologan por su posición: la 1 y la 2 son campos distintos", () => {
     const fila = r("18", "MAS SANCIONES", "sancion_1");
     expect(planHomologacionIca([fila], [{ id: 5, llave: fila.llave, campo: "sancion_1" }]).iguales.map((x) => x.id)).toEqual([5]);
