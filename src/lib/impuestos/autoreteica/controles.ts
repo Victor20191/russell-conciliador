@@ -28,7 +28,7 @@ import { type CampoLeidoIca, type ClaseDeclaracionIca, type ClaseMunicipioIca, t
 import { departamentoCanonico, esMesFinalValido, etiquetaMesFinal, nombreMes, normalizarTextoMunicipio, type PeriodicidadIca } from "./municipios";
 import { formatoPesosIca } from "./numeros";
 import { normalizarRotuloIca } from "./rotulos";
-import { resolverPeriodoIca, type PeriodoIca } from "./periodo";
+import { periodoDistintoEnArchivo, resolverPeriodoIca, type PeriodoIca } from "./periodo";
 import { nombreSancionIca, sancionesSinTipoIca } from "./sanciones";
 
 /** Los formularios redondean a miles. */
@@ -422,6 +422,14 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     bloquea("periodo", "No se sabe el período: escríbelo en «Revisar».", true);
   } else {
     if (periodo.origen === "archivo") avisa("periodo_archivo", "El período se tomó del nombre del archivo: compruébalo.");
+    const periodicidadLeida = periodo.periodicidad ?? ctx.periodicidadElegida;
+    const delNombre = periodoDistintoEnArchivo(ctx.nombreArchivo, { ...periodo, periodicidad: periodicidadLeida });
+    if (delNombre) {
+      avisa(
+        "periodo_nombre",
+        `El nombre del archivo dice ${etiquetaPeriodoCorta(delNombre.mesFinal, delNombre.periodicidad)} y el formulario se leyó como ${etiquetaPeriodoCorta(periodo.mesFinal, periodicidadLeida)}: compruébalo en el original.`,
+      );
+    }
     if (periodo.periodicidad && !esMesFinalValido(periodo.periodicidad, periodo.mesFinal)) {
       bloquea("periodo", `${nombreMes(periodo.mesFinal).replace(/^./, (c) => c.toUpperCase())} no cierra un período ${periodo.periodicidad.toLowerCase()}: corrige el período en «Revisar».`);
     }

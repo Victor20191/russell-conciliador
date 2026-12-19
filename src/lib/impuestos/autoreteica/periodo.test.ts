@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mesFinalDePeriodo, periodoDesdeArchivo, periodoDesdeTexto, resolverPeriodoIca } from "./periodo";
+import { mesFinalDePeriodo, periodoDesdeArchivo, periodoDesdeTexto, periodoDistintoEnArchivo, resolverPeriodoIca, type PeriodoIca } from "./periodo";
 
 describe("mesFinalDePeriodo", () => {
   it("el mes (mensual) o el último mes del bimestre", () => {
@@ -27,6 +27,9 @@ describe("periodoDesdeTexto (formas de la sección 4 del PROMPT)", () => {
     ["Setiembre", null, 9, "Mensual"],
     ["MES 08", null, 8, "Mensual"],
     ["Bimestre agosto", null, 8, "Bimestral"],
+    ["JUL-AGOST", null, 8, "Bimestral"],
+    ["SEPT - OCTUB", null, 10, "Bimestral"],
+    ["MAR-ABRIL (casilla marcada: MAR-ABRIL)", null, 4, "Bimestral"],
   ] as const)("«%s» → mes final %s", (texto, ref, mesFinal, periodicidad) => {
     expect(periodoDesdeTexto(texto, ref)).toEqual({ mesFinal, periodicidad });
   });
@@ -36,6 +39,15 @@ describe("periodoDesdeTexto (formas de la sección 4 del PROMPT)", () => {
     expect(periodoDesdeTexto("2026-08", null)).toEqual({ mesFinal: 8, periodicidad: null });
     expect(periodoDesdeTexto("08/2026", null)).toEqual({ mesFinal: 8, periodicidad: null });
     expect(periodoDesdeTexto("2026/13", null)).toBeNull();
+  });
+
+  it("con la palabra «bimestre» delante, el número con el año es el bimestre y no el mes", () => {
+    expect(periodoDesdeTexto("Bimestre 1-2026", null)).toEqual({ mesFinal: 2, periodicidad: "Bimestral" });
+    expect(periodoDesdeTexto("Bimestre No. 4/2026", null)).toEqual({ mesFinal: 8, periodicidad: "Bimestral" });
+    expect(periodoDesdeTexto("BM2-2026", null)).toEqual({ mesFinal: 4, periodicidad: "Bimestral" });
+    // Del 7 en adelante no hay bimestre: sigue siendo el mes.
+    expect(periodoDesdeTexto("Bimestre 08/2026", null)).toEqual({ mesFinal: 8, periodicidad: null });
+    expect(periodoDesdeTexto("Periodo 1-2026", null)).toEqual({ mesFinal: 1, periodicidad: null });
   });
 
   it("un número solo depende de la periodicidad de referencia", () => {
@@ -63,8 +75,37 @@ describe("periodoDesdeArchivo", () => {
     expect(periodoDesdeArchivo("AUTO ICA AGOSTO.pdf", null)).toEqual({ mesFinal: 8, periodicidad: "Mensual" });
     expect(periodoDesdeArchivo("Declaracion Rete-Autoica BM4.pdf", null)).toEqual({ mesFinal: 8, periodicidad: "Bimestral" });
     expect(periodoDesdeArchivo("BIMESTRE 3 2026.pdf", null)).toEqual({ mesFinal: 6, periodicidad: "Bimestral" });
+    expect(periodoDesdeArchivo("Reteica bim 1-2026-3-12.pdf", null)).toEqual({ mesFinal: 2, periodicidad: "Bimestral" });
     expect(periodoDesdeArchivo("ICA 2026 08.pdf", "Mensual")).toBeNull();
     expect(periodoDesdeArchivo("escaneo.pdf", "Mensual")).toBeNull();
+  });
+});
+
+describe("periodoDistintoEnArchivo", () => {
+  const leido = (mesFinal: number | null, periodicidad: PeriodoIca["periodicidad"], origen: PeriodoIca["origen"] = "texto"): PeriodoIca => ({ mesFinal, periodicidad, origen });
+
+  it("el nombre dice otro bimestre u otro mes", () => {
+    expect(periodoDistintoEnArchivo("Autorretencion BIM 4 2026.pdf", leido(10, "Bimestral"))).toEqual({ mesFinal: 8, periodicidad: "Bimestral" });
+    expect(periodoDistintoEnArchivo("ICA BIM 4.pdf", leido(10, "Bimestral", "ia"))).toEqual({ mesFinal: 8, periodicidad: "Bimestral" });
+    expect(periodoDistintoEnArchivo("AUTO ICA MARZO.pdf", leido(4, "Mensual"))).toEqual({ mesFinal: 3, periodicidad: "Mensual" });
+  });
+
+  it("no se contradicen si comparten algún mes, aunque la periodicidad sea otra", () => {
+    expect(periodoDistintoEnArchivo("BIM 4.pdf", leido(8, "Bimestral"))).toBeNull();
+    expect(periodoDistintoEnArchivo("BIMESTRE 3.pdf", leido(6, "Mensual"))).toBeNull();
+    expect(periodoDistintoEnArchivo("ICA JULIO.pdf", leido(8, "Bimestral"))).toBeNull();
+  });
+
+  it("sin un bimestre o un mes en el nombre no hay con qué comparar; un año con un mes suele ser una fecha", () => {
+    for (const nombre of ["escaneo.pdf", "P5 DECLARACION.pdf", "Reteica 2026-09.pdf", "Reteica-2026-5-15.pdf", "", null]) {
+      expect(periodoDistintoEnArchivo(nombre, leido(8, "Bimestral")), String(nombre)).toBeNull();
+    }
+  });
+
+  it("no avisa si el período salió del nombre, lo eligió el usuario o no se sabe", () => {
+    expect(periodoDistintoEnArchivo("BIM 4.pdf", leido(10, "Bimestral", "usuario"))).toBeNull();
+    expect(periodoDistintoEnArchivo("BIM 4.pdf", leido(10, "Bimestral", "archivo"))).toBeNull();
+    expect(periodoDistintoEnArchivo("BIM 4.pdf", leido(null, "Bimestral", null))).toBeNull();
   });
 });
 

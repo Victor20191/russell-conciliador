@@ -1136,3 +1136,24 @@ declaración salía con el aviso «La DV impresa (0) no es la del cliente».
   muestra el 0 tal como se leyó y cuál es la del cliente.
 - Al cliente lo sigue identificando el núcleo del NIT: el documento de otro contribuyente se rechaza.
 - Sin migración ni relectura. Pruebas: `controles.test.ts` y `revision.test.ts`.
+
+## Ajuste · Aviso si el nombre del archivo dice otro período (19/Dic/2026)
+
+Barranquilla marca el bimestre con una X dibujada sobre la lista de casillas: el texto del PDF trae las
+seis como si ninguna estuviera marcada. Una declaración del bimestre 4 se leyó como bimestre 5, con «BIM
+4» en el nombre del archivo, y solo salió el aviso de período posterior al corte. Un error hacia un
+bimestre anterior no habría avisado.
+
+- `periodoDistintoEnArchivo`: el período que dice el nombre, si no comparte ningún mes con el leído.
+  Compara meses y no etiquetas: «BIMESTRE 3» en una mensual de junio no se contradice.
+- Control `periodo_nombre` (azul claro, no impide confirmar). El nombre no cambia el período. Con el
+  aviso, la declaración se confirma en «Revisar» y no en bloque desde la lista.
+- No avisa si el período lo eligió el usuario, si salió del nombre o si el nombre no dice un bimestre o un
+  mes con su nombre. «2026-09» no se compara: suele ser la fecha de presentación.
+- `periodoDesdeTexto`: «bim 1-2026» es el bimestre 1 y no enero. Vale también para el texto impreso.
+- `mesDePalabra`: reconoce las abreviaturas de tres letras o más. Cartagena imprime «JUL-AGOST»: se leía
+  solo julio, que no cierra un bimestre. Y el mismo par de meses repetido en el texto es un bimestre.
+- Sin migración. El aviso sale al abrir las que están por confirmar y en la lista. El período de una ya
+  leída es el que se guardó: si quedó mal, se elige en «Cabecera».
+- Pruebas: `municipios.test.ts`, `periodo.test.ts`, `controles.test.ts` y `revision.test.ts`. Comparado con los nombres de los 45
+  archivos cargados, solo avisa en el caso que lo motivó.

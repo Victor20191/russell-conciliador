@@ -8,6 +8,7 @@ import {
   limpiarNombreMunicipio,
   llaveMunicipio,
   mensajeParecido,
+  mesDePalabra,
   mesFinalDesdeTexto,
   mesesFinalesEnPalabras,
   mesesFinalesValidos,
@@ -207,5 +208,16 @@ describe("periodicidad y mes final (D5)", () => {
     expect(mesFinalDesdeTexto("13")).toBeNull();
     expect(mesFinalDesdeTexto("")).toBeNull();
     expect(mesFinalDesdeTexto("cuando toque")).toBeNull();
+  });
+});
+
+describe("mesDePalabra", () => {
+  it("el nombre del mes o su abreviatura desde tres letras", () => {
+    expect(["ENE", "FEBR", "MARZ", "ABRIL", "MAYO", "JUN", "JUL", "AGOST", "SEPT", "OCTUB", "NOV", "DICIEM"].map(mesDePalabra)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect([mesDePalabra("SET"), mesDePalabra("SETIEMBRE")]).toEqual([9, 9]);
+  });
+
+  it("no es un mes: menos de tres letras u otra palabra", () => {
+    for (const palabra of ["", "MA", "JU", "MARCA", "AGOSTINI", "MES"]) expect(mesDePalabra(palabra), palabra).toBeNull();
   });
 });

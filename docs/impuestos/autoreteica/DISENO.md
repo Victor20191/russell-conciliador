@@ -569,6 +569,8 @@ Los detalles de la llamada:
 
 - **Municipio:** se compara `entidad` con el municipio elegido. La dirección nunca se compara.
 - **NIT:** se compara solo el núcleo. Una DV distinta avisa, no bloquea; impresa en 0 no avisa.
+- **Período:** manda el formulario. Si el nombre del archivo dice un bimestre o un mes que no comparte
+  ningún mes con el leído, avisa, no bloquea.
 - **Campo 2:** bloquea solo si ningún renglón lo alimenta y no se declaró «No viene». En 0 es
   válido. Hay un aviso informativo: «La autorretención es 0: esta declaración solo trae ReteICA».
 - **Campo 8: exactamente un renglón.** Si hay dos o más, bloquea: «El total a pagar está en varios

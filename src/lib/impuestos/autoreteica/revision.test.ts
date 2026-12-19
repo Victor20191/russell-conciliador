@@ -271,6 +271,14 @@ describe("qué impide confirmar y qué solo avisa", () => {
     expect(claves(marcarFaltantesComoAusentesIca(estadoDe(BARRANQUILLA_BM1_DECLARACION, "Bimestral")), ctx("Barranquilla", "Atlántico", "Bimestral"))).not.toContain("doble_conteo_5");
   });
 
+  it("el aviso del nombre del archivo no impide confirmar y se va al elegir el período", () => {
+    const e = marcarFaltantesComoAusentesIca(estadoDe(BARRANQUILLA_BM1_DECLARACION, "Bimestral"));
+    const c = ctx("Barranquilla", "Atlántico", "Bimestral", { nombreArchivo: "Autorretencion BIM 2.pdf" });
+    const k = controlesRevisionIca(e, c).controles.find((x) => x.clave === "periodo_nombre")!;
+    expect(nivelAlertaControlIca(k)).toBe("informativa");
+    expect(claves(cambiar(e, (x) => { x.cabecera.mesFinal = 4; }), c)).not.toContain("periodo_nombre");
+  });
+
   it("otra del mismo período avisa; si ya está confirmada, el aviso dice que se preguntará", () => {
     const e = marcarFaltantesComoAusentesIca(clasificar(estadoDe(NEIVA_ENERO, "Mensual"), { "19": "total_a_pagar", "22": "no_se_usa" }));
     const otras = [{ id: 9, mesFinal: 1, numero: "999", establecimiento: null, tipo: "inicial", estado: "confirmado" }];

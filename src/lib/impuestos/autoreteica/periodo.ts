@@ -5,6 +5,7 @@
 // / Lapso declarado: 2026/02», o una X sobre una lista de casillas. Se busca en este orden: el texto
 // impreso, el número de período que propuso la IA y, al final, el nombre del archivo (que a veces
 // engaña: solo es una pista y siempre se puede corregir). Si el texto es ambiguo, no se adivina.
+// Con el período ya leído, el nombre del archivo no lo cambia: si dice otro, se avisa.
 
 import { mesDePalabra, normalizarPeriodicidadIca, normalizarTextoMunicipio, type PeriodicidadIca } from "./municipios";
 
@@ -41,6 +42,21 @@ function numeroDespues(tokens: string[], i: number): number | null {
   return null;
 }
 
+/** El texto en palabras sueltas, con las letras y los números separados («BM4» → BM, 4). */
+const palabrasDe = (texto: string): string[] =>
+  normalizarTextoMunicipio(texto)
+    .replace(/([A-Z])(\d)/g, "$1 $2")
+    .replace(/(\d)([A-Z])/g, "$1 $2")
+    .split(" ")
+    .filter(Boolean);
+
+/** «bim 1-2026» es el bimestre 1 de 2026, no enero: el número va pegado a la palabra «bimestre». */
+function esNumeroDeBimestre(crudo: string, lapso: RegExpExecArray): boolean {
+  const antes = crudo.slice(0, lapso.index + lapso[0].search(/\d/));
+  const previa = palabrasDe(antes).filter((t) => !RELLENO.has(t)).at(-1);
+  return previa != null && ES_BIMESTRE.test(previa) && mesFinalDePeriodo(Number(lapso[1]), "Bimestral") != null;
+}
+
 /**
  * El período escrito en un texto. `numeroSolo` permite tomar un número sin palabra que lo acompañe
  * («PERIODO A DECLARAR 8»), que se interpreta con la periodicidad de referencia.
@@ -55,21 +71,19 @@ export function periodoDesdeTexto(
 
   // Lapso con el año y el mes final: «2026/02», «2026-08» o «08/2026».
   const lapso = /(?:^|[^\d])(20\d{2})\s*[/.-]\s*(\d{1,2})(?![\d/.-])/.exec(crudo) ?? null;
-  const lapsoInverso = lapso ? null : /(?:^|[^\d/.-])(\d{1,2})\s*[/-]\s*(20\d{2})(?!\d)/.exec(crudo);
+  const alReves = lapso ? null : /(?:^|[^\d/.-])(\d{1,2})\s*[/-]\s*(20\d{2})(?!\d)/.exec(crudo);
+  const lapsoInverso = alReves && !esNumeroDeBimestre(crudo, alReves) ? alReves : null;
   const mesLapso = lapso ? Number(lapso[2]) : lapsoInverso ? Number(lapsoInverso[1]) : null;
   if (mesLapso != null) return mesLapso >= 1 && mesLapso <= 12 ? { mesFinal: mesLapso, periodicidad: null } : null;
 
-  const tokens = normalizarTextoMunicipio(crudo)
-    .replace(/([A-Z])(\d)/g, "$1 $2")
-    .replace(/(\d)([A-Z])/g, "$1 $2")
-    .split(" ")
-    .filter(Boolean);
+  const tokens = palabrasDe(crudo);
   const candidatos: Candidato[] = [];
 
-  // Nombres de meses: uno es mensual; dos seguidos (impar y par) son un bimestre. Más de dos es una
-  // lista de casillas: no se sabe cuál está marcada.
+  // Nombres de meses: uno es mensual; dos seguidos (impar y par) son un bimestre, también si el texto
+  // los repite («JUL-AGO (casilla marcada: JUL-AGO)»). Más de dos es una lista de casillas: no se sabe
+  // cuál está marcada.
   const meses = tokens.map(mesDePalabra).filter((m): m is number => m != null);
-  const distintos = meses.filter((m, i) => i === 0 || meses[i - 1] !== m);
+  const distintos = [...new Set(meses)];
   const hayBimestre = tokens.some((t) => ES_BIMESTRE.test(t));
   if (distintos.length > 2) return null;
   if (distintos.length === 2) {
@@ -118,6 +132,28 @@ export function periodoDesdeTexto(
 export function periodoDesdeArchivo(nombre: string | null | undefined, periodicidadReferencia: PeriodicidadIca | null): Candidato | null {
   const sinExtension = String(nombre ?? "").replace(/\.[a-z0-9]{2,5}$/i, "");
   return periodoDesdeTexto(sinExtension, periodicidadReferencia, false);
+}
+
+/** Los meses que cubre un período: el bimestre, dos; el mes, uno. */
+const mesesDelPeriodo = (p: { mesFinal: number; periodicidad: PeriodicidadIca | null }): number[] =>
+  p.periodicidad === "Bimestral" ? [p.mesFinal - 1, p.mesFinal] : [p.mesFinal];
+
+/**
+ * El período que dice el nombre del archivo cuando contradice al que se leyó en el formulario: no
+ * comparten ningún mes («BIM 4» frente al bimestre 5). Null si coinciden, si el nombre no dice un
+ * bimestre o un mes, o si el período ya salió del nombre o lo eligió el usuario.
+ *
+ * - Se comparan los meses y no la etiqueta: «BIMESTRE 3» en una declaración mensual de junio, o
+ *   «JULIO» en la del bimestre 4, no se contradicen.
+ * - Un año con un mes («2026-09») no se compara: suele ser la fecha en que se presentó o se descargó.
+ */
+export function periodoDistintoEnArchivo(nombre: string | null | undefined, leido: PeriodoIca): { mesFinal: number; periodicidad: PeriodicidadIca } | null {
+  if (leido.mesFinal == null || leido.origen === "archivo" || leido.origen === "usuario") return null;
+  const delNombre = periodoDesdeArchivo(nombre, null);
+  if (!delNombre?.periodicidad) return null;
+  const meses = mesesDelPeriodo({ mesFinal: leido.mesFinal, periodicidad: leido.periodicidad });
+  if (mesesDelPeriodo(delNombre).some((m) => meses.includes(m))) return null;
+  return { mesFinal: delNombre.mesFinal, periodicidad: delNombre.periodicidad };
 }
 
 export type DatosPeriodoLeido = {

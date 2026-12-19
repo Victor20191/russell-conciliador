@@ -389,6 +389,21 @@ describe("año, período y fechas", () => {
     const delArchivo = evaluar({ ...NEIVA_ENERO, periodoImpreso: "", periodicidad: "" }, { ...NEIVA, nombreArchivo: "AUTO ICA ENERO.pdf" });
     expect(delArchivo.periodo).toEqual({ mesFinal: 1, periodicidad: "Mensual", origen: "archivo" });
     expect(control(delArchivo, "periodo_archivo")!.nivel).toBe("informativa");
+    expect(claves(delArchivo)).not.toContain("periodo_nombre");
+  });
+
+  it("avisa si el nombre del archivo dice un período que no es el leído; no cambia el período", () => {
+    const e = evaluar(CUCUTA_BM4_CORRECCION, { ...CUCUTA, nombreArchivo: "Autorretencion BIM 3 2026.pdf" });
+    expect(e.periodo).toMatchObject({ mesFinal: 8, origen: "texto" });
+    expect(control(e, "periodo_nombre")).toEqual({
+      clave: "periodo_nombre",
+      nivel: "informativa",
+      mensaje: "El nombre del archivo dice Bimestre 03 · Mayo-Junio y el formulario se leyó como Bimestre 04 · Julio-Agosto: compruébalo en el original.",
+    });
+    expect(claves(evaluar(CUCUTA_BM4_CORRECCION, { ...CUCUTA, nombreArchivo: "BM4 Correccion.pdf" }))).not.toContain("periodo_nombre");
+    // Si el formulario no dice la periodicidad, se compara con la del municipio en el cargue.
+    const lapso = { ...CUCUTA_BM4_CORRECCION, periodoImpreso: "2026/08", periodicidad: "" };
+    expect(claves(evaluar(lapso, { ...CUCUTA, nombreArchivo: "AUTO ICA JULIO.pdf" }))).not.toContain("periodo_nombre");
   });
 
   it("avisa la periodicidad distinta de la elegida y el período posterior al corte", () => {

@@ -291,14 +291,16 @@ export function mesesFinalesEnPalabras(periodicidad: PeriodicidadIca): string {
   return meses.length > 1 ? `${meses.slice(0, -1).join(", ")} y ${meses.at(-1)}` : (meses[0] ?? "");
 }
 
+/** «AGO», «AGOS», «AGOST» y «AGOSTO»: el nombre y sus abreviaturas desde tres letras (ninguna se repite entre meses). */
+const conAbreviaturas = (nombre: string, mes: number): (readonly [string, number])[] =>
+  Array.from({ length: nombre.length - 2 }, (_, i) => [nombre.slice(0, i + 3), mes] as const);
+
 const MES_POR_PALABRA: ReadonlyMap<string, number> = new Map([
-  ...NOMBRES_MES.map((m, i) => [normalizarTextoMunicipio(m), i + 1] as const),
-  ["SETIEMBRE", 9],
-  ["ENE", 1], ["FEB", 2], ["MAR", 3], ["ABR", 4], ["MAY", 5], ["JUN", 6],
-  ["JUL", 7], ["AGO", 8], ["SEP", 9], ["SEPT", 9], ["SET", 9], ["OCT", 10], ["NOV", 11], ["DIC", 12],
+  ...NOMBRES_MES.flatMap((m, i) => conAbreviaturas(normalizarTextoMunicipio(m), i + 1)),
+  ...conAbreviaturas("SETIEMBRE", 9),
 ]);
 
-/** El mes de una palabra ya normalizada («AGOSTO», «AGO», «SETIEMBRE»); null si no es un mes. */
+/** El mes de una palabra ya normalizada («AGOSTO», «AGO», «AGOST», «SETIEMBRE»); null si no es un mes. */
 export function mesDePalabra(palabra: string): number | null {
   return MES_POR_PALABRA.get(palabra) ?? null;
 }

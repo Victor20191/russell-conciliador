@@ -944,6 +944,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y la fecha de presentación, no.",
             "El cliente se reconoce por el NIT, sin la DV. Si la DV impresa no es la del cliente, se avisa en azul claro; no impide confirmar. En 0 se toma como una casilla sin diligenciar: no se avisa y la fila «NIT y DV» dice cuál es la del cliente.",
             "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
+            "El período sale del formulario. Si el nombre del archivo dice un bimestre o un mes que no es el leído («BIM 4» en una declaración leída como bimestre 05), se avisa en azul claro para comprobarlo en el original; no impide confirmar. Si se leyó mal, se elige el período correcto y el aviso desaparece.",
             "Si la clase del formulario no es la del municipio en Municipios ICA, se avisa en azul claro; no impide confirmar. Si se leyó mal, se corrige la clase; si la del municipio está mal, se cambia en Municipios ICA.",
             "La constancia de presentación (un sello, el radicado, «Presentada» o una firma electrónica con fecha) la dice la lectura. Si no lo dice y el formulario trae un «Radicado» con número, cuenta ese radicado. Si no se ve ninguna, se avisa en azul claro; no impide confirmar.",
             "El vencimiento (campo 1) sale del calendario del municipio, con la periodicidad elegida y el último dígito del NIT del cliente (sin el de verificación).",
@@ -1129,6 +1130,10 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
     {
       pregunta: "¿Qué hago si el formulario no trae la base gravable?",
       respuesta: "Si trae la autorretención, la base se despeja con la tarifa. En el campo 4 pulsa «No viene»: se abre «Calcular la base gravable». Elige los renglones de la autorretención (hasta tres; en Bucaramanga, por venta de bienes, por venta de servicios y otras) y escribe la tarifa por mil de los que traen valor. La base es el valor dividido por la tarifa. La próxima declaración del municipio llega con esos renglones, y las del mismo cliente, con su tarifa. Si no hay de dónde calcularla, la base queda «No viene» y la conciliación de ingresos lo dice.",
+    },
+    {
+      pregunta: "¿Qué hago si el período quedó mal leído?",
+      respuesta: "Pasa sobre todo cuando el formulario marca el período con una X dibujada sobre una lista de casillas. Por confirmar, se elige el período en «Cabecera» y se confirma. Ya confirmada, primero se reabre. No hay que volver a cargar el archivo. Cambiar el período pide el permiso para corregir impuestos.",
     },
     {
       pregunta: "¿Se puede reabrir una declaración confirmada?",
