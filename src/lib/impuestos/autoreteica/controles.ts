@@ -374,6 +374,17 @@ export function mensajeSancionesSinTipoIca(faltan: ReturnType<typeof sancionesSi
 }
 
 /**
+ * La DV impresa cuando no es la del cliente; null si coincide, no se imprimió o no se puede comparar.
+ * En 0 sin serlo es una casilla sin diligenciar (Armenia y Manizales imprimen «Dv 0»): no dice nada del
+ * contribuyente, que se identifica por el núcleo del NIT. Con otro dígito sí hay un error.
+ */
+export function dvDistintaIca(dv: string | null, nitCliente: string): { esperada: number; sinDiligenciar: boolean } | null {
+  const esperada = dv ? dvNit(nucleoNit(nitCliente)) : null;
+  if (esperada == null || Number(dv) === esperada) return null;
+  return { esperada, sinDiligenciar: Number(dv) === 0 };
+}
+
+/**
  * Los controles de UNA declaración frente al cargue (sin los rechazos del archivo). Los usa la
  * lectura (al importar) y «Revisar» (con lo que el usuario cambió).
  */
@@ -396,12 +407,12 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
     }
   }
 
-  // NIT: solo el núcleo (el de otro contribuyente ya se rechazó). Una DV distinta avisa.
+  // NIT: solo el núcleo (el de otro contribuyente ya se rechazó). Una DV distinta avisa; en 0, no.
   if (!d.nit) {
     avisa("nit_ilegible", "No se pudo leer el NIT del declarante: revisa que la declaración sea del cliente.", true);
-  } else if (d.dv) {
-    const esperada = dvNit(nucleoNit(ctx.nitCliente));
-    if (esperada != null && Number(d.dv) !== esperada) avisa("dv", `La DV impresa (${d.dv}) no es la del cliente (${esperada}).`);
+  } else {
+    const dv = dvDistintaIca(d.dv, ctx.nitCliente);
+    if (dv && !dv.sinDiligenciar) avisa("dv", `La DV impresa (${d.dv}) no es la del cliente (${dv.esperada}).`);
   }
 
   // Año y período.

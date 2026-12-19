@@ -80,7 +80,8 @@ muestra la página 1 de cada PDF como imagen. El script quedó fuera del reposit
    sanción con valor; el marcado en el formulario se muestra como pista («Usarlo»), no se elige solo.
 8. **El NIT y la DV impresos pueden fallar.** Armenia y Manizales de BOSI imprimen «Dv 0». La
    razón social cambia de un municipio a otro («Bosi», «Calzado Bosi», el nombre del
-   establecimiento). Se compara solo el núcleo del NIT; una DV distinta solo avisa.
+   establecimiento). Se compara solo el núcleo del NIT; una DV distinta solo avisa, y en 0 no avisa
+   (casilla sin diligenciar).
 9. **El NIT de la alcaldía viene impreso** en Girardot, Bello, Cúcuta, Neiva, Itagüí y Valledupar.
 10. **Hay códigos grandes que no son período ni radicado:** «350» en Neiva (el mismo número del
     formulario DIAN), «038» en Valledupar, «01» en Girardot, «F-GFP-054» en Piedecuesta.
@@ -567,7 +568,7 @@ Los detalles de la llamada:
 ## Controles: cambios frente al PROMPT §6.4
 
 - **Municipio:** se compara `entidad` con el municipio elegido. La dirección nunca se compara.
-- **NIT:** se compara solo el núcleo. Una DV distinta avisa, no bloquea.
+- **NIT:** se compara solo el núcleo. Una DV distinta avisa, no bloquea; impresa en 0 no avisa.
 - **Campo 2:** bloquea solo si ningún renglón lo alimenta y no se declaró «No viene». En 0 es
   válido. Hay un aviso informativo: «La autorretención es 0: esta declaración solo trae ReteICA».
 - **Campo 8: exactamente un renglón.** Si hay dos o más, bloquea: «El total a pagar está en varios

@@ -942,6 +942,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Cambiar el año o el período pide además el permiso para corregir impuestos; la clase, el tipo, el número, el establecimiento y la fecha de presentación, no.",
+            "El cliente se reconoce por el NIT, sin la DV. Si la DV impresa no es la del cliente, se avisa en azul claro; no impide confirmar. En 0 se toma como una casilla sin diligenciar: no se avisa y la fila «NIT y DV» dice cuál es la del cliente.",
             "El período se elige entre los meses que cierran un período de la periodicidad (bimestral: febrero, abril, junio, agosto, octubre y diciembre).",
             "Si la clase del formulario no es la del municipio en Municipios ICA, se avisa en azul claro; no impide confirmar. Si se leyó mal, se corrige la clase; si la del municipio está mal, se cambia en Municipios ICA.",
             "La constancia de presentación (un sello, el radicado, «Presentada» o una firma electrónica con fecha) la dice la lectura. Si no lo dice y el formulario trae un «Radicado» con número, cuenta ese radicado. Si no se ve ninguna, se avisa en azul claro; no impide confirmar.",

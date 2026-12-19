@@ -1125,3 +1125,14 @@ había constancia de presentación, por el radicado; en una dejó la respuesta e
   una fecha de radicación ni el número del formulario, que puede venir preimpreso.
 - Sin migración ni relectura: se calcula desde la lectura guardada al abrir la declaración y en la lista.
 - Pruebas: `lectura.test.ts` y `controles.test.ts`.
+
+## Ajuste · La DV impresa en 0 es una casilla sin diligenciar (19/Dic/2026)
+
+Armenia imprime «Dv 0» en todos sus formularios (el diseño ya lo había visto también en Manizales) y cada
+declaración salía con el aviso «La DV impresa (0) no es la del cliente».
+
+- `dvDistintaIca`: compara la DV impresa con la del NIT del cliente y dice si es un 0 sin serlo.
+- El control `dv` solo avisa si la DV impresa es otro dígito. Con 0, la fila «NIT y DV» de «Revisar»
+  muestra el 0 tal como se leyó y cuál es la del cliente.
+- Al cliente lo sigue identificando el núcleo del NIT: el documento de otro contribuyente se rechaza.
+- Sin migración ni relectura. Pruebas: `controles.test.ts` y `revision.test.ts`.

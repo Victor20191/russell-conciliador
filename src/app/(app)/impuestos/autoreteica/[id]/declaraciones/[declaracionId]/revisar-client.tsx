@@ -59,6 +59,7 @@ import {
   type TipoSancionElegidaIca,
   type TipoSancionIca,
 } from "@/lib/impuestos/autoreteica/sanciones";
+import { dvDistintaIca } from "@/lib/impuestos/autoreteica/controles";
 import { etiquetaOrigenCampoIca, sinClasificarAManoIca } from "@/lib/impuestos/autoreteica/homologacion";
 import type { OrigenCampoIca } from "@/lib/impuestos/autoreteica/lectura";
 import { etiquetaMesFinal, mesesFinalesValidos, nombreMes, PERIODICIDADES_ICA, type PeriodicidadIca } from "@/lib/impuestos/autoreteica/municipios";
@@ -682,6 +683,7 @@ function CabeceraRevision({
   const textoPeriodo = (mes: number | null, p: PeriodicidadIca | null) => (mes == null ? null : p ? etiquetaMesFinal(p, mes) : nombreMes(mes));
   const distinto = (a: unknown, b: unknown) => (a ?? null) !== (b ?? null);
   const editaPeriodo = editable && puedeEditar;
+  const dv = c.nit ? dvDistintaIca(c.dv, revision.contexto.nitCliente) : null;
   const nitLeido = c.nit ? `${c.nit}${c.dv ? `-${c.dv}` : ""}` : "No se leyó";
 
   return (
@@ -690,6 +692,7 @@ function CabeceraRevision({
       <div className="px-4 py-1 text-[12.5px]">
         <Fila etiqueta="NIT y DV" nota={`Del cliente: ${revision.contexto.nitCliente}${c.razonSocial ? ` · ${c.razonSocial}` : ""}`}>
           <span className="pt-1.5 font-semibold tabular-nums text-ink-800">{nitLeido}</span>
+          {dv?.sinDiligenciar && <span className="text-[11px] text-ink-500">El formulario trae la DV en 0, sin diligenciar; la del cliente es {dv.esperada}.</span>}
         </Fila>
         <Fila etiqueta="Municipio" nota={`Elegido: ${revision.municipio} (${revision.departamento})`}>
           <span className="pt-1.5 font-semibold text-ink-800">

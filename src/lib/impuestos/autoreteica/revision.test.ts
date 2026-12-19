@@ -17,6 +17,7 @@ import {
   VILLAVICENCIO_BIM3,
 } from "./__fixtures__/declaraciones-ica";
 import { RevisionDeclaracionIcaSchema } from "@/lib/definitions";
+import { dvNit } from "@/lib/nit";
 import type { ClasificacionIca } from "./campos";
 import { MENSAJE_SUMA_NO_CUADRA } from "./controles";
 import { planHomologacionIca, type HomologacionIca } from "./homologacion";
@@ -262,7 +263,8 @@ describe("qué impide confirmar y qué solo avisa", () => {
   it("solo avisan: la suma, el total en 0, el doble conteo, la DV, el período posterior, la constancia y el vencimiento", () => {
     const e = marcarFaltantesComoAusentesIca(estadoDe(NEIVA_ENERO, "Mensual"));
     const c = { ...CTX_NEIVA, mesCorte: 1, vencimientos: { 1: "2026-02-18" } };
-    const conAvisos = { ...e, cabecera: { ...e.cabecera, dv: "0", presentada: null, mesFinal: 2 } };
+    const dvAjena = dvNit(NIT_FICTICIO_ICA) === 9 ? "1" : "9";
+    const conAvisos = { ...e, cabecera: { ...e.cabecera, dv: dvAjena, presentada: null, mesFinal: 2 } };
     const r = controlesRevisionIca(conAvisos, c);
     expect(r.controles.map((k) => k.clave)).toEqual(expect.arrayContaining(["suma", "total_cero", "dv", "periodo_posterior", "sin_constancia", "sin_vencimiento"]));
     expect(impidenConfirmarIca(r.controles)).toEqual([]);

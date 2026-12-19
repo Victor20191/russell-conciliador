@@ -35,6 +35,7 @@ import {
   convieneReleer,
   cuantosImpidenConfirmar,
   dobleConteoIca,
+  dvDistintaIca,
   entidadCoincide,
   evaluarLecturaIca,
   leerControlesGuardados,
@@ -314,10 +315,27 @@ describe("municipio: la entidad que expide, no la dirección", () => {
 });
 
 describe("contribuyente", () => {
-  it("Armenia imprime «Dv 0»: avisa, no bloquea", () => {
+  it("Armenia imprime «Dv 0»: está sin diligenciar y no avisa", () => {
     const e = evaluar(ARMENIA_BM1, ctx("Armenia", "Quindío", "Bimestral"));
-    expect(control(e, "dv")).toEqual({ clave: "dv", nivel: "informativa", mensaje: `La DV impresa (0) no es la del cliente (${dvNit(NIT_FICTICIO_ICA)}).` });
+    expect(e.declaracion!.dv).toBe("0");
+    expect(claves(e)).not.toContain("dv");
+    expect(dvDistintaIca("0", NIT_FICTICIO_ICA)).toEqual({ esperada: dvNit(NIT_FICTICIO_ICA), sinDiligenciar: true });
+  });
+
+  it("otra DV que no es la del cliente avisa, no bloquea", () => {
+    const esperada = dvNit(NIT_FICTICIO_ICA)!;
+    const otra = String(esperada === 9 ? 1 : 9);
+    const e = evaluar({ ...ARMENIA_BM1, dv: otra }, ctx("Armenia", "Quindío", "Bimestral"));
+    expect(control(e, "dv")).toEqual({ clave: "dv", nivel: "informativa", mensaje: `La DV impresa (${otra}) no es la del cliente (${esperada}).` });
     expect(cuantosImpidenConfirmar(e.controles.filter((c) => c.clave === "dv"))).toBe(0);
+  });
+
+  it("no hay nada que decir si la DV coincide (aunque sea 0), si no se imprimió o si el NIT no la tiene", () => {
+    const conDvCero = Array.from({ length: 50 }, (_, i) => String(900000000 + i)).find((n) => dvNit(n) === 0)!;
+    expect(dvDistintaIca("0", conDvCero)).toBeNull();
+    expect(dvDistintaIca(String(dvNit(NIT_FICTICIO_ICA)), NIT_FICTICIO_ICA)).toBeNull();
+    expect(dvDistintaIca(null, NIT_FICTICIO_ICA)).toBeNull();
+    expect(dvDistintaIca("3", "")).toBeNull();
   });
 
   it("Armenia: sanciones en dos renglones en 0, no pide tipo", () => {
