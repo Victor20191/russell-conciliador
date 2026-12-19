@@ -148,7 +148,12 @@ export function construirArbolBorrador(filas: FilaBorrador[], tol = 1): NodoBorr
   }
   // Subtotales de 6 díg duplicados de su detalle de 8 díg (mal-numerados): no se
   // cuentan en el descuadre (su padre no los debe sumar; el detalle ya está).
-  const dupSet = marcarSubtotalesDuplicados(ordenadas.filter((f) => f.tipoFila === "movimiento"));
+  // El total del grupo de 4 díg (agrupadora del archivo) descarta las coincidencias.
+  const dupSet = marcarSubtotalesDuplicados(
+    ordenadas.filter((f) => f.tipoFila === "movimiento"),
+    ordenadas.filter((f) => f.tipoFila === "agrupadora"),
+    tol,
+  );
 
   // ¿"Totales al final" (summary-below)? Algunos ERP ponen el SUBTOTAL DESPUÉS de su
   // detalle, rotulado en la columna de código como "TOTAL 110505". Ahí el ORDEN no da

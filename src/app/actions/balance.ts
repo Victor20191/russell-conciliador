@@ -568,7 +568,7 @@ function cuentasDesdeFilasStaging(filasStaging: FilaBorrador[]): CuentaCruda[] {
   // Filas OMITIDAS: se conservan en el crudo pero NO se vuelcan al balance oficial.
   const mov = rows.filter((f) => f.tipoFila === "movimiento" && !f.omitida);
   // Excluye subtotales DUPLICADOS (6 díg con detalle 8 díg idéntico) para no doblar.
-  const dup = marcarSubtotalesDuplicados(mov);
+  const dup = marcarSubtotalesDuplicados(mov, rows.filter((f) => f.tipoFila === "agrupadora"));
   const movNetas = mov.filter((f) => !dup.has(f));
   if (movNetas.length === 0) return [];
   // Respeta como hojas los imputables de nivel alto (código repetido/desacople) que

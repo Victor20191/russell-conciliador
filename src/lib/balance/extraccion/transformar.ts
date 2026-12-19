@@ -239,9 +239,19 @@ export function elegirMovimiento(si: number, db: number, cr: number, saldo: numb
 // subtotal por código). Contar ambas duplica el monto. Se detecta la de 6 díg (el
 // subtotal) para NO importarla: su detalle de 8 díg ya lleva el valor. El match
 // EXACTO en las 4 columnas (saldo ini/débito/crédito/saldo final, todas ≠ 0) hace
-// casi imposible un falso positivo.
-export type FilaMontos = { codigo: string; saldoInicial: number; debitos: number; creditos: number; saldoFinal: number };
-export function marcarSubtotalesDuplicados<T extends FilaMontos>(filas: T[]): Set<T> {
+// casi imposible un falso positivo… salvo en cuentas SIN MOVIMIENTO del período
+// (débito y crédito en 0), donde la firma se reduce al saldo y dos fondos redondos
+// coinciden sin ser la misma plata (110510 CAJAS MENORES = 11050505 CAJA BASE =
+// $3.500.000). Por eso, si se pasan las AGRUPADORAS del archivo, el total del grupo
+// de 4 díg decide: cuando sus movimientos lo cuadran CONTANDO la de 6 díg y dejan de
+// cuadrarlo sin ella, la de 6 díg es una cuenta real y no se marca. Sin total del
+// grupo (o con uno ambiguo) rige solo la firma, como antes.
+export type FilaMontos = { codigo: string; saldoInicial: number; debitos: number; creditos: number; saldoFinal: number; omitida?: boolean | null };
+export function marcarSubtotalesDuplicados<T extends FilaMontos>(
+  filas: T[],
+  agrupadoras: readonly FilaMontos[] = [],
+  tol = 1,
+): Set<T> {
   const dup = new Set<T>();
   const firma = (f: FilaMontos) => `${f.saldoInicial}|${f.debitos}|${f.creditos}|${f.saldoFinal}`;
   const trivial = (f: FilaMontos) => f.saldoInicial === 0 && f.debitos === 0 && f.creditos === 0 && f.saldoFinal === 0;
@@ -251,11 +261,22 @@ export function marcarSubtotalesDuplicados<T extends FilaMontos>(filas: T[]): Se
     const g = f.codigo.slice(0, 4);
     (porGrupo.get(g) ?? porGrupo.set(g, []).get(g)!).push(f);
   }
-  for (const grupo of porGrupo.values()) {
+  // Total del archivo por grupo de 4 díg: solo si hay UNA fila con ese código (varias
+  // —p. ej. una por sucursal— no dicen cuál es el total del grupo).
+  const totalesGrupo = new Map<string, number | null>();
+  for (const a of agrupadoras) {
+    if (a.omitida || a.codigo.length !== 4 || !/^\d+$/.test(a.codigo)) continue;
+    totalesGrupo.set(a.codigo, totalesGrupo.has(a.codigo) ? null : a.saldoFinal);
+  }
+  for (const [g, grupo] of porGrupo) {
     const firmasOcho = new Set(grupo.filter((f) => f.codigo.length === 8 && !trivial(f)).map(firma));
     if (firmasOcho.size === 0) continue;
+    const total = totalesGrupo.get(g);
+    const sumaGrupo = grupo.reduce((s, f) => s + (f.omitida ? 0 : f.saldoFinal), 0);
+    const elGrupoLaNecesita = (s: T) =>
+      total != null && Math.abs(sumaGrupo - total) <= tol && Math.abs(sumaGrupo - s.saldoFinal - total) > tol;
     for (const s of grupo) {
-      if (s.codigo.length === 6 && !trivial(s) && firmasOcho.has(firma(s))) dup.add(s);
+      if (s.codigo.length === 6 && !trivial(s) && firmasOcho.has(firma(s)) && !elGrupoLaNecesita(s)) dup.add(s);
     }
   }
   return dup;
@@ -1367,7 +1388,10 @@ export function transformarTabular(spec: MappingSpec, hojas: GridHoja[], params:
   // Subtotales DUPLICADOS: una cuenta de 6 díg cuyas 4 columnas coinciden EXACTO
   // con una subcuenta de 8 díg del mismo grupo (el ERP mal-numeró el detalle). Se
   // re-clasifica como agrupadora y NO se importa: su detalle ya lleva el valor.
-  const dupSubtotales = marcarSubtotalesDuplicados(filasCrudas.filter((f) => f.tipoFila === "movimiento"));
+  const dupSubtotales = marcarSubtotalesDuplicados(
+    filasCrudas.filter((f) => f.tipoFila === "movimiento"),
+    filasCrudas.filter((f) => f.tipoFila === "agrupadora"),
+  );
   if (dupSubtotales.size > 0) {
     const codigosDup = new Set<string>();
     for (const f of dupSubtotales) { f.tipoFila = "agrupadora"; codigosDup.add(f.codigo); }

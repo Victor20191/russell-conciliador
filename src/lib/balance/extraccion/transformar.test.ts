@@ -188,6 +188,30 @@ describe("marcarSubtotalesDuplicados", () => {
       ]).size,
     ).toBe(0);
   });
+  // AUTOLLANTAS NUTIBARA: 110510 CAJAS MENORES y 11050505 CAJA BASE, ambas sin movimiento
+  // y con $3.500.000. La 1105 del archivo (24.238.967) solo cuadra contando las dos.
+  const cajas = [
+    { codigo: "11050501", saldoInicial: 0, debitos: 611183474, creditos: 593944507, saldoFinal: 17238967 },
+    { codigo: "11050505", saldoInicial: 3500000, debitos: 0, creditos: 0, saldoFinal: 3500000 },
+    { codigo: "110510", saldoInicial: 3500000, debitos: 0, creditos: 0, saldoFinal: 3500000 },
+  ];
+  it("no marca la de 6 díg si el total del grupo de 4 díg solo cuadra contándola (110510 / 11050505)", () => {
+    const total1105 = { codigo: "1105", saldoInicial: 7000000, debitos: 611183474, creditos: 593944507, saldoFinal: 24238967 };
+    expect(marcarSubtotalesDuplicados(cajas, [total1105]).size).toBe(0);
+  });
+  it("sin total del grupo, o con uno ambiguo, rige solo la firma", () => {
+    expect([...marcarSubtotalesDuplicados(cajas)].map((f) => f.codigo)).toEqual(["110510"]);
+    const sucursal = { codigo: "1105", saldoInicial: 0, debitos: 0, creditos: 0, saldoFinal: 24238967 };
+    expect([...marcarSubtotalesDuplicados(cajas, [sucursal, { ...sucursal }])].map((f) => f.codigo)).toEqual(["110510"]);
+  });
+  it("con el total del grupo, el duplicado real se sigue marcando (141006 / 14101004)", () => {
+    const filas = [
+      { codigo: "141006", saldoInicial: 9531, debitos: 0, creditos: 0, saldoFinal: 9531 },
+      { codigo: "14101004", saldoInicial: 9531, debitos: 0, creditos: 0, saldoFinal: 9531 },
+    ];
+    const total1410 = { codigo: "1410", saldoInicial: 9531, debitos: 0, creditos: 0, saldoFinal: 9531 };
+    expect([...marcarSubtotalesDuplicados(filas, [total1410])].map((f) => f.codigo)).toEqual(["141006"]);
+  });
 });
 
 describe("reclasificarRepetidos", () => {

@@ -254,7 +254,7 @@ export function construirVistaBorrador(
 
   // Las filas OMITIDAS se conservan en el árbol (crudo) pero NO cuentan en los cálculos.
   const movimiento = base.filter((f) => f.tipoFila === "movimiento" && !f.omitida);
-  const dup = marcarSubtotalesDuplicados(movimiento);
+  const dup = marcarSubtotalesDuplicados(movimiento, base.filter((f) => f.tipoFila === "agrupadora"));
   const movimientoContabilizado = movimiento.filter((f) => !dup.has(f));
   const filasContabilizadas = movimientoContabilizado.map((f) => f.filaNum);
   const importReady: CuentaCruda[] = conForzarHoja(

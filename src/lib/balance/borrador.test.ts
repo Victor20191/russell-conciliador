@@ -117,6 +117,19 @@ describe("construirArbolBorrador", () => {
     expect(arbol[0].descuadre).toBe(0); // 141006 excluido; 14101004 cubre el total
   });
 
+  it("una cuenta de 6 díg sin movimiento que repite el saldo de una de 8 díg NO es duplicado si su grupo la necesita (110510 CAJAS MENORES)", () => {
+    const arbol = construirArbolBorrador([
+      fila(1, "1105", "CAJA GENERAL", 24238967, "agrupadora"),
+      fila(2, "110505", "CAJA", 20738967, "agrupadora"),
+      fila(3, "11050501", "INGRESOS POR DEPOSITAR", 17238967, "movimiento"),
+      fila(4, "11050505", "CAJA BASE", 3500000, "movimiento"),
+      fila(5, "110510", "CAJAS MENORES", 3500000, "movimiento"), // mismo saldo que CAJA BASE, por coincidencia
+    ]);
+    const cajasMenores = arbol[0].hijos.find((h) => h.codigo === "110510");
+    expect(cajasMenores?.subtotalDuplicado).toBe(false);
+    expect(arbol[0].descuadre).toBe(0); // 20.738.967 + 3.500.000 = 24.238.967
+  });
+
   it("desacople: el movimiento cuelga de la agrupadora abierta por ORDEN, no por prefijo (139005 bajo 1305)", () => {
     const arbol = construirArbolBorrador([
       fila(1, "13", "CXC", 233, "agrupadora"),
