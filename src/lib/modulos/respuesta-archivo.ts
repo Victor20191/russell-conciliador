@@ -2,9 +2,12 @@
 // nombre seguro para Content-Disposition y tipo de contenido validado. Puro, sin BD.
 import { nombreArchivoOriginalSeguro, tipoContenidoArchivo } from "@/lib/modulos/archivo-original";
 
-/** Copia propia del binario para que `Response` no reciba un buffer compartido. */
+/**
+ * Copia propia del binario para que `Response` no reciba un buffer compartido. Con `slice()` no
+ * basta: en un `Buffer` de Node devuelve una vista de la memoria común y saldrían bytes ajenos.
+ */
 export function cuerpoBinario(bytes: Uint8Array): ArrayBuffer {
-  return bytes.slice().buffer as ArrayBuffer;
+  return new Uint8Array(bytes).buffer;
 }
 
 function codificarRfc5987(valor: string): string {

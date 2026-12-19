@@ -976,9 +976,11 @@ Son del cliente y del corte, no del cargue: al eliminarlo se conservan y reapare
   marcar dos municipios con la misma marca y la vista de solo lectura.
 - El 19/Dic/2026 se guardó, se editó y se quitó una exclusión en un cargue real con auxiliar. Las
   partes siguieron sumando la diferencia al centavo y, al quitarla, las cuentas volvieron a la base.
+- El 19/Dic/2026 se descargó el Excel de ese cargue desde la app: la hoja «Conciliación» coincide con la
+  pantalla. La descarga mostró que los Excel pequeños salían con bytes ajenos de la memoria de Node; se
+  corrigió en `cuerpoBinario` (`src/lib/modulos/respuesta-archivo.ts`), con su prueba.
 
 ### No verificado
 
 - En la base: las marcas de un municipio (hacen falta declaraciones confirmadas), los soportes y traer
   las exclusiones del corte anterior.
-- La descarga del Excel desde la app con la hoja nueva.
