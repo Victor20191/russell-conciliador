@@ -40,6 +40,12 @@ export type UmbralesAlertas = {
    */
   impuestos_diferencia: number;
   /**
+   * AutoReteICA · conciliación de ingresos por municipio: desde este monto (inclusive) la diferencia
+   * acumulada entre la base declarada de un municipio y sus ingresos del auxiliar queda «Por explicar».
+   * De fábrica $2.000 (decisión del usuario, 17/Dic/2026).
+   */
+  ica_ingresos_municipio: number;
+  /**
    * Nómina · porcentaje mínimo de los conceptos distintos del archivo que tienen que estar en el
    * catálogo de conceptos del cliente para darlo por cargado. Es un porcentaje, no un monto.
    */
@@ -58,6 +64,7 @@ export const UMBRAL_TERCERO_DIFERENCIA = 2_000;
 export const UMBRAL_TERCERO_NATURALEZA = 10_000;
 export const UMBRAL_AFI_DETALLE = 10_000;
 export const UMBRAL_IMPUESTOS_DIFERENCIA = 501;
+export const UMBRAL_ICA_INGRESOS_MUNICIPIO = 2_000;
 export const UMBRAL_NOMINA_COBERTURA_CATALOGO = 80;
 // Un movimiento (débito o crédito) que vino con signo CONTRARIO al dominante de su
 // columna se sube en NEGATIVO. Ese negativo es la "alerta de magnitud".
@@ -72,6 +79,7 @@ export const UMBRALES_ALERTAS_DEFECTO: UmbralesAlertas = {
   tercero_naturaleza: UMBRAL_TERCERO_NATURALEZA,
   afi_detalle: UMBRAL_AFI_DETALLE,
   impuestos_diferencia: UMBRAL_IMPUESTOS_DIFERENCIA,
+  ica_ingresos_municipio: UMBRAL_ICA_INGRESOS_MUNICIPIO,
   nomina_cobertura_catalogo: UMBRAL_NOMINA_COBERTURA_CATALOGO,
 };
 
@@ -202,6 +210,17 @@ export const UMBRALES_CATALOGO: UmbralDef[] = [
       "Desde este monto (inclusive), una diferencia entre lo declarado en los formularios y la contabilidad exige marca de auditoría para poder cerrar la revisión; por debajo es «Diferencia informativa». La DIAN redondea cada renglón a miles, así que casi todas las filas tienen unos cientos de pesos de diferencia.",
     dondeAplica: "Cruce contable de Retención en la fuente y de IVA.",
     defecto: UMBRAL_IMPUESTOS_DIFERENCIA,
+    minimo: 0,
+    maximo: UMBRAL_MAXIMO,
+  },
+  {
+    clave: "ica_ingresos_municipio",
+    seccion: "impuestos",
+    nombre: "Ingresos por municipio de AutoReteICA",
+    descripcion:
+      "Desde este monto (inclusive), la diferencia acumulada de enero a la fecha de corte entre la base declarada de un municipio y sus ingresos en el auxiliar del cliente queda «Por explicar»; por debajo es «Diferencia informativa». Los formularios redondean la base a miles en cada período, así que varios períodos pueden acumular unos miles de pesos solo por redondeo.",
+    dondeAplica: "Pestaña «Conciliación» de los cargues de AutoReteICA.",
+    defecto: UMBRAL_ICA_INGRESOS_MUNICIPIO,
     minimo: 0,
     maximo: UMBRAL_MAXIMO,
   },

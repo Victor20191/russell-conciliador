@@ -12,6 +12,8 @@ import {
   type VistaValoresIca,
 } from "./completitud";
 import { leerControlesGuardados } from "./controles";
+import { autorizarAutoreteica } from "./acceso-servidor";
+import { cargarConciliacionIca } from "./conciliacion-servidor";
 import { digitoVencimientoIca, vencimientosDelClienteIca } from "./vencimientos";
 import { COLUMNA_DE_CAMPO_ICA, type ColumnaValorIca, type ValoresConfirmadosIca } from "./revision";
 import { tiposSancionDeColumnasIca, type ColumnasTipoSancionIca } from "./sanciones";
@@ -345,6 +347,15 @@ export async function periodicidadesDelClienteIca(clienteId: number): Promise<Re
   return Object.fromEntries(filas.map((f) => [f.municipioId, f.periodicidad]));
 }
 
+/** El cargue, si quien pide tiene el permiso con alcance de escritura sobre su cliente. */
+export async function cargueConAlcanceIca(cargueId: number, permiso: string) {
+  const cargue = await prisma.cargueIca.findUnique({ where: { id: cargueId } });
+  if (!cargue) return { ok: false as const, message: "El cargue no existe. Recarga la página." };
+  const authz = await autorizarAutoreteica(permiso, { clientId: cargue.clienteId, modo: "escritura" });
+  if (!authz.ok) return { ok: false as const, message: authz.message };
+  return { ok: true as const, cargue };
+}
+
 /** El cargue con sus municipios, los configurados que faltan y las declaraciones por confirmar del año. */
 export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null> {
   const cargue = await prisma.cargueIca.findUnique({
@@ -474,5 +485,6 @@ export async function cargarCargueIca(id: number): Promise<CargueIcaVista | null
     confirmadas,
     completitud: completitud.completitud,
     valores: completitud.valores,
+    conciliacion: await cargarConciliacionIca({ ...cargue, completitud: completitud.completitud, valores: completitud.valores }),
   };
 }

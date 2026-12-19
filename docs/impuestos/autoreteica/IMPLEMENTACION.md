@@ -11,6 +11,7 @@ qué falta y qué no se verificó.
 | 2. Cargue y lectura | Código terminado (10/Dic/2026), sin commit | `20261210193000_autoreteica_cargues`: aplicada en producción el 10/Dic/2026 |
 | 3. Confirmar y homologar | Código terminado (10/Dic/2026), sin commit | `20261210210000_autoreteica_homologacion`: aplicada en producción el 10/Dic/2026 |
 | 4. Completitud, vistas y Excel | Código terminado (11/Dic/2026), sin commit | `20261211090000_autoreteica_completitud`: aplicada en producción el 11/Dic/2026 |
+| Conciliación · 1. Ingresos por municipio | Código terminado (18/Dic/2026) | `20261218100000_autoreteica_conciliacion`: aplicada en producción el 18/Dic/2026 |
 
 Versión: se conserva la 3.11.0, sin borrador de Novedades. La release minor es de la Fase 4 y la prepara
 quien encarga el trabajo, con permiso del usuario.
@@ -853,3 +854,80 @@ municipio ($ COP)», y la llave es «rótulo | columna | aparición».
   generarlos de nuevo. Sale la lista de acciones ICA de `MODULO_POR_PREFIJO_ACCION`: la familia
   ya las ubica.
 - Pruebas: `metricas.test.ts` (familia, volumen, módulo y rutas) y `alcance.test.ts` (sin cambios).
+
+## Conciliación · Fase 1: ingresos por municipio (18/Dic/2026)
+
+Decisiones de la reunión con Russell (17/Dic/2026): la base es toda la clase 4; se concilia el
+acumulado de enero a la fecha de corte; primero el total de la empresa (formularios, auxiliar y
+balance) y después cada municipio; si el ERP no trae el municipio, sale de una tabla centro de
+costo → municipio que se va completando. El monto desde el que se explica una diferencia ($2.000)
+es un parámetro más de «Parámetros de alertas».
+
+### Qué trae
+
+- **Pestaña «Conciliación»** del cargue (`conciliacion-client.tsx` y `auxiliar-modal.tsx`), con el
+  número de municipios por explicar:
+  - **Auxiliar de ingresos**: uno o varios `.xlsx` (p. ej. uno por mes), sin meses repetidos. Se
+    proponen la hoja y las columnas (las del último archivo del cliente o las que se reconocen por su
+    título) y se comprueban con una muestra. Con fecha, entra lo del año hasta el corte; sin fecha,
+    quien lo adjunta indica los meses y los confirma. Dice qué meses faltan.
+  - **Total de la empresa**: base declarada, auxiliar y balance cerrado a la fecha de corte (cuentas
+    4), y de qué se compone la diferencia. Las cinco partes suman la diferencia al centavo.
+  - **Por municipio**: hasta el último período que el municipio ya declara; los meses del bimestre
+    abierto van aparte. Se abre por cuenta y por centro de costo.
+  - **Ingresos sin declaración en el cargue**: solo informa; una ciudad escrita de otra forma se
+    lleva a su municipio y queda recordada para el cliente.
+  - **Ingresos sin municipio ni centro de costo**: por cuenta, lo que el archivo no ubica (p. ej.
+    rendimientos financieros). Solo informa: asignar los centros no lo resuelve.
+  - **Centros de costo**: tabla del cliente, a mano o por Excel (también el catálogo propio del
+    cliente). Propone el municipio que nombra el centro, sin guardarlo.
+- **Parámetro** `ica_ingresos_municipio` (`umbrales-alertas.ts`), $2.000 de fábrica.
+
+### Reglas
+
+- Solo cuentan las declaraciones confirmadas. Con un período por confirmar, sin declaración o
+  confirmado sin la base, el municipio no muestra diferencia.
+- Diferencia = auxiliar − declarado. Los ingresos van en positivo (crédito − débito); un archivo con
+  el neto en negativo se voltea, y el aviso lo dice.
+- No se suman las cuentas que agrupan a otras del mismo archivo.
+- El municipio de la fila manda sobre el del centro de costo. Un nombre que tienen dos municipios se
+  resuelve con los del cargue o con el departamento; si no, queda para asignar.
+- Permisos: ver, `impuestos:ver`; adjuntar, quitar y asignar, `impuestos:cargar` con alcance de
+  escritura. El archivo se sube por `/api/balance/archivo-temporal`, que pide `balance:crear`: hoy lo
+  tienen los mismos roles.
+
+### Archivos
+
+- `prisma/migrations/20261218100000_autoreteica_conciliacion/migration.sql`: `auxiliar_ingreso_ica`,
+  `auxiliar_ingreso_ica_renglon` y `ubicacion_ingreso_ica`. Aditiva; aplicada
+  en producción el 18/Dic/2026.
+- `src/lib/impuestos/autoreteica/`: `auxiliar-mapeo.ts`, `auxiliar-ingresos.ts` y `conciliacion.ts`
+  (puros, con pruebas); `auxiliar-ingresos-servidor.ts` y `conciliacion-servidor.ts`.
+- `src/app/actions/autoreteica-conciliacion.ts`; `src/lib/import/centros-ica.ts` (con pruebas);
+  `src/app/api/impuestos/autoreteica/cargues/[id]/centros/route.ts`.
+- `cargueConAlcanceIca` pasó de `autoreteica-cargues.ts` a `cargues-servidor.ts`: la usan las dos
+  acciones.
+- Fichas: `impuestos.autoreteica_cargue`, `impuestos.autoreteica`, `parametros.municipios_ica` y
+  «Parámetros de alertas».
+
+### Validación
+
+- Lectura local, sin base de datos, de los dos formatos reales: el resumen de SAP con ciudad
+  (49 ciudades; el total es igual al de su hoja «Balance») y los movimientos con centro de costo
+  (872 mil filas, 81 centros, 24 s). Las partes suman la diferencia en los dos.
+- La pestaña se probó en el navegador con datos inventados y las acciones simuladas.
+- El 19/Dic/2026 se adjuntó en la app un auxiliar real de movimientos, reducido a las cuentas 4
+  (6,2 MB; 268 mil filas): propuso las columnas, guardó en 14 s, dejó fuera lo posterior al corte y el
+  total es el de la lectura local.
+
+### No verificado
+
+- Guardar una asignación de centros en la base, quitar un auxiliar y subir uno cercano a 60 MB.
+- La diferencia de un municipio real con sus declaraciones confirmadas, y el cruce con un balance cerrado.
+
+### Lo que falta
+
+- Fase 2: cuentas excluidas con su explicación, marcas para las diferencias por explicar y la hoja
+  «Conciliación» en el Excel del cargue.
+- El archivo original no se guarda: quedan su nombre, su huella y los ingresos sumados.
+- Un auxiliar a diciembre no debe traer el asiento de cierre del año: dejaría en cero las cuentas 4.

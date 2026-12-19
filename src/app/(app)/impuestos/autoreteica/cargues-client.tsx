@@ -191,7 +191,7 @@ function EliminarCargueModal({ cargue, onClose }: { cargue: CargueIcaResumen; on
           Se elimina el cargue de AutoReteICA de <span className="font-semibold text-ink-900">{cargue.nombreCliente}</span>: {descripcionCorte(cargue.anio, cargue.mesCorte)}.
         </p>
         <p className="text-ink-500">
-          Las declaraciones del cliente y el año se conservan, porque las usan los otros cargues del año. La eliminación queda en la bitácora.
+          Las declaraciones del cliente y el año se conservan, porque las usan los otros cargues del año. El auxiliar de ingresos adjunto a este cargue sí se borra. La eliminación queda en la bitácora.
         </p>
       </form>
     </Modal>

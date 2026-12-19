@@ -32,6 +32,7 @@ import { fechaCorteTexto, tipoCorte } from "@/lib/impuestos/impuestos-dian";
 import { ACEPTA_ARCHIVO_FORMULARIO } from "@/lib/impuestos/retencion/archivo-formulario";
 import { DEPARTAMENTOS, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
 import { periodosTardeIca, textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import { municipiosPorExplicarIca } from "@/lib/impuestos/autoreteica/conciliacion";
 import { nivelAlertaControlIca } from "@/lib/impuestos/autoreteica/revision";
 import { separarEscogidasIca } from "@/lib/impuestos/autoreteica/lista-declaraciones";
 import { alternarVisibles, conClaves, estadoSeleccionVisible } from "@/lib/ui/seleccion-filas";
@@ -48,6 +49,7 @@ import type {
 import { ETIQUETA_CLASE_ICA, OPCIONES_CLASE_MUNICIPIO_ICA } from "@/lib/impuestos/autoreteica/pantalla";
 import type { TabCargueIca } from "./tabs";
 import { PestanaCompletitud, PestanaOportunidad, PestanaValores, RetirarMunicipioModal, VolverAIncluir, type MunicipioParaRetirar, type RetiroMunicipioIca } from "./completitud-client";
+import { PestanaConciliacion } from "./conciliacion-client";
 import { BarraFiltrosIca, SinCoincidencias, ThOrden, useListaIca } from "./filtros-lista";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
@@ -124,6 +126,7 @@ export default function CargueIcaClient({
         <Pestana activa={tab === "completitud"} label="Completitud" conteo={resumen.faltan} onClick={() => setTab("completitud")} />
         <Pestana activa={tab === "oportunidad"} label="Oportunidad" conteo={tardias} onClick={() => setTab("oportunidad")} />
         <Pestana activa={tab === "valores"} label="Valores" onClick={() => setTab("valores")} />
+        <Pestana activa={tab === "conciliacion"} label="Conciliación" conteo={municipiosPorExplicarIca(cargue.conciliacion.resultado)} onClick={() => setTab("conciliacion")} />
       </BarraPestanas>
 
       {tab === "completitud" && (
@@ -139,6 +142,7 @@ export default function CargueIcaClient({
 
       {tab === "oportunidad" && <PestanaOportunidad valores={cargue.valores} />}
       {tab === "valores" && <PestanaValores valores={cargue.valores} />}
+      {tab === "conciliacion" && <PestanaConciliacion cargue={cargue} puedeCargar={puedeCargar} />}
 
       {tab === "municipios" && cargue.sinIncluir.length > 0 && <SinIncluir cargue={cargue} puedeCargar={puedeCargar} />}
 

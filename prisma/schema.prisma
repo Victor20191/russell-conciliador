@@ -2445,6 +2445,7 @@ model MunicipioIca {
   declaraciones  DeclaracionIcaCargada[]
   homologaciones HomologacionCampoIca[]
   sinDeclaracion PeriodoSinDeclaracionIca[]
+  ubicaciones    UbicacionIngresoIca[]
 
   @@map("municipio_ica")
 }
@@ -2501,6 +2502,7 @@ model CargueIca {
   creadoEn      DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   municipios    CargueIcaMunicipio[]
+  auxiliares    AuxiliarIngresoIca[]
 
   @@unique([clienteId, anio, mesCorte])
   @@map("cargue_ica")
@@ -2666,6 +2668,68 @@ model PeriodoSinDeclaracionIca {
 
   @@unique([clienteId, municipioId, anio, mesFinal])
   @@map("periodo_sin_declaracion_ica")
+}
+
+/// AutoReteICA · Conciliación: un archivo de ingresos (clase 4) del ERP del cliente adjunto al cargue.
+/// Puede ser uno por mes: los meses de dos archivos del mismo cargue no se cruzan.
+model AuxiliarIngresoIca {
+  id            Int                         @id @default(autoincrement()) @map("id")
+  cargueId      Int                         @map("cargue_id") // relación Cascade a cargue_ica
+  cargue        CargueIca                   @relation(fields: [cargueId], references: [id], onDelete: Cascade)
+  nombreArchivo String                      @map("nombre_archivo")
+  huella        String                      @map("huella") // SHA-256 del archivo
+  tamanoBytes   Int                         @map("tamano_bytes")
+  mapeoJson     Json                        @map("mapeo_json") // hoja, columnas y sus títulos: se proponen en el siguiente archivo del cliente
+  conFecha      Boolean                     @map("con_fecha") // false = los meses los declaró quien lo adjuntó
+  mesDesde      Int                         @map("mes_desde")
+  mesHasta      Int                         @map("mes_hasta")
+  filas         Int                         @map("filas") // filas del archivo que se sumaron
+  total         Decimal                     @map("total") @db.Decimal(18, 2) // ingresos en positivo
+  avisosJson    Json?                       @map("avisos_json") // lo que no se sumó y por qué
+  cargadoPor    String?                     @map("cargado_por")
+  cargadoPorId  Int?                        @map("cargado_por_id") // FK suave a usuarios
+  cargadoEn     DateTime                    @default(now()) @map("cargado_en") @db.Timestamptz(3)
+  renglones     AuxiliarIngresoIcaRenglon[]
+
+  @@index([cargueId])
+  @@map("auxiliar_ingreso_ica")
+}
+
+/// Los ingresos de un archivo, sumados por cuenta, centro de costo, municipio y mes.
+model AuxiliarIngresoIcaRenglon {
+  id           Int                @id @default(autoincrement()) @map("id")
+  auxiliarId   Int                @map("auxiliar_id") // relación Cascade a auxiliar_ingreso_ica
+  auxiliar     AuxiliarIngresoIca @relation(fields: [auxiliarId], references: [id], onDelete: Cascade)
+  cuenta       String             @map("cuenta")
+  nombreCuenta String?            @map("nombre_cuenta")
+  centro       String?            @map("centro")
+  nombreCentro String?            @map("nombre_centro")
+  municipio    String?            @map("municipio") // como viene en el archivo
+  mes          Int?               @map("mes") // null = el archivo no trae fecha
+  valor        Decimal            @map("valor") @db.Decimal(18, 2)
+
+  @@index([auxiliarId])
+  @@map("auxiliar_ingreso_ica_renglon")
+}
+
+/// De qué municipio son los ingresos de un centro de costo, o de una ciudad que el ERP escribe con otro
+/// nombre. Es del cliente: sirve para todos sus cargues.
+model UbicacionIngresoIca {
+  id             Int           @id @default(autoincrement()) @map("id")
+  clienteId      Int           @map("cliente_id") // FK suave a clientes
+  tipo           String        @map("tipo") // centro | municipio (el texto de la ciudad en el archivo)
+  llave          String        @map("llave") // el texto normalizado: sin tildes, en mayúsculas
+  texto          String        @map("texto") // como viene en el archivo
+  nombre         String?       @map("nombre") // nombre del centro de costo
+  municipioId    Int?          @map("municipio_id") // relación Restrict a municipio_ica; null = no está en el catálogo
+  municipio      MunicipioIca? @relation(fields: [municipioId], references: [id], onDelete: Restrict)
+  municipioTexto String?       @map("municipio_texto") // el municipio escrito, si no está en el catálogo
+  actualizadoPor String?       @map("actualizado_por")
+  creadoEn       DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([clienteId, tipo, llave])
+  @@map("ubicacion_ingreso_ica")
 }
 
 // ===== Impuestos · DIAN =====

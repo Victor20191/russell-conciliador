@@ -33,8 +33,8 @@ const SECCIONES: { seccion: SeccionUmbral; titulo: string; retroactivo: string }
   },
   {
     seccion: "impuestos",
-    titulo: "Impuestos · DIAN",
-    retroactivo: "el cruce contable de cada revisión se recalcula al abrirla, así que el cambio rige de inmediato para las revisiones abiertas.",
+    titulo: "Impuestos",
+    retroactivo: "el cruce contable de cada revisión y la conciliación de cada cargue de AutoReteICA se recalculan al abrirlos, así que el cambio rige de inmediato para las revisiones abiertas y los cargues.",
   },
 ];
 

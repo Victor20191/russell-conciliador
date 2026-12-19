@@ -3,6 +3,7 @@
 // /config/homologacion-ica (Fase 3) y la completitud del cargue (Fase 4). Viven aquí porque un
 // archivo "use server" no puede re-exportar tipos.
 
+import type { CentroIngresoIca, ConciliacionIca, MunicipioIcaRef } from "./conciliacion";
 import type { CompletitudIca, VistaValoresIca } from "./completitud";
 import type { ConflictoHomologacionIca } from "./homologacion";
 import type { TipoParecido } from "./municipios";
@@ -186,6 +187,42 @@ export type CargueIcaVista = {
   /** Fase 4: la completitud a la fecha de corte y los valores de las confirmadas que cuentan. */
   completitud: CompletitudIca;
   valores: VistaValoresIca;
+  conciliacion: ConciliacionIcaVista;
+};
+
+/** Un archivo de ingresos adjunto al cargue. */
+export type ArchivoAuxiliarIcaVista = {
+  id: number;
+  nombreArchivo: string;
+  hoja: string;
+  conFecha: boolean;
+  mesDesde: number;
+  mesHasta: number;
+  filas: number;
+  total: string;
+  avisos: string[];
+  cargadoPor: string | null;
+  /** ISO. */
+  cargadoEn: string;
+};
+
+/** La clase 4 del balance cerrado a la fecha de corte frente al auxiliar, o por qué no se puede comparar. */
+export type BalanceConciliacionIcaVista =
+  | { hay: true; id: number; descripcion: string; total: string; diferencia: string; coincide: boolean }
+  | { hay: false; mensaje: string };
+
+/** Pestaña «Conciliación»: los ingresos del auxiliar frente a la base declarada. */
+export type ConciliacionIcaVista = {
+  archivos: ArchivoAuxiliarIcaVista[];
+  /** Meses de enero a la fecha de corte que ningún archivo trae. */
+  mesesSinAuxiliar: number[];
+  umbral: number;
+  /** null mientras no haya un archivo. */
+  resultado: ConciliacionIca | null;
+  balance: BalanceConciliacionIcaVista | null;
+  centros: CentroIngresoIca[];
+  /** Municipios activos del catálogo, para asignarlos a un centro o a una ciudad. */
+  municipios: MunicipioIcaRef[];
 };
 
 /** Un municipio del catálogo para la lista de «Agregar documentos». */

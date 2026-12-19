@@ -101,6 +101,7 @@ describe("catálogo de umbrales", () => {
       "afi_detalle",
       "nomina_cobertura_catalogo",
       "impuestos_diferencia",
+      "ica_ingresos_municipio",
     ]);
     expect(getUmbralDef("descuadre")?.defecto).toBe(2_000);
     expect(getUmbralDef("naturaleza")?.defecto).toBe(50_000);
@@ -116,6 +117,7 @@ describe("catálogo de umbrales", () => {
     expect(UMBRALES_CATALOGO.filter((u) => u.seccion === "modulos")).toHaveLength(5);
     expect(getUmbralDef("nomina_cobertura_catalogo")).toMatchObject({ seccion: "modulos", defecto: 80, minimo: 1, maximo: 100, unidad: "porcentaje" });
     expect(getUmbralDef("impuestos_diferencia")).toMatchObject({ seccion: "impuestos", defecto: 501, nombre: "Diferencias de impuestos" });
+    expect(getUmbralDef("ica_ingresos_municipio")).toMatchObject({ seccion: "impuestos", defecto: 2_000, minimo: 0 });
   });
 
   it("exige marca desde el umbral inclusive, con cualquier signo", () => {

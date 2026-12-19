@@ -5,13 +5,15 @@ import { cargarCargueIca, municipiosOpcionesIca, periodicidadesDelClienteIca } f
 import CargueIcaClient from "./cargue-client";
 
 /**
- * Un cargue de AutoReteICA (`/impuestos/autoreteica/<id>`), en cuatro pestañas: «Municipios» (los
+ * Un cargue de AutoReteICA (`/impuestos/autoreteica/<id>`), en cinco pestañas: «Municipios» (los
  * municipios del cliente con sus declaraciones del año, las que quedaron por confirmar —cada una se
  * abre en «Revisar»— y las confirmadas), «Completitud» (cada período esperado hasta el corte),
- * «Oportunidad» (las fechas y si se presentó a tiempo) y «Valores» (los campos de dinero de las
- * confirmadas que cuentan), con el Excel del cargue. Consultan y
+ * «Oportunidad» (las fechas y si se presentó a tiempo), «Valores» (los campos de dinero de las
+ * confirmadas que cuentan) y «Conciliación» (los ingresos del auxiliar del cliente frente a la base
+ * declarada, en total y por municipio), con el Excel del cargue. Consultan y
  * descargan el Excel quienes tienen `impuestos:ver` y alcance de lectura sobre el cliente; agregan
  * documentos, incluyen o retiran municipios, registran la causal de un período sin declaración,
+ * adjuntan el auxiliar de ingresos, asignan los centros de costo,
  * confirman y descartan las por confirmar quienes tienen `impuestos:cargar` y alcance de escritura;
  * descartan una confirmada quienes tienen `impuestos:eliminar`.
  */

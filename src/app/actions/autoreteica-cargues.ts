@@ -60,6 +60,7 @@ import { claveObjetoFormulario } from "@/lib/impuestos/retencion/tipos";
 import { MAX_BYTES_PDF_FORMULARIO, tipoArchivoFormulario } from "@/lib/impuestos/retencion/archivo-formulario";
 import { autorizarAutoreteica, MODULO_IMPUESTOS_MUNICIPALES } from "@/lib/impuestos/autoreteica/acceso-servidor";
 import { motivoRechazoArchivoIca } from "@/lib/impuestos/autoreteica/archivo";
+import { cargueConAlcanceIca } from "@/lib/impuestos/autoreteica/cargues-servidor";
 import { catalogoParaComparar } from "@/lib/impuestos/autoreteica/configuracion-servidor";
 import {
   controlesParaGuardar,
@@ -140,14 +141,6 @@ const primerError = (issues: { message: string }[]) => issues[0]?.message ?? "Da
 const esCodigoPrisma = (e: unknown, code: string) => typeof e === "object" && e !== null && (e as { code?: unknown }).code === code;
 const corteDe = (c: { anio: number; mesCorte: number }) => descripcionCorte(c.anio, c.mesCorte);
 
-/** El cargue y la autorización sobre su cliente (alcance de escritura). */
-async function cargueConAlcance(cargueId: number, permiso: string) {
-  const cargue = await prisma.cargueIca.findUnique({ where: { id: cargueId } });
-  if (!cargue) return { ok: false as const, message: "El cargue no existe. Recarga la página." };
-  const authz = await autorizarAutoreteica(permiso, { clientId: cargue.clienteId, modo: "escritura" });
-  if (!authz.ok) return { ok: false as const, message: authz.message };
-  return { ok: true as const, cargue };
-}
 
 // =============================================================================================
 // Cargue
@@ -211,7 +204,7 @@ export async function crearCargueIca(_prev: ResultadoCargueIca, formData: FormDa
 export async function eliminarCargueIca(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = RegistroIcaIdSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const acceso = await cargueConAlcance(parsed.data.id, "impuestos:eliminar");
+  const acceso = await cargueConAlcanceIca(parsed.data.id, "impuestos:eliminar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   try {
@@ -236,7 +229,7 @@ export async function eliminarCargueIca(_prev: ActionState, formData: FormData):
 export async function incluirMunicipiosCargueIca(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = IncluirMunicipiosCargueIcaSchema.safeParse({ cargueId: formData.get("cargueId"), municipioIds: formData.getAll("municipioId") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   try {
@@ -290,7 +283,7 @@ export async function prepararMunicipioCargueIca(_prev: ResultadoMunicipioDocume
     clase: formData.get("clase"),
   });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   const { periodicidad, clase } = parsed.data;
@@ -568,7 +561,7 @@ export async function importarDeclaracionIca(formData: FormData): Promise<Result
   const municipioId = Number(formData.get("municipioId"));
   if (!Number.isSafeInteger(cargueId) || cargueId <= 0) return { ok: false, message: "Cargue inválido." };
   if (!Number.isSafeInteger(municipioId) || municipioId <= 0) return { ok: false, message: "Elige el municipio." };
-  const acceso = await cargueConAlcance(cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   const archivo = formData.get("archivo");
@@ -690,7 +683,7 @@ const listaY = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).jo
 
 /** El cargue (con alcance de escritura y `impuestos:cargar`) y la revisión de una declaración suya. */
 async function revisionConAlcance(cargueId: number, declaracionId: number) {
-  const acceso = await cargueConAlcance(cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(cargueId, "impuestos:cargar");
   if (!acceso.ok) return acceso;
   const r = await revisionServidorIca(prisma, acceso.cargue, declaracionId);
   if (!r) return { ok: false as const, message: "La declaración ya no existe o no es de este cargue. Recarga la página." };
@@ -1032,7 +1025,7 @@ export async function confirmarDeclaracionesIca(_prev: ResultadoConfirmacionBloq
   const parsed = ConfirmarDeclaracionesIcaSchema.safeParse({ cargueId: formData.get("cargueId"), ids: formData.getAll("ids") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   try {
-    const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+    const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
     if (!acceso.ok) return { ok: false, message: acceso.message };
     const { cargue } = acceso;
     const pendientes = await prisma.declaracionIcaCargada.findMany({
@@ -1110,7 +1103,7 @@ export async function pasarDeclaracionIcaAMunicipio(_prev: ActionState, formData
   const parsed = PasarDeclaracionIcaSchema.safeParse({ cargueId: formData.get("cargueId"), id: formData.get("id"), municipioId: formData.get("municipioId") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   try {
-    const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+    const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
     if (!acceso.ok) return { ok: false, message: acceso.message };
     const { cargue } = acceso;
     const d = await leerDeclaracionIcaGuardada(prisma, parsed.data.id);
@@ -1264,7 +1257,7 @@ export async function releerDeclaracionIcaConModeloCapaz(_prev: ActionState, for
   const parsed = ReleerDeclaracionIcaSchema.safeParse({ cargueId: formData.get("cargueId"), id: formData.get("id") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   try {
-    const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+    const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
     if (!acceso.ok) return { ok: false, message: acceso.message };
     const { cargue } = acceso;
     const d = await prisma.declaracionIcaCargada.findUnique({
@@ -1438,7 +1431,7 @@ export async function descartarDeclaracionesIca(_prev: ActionState, formData: Fo
   const parsed = DescartarDeclaracionesIcaSchema.safeParse({ cargueId: formData.get("cargueId"), ids: formData.getAll("ids") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
   try {
-    const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+    const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
     if (!acceso.ok) return { ok: false, message: acceso.message };
     const { cargue } = acceso;
     const escogidas = await prisma.declaracionIcaCargada.findMany({
@@ -1558,7 +1551,7 @@ export async function registrarPeriodoSinDeclaracionIca(_prev: ActionState, form
     causal: formData.get("causal") ?? "",
   });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   const { municipioId, mesFinal, causal } = parsed.data;
@@ -1608,7 +1601,7 @@ export async function quitarPeriodoSinDeclaracionIca(_prev: ActionState, formDat
     mesFinal: formData.get("mesFinal"),
   });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   const { municipioId, mesFinal } = parsed.data;
@@ -1648,7 +1641,7 @@ export async function retirarMunicipioCargueIca(_prev: ActionState, formData: Fo
     motivo: formData.get("motivo") ?? "",
   });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   try {
@@ -1727,7 +1720,7 @@ export async function retirarMunicipioCargueIca(_prev: ActionState, formData: Fo
 export async function volverAIncluirMunicipioCargueIca(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = IncluirMunicipioCargueIcaSchema.safeParse({ cargueId: formData.get("cargueId"), municipioId: formData.get("municipioId") });
   if (!parsed.success) return { ok: false, message: primerError(parsed.error.issues) };
-  const acceso = await cargueConAlcance(parsed.data.cargueId, "impuestos:cargar");
+  const acceso = await cargueConAlcanceIca(parsed.data.cargueId, "impuestos:cargar");
   if (!acceso.ok) return { ok: false, message: acceso.message };
   const { cargue } = acceso;
   try {

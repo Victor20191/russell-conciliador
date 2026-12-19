@@ -335,7 +335,7 @@ con el servidor de desarrollo en la Fase 2.
 | Ruta | Qué es |
 |---|---|
 | `/impuestos/autoreteica` | Listado de cargues y «Nuevo cargue» |
-| `/impuestos/autoreteica/[id]` | El cargue: pestañas «Municipios», «Completitud», «Oportunidad» y «Valores» |
+| `/impuestos/autoreteica/[id]` | El cargue: pestañas «Municipios», «Completitud», «Oportunidad», «Valores» y «Conciliación» |
 | `/impuestos/autoreteica/[id]/declaraciones/[declaracionId]` | «Revisar» una declaración |
 | `/config/municipios-ica` | Pestañas «Municipios», «Por cliente» y «Vencimientos» |
 | `/config/homologacion-ica` | Inventario de homologación |
@@ -614,10 +614,13 @@ cuando el usuario lo autoriza.
 | 2. Cargue y lectura | `cargue_ica`, `cargue_ica_municipio`, `declaracion_ica_cargada`, `campo_declaracion_ica` | Listado, cargue, «Agregar documentos», cola de lectura, prompt y tipo de IA, rechazos; grupo «Impuestos · Municipios» en el menú |
 | 3. Confirmar y homologar | `homologacion_campo_ica` | «Revisar», controles, confirmación (también en bloque), «Homologación de campos ICA» |
 | 4. Completitud, vistas y Excel | `periodo_sin_declaracion_ica` | Completitud, valores, Excel, retirar municipio, borrador de release (minor) |
+| 5. Conciliación: ingresos por municipio | `auxiliar_ingreso_ica`, `auxiliar_ingreso_ica_renglon`, `ubicacion_ingreso_ica` | Pestaña «Conciliación»: auxiliar de ingresos, tabla de centros de costo, total de la empresa y por municipio |
+| 6. Conciliación: explicaciones | Por definir | Cuentas excluidas con su explicación, marcas y hoja en el Excel |
 
 ## Preguntas abiertas
 
-Siguen las de la sección 9 del PROMPT: soportes de pago, cruce y cierre en firme; Bogotá; el corte
+Siguen las de la sección 9 del PROMPT: soportes de pago y cierre en firme (el cruce se decidió el
+17/Dic/2026: ver «Conciliación» en `IMPLEMENTACION.md`); Bogotá; el corte
 del 15 de diciembre; periodicidad que cambia dentro del año; establecimientos esperados; código
 DANE. Las imágenes agregan tres:
 

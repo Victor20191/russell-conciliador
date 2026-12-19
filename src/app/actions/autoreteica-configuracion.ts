@@ -191,11 +191,15 @@ export async function eliminarMunicipioIca(_prev: ActionState, formData: FormDat
   try {
     const m = await prisma.municipioIca.findUnique({
       where: { id: parsed.data.id },
-      select: { id: true, nombre: true, departamento: true, _count: { select: { clientes: true, vencimientos: true } } },
+      select: { id: true, nombre: true, departamento: true, _count: { select: { clientes: true, vencimientos: true, ubicaciones: true } } },
     });
     if (!m) return { ok: false, message: "El municipio ya no existe. Recarga la página." };
-    if (m._count.clientes > 0 || m._count.vencimientos > 0) {
-      const usos = [m._count.clientes > 0 ? `${m._count.clientes} cliente(s)` : null, m._count.vencimientos > 0 ? "el calendario de vencimientos" : null].filter(Boolean).join(" y ");
+    if (m._count.clientes > 0 || m._count.vencimientos > 0 || m._count.ubicaciones > 0) {
+      const usos = [
+        m._count.clientes > 0 ? `${m._count.clientes} cliente(s)` : null,
+        m._count.vencimientos > 0 ? "el calendario de vencimientos" : null,
+        m._count.ubicaciones > 0 ? "la tabla de centros de costo de un cliente" : null,
+      ].filter(Boolean).join(" y ");
       return { ok: false, message: `«${nombreCompletoMunicipio(m)}» se usa en ${usos}: inactívalo en vez de eliminarlo.` };
     }
     await prisma.municipioIca.delete({ where: { id: m.id } });

@@ -228,6 +228,10 @@ export const FICHA_PARAMETROS_ALERTAS: FichaAyuda = {
       etiqueta: "Diferencias de impuestos",
       significado: "Desde el monto, una diferencia del cruce contable de Retención en la fuente necesita marca para cerrar la revisión. De fábrica, $501.",
     },
+    {
+      etiqueta: "Ingresos por municipio de AutoReteICA",
+      significado: "Desde el monto, la diferencia entre los ingresos del auxiliar y la base declarada de un municipio queda «Por explicar» en la pestaña «Conciliación» del cargue. De fábrica, $2.000.",
+    },
     { etiqueta: "Predeterminado · Personalizado", significado: "Si el umbral está en su valor predeterminado o fue cambiado." },
   ],
   relacionadas: [{ label: "Filtros de cuentas", href: "/config/prevalidador", permiso: "parametros:ver" }],

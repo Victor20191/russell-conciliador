@@ -74,3 +74,12 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 | Período que solo tiene declaraciones por confirmar | acción |
 | Período completo, o sin declaración con su causal | resuelta |
 | Municipios retirados del cargue, declaraciones fuera de los períodos esperados | informativa |
+
+### Impuestos municipales · AutoReteICA (conciliación de ingresos)
+
+| Alerta | Nivel |
+|---|---|
+| Meses que ningún auxiliar trae, auxiliar que no coincide con el balance, municipio con declaraciones faltantes o sin ingresos en el auxiliar | bloquea |
+| Diferencia por explicar (desde el monto de Parámetros de alertas), municipio con declaraciones por confirmar, centros de costo sin municipio | acción |
+| Diferencia por debajo del monto | informativa |
+| Municipio que cuadra, auxiliar que coincide con el balance | resuelta |

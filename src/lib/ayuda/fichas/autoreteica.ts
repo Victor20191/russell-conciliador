@@ -95,7 +95,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
               nombre: "Eliminar",
               queHace: "La papelera de la fila, con confirmación. Quita el municipio del catálogo; no se puede deshacer.",
               regla: REGLAS.configurarImpuestos,
-              condiciones: ["Solo si ningún cliente lo usa y no tiene calendario de vencimientos. Con uso, se inactiva."],
+              condiciones: ["Solo si ningún cliente lo usa (ni en sus cargues ni en su tabla de centros de costo) y no tiene calendario de vencimientos. Con uso, se inactiva."],
               fuente: { archivo: ACCIONES, funcion: "eliminarMunicipioIca" },
             },
           ],
@@ -263,6 +263,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
 // ---------------------------------------------------------------------------------------------
 
 const ACCIONES_CARGUES = "src/app/actions/autoreteica-cargues.ts";
+const ACCIONES_CONCILIACION = "src/app/actions/autoreteica-conciliacion.ts";
 const ORIGINAL_DECLARACION = "src/app/api/impuestos/autoreteica/declaraciones/[id]/route.ts";
 const EXCEL_CARGUE = "src/app/api/impuestos/autoreteica/cargues/[id]/excel/route.ts";
 
@@ -323,7 +324,10 @@ export const FICHA_AUTORETEICA_LISTADO: FichaAyuda = {
           nombre: "Eliminar",
           queHace: "La papelera de la fila, con confirmación. Quita el cargue y su lista de municipios.",
           regla: REGLAS.eliminarImpuestos,
-          condiciones: ["Las declaraciones del cliente y el año se conservan: las usan los otros cargues del año."],
+          condiciones: [
+            "Las declaraciones del cliente y el año se conservan: las usan los otros cargues del año.",
+            "El auxiliar de ingresos adjunto al cargue se borra con él; la tabla de centros de costo es del cliente y se conserva.",
+          ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "eliminarCargueIca" },
         },
       ],
@@ -336,10 +340,11 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
   id: "impuestos.autoreteica_cargue",
   titulo: "Cargue de AutoReteICA",
   proposito:
-    "Los municipios del cliente con sus declaraciones de ICA del año. Se agregan los documentos de cada municipio: la IA los lee, los controla y quedan por confirmar; cada una se revisa y se confirma en «Revisar», o en bloque las que no tienen nada pendiente. «Completitud» dice, período por período hasta la fecha de corte, qué está completo y qué falta; «Valores» muestra los campos de las declaraciones que cuentan; el Excel lleva las dos cosas.",
+    "Los municipios del cliente con sus declaraciones de ICA del año. Se agregan los documentos de cada municipio: la IA los lee, los controla y quedan por confirmar; cada una se revisa y se confirma en «Revisar», o en bloque las que no tienen nada pendiente. «Completitud» dice, período por período hasta la fecha de corte, qué está completo y qué falta; «Valores» muestra los campos de las declaraciones que cuentan, y el Excel lleva las dos cosas; «Conciliación» compara la base declarada con los ingresos de la contabilidad, por municipio.",
   antesDeEmpezar: [
     "Se cargan declaraciones en PDF o imagen (JPG, PNG, WEBP o GIF), de hasta 10 MB. Un documento de Word se guarda primero como PDF o imagen.",
     "La lectura con IA tarda unos segundos por documento; se leen de a dos.",
+    "Para conciliar hace falta el auxiliar de ingresos del cliente en Excel, con la cuenta, el municipio o el centro de costo, y el valor. Leerlo no usa IA.",
   ],
   etapas: [
     {
@@ -358,6 +363,11 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Pestaña Valores",
           queHace: "Los campos de las declaraciones confirmadas que cuentan, por municipio y período, con el acumulado de cada municipio y el total del cargue.",
+          regla: REGLAS.verRevisionImpuestos,
+        },
+        {
+          nombre: "Pestaña Conciliación",
+          queHace: "Los ingresos del auxiliar del cliente frente a la base declarada, en total y por municipio. El número cuenta los municipios por explicar.",
           regla: REGLAS.verRevisionImpuestos,
         },
         {
@@ -688,6 +698,110 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         },
       ],
     },
+    {
+      id: "conciliacion",
+      titulo: "Conciliación",
+      proposito:
+        "Los ingresos del auxiliar contable del cliente (cuentas 4) frente a la base gravable declarada (campo 4), en total y por municipio, acumulado de enero a la fecha de corte. El número de la pestaña son los municipios por explicar.",
+      etapas: [
+        {
+          titulo: "Auxiliar de ingresos",
+          acciones: [
+            {
+              nombre: "Adjuntar auxiliar",
+              queHace:
+                "Sube el reporte de ingresos del ERP (.xlsx, hasta 60 MB), propone la hoja y la columna de cada dato (cuenta, municipio, centro de costo, fecha, y débito y crédito o un solo valor neto) y, al confirmarlas, suma los ingresos por cuenta, municipio, centro y mes. El siguiente auxiliar del cliente llega con las mismas columnas.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "Hace falta el municipio o el centro de costo; si el archivo trae los dos, manda el municipio de la fila.",
+                "Solo se suman las cuentas que empiezan por 4, sin las que agrupan a otras del mismo archivo. Las ventas quedan en positivo y las devoluciones en negativo.",
+                "Con fecha, entra lo del año hasta la fecha de corte; lo demás no se suma y la lista lo dice. Sin fecha, quien lo adjunta indica los meses y confirma que el archivo no trae otros.",
+                "Se puede adjuntar un archivo por mes. Dos archivos del cargue no pueden traer el mismo mes.",
+              ],
+              fuente: { archivo: ACCIONES_CONCILIACION, funcion: "adjuntarAuxiliarIca" },
+            },
+            {
+              nombre: "Quitar",
+              queHace: "Con confirmación. Los ingresos de ese archivo salen de la conciliación; la tabla de centros de costo del cliente se conserva.",
+              regla: REGLAS.cargarImpuestos,
+              fuente: { archivo: ACCIONES_CONCILIACION, funcion: "quitarAuxiliarIca" },
+            },
+            {
+              nombre: "Meses que faltan",
+              queHace: "Dice qué meses, de enero a la fecha de corte, no trae ningún archivo. Mientras falte alguno, las diferencias no son reales.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+          ],
+        },
+        {
+          titulo: "Conciliar",
+          acciones: [
+            {
+              nombre: "Total de ingresos de la empresa",
+              queHace:
+                "La base declarada en todos los municipios, el total del auxiliar y el total de las cuentas 4 del balance cerrado del cliente que termina en la fecha de corte, con sus diferencias. Debajo, de qué se compone la diferencia entre el auxiliar y lo declarado: los municipios del cargue, los que no tienen declaración, lo que no tiene municipio y los meses que todavía no se declaran.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Si el auxiliar no coincide con el balance, el archivo está incompleto o trae algo de más: se revisa antes de explicar diferencias.",
+                "Sin un balance cerrado a la fecha de corte, lo dice; la comparación por municipio se puede hacer igual.",
+              ],
+            },
+            {
+              nombre: "Por municipio",
+              queHace:
+                "La base declarada, los ingresos del auxiliar y la diferencia (auxiliar menos declarado) de cada municipio activo, hasta el último período que ya declara. Al abrir un municipio se ven sus ingresos por cuenta y por centro de costo. «Ver solo lo pendiente» deja los que piden algo.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Solo cuentan las declaraciones confirmadas. Con un período por confirmar o sin declaración no hay diferencia: el renglón dice cuál falta.",
+                "Con un bimestre abierto a la fecha de corte, los ingresos de ese mes van aparte, porque todavía no se declaran.",
+                "El monto desde el que una diferencia queda «Por explicar» se cambia en Parámetros de alertas («Ingresos por municipio de AutoReteICA»).",
+              ],
+            },
+            {
+              nombre: "Ingresos sin declaración en el cargue",
+              queHace:
+                "Los municipios donde el auxiliar trae ventas y que no están activos en el cargue, con su valor. Solo informan: si el cliente declara en alguno, se agregan sus documentos en «Municipios».",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Ingresos sin municipio ni centro de costo",
+              queHace:
+                "Por cuenta, los ingresos del auxiliar que no traen ninguno de los dos, como los rendimientos financieros. No se pueden llevar a un municipio: si son ventas de un almacén, se pide el auxiliar con su centro de costo y se adjunta de nuevo.",
+              regla: REGLAS.verRevisionImpuestos,
+            },
+            {
+              nombre: "Es este municipio del cargue",
+              queHace: "Cuando el auxiliar escribe de otra forma un municipio del cargue, se elige cuál es: sus ingresos pasan al municipio y queda recordado para los demás cargues del cliente.",
+              regla: REGLAS.cargarImpuestos,
+              fuente: { archivo: ACCIONES_CONCILIACION, funcion: "guardarUbicacionesIca" },
+            },
+          ],
+        },
+        {
+          titulo: "Centros de costo",
+          acciones: [
+            {
+              nombre: "Asignar municipio",
+              queHace:
+                "Lleva cada centro de costo del auxiliar a su municipio cuando el archivo no lo trae. La tabla es del cliente y sirve para todos sus cargues: solo se asignan los centros nuevos. Los que tienen el nombre de un municipio llegan con él propuesto, sin guardar.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: ["Se puede escribir un municipio que no está en el catálogo: sus ingresos van a «Ingresos sin declaración en el cargue»."],
+              fuente: { archivo: ACCIONES_CONCILIACION, funcion: "guardarUbicacionesIca" },
+            },
+            {
+              nombre: "Descargar la tabla en Excel · Cargar la tabla",
+              queHace: "Descarga los centros de costo con sus ingresos y su municipio, y los carga de vuelta con los municipios escritos. También lee el catálogo propio del cliente si trae una columna de centro o almacén y una de municipio o ciudad.",
+              regla: REGLAS.cargarImpuestos,
+              condiciones: [
+                "Si un centro trae dos municipios distintos, no se guarda nada y dice en qué fila.",
+                "Los centros que no vienen en el archivo conservan su municipio.",
+              ],
+              fuente: { archivo: ACCIONES_CONCILIACION, funcion: "cargarCentrosIca" },
+            },
+          ],
+        },
+      ],
+    },
   ],
   estados: [
     { etiqueta: "Pendiente · Con documentos", significado: "Si el municipio tiene o no declaraciones del año cargadas." },
@@ -697,6 +811,12 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
     { etiqueta: "Completo", significado: "El período tiene al menos una declaración confirmada (verde)." },
     { etiqueta: "Sin declaración", significado: "El período no tiene declaración y se registró la causal: cuenta como resuelto (verde)." },
     { etiqueta: "Falta", significado: "El período no tiene declaración ni causal (magenta): se carga el documento o se registra la causal." },
+    { etiqueta: "Cuadra", significado: "Los ingresos del auxiliar son iguales a la base declarada del municipio (verde)." },
+    { etiqueta: "Diferencia informativa", significado: "Hay una diferencia menor que el monto de Parámetros de alertas (azul claro): solo informa." },
+    { etiqueta: "Por explicar", significado: "La diferencia del municipio llega al monto de Parámetros de alertas (ámbar)." },
+    { etiqueta: "Falta confirmar", significado: "Algún período del municipio solo tiene declaraciones por confirmar (ámbar): se confirman en «Municipios»." },
+    { etiqueta: "Faltan declaraciones", significado: "Algún período del municipio no tiene declaración ni causal, o la confirmada no trae la base (magenta)." },
+    { etiqueta: "Sin ingresos en el auxiliar", significado: "El municipio declaró, pero el auxiliar no trae ventas suyas (magenta): suele faltar un centro de costo por asignar o estar escrito de otra forma." },
   ],
   preguntas: [
     {
