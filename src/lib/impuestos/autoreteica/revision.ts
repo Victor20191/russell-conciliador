@@ -2,8 +2,9 @@
 //
 // El estado de la revisión es la lectura con lo que el usuario cambió: la clasificación de cada
 // renglón, los valores corregidos, los que escribió para un campo que no se leyó, los campos
-// declarados «No viene en el formulario» y la cabecera (año, período, clase, tipo, número,
-// establecimiento y fechas). Con él se recalculan los controles en cada cambio (en el navegador y
+// declarados «No viene en el formulario», la base gravable que se calcula con la tarifa cuando el
+// formulario no la trae y la cabecera (año, período, clase, tipo, número, establecimiento y fechas).
+// Con él se recalculan los controles en cada cambio (en el navegador y
 // en el servidor), se registra qué cambió frente a lo leído (`corregido_a_mano`) y, al confirmar,
 // se materializan las sumas de cada campo (D7).
 
@@ -23,6 +24,18 @@ import {
   type ClaveCampoRevisionIca,
   type ClaveResumenIca,
 } from "./campos";
+import {
+  baseCalculadaDeGuardadaIca,
+  calcularBaseIca,
+  mismaBaseCalculadaIca,
+  pendientesBaseCalculadaIca,
+  proponerBaseCalculadaIca,
+  validarBaseCalculadaIca,
+  type BaseCalculadaGuardadaIca,
+  type BaseCalculadaIca,
+  type CalculoBaseIca,
+  type MemoriaBaseCalculadaIca,
+} from "./base-calculada";
 import { controlesDeclaracionIca, type ContextoControlesIca, type ControlIca, type SumaIca } from "./controles";
 import { aplicarPrecedenciaIca, type HomologacionIca } from "./homologacion";
 import {
@@ -99,6 +112,10 @@ export type EstadoRevisionIca = {
   ausentes: ClaveCampoRevisionIca[];
   /** De esos, los que se proponen por la última declaración confirmada del municipio (sin decidir). */
   ausentesPropuestos: ClaveCampoRevisionIca[];
+  /** La base gravable (4) no viene y se calcula con la tarifa: de qué renglones. Solo cuenta con la base en `ausentes`. */
+  baseCalculada: BaseCalculadaIca | null;
+  /** Ese cálculo es el que se propone por lo recordado del municipio y del cliente (sin decidir). */
+  baseCalculadaPropuesta: boolean;
 };
 
 /**
@@ -155,6 +172,8 @@ export function estadoDesdeLecturaIca(d: DeclaracionLeidaIca, periodo: PeriodoIc
     renglones: d.campos.map((c) => ({ ...c, digitado: false, corregido: false, valorLeido: c.valorTexto, campoIa: c.campo, comoEn: [] })),
     ausentes: [],
     ausentesPropuestos: [],
+    baseCalculada: null,
+    baseCalculadaPropuesta: false,
   };
 }
 
@@ -205,7 +224,8 @@ export function leerAusentesGuardados(json: unknown): ClaveCampoRevisionIca[] | 
 /**
  * El estado de una declaración guardada: la lectura (para lo leído y la propuesta de la IA), los
  * renglones y la cabecera tal como quedaron. `ausentesGuardados` null = nunca se revisó: se proponen
- * los de la última confirmada del municipio que también falten aquí.
+ * los de la última confirmada del municipio que también falten aquí y, si entre ellos está la base
+ * gravable, el cálculo recordado (`memoriaBase`).
  */
 export function estadoDesdeGuardadoIca(args: {
   leida: DeclaracionLeidaIca;
@@ -216,6 +236,10 @@ export function estadoDesdeGuardadoIca(args: {
   ausentesAnterior?: readonly string[] | null;
   /** El año que escribió el usuario (de `corregido_a_mano`). */
   anioCorregido?: number | null;
+  /** El cálculo de la base gravable guardado (de `base_calculada`). */
+  baseGuardada?: BaseCalculadaGuardadaIca | null;
+  /** Lo recordado para proponer ese cálculo en una declaración sin revisar. */
+  memoriaBase?: MemoriaBaseCalculadaIca | null;
 }): EstadoRevisionIca {
   const base = estadoDesdeLecturaIca(args.leida, args.periodoLeido);
   const leidos = new Map(base.renglones.map((r) => [r.orden, r]));
@@ -261,10 +285,14 @@ export function estadoDesdeGuardadoIca(args: {
     fechaPago: c.fechaPago,
     tiposSancion: c.tiposSancion,
   };
-  const estado: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [] };
-  if (args.ausentesGuardados) return { ...estado, ausentes: normalizarAusentes(estado, args.ausentesGuardados) };
+  const estado: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [], baseCalculada: null, baseCalculadaPropuesta: false };
+  if (args.ausentesGuardados) {
+    const ausentes = normalizarAusentes(estado, args.ausentesGuardados);
+    return { ...estado, ausentes, baseCalculada: ausentes.includes("base") ? baseCalculadaDeGuardadaIca(renglones, args.baseGuardada ?? null) : null };
+  }
   const propuestos = proponerAusentesIca(estado, args.ausentesAnterior ?? []);
-  return { ...estado, ausentes: propuestos, ausentesPropuestos: propuestos };
+  const baseCalculada = propuestos.includes("base") ? proponerBaseCalculadaIca(renglones, args.memoriaBase) : null;
+  return { ...estado, ausentes: propuestos, ausentesPropuestos: propuestos, baseCalculada, baseCalculadaPropuesta: baseCalculada != null };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -419,7 +447,55 @@ export function controlesRevisionIca(estado: EstadoRevisionIca, ctx: ContextoRev
       ? { ...k, mensaje: `${k.mensaje} Ya hay ${confirmadas.length === 1 ? "una confirmada" : `${confirmadas.length} confirmadas`}: al confirmar se pregunta.` }
       : k,
   );
-  return { controles, suma: r.suma };
+  return { controles: [...controles, ...controlesBaseCalculadaIca(estado)], suma: r.suma };
+}
+
+const listaEntreComillas = (nombres: readonly string[]) => nombres.map((n) => `«${n}»`).join(", ");
+
+/**
+ * Los controles de la base gravable calculada: un renglón con valor y sin tarifa impide confirmar (se
+ * resuelve escribiéndola), y también un cálculo en 0 cuando la autorretención (5) tiene valor (se
+ * resuelve eligiendo el renglón que lo trae); un renglón recordado que no está en esta lectura avisa,
+ * porque la base puede quedar corta.
+ */
+export function controlesBaseCalculadaIca(estado: EstadoRevisionIca): ControlIca[] {
+  if (!estado.baseCalculada || !estado.ausentes.includes("base")) return [];
+  const p = pendientesBaseCalculadaIca(estado.renglones, estado.baseCalculada);
+  const campo = etiquetaCortaCampoIca("base");
+  const controles: ControlIca[] = [];
+  if (p.sinTarifa.length > 0) {
+    controles.push({
+      clave: "base_tarifa",
+      nivel: "bloquea",
+      mensaje:
+        p.sinTarifa.length === 1
+          ? `Falta la tarifa de ${listaEntreComillas(p.sinTarifa)} para calcular la base gravable (${campo}): escríbela en «Cambiar el cálculo».`
+          : `Faltan las tarifas de ${listaEntreComillas(p.sinTarifa)} para calcular la base gravable (${campo}): escríbelas en «Cambiar el cálculo».`,
+    });
+  }
+  if (baseCalculadaEnCeroIca(estado)) {
+    controles.push({
+      clave: "base_en_cero",
+      nivel: "bloquea",
+      mensaje: `Los renglones con que se calcula la base gravable (${campo}) no traen valor y la autorretención (${etiquetaCortaCampoIca("autorretencion_ica")}) sí: elige en «Cambiar el cálculo» el renglón que lo trae, o quita el cálculo.`,
+    });
+  }
+  if (p.sinEncontrar.length > 0) {
+    controles.push({
+      clave: "base_renglon",
+      nivel: "informativa",
+      mensaje: `La base gravable (${campo}) de este municipio se calcula con ${listaEntreComillas(p.sinEncontrar)}, que no ${p.sinEncontrar.length === 1 ? "está" : "están"} en esta lectura${
+        p.sinRenglones ? ": la base queda sin calcular" : ": la base puede quedar corta"
+      }. Revisa el cálculo en el campo ${campo}.`,
+    });
+  }
+  return controles;
+}
+
+/** El cálculo de la base da 0 (ninguno de sus renglones trae valor) y la autorretención (5) tiene valor: no puede ser. */
+function baseCalculadaEnCeroIca(estado: EstadoRevisionIca): boolean {
+  if (!estado.baseCalculada || calcularBaseIca(estado.renglones, estado.baseCalculada).total !== 0) return false;
+  return Number(materializarCamposIca(estado).autorretencionIca ?? 0) !== 0;
 }
 
 /**
@@ -434,7 +510,7 @@ export const controlesDeConfirmadaIca = (controles: readonly ControlIca[]): Cont
 export const impidenConfirmarIca = (controles: readonly ControlIca[]) => controles.filter((k) => k.nivel === "bloquea");
 
 /** Los que impiden confirmar y se resuelven aquí mismo eligiendo: clasificar un renglón, «No viene», el tipo de cada sanción. */
-const SE_RESUELVEN_ELIGIENDO: ReadonlySet<string> = new Set(["campo_2", "campo_8", "campo_8_varios", "campos_faltantes", "sin_clasificar", "sancion_tipo"]);
+const SE_RESUELVEN_ELIGIENDO: ReadonlySet<string> = new Set(["campo_2", "campo_8", "campo_8_varios", "campos_faltantes", "sin_clasificar", "sancion_tipo", "base_tarifa", "base_en_cero"]);
 
 /**
  * El color de un control en «Revisar» (docs/alertas-niveles.md): los avisos, azul claro; lo que
@@ -471,6 +547,8 @@ export type CambiosRevisionIca = {
   /** Valores escritos para campos de dinero que no se leyeron. */
   digitados: { campo: ClaveCampoRevisionIca; valorTexto: string }[];
   ausentes: ClaveCampoRevisionIca[];
+  /** El cálculo de la base gravable; null = no se calcula. Sin el dato (una pantalla abierta desde antes), no se toca. */
+  baseCalculada?: BaseCalculadaIca | null;
 };
 
 /** Los cambios que representa un estado (para mandarlos al servidor). */
@@ -493,6 +571,7 @@ export function cambiosDeEstadoIca(estado: EstadoRevisionIca): CambiosRevisionIc
     renglones: estado.renglones.filter((r) => !r.digitado).map((r) => ({ orden: r.orden, campo: r.campo, aMano: r.origenCampo === "usuario", valorTexto: r.valorTexto })),
     digitados: estado.renglones.filter((r) => r.digitado && r.campo != null).map((r) => ({ campo: r.campo as ClaveCampoRevisionIca, valorTexto: r.valorTexto })),
     ausentes: estado.ausentes,
+    baseCalculada: estado.baseCalculada,
   };
 }
 
@@ -611,10 +690,19 @@ export function aplicarCambiosRevisionIca(
     fechaPago: k.fechaPago,
     tiposSancion: normalizarTiposSancionIca(k.tiposSancion),
   };
-  const nuevo: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [] };
+  const nuevo: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [], baseCalculada: null, baseCalculadaPropuesta: false };
   const ausentes = normalizarAusentes(nuevo, cambios.ausentes);
   const propuestos = new Set<string>(estado.ausentesPropuestos);
-  return { ok: true, estado: { ...nuevo, ausentes, ausentesPropuestos: ausentes.filter((a) => propuestos.has(a)) } };
+  // La base se calcula solo mientras esté «No viene»: si ya tiene un renglón o «Sí viene», el cálculo se suelta.
+  const pedida = cambios.baseCalculada === undefined ? estado.baseCalculada : cambios.baseCalculada;
+  let baseCalculada: BaseCalculadaIca | null = null;
+  if (pedida && ausentes.includes("base")) {
+    const validada = validarBaseCalculadaIca(renglones, pedida);
+    if (!validada.ok) return validada;
+    baseCalculada = validada.base;
+  }
+  const baseCalculadaPropuesta = estado.baseCalculadaPropuesta && baseCalculada != null && mismaBaseCalculadaIca(baseCalculada, estado.baseCalculada);
+  return { ok: true, estado: { ...nuevo, ausentes, ausentesPropuestos: ausentes.filter((a) => propuestos.has(a)), baseCalculada, baseCalculadaPropuesta } };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -694,8 +782,9 @@ export const hayCorreccionesIca =(c: CorreccionesIca) => c.cabecera.length + c.v
 
 /**
  * Los cambios de esta acción que exigen `impuestos:editar` (como en Retención): un valor leído que
- * cambia, un valor escrito a mano y el año o el período. Se compara con lo guardado, no con la
- * lectura: lo que corrigió otra persona antes no se le cobra a quien confirma.
+ * cambia, un valor escrito a mano, el cálculo de la base gravable (sus renglones o sus tarifas) y el
+ * año o el período. Se compara con lo guardado, no con la lectura: lo que corrigió otra persona antes
+ * no se le cobra a quien confirma. Quitar el cálculo no lo exige: la base vuelve a «No viene».
  */
 export function cambiosQueExigenEditarIca(antes: EstadoRevisionIca, despues: EstadoRevisionIca): string[] {
   const motivos: string[] = [];
@@ -709,6 +798,9 @@ export function cambiosQueExigenEditarIca(antes: EstadoRevisionIca, despues: Est
   const da = digitados(antes);
   for (const [campo, valor] of digitados(despues)) {
     if (da.get(campo) !== valor && campo) motivos.push(`el valor escrito del campo ${definicionCampoIca(campo).numero}`);
+  }
+  if (despues.baseCalculada && !mismaBaseCalculadaIca({ ...despues.baseCalculada, sinEncontrar: [] }, antes.baseCalculada && { ...antes.baseCalculada, sinEncontrar: [] })) {
+    motivos.push("el cálculo de la base gravable");
   }
   if (antes.cabecera.anio !== despues.cabecera.anio) motivos.push("el año");
   if (antes.cabecera.mesFinal !== despues.cabecera.mesFinal || antes.cabecera.periodicidad !== despues.cabecera.periodicidad) motivos.push("el período");
@@ -748,13 +840,19 @@ const EN_VALOR_ABSOLUTO: ReadonlySet<string> = new Set([...CAMPOS_QUE_RESTAN_ICA
 /**
  * D7: la suma de los renglones de cada campo, en centavos para no arrastrar el error binario. Lo que
  * resta (8, 9 y «Otro valor que resta») y el saldo a favor (14) se guardan en valor absoluto, como se
- * suman en el control del total.
+ * suman en el control del total. La base gravable (4) que no viene y se calcula con la tarifa se
+ * guarda con el resultado de ese cálculo (null si a algún renglón con valor le falta la tarifa).
  */
 export function materializarCamposIca(estado: EstadoRevisionIca): ValoresConfirmadosIca {
   const ausentes = new Set<string>(estado.ausentes);
   const salida = {} as ValoresConfirmadosIca;
   for (const [campo, columna] of Object.entries(COLUMNA_DE_CAMPO_ICA) as [ClasificacionIca, ColumnaValorIca][]) {
     const filas = estado.renglones.filter((r) => r.campo === campo);
+    if (campo === "base" && filas.length === 0 && ausentes.has(campo) && estado.baseCalculada) {
+      const total = calcularBaseIca(estado.renglones, estado.baseCalculada).total;
+      salida[columna] = total == null ? null : total.toFixed(2);
+      continue;
+    }
     if (filas.length === 0 || ausentes.has(campo)) {
       salida[columna] = null;
       continue;
@@ -807,9 +905,10 @@ export function aplicarRelacionIca(
 /**
  * «no_se_pide»: sin renglón y no hace falta: la ReteICA a terceros (7) cuando la clase no es de
  * retención y autorretención. «no_se_pedia»: en una declaración ya confirmada, un campo de dinero que
- * se empezó a pedir después de confirmarla (ver `controlesDeConfirmadaIca`).
+ * se empezó a pedir después de confirmarla (ver `controlesDeConfirmadaIca`). «calculado»: la base
+ * gravable (4) que no viene y se calcula con la tarifa (`calculo` trae el detalle).
  */
-export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "no_se_pide" | "no_se_pedia" | "informativo";
+export type EstadoCampoIca = "encontrado" | "falta" | "no_viene" | "propuesto_no_viene" | "calculado" | "no_se_pide" | "no_se_pedia" | "informativo";
 
 export type CampoResumenIca = {
   clave: ClaveResumenIca;
@@ -823,6 +922,8 @@ export type CampoResumenIca = {
   /** Cada renglón con su rótulo y su columna, como está en el formulario (para «De dónde sale»). */
   fuentes: FuenteCampoIca[];
   origenes: (OrigenCampoIca | null)[];
+  /** Solo en «calculado»: renglón por renglón, si se propone por lo recordado y los recordados que no están. */
+  calculo?: CalculoBaseIca & { propuesto: boolean; sinEncontrar: string[]; enCero: boolean };
 };
 
 export type FuenteCampoIca = { renglon: string | null; rotulo: string; columna: string | null; escrito: boolean };
@@ -866,6 +967,15 @@ export function resumenCamposIca(
     }
     const columna = COLUMNA_DE_CAMPO_ICA[clave as keyof typeof COLUMNA_DE_CAMPO_ICA];
     if (filas.length > 0) return { ...comun, estado: "encontrado" as const, valor: columna ? valores[columna] : null };
+    if (clave === "base" && ausentes.has(clave) && estado.baseCalculada) {
+      const calculo = calcularBaseIca(estado.renglones, estado.baseCalculada);
+      return {
+        ...comun,
+        estado: "calculado" as const,
+        valor: calculo.total == null ? null : calculo.total.toFixed(2),
+        calculo: { ...calculo, propuesto: estado.baseCalculadaPropuesta, sinEncontrar: [...estado.baseCalculada.sinEncontrar], enCero: baseCalculadaEnCeroIca(estado) },
+      };
+    }
     if (ausentes.has(clave)) return { ...comun, estado: propuestos.has(clave) ? ("propuesto_no_viene" as const) : ("no_viene" as const), valor: null };
     if (noSePide(clave)) return { ...comun, estado: "no_se_pide" as const, valor: null };
     if (opciones.confirmada) return { ...comun, estado: "no_se_pedia" as const, valor: null };

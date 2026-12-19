@@ -984,3 +984,96 @@ Son del cliente y del corte, no del cargue: al eliminarlo se conservan y reapare
 
 - En la base: las marcas de un municipio (hacen falta declaraciones confirmadas), los soportes y traer
   las exclusiones del corte anterior.
+
+## Ajuste · Base gravable calculada con la tarifa (19/Dic/2026)
+
+Hay formularios que no traen la base gravable (4) y sí la autorretención por tipo. En Bucaramanga:
+«Autoretención por venta de bienes», «por venta de servicios» y «Otras autoretenciones». La base se
+despeja de esos renglones con la tarifa de cada uno.
+
+### Qué trae
+
+- En «Revisar», al marcar la base «No viene» se abre **«Calcular la base gravable»**
+  (`BaseCalculadaModal` en `revisar-client.tsx`): se eligen de 1 a 3 renglones leídos
+  (`MAX_FUENTES_BASE_ICA`) y se escribe la **tarifa por mil** de los que traen valor. La ventana
+  muestra el factor (4,2 por mil = 0,0042) y la base de cada renglón.
+- **base = Σ redondeo(valor × 1000 ÷ tarifa por mil)**, al peso, sobre los renglones con valor. Un
+  renglón sin valor no suma ni pide tarifa; uno con valor y sin tarifa impide confirmar (control
+  `base_tarifa`, ámbar). También lo impide un cálculo en 0 cuando la autorretención (5) tiene valor
+  (`base_en_cero`, ámbar): pasa si el renglón recordado no está en la lectura y los demás vienen en 0.
+- El campo queda en el estado «calculado»: «Calculada con la tarifa», con cada renglón en «De dónde
+  sale». Al confirmar, `materializarCamposIca` guarda el resultado en la columna `base`: de ahí en
+  adelante la completitud, la vista de valores, el Excel y la conciliación la tratan como cualquier
+  base.
+- **Lo que se recuerda**, sin tabla nueva (sale de las confirmadas):
+  - los **renglones**, por municipio: los de la última declaración confirmada del municipio, de
+    cualquier cliente (`ultimaConfirmadaIca`);
+  - la **tarifa** de cada renglón, por cliente y municipio: la más reciente entre sus últimas 36
+    confirmadas allí (`memoriaBaseCalculadaIca`). A otro cliente se le pide la suya.
+  La propuesta (`proponerBaseCalculadaIca`) busca cada renglón en la lectura nueva por su llave, su
+  llave comparable, un rótulo casi igual o el mismo renglón sin rótulo. El que no aparece queda en
+  `sinEncontrar` y se avisa en azul claro (control `base_renglon`).
+- Donde se ve después: «Calculada» bajo la base en la vista de valores; la columna «Base gravable (4)
+  calculada» en la hoja «Declaraciones» del Excel; y una nota en el municipio de la conciliación con
+  los períodos de base calculada.
+
+### Reglas
+
+- El cálculo solo vale mientras la base esté en «No viene». Si se le escribe un valor, se clasifica
+  un renglón como base o se pulsa «Sí viene», se suelta.
+- Definir o cambiar el cálculo pide `impuestos:editar` (motivo «el cálculo de la base gravable»).
+  Quitarlo, o aceptar la propuesta como llega, no.
+- Una propuesta completa no deja controles: la declaración se puede confirmar en bloque.
+- `cambios.baseCalculada` es opcional: una pestaña abierta con la versión anterior no lo envía y el
+  servidor conserva el cálculo que tenía.
+- Pasar la declaración a otro municipio o leerla de nuevo borra el cálculo.
+- La ventana no llega con renglones elegidos: el clasificado como autorretención (5) puede ser el
+  total («5+6+7»), y la tarifa cambia por tipo. Los de la autorretención salen de primeros
+  (`candidatosBaseIca`), porque la lectura trae también el año, el NIT o un teléfono.
+
+### Cómo se guarda
+
+Columna nueva, anulable, en `declaracion_ica_cargada`: `base_calculada` (JSONB; Prisma
+`baseCalculada`).
+
+```json
+{ "fuentes": [{ "orden": 12, "llave": "…", "renglon": "5", "rotulo": "…", "columna": "IND Y CIO", "tarifaPorMil": 4.2 }],
+  "sinEncontrar": [] }
+```
+
+Migración `20261219100000_autoreteica_base_calculada`, aplicada en producción el 19/Dic/2026: solo
+agrega la columna. El código desplegado antes no la lee.
+
+### Límite conocido
+
+La base calculada es aproximada, porque el impuesto del formulario viene redondeado. Con 4,2 por mil,
+$500 de redondeo en el impuesto son unos $119.000 de base por período. En la conciliación ese
+municipio puede pasar del monto de `ica_ingresos_municipio` y pedir una marca. No se construyó una
+tolerancia aparte para las bases calculadas.
+
+### Archivos
+
+- `src/lib/impuestos/autoreteica/base-calculada.ts` (puro, con pruebas); `revision.ts`,
+  `revision-servidor.ts`, `completitud.ts`, `cargues-servidor.ts`, `conciliacion.ts`.
+- `src/app/actions/autoreteica-cargues.ts`; `src/lib/definitions.ts` (`CambiosRevisionIcaSchema`).
+- `revisar-client.tsx`, `completitud-client.tsx`; `src/lib/export/autoreteica.ts`.
+- Ficha: `src/lib/ayuda/fichas/autoreteica.ts` («Calcular la base gravable» y los lugares donde se ve).
+
+### Validación
+
+- `npx tsc --noEmit` y las pruebas de `src/lib/impuestos`, `src/lib/export`, `src/lib/alertas` y
+  `src/lib/ayuda`.
+- Las pruebas usan un formulario inventado con la forma del de Bucaramanga
+  (`BUCARAMANGA_TIPOS_JULIO` y `_AGOSTO` en `__fixtures__/declaraciones-ica.ts`).
+
+- La ventana y el campo 4 se probaron en el navegador con datos inventados y las acciones simuladas:
+  elegir, escribir la tarifa, usar, cambiar y quitar el cálculo, la propuesta de una declaración
+  anterior, un renglón recordado que no está, y sin permiso para corregir.
+
+- El 19/Dic/2026 se guardó un cálculo en una declaración real de Bucaramanga por confirmar, con los
+  renglones 5, 6 y 7 de la columna «IND Y CIO» y tarifa solo en el 5. Dio lo esperado y, al recargar,
+  seguía guardado.
+
+### No verificado
+
+- Confirmar una declaración real con la base calculada y, con eso, la propuesta en el mes siguiente.

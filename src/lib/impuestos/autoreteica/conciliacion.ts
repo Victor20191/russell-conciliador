@@ -167,6 +167,8 @@ export type FilaConciliacionIca = {
   posterior: string | null;
   /** Ingresos suyos en cuentas excluidas: no entran en la diferencia. */
   excluido: string | null;
+  /** Los períodos cuya base gravable no venía en el formulario y se calculó con la tarifa: es aproximada. */
+  baseCalculada: string[];
   /** Las marcas que explican la diferencia. Mientras no se pueda comparar, no falta nada por explicar. */
   marcas: MarcasFila;
   cuentas: RenglonDetalleIca[];
@@ -205,7 +207,16 @@ export function partesDiferenciaIca(t: TotalesConciliacionIca): { texto: string;
   ].filter((p) => Number(p.valor) !== 0);
 }
 
-/** Por qué un municipio todavía no se compara, o qué ingresos suyos quedan por fuera o mezclados. */
+/** «julio», «julio y agosto», «julio, agosto y 3 períodos más». */
+function listaPeriodos(etiquetas: readonly string[]): string {
+  const maximo = 3;
+  const nombres = etiquetas.slice(0, maximo).map((e) => e.toLocaleLowerCase("es"));
+  const deMas = etiquetas.length - nombres.length;
+  if (deMas > 0) return `${nombres.join(", ")} y ${deMas === 1 ? "1 período más" : `${deMas} períodos más`}`;
+  return nombres.length > 1 ? `${nombres.slice(0, -1).join(", ")} y ${nombres.at(-1)}` : (nombres[0] ?? "");
+}
+
+/** Por qué un municipio todavía no se compara, o qué ingresos suyos quedan por fuera, mezclados o con la base aproximada. */
 export function notasMunicipioIca(
   fila: FilaConciliacionIca,
   archivos: readonly (RangoMesesIca & { conFecha: boolean; nombreArchivo: string })[],
@@ -217,6 +228,9 @@ export function notasMunicipioIca(
   return [
     ...fila.pendientes.slice(0, maximoPendientes),
     ...(deMas > 0 ? [deMas === 1 ? "y 1 período más" : `y ${deMas} períodos más`] : []),
+    ...(fila.baseCalculada.length > 0
+      ? [`La base de ${listaPeriodos(fila.baseCalculada)} se calculó con la tarifa (el formulario no la trae): es aproximada, porque el impuesto viene redondeado`]
+      : []),
     ...(fila.excluido ? [`Aparte, ${formatoPesosIca(Number(fila.excluido))} de cuentas excluidas de la base`] : []),
     ...(fila.posterior ? [`Aparte, ${formatoPesosIca(Number(fila.posterior))} posteriores a ${nombreMes(fila.mesHasta)}, que todavía no se declaran`] : []),
     ...mezclados.map((a) => `«${a.nombreArchivo}» no trae fecha y llega hasta ${nombreMes(a.mesHasta)}: incluye ingresos que todavía no se declaran`),
@@ -369,6 +383,7 @@ export function conciliarIca(e: EntradaConciliacionIca): ConciliacionIca {
       pendientes,
       posterior: suyo.posterior === CERO ? null : textoDeCentavosIca(suyo.posterior),
       excluido: suyo.excluido === CERO ? null : textoDeCentavosIca(suyo.excluido),
+      baseCalculada: fila.celdas.flatMap((c) => (c.estado === "completo" && valores?.periodos.find((p) => p.mesFinal === c.mesFinal)?.baseCalculada ? [c.etiqueta] : [])),
       marcas,
       cuentas: suyo.cuentas.renglones("codigo"),
       centros: suyo.centros.renglones("valor"),

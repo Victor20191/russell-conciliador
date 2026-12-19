@@ -7,6 +7,7 @@ import {
   conciliarIca,
   municipioDeTextoIca,
   municipiosPorExplicarIca,
+  notasMunicipioIca,
   sugerirMunicipioDeCentroIca,
   type MunicipioIcaRef,
   type UbicacionIngresoIca,
@@ -241,6 +242,23 @@ describe("conciliarIca", () => {
     const suma = [t.porMunicipios, t.excluido, t.sinDeclaracion, t.sinUbicar, t.sinCentro, t.posterior].reduce((a, v) => a + Math.round(Number(v) * 100), 0);
     expect(suma).toBe(Math.round(Number(t.diferencia) * 100));
     expect(t).toMatchObject({ declarado: "1234.56", auxiliar: "2401.40", excluido: "0.09", sinDeclaracion: "300.00", sinUbicar: "11.11", sinCentro: "3.03", posterior: "7.07" });
+  });
+});
+
+describe("la base gravable calculada con la tarifa", () => {
+  it("se compara como cualquier base y las notas del municipio dicen de qué períodos es aproximada", () => {
+    const r = conciliar({
+      municipios: [delCargue(NEIVA, "Mensual")],
+      // Enero trae la base; la de febrero no viene en el formulario y se calculó (2.100.000 ÷ 4,2 por mil).
+      declaraciones: [declaracion(NEIVA, 1, "100000000.00"), { ...declaracion(NEIVA, 2, "500000000.00"), baseCalculada: true }],
+      auxiliar: [ingreso("100000000.00", { municipio: "Neiva", mes: 1 }), ingreso("500100000.00", { municipio: "Neiva", mes: 2 })],
+    });
+    const fila = r.filas[0]!;
+    expect(fila).toMatchObject({ declarado: "600000000.00", diferencia: "100000.00", estado: "por_explicar", pendientes: [], baseCalculada: ["Febrero"] });
+    expect(notasMunicipioIca(fila, [], 2)).toEqual(["La base de febrero se calculó con la tarifa (el formulario no la trae): es aproximada, porque el impuesto viene redondeado"]);
+    // Sin ninguna calculada, no hay nota.
+    const sin = conciliar({ municipios: [delCargue(NEIVA, "Mensual")], declaraciones: [declaracion(NEIVA, 1, "1.00"), declaracion(NEIVA, 2, "1.00")], auxiliar: [] });
+    expect(sin.filas[0]!.baseCalculada).toEqual([]);
   });
 });
 

@@ -233,6 +233,7 @@ model DeclaracionIcaCargada {
   otroSuma               Decimal? @map("otro_suma") @db.Decimal(18, 2)
   otroResta              Decimal? @map("otro_resta") @db.Decimal(18, 2)
   camposAusentes    Json?     @map("campos_ausentes")  // claves declaradas «No viene en el formulario»
+  baseCalculada     Json?     @map("base_calculada")   // la base (4) no viene: renglones y tarifa por mil con que se calcula (19/Dic)
   nombreArchivo     String    @map("nombre_archivo")
   tipoArchivo       String    @map("tipo_archivo")     // pdf | imagen
   claveObjeto       String?   @map("clave_objeto")
@@ -325,6 +326,9 @@ Reglas que no caben en el esquema:
 - **Ausencias recordadas.** «No viene en el formulario» se propone en el siguiente documento del
   mismo municipio. Se toma de la última declaración confirmada del municipio, de cualquier
   cliente: no hace falta otra tabla.
+- **Base gravable calculada.** Si la base no viene, se calcula de hasta tres renglones leídos con la
+  tarifa por mil de cada uno (base = valor ÷ tarifa). Los renglones se recuerdan por municipio y la
+  tarifa por cliente y municipio, también desde las confirmadas (detalle en IMPLEMENTACION.md).
 
 ## Rutas y archivos
 

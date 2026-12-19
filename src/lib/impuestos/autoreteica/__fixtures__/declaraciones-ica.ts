@@ -458,5 +458,28 @@ export const BUCARAMANGA_JULIO = declaracion(
   { periodoImpreso: "PERIODO JULIO", periodicidad: "Mensual" },
 );
 
+/**
+ * Bucaramanga con la autorretención por tipo (renglones 5, 6 y 7) y sin base gravable: la base se
+ * calcula con la tarifa de cada tipo (cifras inventadas).
+ */
+export const bucaramangaPorTipo = (bienes: string, servicios: string, otras: string, total: string, periodo: string, rotuloBienes = "AUTORETENCIÓN POR VENTA DE BIENES"): DeclaracionCrudaIca =>
+  declaracion(
+    "ALCALDÍA DE BUCARAMANGA",
+    "Santander",
+    [
+      f("4", "RETENCIONES PRACTICADAS A TERCEROS", "0", "reteica_terceros", { columna: "IND Y CIO" }),
+      f("5", rotuloBienes, bienes, "no_se_usa", { columna: "IND Y CIO" }),
+      f("6", "AUTORETENCIÓN POR VENTA DE SERVICIOS", servicios, "no_se_usa", { columna: "IND Y CIO" }),
+      f("7", "OTRAS AUTORETENCIONES", otras, "no_se_usa", { columna: "IND Y CIO" }),
+      f("5+6+7", "TOTAL AUTORRETENCIÓN", total, "autorretencion_ica", { columna: "IND Y CIO" }),
+      f("15", "TOTAL A PAGAR", total, "total_a_pagar", { columna: "TOTAL" }),
+    ],
+    { periodoImpreso: periodo, periodicidad: "Mensual" },
+  );
+/** Julio: solo venta de bienes. 2.100.000 ÷ 4,2 por mil = 500.000.000. */
+export const BUCARAMANGA_TIPOS_JULIO = bucaramangaPorTipo("2.100.000", "0", "0", "2.100.000", "PERIODO JULIO");
+/** Agosto: bienes y servicios. 1.000.000 ÷ 4,2 por mil + 630.000 ÷ 7 por mil = 328.095.238. */
+export const BUCARAMANGA_TIPOS_AGOSTO = bucaramangaPorTipo("1.000.000", "630.000", "0", "1.630.000", "PERIODO AGOSTO");
+
 export const SOPORTE_DE_PAGO: LecturaCrudaIca ={ tipoDocumento: "soporte_pago", descripcionDocumento: "recibo de pago bancario", declaraciones: [] };
 export const OTRO_DOCUMENTO: LecturaCrudaIca = { tipoDocumento: "otro", descripcionDocumento: "un certificado de retención de ICA.", declaraciones: [] };

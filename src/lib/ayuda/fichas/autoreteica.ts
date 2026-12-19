@@ -380,7 +380,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción y si cuenta en la completitud). Si el cargue tiene el auxiliar de ingresos, trae también «Conciliación»: los totales y de qué se compone la diferencia, cada municipio con sus marcas y su estado, la explicación de cada marca, las cuentas excluidas y los ingresos que no caen en un municipio del cargue.",
+            "Descarga el cargue con la marca, en hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción, si la base gravable se calculó con la tarifa y si cuenta en la completitud). Si el cargue tiene el auxiliar de ingresos, trae también «Conciliación»: los totales y de qué se compone la diferencia, cada municipio con sus marcas y su estado, la explicación de cada marca, las cuentas excluidas y los ingresos que no caen en un municipio del cargue.",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -457,7 +457,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
                 "Un PDF con las declaraciones de dos municipios se carga en cada municipio: en cada uno se toma la suya y se avisa la otra.",
                 "Si la IA no logra leer el documento, se rechaza con «No se pudo leer» y se puede volver a intentar o subirlo como imagen.",
                 "Cada renglón leído llega con un campo propuesto: el de la homologación del municipio; si no la hay, el de otros municipios que tienen el mismo rótulo homologado (si todos coinciden); si no, el que propone la IA.",
-                "Los campos que la última declaración confirmada del municipio marcó «No viene en el formulario» llegan propuestos igual.",
+                "Los campos que la última declaración confirmada del municipio marcó «No viene en el formulario» llegan propuestos igual. Si allí la base gravable se calculó con la tarifa, llega propuesto el mismo cálculo, con la tarifa que el cliente usó antes en ese municipio.",
               ],
               fuente: { archivo: ACCIONES_CARGUES, funcion: "importarDeclaracionIca" },
             },
@@ -483,7 +483,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
                 "Cada declaración muestra cuántos puntos quedan por resolver y cuántos avisos tiene; con un clic se ven los mensajes, primero los que impiden confirmar. Son los mismos que muestra «Revisar» al abrirla: se calculan cada vez con lo guardado y la homologación de hoy. Se controlan, entre otros, el municipio, el NIT y su dígito de verificación, el año, el período, el total a pagar y la suma de los renglones (con una tolerancia de $1.000).",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
-                "Los colores son los de «Revisar»: magenta si hay que corregir un dato (municipio, año, período o un valor que no es un importe), ámbar si se resuelve eligiendo (clasificar un renglón, marcar «No viene», el tipo de cada sanción) y azul claro el aviso.",
+                "Los colores son los de «Revisar»: magenta si hay que corregir un dato (municipio, año, período o un valor que no es un importe), ámbar si se resuelve eligiendo (clasificar un renglón, marcar «No viene», el tipo de cada sanción, la tarifa para calcular la base) y azul claro el aviso.",
                 "Lo que se cambia en «Revisar» cuenta aquí cuando se guarda: se guarda solo a los pocos segundos.",
               ],
             },
@@ -681,6 +681,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
                 "Lo que el formulario no trae («No viene») queda vacío, no en 0.",
+                "La base gravable que no viene en el formulario y se calculó con la tarifa dice «Calculada» debajo de su valor.",
                 "«Otros que suman» y «Otros que restan» son los renglones clasificados así en «Revisar» (una tercera sanción, lo pagado en la declaración que se corrige, una exención…): explican un total distinto de la suma de los campos. El saldo a favor (14) no entra en la suma.",
                 "Debajo del valor de cada sanción (10 y 11) va su tipo; con varios establecimientos de tipos distintos, todos.",
                 "Las declaraciones por confirmar no suman hasta que se confirman.",
@@ -756,6 +757,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               condiciones: [
                 "Solo cuentan las declaraciones confirmadas. Con un período por confirmar o sin declaración no hay diferencia: el renglón dice cuál falta.",
                 "Con un bimestre abierto a la fecha de corte, los ingresos de ese mes van aparte, porque todavía no se declaran. Los de las cuentas excluidas también.",
+                "Si la base de algún período no viene en el formulario y se calculó con la tarifa, el municipio lo dice: esa base es aproximada, porque el impuesto del formulario viene redondeado, y la diferencia puede pedir una marca.",
                 "El monto desde el que una diferencia queda «Por explicar» se cambia en Parámetros de alertas («Ingresos por municipio de AutoReteICA»).",
               ],
             },
@@ -917,7 +919,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
     "Una declaración de ICA junto a su original: la cabecera, los campos de la declaración y todos los renglones leídos. Se clasifica cada renglón, se corrige lo leído, se resuelve lo que falta y se confirma. Los controles se recalculan con cada cambio.",
   antesDeEmpezar: [
     "El recuadro de arriba separa lo que «Impide confirmar» de los «Avisos», que no lo impiden. Cada punto que impide confirmar trae un enlace «Ir a …» a la sección donde se resuelve: la cabecera, los campos o los campos leídos.",
-    "Los colores dicen qué hacer: magenta, corregir un dato (municipio, año, período o un valor que no es un importe); ámbar, elegir aquí mismo (clasificar un renglón, marcar «No viene», el tipo de cada sanción); azul claro, solo informa.",
+    "Los colores dicen qué hacer: magenta, corregir un dato (municipio, año, período o un valor que no es un importe); ámbar, elegir aquí mismo (clasificar un renglón, marcar «No viene», el tipo de cada sanción, la tarifa para calcular la base); azul claro, solo informa.",
     "Lo que cambias se guarda solo, unos segundos después del último cambio; junto a los botones se ve «Por guardar…», «Guardando» o «Guardado a las …». La declaración sigue por confirmar hasta «Confirmar».",
     "Una declaración confirmada o descartada se abre sin cambios.",
   ],
@@ -967,7 +969,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
           regla: REGLAS.cargarImpuestos,
           condiciones: [
             "Solo una declaración por confirmar con su original guardado. Al cargar, cada archivo se lee primero con el modelo rápido y solo pasa al capaz si algo lo pide (el año, el período, la autorretención, el total a pagar o una suma que no cuadra); la lectura es determinista, así que el botón no se habilita si ya se leyó con el capaz.",
-            "Se pierde lo hecho a mano en la declaración: correcciones, renglones clasificados, lo marcado «No viene» y el tipo de las sanciones. La ventana lo advierte.",
+            "Se pierde lo hecho a mano en la declaración: correcciones, renglones clasificados, lo marcado «No viene», el cálculo de la base gravable y el tipo de las sanciones. La ventana lo advierte.",
             "Tarda más y consume más IA que la primera lectura. Si falla o el documento no sirve, la declaración sigue como estaba.",
             "Queda en la bitácora, con el modelo de antes y el de ahora.",
           ],
@@ -1007,7 +1009,24 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Un saldo a favor (14) que no es lo que resta por encima de lo que suma, o que viene con un total a pagar, se avisa en azul claro: no impide confirmar.",
             "La ReteICA a terceros es el valor (no la base) de las retenciones que el cliente practicó: su total si el formulario lo trae solo, o la suma de su detalle (en Apartadó, los renglones 19 a 22). Un total que suma la autorretención y la retención va en «No se usa».",
             "Lo marcado «No viene» se propone en la siguiente declaración del municipio (de cualquier cliente).",
+            "La base gravable (4) que no viene en el formulario se puede calcular con la tarifa: al marcarla «No viene» se abre «Calcular la base gravable».",
             "Los otros que suman o restan no tienen número: no se piden, no se escriben ni se marcan «No viene»; se cambian clasificando sus renglones en la tabla de abajo. La ReteICA (7) cuando no se pide tampoco se escribe aquí: se alimenta clasificando su renglón.",
+          ],
+          fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
+        },
+        {
+          nombre: "Calcular la base gravable",
+          queHace:
+            "Para el formulario que no trae la base gravable (4) y sí la autorretención por tipo, como el de Bucaramanga (por venta de bienes, por venta de servicios y otras autorretenciones). Al marcar la base «No viene» se abre la ventana: se eligen los renglones de los que se calcula, hasta tres, y se escribe la tarifa por mil de cada uno que trae valor (4,2 por mil equivale a 0,0042). La base es el valor de cada renglón dividido por su tarifa, al peso: 2.100.000 ÷ 0,0042 = 500.000.000. Con varios renglones, se suman. El campo queda «Calculada con la tarifa», con el detalle de cada renglón en «De dónde sale», y al confirmar ese resultado se guarda como la base. «Cambiar el cálculo» la vuelve a abrir, «Quitar el cálculo» deja la base en «No viene» y «Sí viene» la vuelve a pedir.",
+          regla: REGLAS.editarImpuestos,
+          condiciones: [
+            "Arriba de la lista salen los renglones de la autorretención (5) y debajo los demás. Si el que está clasificado como autorretención es un total, se eligen los de cada tipo, porque la tarifa cambia.",
+            "Un renglón sin valor en el período no suma y no pide tarifa: se elige igual, para que quede recordado.",
+            "Un renglón con valor y sin tarifa impide confirmar (ámbar: se resuelve ahí mismo, en «Cambiar el cálculo»). También, que ninguno de los renglones elegidos traiga valor y la autorretención (5) sí.",
+            "Se recuerda al confirmar. Los renglones, por municipio: la siguiente declaración del municipio, de cualquier cliente, llega con el mismo cálculo propuesto. La tarifa de cada renglón, por cliente y municipio: se propone la última que ese cliente confirmó allí; a otro cliente se le pide la suya.",
+            "Si un renglón recordado no está en la lectura nueva, se avisa en azul claro: la base puede quedar corta y hay que revisar el cálculo.",
+            "Si se corrige el valor de un renglón del cálculo, la base se recalcula sola. Si a la base se le escribe un valor o un renglón se clasifica como base, el cálculo se suelta.",
+            "La base calculada es aproximada: el impuesto del formulario viene redondeado. Una tarifa por debajo de 0,1 o por encima de 50 por mil se señala para revisarla; lo usual es haber escrito el factor (0,0042) donde va el por mil (4,2).",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
         },
@@ -1043,7 +1062,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Solo se guarda lo que se puede aplicar: un cambio que no es válido se avisa y no llega a la pantalla.",
             "Si no se puede guardar (la conexión, o un cambio que pide el permiso para corregir impuestos), se avisa una vez y junto a los botones queda «Sin guardar» con «Reintentar»; lo cambiado sigue en pantalla.",
             "Antes de «Pasar a otro municipio» se guarda lo pendiente. Cerrar o recargar la pestaña con algo por guardar pide confirmación al navegador; salir con un enlace de la aplicación lo guarda.",
-            "La propuesta «No viene (como el último formulario confirmado del municipio)» se acepta con el primer guardado.",
+            "La propuesta «No viene (como el último formulario confirmado del municipio)» se acepta con el primer guardado; el cálculo propuesto de la base gravable, también.",
             "En la bitácora queda una vez cada 30 minutos por persona y declaración, con lo cambiado frente a lo leído; cambiar el año o el período queda siempre.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
@@ -1054,10 +1073,10 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Guarda el valor de cada campo (la suma de sus renglones), la deja confirmada con quién y cuándo, y guarda la homologación de cada renglón clasificado para el municipio: la próxima declaración del municipio, de cualquier cliente, llega con esos campos.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
-            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe, una fecha de presentación (2) que no sea posterior a hoy y el tipo de cada sanción con valor.",
+            "Se habilita cuando nada impide confirmar: municipio, año y período correctos, campos 5 y 13 con valor o marcados, un solo renglón en el 13, los demás campos de dinero, saldos a favor (9 y 14) incluidos (y, en retención y autorretención, la ReteICA a terceros, 7), con valor o «No viene», ningún renglón con valor sin campo, ningún valor que no sea un importe, una fecha de presentación (2) que no sea posterior a hoy, el tipo de cada sanción con valor y, si la base gravable se calcula, la tarifa de cada renglón con valor y un cálculo que no dé 0 cuando hay autorretención.",
             "Si un rótulo ya estaba homologado a otro campo en el municipio, pregunta: «Actualizar la homologación» (las próximas usan el campo nuevo) o «Solo este documento» (la homologación queda como estaba). En los dos casos la declaración se confirma con lo que se ve.",
             "Si ya hay una confirmada del mismo municipio y período, pregunta si esta es una corrección o de otro establecimiento (y cuál). No pregunta si el tipo ya es «Corrección» o si las dos traen establecimientos distintos.",
-            "Corregir valores, el año o el período pide además el permiso para corregir impuestos, también al confirmar.",
+            "Corregir valores, el año o el período, o cambiar el cálculo de la base gravable, pide además el permiso para corregir impuestos, también al confirmar.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "confirmarDeclaracionIca" },
         },
@@ -1085,6 +1104,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   ],
   estados: [
     { etiqueta: "Por confirmar · Confirmada · Descartada", significado: "El estado de la declaración. Solo una por confirmar se puede cambiar; una confirmada se reabre para corregirla." },
+    { etiqueta: "Calculada con la tarifa · Falta la tarifa · Revisa el cálculo", significado: "Solo en la base gravable (4) que no viene en el formulario. «Calculada con la tarifa»: sale de dividir el valor de los renglones elegidos por su tarifa. «Calculada (como el último formulario confirmado del municipio)» es la propuesta de lo recordado; se acepta al guardar o confirmar, o se cambia. «Falta la tarifa»: un renglón del cálculo trae valor y no tiene tarifa; impide confirmar. «Revisa el cálculo»: ninguno de los renglones elegidos trae valor y la autorretención (5) sí; también impide confirmar." },
     { etiqueta: "Encontrado · Falta · No viene en el formulario · No se pide · No se pedía al confirmar", significado: "El estado de cada uno de los campos de la declaración. «No se pide»: la ReteICA (7) no tiene renglón y no hace falta, porque la clase no es de retención y autorretención. «No se pedía al confirmar»: en una declaración ya confirmada, un campo de dinero que se empezó a pedir después (los saldos a favor, 9 y 14); no cuenta como faltante. «No viene (como el último formulario confirmado del municipio)» es una propuesta: el campo está vacío y en el último formulario confirmado de ese municipio, de cualquier cliente, se marcó «No viene»; se acepta al guardar o confirmar, o se deshace con «Sí viene»." },
   ],
   preguntas: [
@@ -1099,6 +1119,10 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
     {
       pregunta: "¿Cómo se reconoce la ReteICA a terceros en un formato nuevo?",
       respuesta: "La primera vez la propone la IA: toma el valor (no la base) de las retenciones que el cliente practicó, por actividad (industrial, comercial, servicios, financiera) o por concepto (compras, servicios…), o su total si el formulario lo trae solo. Al confirmar, esos rótulos quedan homologados para el municipio. Si la suma no cuadra, el aviso explica la diferencia cuando es justo la autorretención contada dos veces (un total que ya la incluye) o cuando la suman renglones de retención que quedaron en «No se usa», y los nombra.",
+    },
+    {
+      pregunta: "¿Qué hago si el formulario no trae la base gravable?",
+      respuesta: "Si trae la autorretención, la base se despeja con la tarifa. En el campo 4 pulsa «No viene»: se abre «Calcular la base gravable». Elige los renglones de la autorretención (hasta tres; en Bucaramanga, por venta de bienes, por venta de servicios y otras) y escribe la tarifa por mil de los que traen valor. La base es el valor dividido por la tarifa. La próxima declaración del municipio llega con esos renglones, y las del mismo cliente, con su tarifa. Si no hay de dónde calcularla, la base queda «No viene» y la conciliación de ingresos lo dice.",
     },
     {
       pregunta: "¿Se puede reabrir una declaración confirmada?",

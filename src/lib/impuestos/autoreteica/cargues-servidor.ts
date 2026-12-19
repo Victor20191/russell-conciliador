@@ -17,6 +17,7 @@ import { cargarConciliacionIca } from "./conciliacion-servidor";
 import { digitoVencimientoIca, vencimientosDelClienteIca } from "./vencimientos";
 import { COLUMNA_DE_CAMPO_ICA, type ColumnaValorIca, type ValoresConfirmadosIca } from "./revision";
 import { tiposSancionDeColumnasIca, type ColumnasTipoSancionIca } from "./sanciones";
+import { leerBaseCalculadaGuardadaIca } from "./base-calculada";
 import { controlesPorConfirmarIca } from "./revision-servidor";
 import { esPeriodicidadIca, etiquetaMesFinal, nombreMes, type PeriodicidadIca } from "./municipios";
 import {
@@ -79,6 +80,7 @@ const SELECT_DECLARACION_COMPLETITUD = {
   cualSancion1: true,
   tipoSancion2: true,
   cualSancion2: true,
+  baseCalculada: true,
   nombreArchivo: true,
   confirmadoEn: true,
   creadoEn: true,
@@ -100,6 +102,8 @@ type FilaDeclaracionCompletitud = Record<ColumnaValorIca, DecimalGuardado> & Col
   fechaPresentacion: Date | null;
   fechaLimiteLeida: Date | null;
   fechaPago: Date | null;
+  /** El cálculo de la base gravable (JSON), si no venía en el formulario. */
+  baseCalculada: unknown;
   nombreArchivo: string;
   confirmadoEn: Date | null;
   creadoEn: Date;
@@ -129,6 +133,7 @@ function declaracionCompletitud(d: FilaDeclaracionCompletitud): DeclaracionCompl
     fechaPago: fechaIso(d.fechaPago),
     valores,
     tiposSancion: tiposSancionDeColumnasIca(d),
+    baseCalculada: valores.base != null && leerBaseCalculadaGuardadaIca(d.baseCalculada) != null,
     nombreArchivo: d.nombreArchivo,
     confirmadoEn: d.confirmadoEn?.toISOString() ?? null,
     creadoEn: d.creadoEn.toISOString(),

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import prisma from "@/lib/prisma";
 import type { TransactionClient } from "@/lib/concurrency";
 import { fechaCalendarioISO, fechaColombiaISO } from "@/lib/fecha-hora";
+import { leerBaseCalculadaGuardadaIca, tarifasRecordadasIca, type BaseCalculadaGuardadaIca, type MemoriaBaseCalculadaIca } from "./base-calculada";
 import { esClasificacionIca } from "./campos";
 import { llaveComparableIca, llavesParaBuscarIca, type HomologacionIca } from "./homologacion";
 import { esClaseMunicipioIca, normalizarLecturaIca, parsearLecturaGuardadaIca, type CampoLeidoIca, type DeclaracionLeidaIca } from "./lectura";
@@ -81,6 +82,7 @@ const SELECT_DECLARACION = {
   tipoSancion2: true,
   cualSancion2: true,
   camposAusentes: true,
+  baseCalculada: true,
   nombreArchivo: true,
   tipoArchivo: true,
   claveObjeto: true,
@@ -186,6 +188,35 @@ export async function ausentesUltimaConfirmadaIca(db: Db, municipioId: number, e
   return leerAusentesGuardados(ultima?.camposAusentes) ?? [];
 }
 
+/** Lo que recuerda la última declaración confirmada del municipio, de cualquier cliente: lo que no viene y con qué renglones se calcula la base. */
+export async function ultimaConfirmadaIca(db: Db, municipioId: number, excluirId?: number): Promise<{ ausentes: string[]; baseCalculada: BaseCalculadaGuardadaIca | null }> {
+  const ultima = await db.declaracionIcaCargada.findFirst({
+    where: { municipioId, estado: "confirmado", ...(excluirId ? { id: { not: excluirId } } : {}) },
+    orderBy: [{ confirmadoEn: "desc" }, { id: "desc" }],
+    select: { camposAusentes: true, baseCalculada: true },
+  });
+  return { ausentes: leerAusentesGuardados(ultima?.camposAusentes) ?? [], baseCalculada: leerBaseCalculadaGuardadaIca(ultima?.baseCalculada) };
+}
+
+/** Cuántas confirmadas del cliente en el municipio se miran para recordar sus tarifas (tres años de mensuales). */
+const CONFIRMADAS_PARA_TARIFAS_ICA = 36;
+
+/**
+ * Lo recordado para proponer el cálculo de la base gravable: los renglones de la última confirmada del
+ * municipio y la tarifa de cada uno en las confirmadas de este cliente allí (la más reciente). null si
+ * la última confirmada no calcula la base.
+ */
+export async function memoriaBaseCalculadaIca(db: Db, clienteId: number, municipioId: number, ultima: BaseCalculadaGuardadaIca | null): Promise<MemoriaBaseCalculadaIca | null> {
+  if (!ultima || ultima.fuentes.length === 0) return null;
+  const delCliente = await db.declaracionIcaCargada.findMany({
+    where: { clienteId, municipioId, estado: "confirmado" },
+    orderBy: [{ confirmadoEn: "desc" }, { id: "desc" }],
+    take: CONFIRMADAS_PARA_TARIFAS_ICA,
+    select: { baseCalculada: true },
+  });
+  return { fuentes: ultima.fuentes, tarifas: tarifasRecordadasIca(delCliente.map((x) => leerBaseCalculadaGuardadaIca(x.baseCalculada))) };
+}
+
 /** La primera periodicidad válida: la del cargue, la del cliente o la del formulario. */
 function elegirPeriodicidad(...candidatas: (string | null | undefined)[]): PeriodicidadIca {
   for (const p of candidatas) if (esPeriodicidadIca(p)) return p;
@@ -205,6 +236,8 @@ async function periodicidadElegida(db: Db, cargue: CargueParaRevisarIca, municip
 type DatosRevisionIca = {
   /** «No viene» de la última confirmada del municipio (solo si la declaración no tiene los suyos guardados). */
   ausentesAnterior: readonly string[];
+  /** Lo recordado para proponer el cálculo de la base gravable (con la misma condición). */
+  memoriaBase: MemoriaBaseCalculadaIca | null;
   /** Las del municipio y las de otros municipios con las llaves de la declaración. */
   homologaciones: HomologacionIca[];
   periodicidad: PeriodicidadIca;
@@ -241,8 +274,8 @@ export async function revisionDeDeclaracionIca(db: Db, cargue: CargueParaRevisar
   const ausentesGuardados = leerAusentesGuardados(d.camposAusentes);
   const porConfirmar = d.estado === "por_confirmar";
 
-  const [ausentesAnterior, homologaciones, periodicidad, vencimientos, otras] = await Promise.all([
-    porConfirmar && ausentesGuardados == null ? ausentesUltimaConfirmadaIca(db, d.municipioId, d.id) : Promise.resolve([]),
+  const [ultima, homologaciones, periodicidad, vencimientos, otras] = await Promise.all([
+    porConfirmar && ausentesGuardados == null ? ultimaConfirmadaIca(db, d.municipioId, d.id) : Promise.resolve(null),
     porConfirmar ? homologacionesParaLlavesIca(db, d.municipioId, d.campos.filter((c) => !c.digitado).map((c) => c.llave)) : Promise.resolve([]),
     periodicidadElegida(db, cargue, d.municipioId, d.periodicidad),
     vencimientosDelDigitoIca(db, cargue, [d.municipioId]),
@@ -251,7 +284,8 @@ export async function revisionDeDeclaracionIca(db: Db, cargue: CargueParaRevisar
       select: { id: true, mesFinal: true, numero: true, establecimiento: true, tipo: true, estado: true },
     }),
   ]);
-  return armarRevisionIca(cargue, d, { ausentesAnterior, homologaciones, periodicidad, vencimientos, otras });
+  const memoriaBase = ultima ? await memoriaBaseCalculadaIca(db, d.clienteId, d.municipioId, ultima.baseCalculada) : null;
+  return armarRevisionIca(cargue, d, { ausentesAnterior: ultima?.ausentes ?? [], memoriaBase, homologaciones, periodicidad, vencimientos, otras });
 }
 
 /**
@@ -283,7 +317,7 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
           where: { municipioId: { in: sinAusentesGuardados }, estado: "confirmado" },
           orderBy: [{ confirmadoEn: "desc" }, { id: "desc" }],
           distinct: ["municipioId"],
-          select: { municipioId: true, camposAusentes: true },
+          select: { municipioId: true, camposAusentes: true, baseCalculada: true },
         })
       : Promise.resolve([]),
     db.cargueIcaMunicipio.findMany({ where: { cargueId: cargue.id, municipioId: { in: municipioIds } }, select: { municipioId: true, periodicidad: true } }),
@@ -299,12 +333,29 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
     esClasificacionIca(h.campo) ? [{ municipioId: h.municipioId, municipio: h.municipio.nombre, llave: h.llave, campo: h.campo, usos: h.usos, renglon: h.renglonVisto }] : [],
   );
   const ausentesPorMunicipio = new Map(ultimasConfirmadas.map((u) => [u.municipioId, leerAusentesGuardados(u.camposAusentes) ?? []]));
+  // La base calculada: los renglones de la última confirmada de cada municipio y las tarifas de este cliente allí.
+  const calculoPorMunicipio = new Map(ultimasConfirmadas.flatMap((u) => { const b = leerBaseCalculadaGuardadaIca(u.baseCalculada); return b && b.fuentes.length > 0 ? [[u.municipioId, b] as const] : []; }));
+  const delClienteConCalculo =
+    calculoPorMunicipio.size > 0
+      ? await db.declaracionIcaCargada.findMany({
+          where: { clienteId: cargue.clienteId, municipioId: { in: [...calculoPorMunicipio.keys()] }, estado: "confirmado" },
+          orderBy: [{ confirmadoEn: "desc" }, { id: "desc" }],
+          select: { municipioId: true, baseCalculada: true },
+        })
+      : [];
+  const memoriaBaseDe = (municipioId: number): MemoriaBaseCalculadaIca | null => {
+    const ultima = calculoPorMunicipio.get(municipioId);
+    if (!ultima) return null;
+    const guardadas = delClienteConCalculo.filter((x) => x.municipioId === municipioId).slice(0, CONFIRMADAS_PARA_TARIFAS_ICA);
+    return { fuentes: ultima.fuentes, tarifas: tarifasRecordadasIca(guardadas.map((x) => leerBaseCalculadaGuardadaIca(x.baseCalculada))) };
+  };
   const periodicidadDe = (lista: readonly { municipioId: number; periodicidad: string }[], municipioId: number) => lista.find((p) => p.municipioId === municipioId)?.periodicidad;
 
   for (const d of declaraciones) {
     const llaves = new Set([...llavesDe.get(d.id)!].map(llaveComparableIca));
     const r = armarRevisionIca(cargue, d, {
       ausentesAnterior: ausentesPorMunicipio.get(d.municipioId) ?? [],
+      memoriaBase: memoriaBaseDe(d.municipioId),
       // Lo mismo que `homologacionesParaLlavesIca`: todas las del municipio y las de otros con sus llaves.
       homologaciones: homologacionesIca.filter((h) => h.municipioId === d.municipioId || llaves.has(llaveComparableIca(h.llave))),
       periodicidad: elegirPeriodicidad(periodicidadDe(delCargue, d.municipioId), periodicidadDe(delCliente, d.municipioId), d.periodicidad),
@@ -338,7 +389,7 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
   const leida = estadoDesdeLecturaIca(leidaDecl, periodoLeido);
   const ausentesGuardados = leerAusentesGuardados(d.camposAusentes);
   const porConfirmar = d.estado === "por_confirmar";
-  const { ausentesAnterior, homologaciones, periodicidad, vencimientos, otras } = datos;
+  const { ausentesAnterior, memoriaBase, homologaciones, periodicidad, vencimientos, otras } = datos;
 
   const guardado = estadoDesdeGuardadoIca({
     leida: leidaDecl,
@@ -359,6 +410,8 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
     ausentesGuardados,
     ausentesAnterior,
     anioCorregido: anioCorregidoIca(d.corregidoAMano),
+    baseGuardada: leerBaseCalculadaGuardadaIca(d.baseCalculada),
+    memoriaBase,
   });
   const estado = porConfirmar ? prepararEstadoIca(guardado, d.municipioId, homologaciones) : guardado;
   const propuestas = porConfirmar ? propuestasRenglonesIca(guardado, d.municipioId, homologaciones) : [];

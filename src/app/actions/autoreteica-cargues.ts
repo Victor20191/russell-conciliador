@@ -80,6 +80,7 @@ import {
   type LecturaCrudaIca,
 } from "@/lib/impuestos/autoreteica/lectura";
 import { ETIQUETA_CLASE_ICA } from "@/lib/impuestos/autoreteica/pantalla";
+import { baseCalculadaParaGuardarIca, calcularBaseIca, textoTarifaIca } from "@/lib/impuestos/autoreteica/base-calculada";
 import { digitoVencimientoIca } from "@/lib/impuestos/autoreteica/vencimientos";
 import {
   aplicarCambiosRevisionIca,
@@ -705,7 +706,7 @@ async function aplicarConPermiso(r: RevisionServidorIca, cambios: CambiosRevisio
   return { ok: true as const, estado: aplicado.estado, motivos };
 }
 
-/** La cabecera, lo que no viene y lo corregido a mano, como columnas de la declaración. */
+/** La cabecera, lo que no viene, el cálculo de la base gravable y lo corregido a mano, como columnas de la declaración. */
 function datosRevision(r: RevisionServidorIca, estado: EstadoRevisionIca, controles: ReturnType<typeof controlesRevisionIca>) {
   const c = estado.cabecera;
   const fecha = (iso: string | null | undefined) => (iso ? fechaCalendarioPrisma(iso) : null);
@@ -723,6 +724,7 @@ function datosRevision(r: RevisionServidorIca, estado: EstadoRevisionIca, contro
     // El tipo solo de las sanciones con valor: el de una sanción en 0 no dice nada.
     ...columnasTiposSancionIca(tiposSancionVigentesIca(estado.renglones, c.tiposSancion)),
     camposAusentes: estado.ausentes as unknown as Prisma.InputJsonValue,
+    baseCalculada: (baseCalculadaParaGuardarIca(estado.renglones, estado.baseCalculada) as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
     corregidoAMano: hayCorreccionesIca(correcciones) ? (correcciones as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
     controlesJson: controlesJsonRevisionIca(r.indice, r.periodoLeido, estado, controles) as unknown as Prisma.InputJsonValue,
   };
@@ -762,6 +764,14 @@ async function escribirRenglones(tx: TransactionClient, r: RevisionServidorIca, 
   }
 }
 
+/** «base gravable calculada: 2.100.000 ÷ 4,2 por mil = $ 500.000.000», para la bitácora; null si no se calcula. */
+function textoBaseCalculada(estado: EstadoRevisionIca): string | null {
+  if (!estado.baseCalculada || !estado.ausentes.includes("base")) return null;
+  const calculo = calcularBaseIca(estado.renglones, estado.baseCalculada);
+  const filas = calculo.filas.filter((f) => f.base != null).map((f) => `${formatoPesosIca(f.valor ?? 0)} ÷ ${textoTarifaIca(f.tarifaPorMil!)} por mil`);
+  return calculo.total == null ? "base gravable calculada: falta una tarifa" : `base gravable calculada: ${filas.length > 0 ? `${filas.join(" + ")} = ` : ""}$ ${formatoPesosIca(calculo.total)}`;
+}
+
 /** Qué cambió en esta revisión, para la bitácora. */
 function detalleRevision(antes: EstadoRevisionIca, despues: EstadoRevisionIca, motivos: readonly string[]): string {
   const previos = new Map(antes.renglones.map((x) => [x.orden, x]));
@@ -770,6 +780,7 @@ function detalleRevision(antes: EstadoRevisionIca, despues: EstadoRevisionIca, m
     clasificados > 0 ? `${clasificados} renglón(es) clasificados a mano` : null,
     motivos.length > 0 ? `corrigió ${listaY(motivos)}` : null,
     despues.ausentes.length > 0 ? `«No viene»: ${despues.ausentes.map((k) => definicionCampoIca(k).numero).join(", ")}` : null,
+    textoBaseCalculada(despues),
   ].filter(Boolean);
   return partes.length > 0 ? partes.join(" · ") : "sin cambios en los renglones";
 }
@@ -923,6 +934,7 @@ async function auditarConfirmacion(args: {
     detail: [
       r.declaracion.nombreArchivo,
       total == null ? "total a pagar: no viene" : `total a pagar $ ${formatoPesosIca(Number(total))}`,
+      textoBaseCalculada(estado),
       relacion === "correccion" ? "corrección de la ya confirmada" : relacion === "establecimiento" ? `otro establecimiento (${estado.cabecera.establecimiento ?? "sin nombre"})` : null,
       homologacion.length ? homologacion.join(", ") : null,
       enBloque ? "confirmada en bloque" : null,
@@ -1162,6 +1174,7 @@ export async function pasarDeclaracionIcaAMunicipio(_prev: ActionState, formData
                 fechaPresentacion: nueva.fechaPresentacion?.iso ? fechaCalendarioPrisma(nueva.fechaPresentacion.iso) : null,
                 fechaLimiteLeida: nueva.fechaLimite?.iso ? fechaCalendarioPrisma(nueva.fechaLimite.iso) : null,
                 camposAusentes: Prisma.DbNull,
+                baseCalculada: Prisma.DbNull,
                 corregidoAMano: Prisma.DbNull,
                 // Otra declaración del archivo: otras sanciones, sin tipo elegido.
                 ...columnasTiposSancionIca({}),
@@ -1343,6 +1356,7 @@ export async function releerDeclaracionIcaConModeloCapaz(_prev: ActionState, for
           modeloLectura: leido.modelo,
           controlesJson: controlesParaGuardar(evaluacion) as unknown as Prisma.InputJsonValue,
           camposAusentes: Prisma.DbNull,
+          baseCalculada: Prisma.DbNull,
           corregidoAMano: Prisma.DbNull,
           ...columnasTiposSancionIca({}),
         },

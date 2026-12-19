@@ -43,7 +43,8 @@ const declaraciones = [
     valores: { ...VACIOS, sancion1: "262000.00", totalAPagar: "4067000.00" },
     tiposSancion: { sancion_1: { tipo: "otra", cual: "por no enviar información" } },
   }),
-  declaracion(5, 1, "Neiva", 9, { periodicidad: "Mensual" }),
+  // La base no viene en el formulario: se calculó con la tarifa (2.100.000 ÷ 4,2 por mil).
+  declaracion(5, 1, "Neiva", 9, { periodicidad: "Mensual", baseCalculada: true, valores: { ...VACIOS, base: "500000000.00", autorretencionIca: "2100000.00" } }),
   declaracion(6, 3, "Ibagué", 2),
 ];
 const causales = [{ municipioId: 2, mesFinal: 2, causal: "Sin operaciones en el bimestre", registradoPor: "Staff", registradoEn: "2026-09-02T15:00:00.000Z" }];
@@ -115,7 +116,13 @@ describe("Excel de un cargue de AutoReteICA", () => {
     // El tipo de cada sanción va después de los valores.
     expect(columna("Tipo de la sanción 1 (10)")).toBe(columna("14 Saldo a favor") + 1);
     expect(columna("Tipo de la sanción 2 (11)")).toBe(columna("14 Saldo a favor") + 2);
-    expect(columna("Cuenta en la completitud")).toBe(columna("14 Saldo a favor") + 3);
+    // Después, si la base gravable se calculó con la tarifa (el formulario no la trae).
+    expect(columna("Base gravable (4) calculada")).toBe(columna("14 Saldo a favor") + 3);
+    expect(columna("Cuenta en la completitud")).toBe(columna("14 Saldo a favor") + 4);
+    expect(enero.getCell(columna("Base gravable (4) calculada")).value).toBe("");
+    const septiembre = cuerpo.find((f) => f.getCell(1).value === "Neiva" && f.getCell(3).value === "Septiembre")!;
+    expect(septiembre.getCell(columna("4 Base gravable")).value).toBe(500_000_000);
+    expect(septiembre.getCell(columna("Base gravable (4) calculada")).value).toBe("Sí: no viene en el formulario; valor ÷ tarifa");
     // La fecha de pago está en pausa: después de la presentación va el radicado.
     expect(columna("3 Radicado")).toBe(columna("2 Fecha de presentación") + 1);
     expect((encabezado.values as unknown[]).some((t) => /fecha de pago/i.test(String(t)))).toBe(false);

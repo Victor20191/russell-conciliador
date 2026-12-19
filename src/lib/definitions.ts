@@ -689,6 +689,22 @@ const CambiosRevisionIcaSchema = z.object({
     .array(z.object({ campo: z.enum(CLAVES_CAMPOS_REVISION_ICA, { error: "Campo inválido." }), valorTexto: z.string().max(60, { error: "Un valor pasa de 60 caracteres." }) }))
     .max(20),
   ausentes: z.array(z.enum(CLAVES_CAMPOS_REVISION_ICA, { error: "Campo inválido." })).max(20),
+  // La base gravable calculada: hasta tres renglones leídos, cada uno con su tarifa por mil (vacía si
+  // el renglón no trae valor). null = no se calcula; sin el dato, el servidor deja lo que tenía.
+  baseCalculada: z
+    .object({
+      fuentes: z
+        .array(
+          z.object({
+            orden: z.number().int().positive(),
+            tarifaPorMil: z.number({ error: "Tarifa inválida." }).positive({ error: "Tarifa inválida." }).max(1000, { error: "Tarifa inválida." }).nullable(),
+          }),
+        )
+        .max(3, { error: "La base gravable se calcula con máximo 3 renglones." }),
+      sinEncontrar: z.array(z.string().max(300, { error: "Un renglón del cálculo pasa de 300 caracteres." })).max(3).default([]),
+    })
+    .nullable()
+    .optional(),
 });
 const CambiosRevisionIcaJson = z
   .string()

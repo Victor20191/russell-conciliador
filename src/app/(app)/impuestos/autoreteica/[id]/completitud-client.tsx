@@ -548,7 +548,7 @@ export function VolverAIncluir({ cargueId, municipioId }: { cargueId: number; mu
 // ---------------------------------------------------------------------------------------------
 
 /** Los valores de una fila; en la de un período, debajo de cada sanción va su tipo. */
-function CeldasValores({ valores, tiposSancion, negrita = false }: { valores: ValoresVistaIca; tiposSancion?: TiposSancionPeriodoIca; negrita?: boolean }) {
+function CeldasValores({ valores, tiposSancion, baseCalculada = false, negrita = false }: { valores: ValoresVistaIca; tiposSancion?: TiposSancionPeriodoIca; baseCalculada?: boolean; negrita?: boolean }) {
   return (
     <>
       {COLUMNAS_VALORES_ICA.map((c) => {
@@ -558,6 +558,8 @@ function CeldasValores({ valores, tiposSancion, negrita = false }: { valores: Va
           <td key={c.columna} className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${negrita ? "font-semibold text-ink-900" : "text-ink-700"}`}>
             {pesos(valores[c.columna])}
             {tipo && <div className="whitespace-normal text-[10.5px] font-normal text-ink-500">{tipo}</div>}
+            {/* La base que no viene en el formulario y se calculó con la tarifa. */}
+            {c.columna === "base" && baseCalculada && valores.base != null && <div className="whitespace-normal text-[10.5px] font-normal text-ink-500">Calculada</div>}
           </td>
         );
       })}
@@ -684,7 +686,7 @@ export function PestanaValores({ valores }: { valores: VistaValoresIca }) {
                     <td className="px-2 py-1.5">
                       <RotuloNivel nivel={NIVEL_ESTADO_PERIODO_ICA[p.estado]} rotulo={ROTULO_ESTADO_PERIODO_ICA[p.estado]} />
                     </td>
-                    <CeldasValores valores={p.valores} tiposSancion={p.tiposSancion} />
+                    <CeldasValores valores={p.valores} tiposSancion={p.tiposSancion} baseCalculada={p.baseCalculada} />
                   </tr>
                 ))}
                 <tr className="border-b border-ink-200">

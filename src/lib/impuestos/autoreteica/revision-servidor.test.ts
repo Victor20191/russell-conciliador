@@ -1,7 +1,17 @@
 // La lista del cargue y «Revisar» calculan los mismos controles. La base es una simulación en
 // memoria (`vi.mock` de Prisma): nunca se toca la real.
 import { describe, expect, it, vi } from "vitest";
-import { lecturaDe, NEIVA_ENERO, NEIVA_FEBRERO, NIT_FICTICIO_ICA, RAZON_SOCIAL_FICTICIA_ICA, VILLAVICENCIO_BIM3 } from "./__fixtures__/declaraciones-ica";
+import {
+  BUCARAMANGA_TIPOS_AGOSTO,
+  BUCARAMANGA_TIPOS_JULIO,
+  lecturaDe,
+  NEIVA_ENERO,
+  NEIVA_FEBRERO,
+  NIT_FICTICIO_ICA,
+  RAZON_SOCIAL_FICTICIA_ICA,
+  VILLAVICENCIO_BIM3,
+} from "./__fixtures__/declaraciones-ica";
+import { calcularBaseIca } from "./base-calculada";
 import { normalizarLecturaIca, type DeclaracionCrudaIca } from "./lectura";
 import { controlesRevisionIca } from "./revision";
 import { controlesPorConfirmarIca, leerDeclaracionIcaGuardada, revisionDeDeclaracionIca, type CargueParaRevisarIca } from "./revision-servidor";
@@ -50,6 +60,7 @@ function tabla(filas: Fila[]) {
 
 const NEIVA = { id: 1, nombre: "Neiva", departamento: "Huila" };
 const VILLAVICENCIO = { id: 2, nombre: "Villavicencio", departamento: "Meta" };
+const BUCARAMANGA = { id: 3, nombre: "Bucaramanga", departamento: "Santander" };
 const CLIENTE = 7;
 const OTRO_CLIENTE = 8;
 
@@ -103,6 +114,23 @@ const declaraciones: Fila[] = [
   declaracion(3, VILLAVICENCIO, VILLAVICENCIO_BIM3, 6, "Bimestral"),
   // De otro cliente: no es del cargue.
   declaracion(9, NEIVA, NEIVA_FEBRERO, 2, "Mensual", { clienteId: OTRO_CLIENTE }),
+  // Bucaramanga no trae la base gravable. Julio, confirmada: se calculó con el renglón 5 a 4,2 por mil
+  // (el 6 y el 7 venían en 0 y quedaron sin tarifa).
+  declaracion(20, BUCARAMANGA, BUCARAMANGA_TIPOS_JULIO, 7, "Mensual", {
+    estado: "confirmado",
+    confirmadoEn: new Date(Date.UTC(2026, 7, 10)),
+    camposAusentes: ["base"],
+    baseCalculada: {
+      fuentes: (["5", "6", "7"] as const).map((renglon) => {
+        const c = normalizarLecturaIca(lecturaDe(BUCARAMANGA_TIPOS_JULIO)).declaraciones[0]!.campos.find((x) => x.renglon === renglon)!;
+        return { orden: c.orden, llave: c.llave, renglon: c.renglon, rotulo: c.rotulo, columna: c.columna, tarifaPorMil: renglon === "5" ? 4.2 : null };
+      }),
+      sinEncontrar: [],
+    },
+  }),
+  // Agosto del mismo cliente y de otro, sin revisar.
+  declaracion(21, BUCARAMANGA, BUCARAMANGA_TIPOS_AGOSTO, 8, "Mensual"),
+  declaracion(22, BUCARAMANGA, BUCARAMANGA_TIPOS_AGOSTO, 8, "Mensual", { clienteId: OTRO_CLIENTE }),
 ];
 
 const db = {
@@ -156,6 +184,30 @@ describe("controlesPorConfirmarIca: la lista del cargue ve lo mismo que «Revisa
     // Sin dígitos en el NIT, ninguno.
     const sinNit = await revisionDeDeclaracionIca(db, { ...CARGUE, nitCliente: "" }, (await leerDeclaracionIcaGuardada(db, 2))!);
     expect(sinNit.contexto.vencimientos).toEqual({});
+  });
+
+  it("la base que no viene se propone calculada: los renglones del municipio y la tarifa del cliente", async () => {
+    const r = await revisionDeDeclaracionIca(db, CARGUE, (await leerDeclaracionIcaGuardada(db, 21))!);
+    expect(r.estado.ausentes).toContain("base");
+    expect(r.estado).toMatchObject({ baseCalculadaPropuesta: true, baseCalculada: { sinEncontrar: [] } });
+    // El 5 trae la tarifa de julio; el 6 trae valor por primera vez y la pide; el 7 sigue en 0.
+    expect(r.estado.baseCalculada!.fuentes.map((x) => x.tarifaPorMil)).toEqual([4.2, null, null]);
+    expect(calcularBaseIca(r.estado.renglones, r.estado.baseCalculada!).filas.map((x) => [x.renglon, x.faltaTarifa])).toEqual([["5", false], ["6", true], ["7", false]]);
+    const controles = controlesRevisionIca(r.estado, r.contexto).controles;
+    expect(controles.find((c) => c.clave === "base_tarifa")).toMatchObject({ nivel: "bloquea", mensaje: expect.stringContaining("VENTA DE SERVICIOS") });
+    // La lista del cargue lo ve igual.
+    expect((await controlesPorConfirmarIca(db, CARGUE, [21])).get(21)).toEqual(controles);
+
+    // Otro cliente en Bucaramanga: los mismos renglones, sin tarifas (las suyas dependen de su actividad).
+    const cargueOtro = { ...CARGUE, id: 6, clienteId: OTRO_CLIENTE };
+    const otro = await revisionDeDeclaracionIca(db, cargueOtro, (await leerDeclaracionIcaGuardada(db, 22))!);
+    expect(otro.estado.baseCalculada!.fuentes.map((x) => x.tarifaPorMil)).toEqual([null, null, null]);
+    expect((await controlesPorConfirmarIca(db, cargueOtro, [22])).get(22)).toEqual(controlesRevisionIca(otro.estado, otro.contexto).controles);
+
+    // La confirmada se abre con su cálculo guardado, sin proponer nada.
+    const julio = await revisionDeDeclaracionIca(db, CARGUE, (await leerDeclaracionIcaGuardada(db, 20))!);
+    expect(julio.estado).toMatchObject({ baseCalculadaPropuesta: false });
+    expect(calcularBaseIca(julio.estado.renglones, julio.estado.baseCalculada!).total).toBe(500_000_000);
   });
 
   it("sin declaraciones no consulta nada", async () => {

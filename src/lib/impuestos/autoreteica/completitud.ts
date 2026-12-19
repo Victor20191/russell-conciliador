@@ -71,6 +71,8 @@ export type DeclaracionCompletitudIca = {
   valores: ValoresConfirmadosIca;
   /** El tipo de cada sanción con valor (10 y 11), como lo eligió quien revisó. */
   tiposSancion: TiposSancionIca;
+  /** La base gravable (4) no venía en el formulario y se calculó con la tarifa. */
+  baseCalculada?: boolean;
   nombreArchivo: string;
   /** ISO: ordena las correcciones. */
   confirmadoEn: string | null;
@@ -629,6 +631,8 @@ export type ValoresPeriodoIca = {
   valores: ValoresVistaIca;
   /** El tipo de cada sanción, de las vigentes. */
   tiposSancion: TiposSancionPeriodoIca;
+  /** La base gravable de alguna de las vigentes no venía y se calculó con la tarifa. */
+  baseCalculada: boolean;
   /** Campo 1: el del calendario del municipio. */
   vencimiento: string | null;
   /** La fecha límite impresa en el formulario (referencia). */
@@ -674,6 +678,7 @@ export function valoresIca(completitud: CompletitudIca, declaraciones: readonly 
         conCorreccion: celda.conCorreccion,
         valores: sumarColumnas(vigentes.map((d) => d.valores)),
         tiposSancion: tiposSancionDelPeriodo(vigentes),
+        baseCalculada: vigentes.some((d) => d.baseCalculada === true),
         vencimiento: celda.vencimiento,
         fechaLimiteLeida: ultima(vigentes.map((d) => d.fechaLimiteLeida)),
         fechaPresentacion,

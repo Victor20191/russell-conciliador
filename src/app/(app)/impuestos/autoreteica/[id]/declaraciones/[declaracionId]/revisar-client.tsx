@@ -22,6 +22,19 @@ import { hrefMunicipiosIca } from "@/app/(app)/config/municipios-ica/tabs";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import {
+  MAX_FUENTES_BASE_ICA,
+  baseDeRenglonIca,
+  candidatosBaseIca,
+  leerTarifaPorMilIca,
+  nombreRenglonBaseIca,
+  tarifaRaraIca,
+  TARIFA_USUAL_POR_MIL_ICA,
+  textoFactorIca,
+  textoTarifaIca,
+  valorRenglonBaseIca,
+  type BaseCalculadaIca,
+} from "@/lib/impuestos/autoreteica/base-calculada";
+import {
   CAMPO_RETEICA_ICA,
   esCampoRevisionIca,
   CAMPOS_AUXILIARES_ICA,
@@ -225,8 +238,8 @@ export default function RevisarDeclaracionIcaClient({
       notifyError(r.message);
       return false;
     }
-    // Un «No viene» de un campo que ya tiene valor deja de contar.
-    setCambios({ ...nuevos, ausentes: r.estado.ausentes });
+    // Un «No viene» de un campo que ya tiene valor deja de contar, y con él el cálculo de la base.
+    setCambios({ ...nuevos, ausentes: r.estado.ausentes, baseCalculada: r.estado.baseCalculada });
     return true;
   };
   const setCabecera = <K extends keyof Cabecera>(k: K, v: Cabecera[K]) => cambiar((c) => ({ ...c, cabecera: { ...c.cabecera, [k]: v } }));
@@ -282,6 +295,7 @@ export default function RevisarDeclaracionIcaClient({
   const conCambiosAMano =
     revision.corregidoAMano != null ||
     estado.ausentes.some((a) => !estado.ausentesPropuestos.includes(a)) ||
+    (estado.baseCalculada != null && !estado.baseCalculadaPropuesta) ||
     Object.keys(estado.cabecera.tiposSancion).length > 0 ||
     estado.renglones.some((x) => x.origenCampo === "usuario");
   const conVistaPrevia = revision.tieneOriginal && revision.tipoArchivo === "imagen";
@@ -394,7 +408,7 @@ export default function RevisarDeclaracionIcaClient({
             <CabeceraRevision revision={revision} estado={estado} cambios={cambios} editable={editable} puedeEditar={puedeEditar} setCabecera={setCabecera} cambiar={cambiar} />
           </div>
           <div id="ica-campos" className="scroll-mt-20">
-            <CamposResumen resumen={resumen} estado={estado} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={confirmada} />
+            <CamposResumen resumen={resumen} estado={estado} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} confirmada={confirmada} municipio={revision.municipio} />
           </div>
           <div id="ica-renglones" className="scroll-mt-20">
             <TablaRenglones estado={estado} propuestas={propuestas} cambios={cambios} editable={editable} puedeEditar={puedeEditar} cambiar={cambiar} />
@@ -506,6 +520,8 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
   campo_2: { id: "ica-campos", texto: "Ir a los campos" },
   campo_8: { id: "ica-campos", texto: "Ir a los campos" },
   campos_faltantes: { id: "ica-campos", texto: "Ir a los campos" },
+  base_tarifa: { id: "ica-campos", texto: "Ir a los campos" },
+  base_en_cero: { id: "ica-campos", texto: "Ir a los campos" },
   campo_8_varios: { id: "ica-renglones", texto: "Ir a los campos leídos" },
   sin_clasificar: { id: "ica-renglones", texto: "Ir a los campos leídos" },
   valor_ilegible: { id: "ica-renglones", texto: "Ir a los campos leídos" },
@@ -854,6 +870,30 @@ function TipoSancion({
 
 /** Cada renglón que alimenta el campo, con su rótulo y su columna como están en el formulario. */
 function DeDondeSale({ c }: { c: CampoResumenIca }) {
+  // La base calculada: cada renglón con su valor, su tarifa y lo que aporta.
+  if (c.calculo) {
+    if (c.calculo.filas.length === 0 && c.calculo.sinEncontrar.length === 0) return <>—</>;
+    return (
+      <ul className="flex flex-col gap-1">
+        {c.calculo.filas.map((f) => (
+          <li key={f.orden}>
+            {f.renglon && <span className="font-semibold tabular-nums text-ink-700">{f.renglon}</span>} <span className="text-ink-600">{f.rotulo}</span>
+            {f.columna && <span className="text-ink-400"> · {f.columna}</span>}
+            <span className="block tabular-nums">
+              {f.base != null
+                ? `${pesos(f.valor)} ÷ ${textoTarifaIca(f.tarifaPorMil!)} por mil = ${pesos(f.base)}`
+                : f.faltaTarifa
+                  ? `${pesos(f.valor)}: falta la tarifa`
+                  : "Sin valor: no suma"}
+            </span>
+          </li>
+        ))}
+        {c.calculo.sinEncontrar.map((n) => (
+          <li key={n}>No está en esta lectura: <span className="text-ink-600">{n}</span></li>
+        ))}
+      </ul>
+    );
+  }
   if (c.fuentes.length === 0) return <>—</>;
   return (
     <ul className="flex flex-col gap-0.5">
@@ -883,6 +923,11 @@ function EstadoCampo({ c }: { c: CampoResumenIca }) {
       return <Chip label="No viene en el formulario" tone="ink" />;
     case "propuesto_no_viene":
       return <Chip label="No viene (como el último formulario confirmado del municipio)" tone="info" />;
+    case "calculado":
+      if (c.calculo && c.calculo.faltanTarifas > 0) return <RotuloNivel nivel="accion" rotulo="Falta la tarifa" />;
+      if (c.calculo?.enCero) return <RotuloNivel nivel="accion" rotulo="Revisa el cálculo" />;
+      if (!c.calculo || c.calculo.filas.length === 0) return <Chip label="No viene: sin renglones para calcularla" tone="ink" />;
+      return c.calculo.propuesto ? <Chip label="Calculada (como el último formulario confirmado del municipio)" tone="info" /> : <Chip label="Calculada con la tarifa" tone="ok" />;
     case "no_se_pide":
       return <span className="text-[11.5px] text-ink-500">No se pide</span>;
     case "no_se_pedia":
@@ -900,6 +945,7 @@ function CamposResumen({
   puedeEditar,
   cambiar,
   confirmada,
+  municipio,
 }: {
   resumen: CampoResumenIca[];
   estado: EstadoRevisionIca;
@@ -908,8 +954,13 @@ function CamposResumen({
   puedeEditar: boolean;
   cambiar: (f: (c: CambiosRevisionIca) => CambiosRevisionIca) => boolean;
   confirmada: boolean;
+  municipio: string;
 }) {
   const [escritos, setEscritos] = useState<Record<string, string>>({});
+  // El modal «Calcular la base gravable» (la base no viene y se despeja con la tarifa).
+  const [calculando, setCalculando] = useState(false);
+  const usarCalculo = (b: BaseCalculadaIca) => cambiar((c) => ({ ...c, ausentes: [...c.ausentes.filter((a) => a !== "base"), "base"], baseCalculada: b }));
+  const quitarCalculo = () => cambiar((c) => ({ ...c, baseCalculada: null }));
   const faltantes = camposFaltantesIca(estado);
   const enBloque = faltantes.filter((k) => k !== "autorretencion_ica" && k !== "total_a_pagar" && k !== CAMPO_RETEICA_ICA);
   const dinero = new Set<string>(CAMPOS_DINERO_ICA);
@@ -975,9 +1026,29 @@ function CamposResumen({
                 </>
               )}
               {pedido && c.estado === "falta" && ausentable(pedido) && (
-                <button type="button" onClick={() => noViene(pedido, true)} className={BOTON_SECUNDARIO}>No viene</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // La base que no viene se puede calcular con la tarifa: se pregunta enseguida.
+                    if (noViene(pedido, true) && pedido === "base" && puedeEditar) setCalculando(true);
+                  }}
+                  className={BOTON_SECUNDARIO}
+                >
+                  No viene
+                </button>
               )}
-              {pedido && (c.estado === "no_viene" || c.estado === "propuesto_no_viene") && (
+              {pedido === "base" && puedeEditar && (c.estado === "no_viene" || c.estado === "propuesto_no_viene") && (
+                <button type="button" onClick={() => setCalculando(true)} className={BOTON_SECUNDARIO}>Calcularla</button>
+              )}
+              {pedido === "base" && puedeEditar && c.estado === "calculado" && (
+                <>
+                  <button type="button" onClick={() => setCalculando(true)} className={BOTON_SECUNDARIO}>Cambiar el cálculo</button>
+                  <button type="button" onClick={quitarCalculo} className={BOTON_SECUNDARIO}>
+                    <Icon name="x" size={11} /> Quitar el cálculo
+                  </button>
+                </>
+              )}
+              {pedido && (c.estado === "no_viene" || c.estado === "propuesto_no_viene" || c.estado === "calculado") && (
                 <button type="button" onClick={() => noViene(pedido, false)} className={BOTON_SECUNDARIO}>Sí viene</button>
               )}
               {pedido && escrito && puedeEditar && (
@@ -993,6 +1064,7 @@ function CamposResumen({
   };
 
   return (
+    <>
     <Card className="overflow-x-auto p-0">
       <CardHeader
         title={confirmada ? "Los campos de la declaración (guardados al confirmar)" : "Los campos de la declaración"}
@@ -1029,9 +1101,187 @@ function CamposResumen({
         <p className="border-t border-ink-100 px-4 py-2 text-[11.5px] text-ink-500">
           Un campo de dinero que no está en el formulario se marca «No viene» (el {numeroCampoIca("autorretencion_ica")}, el {numeroCampoIca(CAMPO_RETEICA_ICA)} y el {numeroCampoIca("total_a_pagar")}, uno por uno); el que sí está se clasifica en la tabla de abajo
           {puedeEditar ? " o se escribe aquí" : ""}. Lo marcado «No viene» se propone en la siguiente declaración del municipio.
+          {puedeEditar ? ` Si la base gravable (${numeroCampoIca("base")}) no viene, se calcula con la tarifa: valor del renglón de autorretención ÷ su tarifa.` : ""}
         </p>
       )}
     </Card>
+    {calculando && <BaseCalculadaModal estado={estado} municipio={municipio} onUsar={usarCalculo} onClose={() => setCalculando(false)} />}
+    </>
+  );
+}
+
+/**
+ * «Calcular la base gravable»: el formulario no la trae y se despeja de la autorretención con la
+ * tarifa. Se eligen hasta tres renglones leídos y se escribe la tarifa, por mil, de los que traen
+ * valor: base = valor ÷ tarifa. Los renglones se proponen en la siguiente declaración del municipio;
+ * la tarifa de cada uno, en las del cliente.
+ */
+function BaseCalculadaModal({ estado, municipio, onUsar, onClose }: { estado: EstadoRevisionIca; municipio: string; onUsar: (b: BaseCalculadaIca) => boolean; onClose: () => void }) {
+  const actual = estado.baseCalculada;
+  // Sin cálculo todavía no llega nada elegido: el renglón clasificado como autorretención (5) suele ser
+  // el total, y la tarifa cambia por tipo (bienes, servicios, otras).
+  const [elegidos, setElegidos] = useState<number[]>(() => (actual?.fuentes ?? []).map((f) => f.orden));
+  const [tarifas, setTarifas] = useState<Record<number, string>>(() =>
+    Object.fromEntries((actual?.fuentes ?? []).flatMap((f) => (f.tarifaPorMil == null ? [] : [[f.orden, textoTarifaIca(f.tarifaPorMil)]]))),
+  );
+  const [buscar, setBuscar] = useState("");
+  const [soloElegidos, setSoloElegidos] = useState(false);
+
+  const marcados = new Set(elegidos);
+  const candidatos = candidatosBaseIca(estado.renglones, marcados);
+  const aguja = buscar.trim().toLocaleLowerCase("es");
+  const visible = (r: EstadoRevisionIca["renglones"][number]) => (soloElegidos ? marcados.has(r.orden) : true) && (aguja === "" || nombreRenglonBaseIca(r).toLocaleLowerCase("es").includes(aguja));
+  const grupos = [
+    { clave: "autorretencion", titulo: `Los de la autorretención (${numeroCampoIca("autorretencion_ica")})`, filas: candidatos.autorretencion.filter(visible) },
+    { clave: "demas", titulo: "Los demás renglones", filas: candidatos.demas.filter(visible) },
+  ].filter((g) => g.filas.length > 0);
+  const lleno = elegidos.length >= MAX_FUENTES_BASE_ICA;
+  const alternar = (orden: number) => setElegidos((e) => (e.includes(orden) ? e.filter((o) => o !== orden) : e.length >= MAX_FUENTES_BASE_ICA ? e : [...e, orden]));
+
+  const filas = estado.renglones
+    .filter((r) => !r.digitado && marcados.has(r.orden))
+    .map((r) => {
+      const valor = valorRenglonBaseIca(r);
+      const conValor = valor != null && valor !== 0;
+      const texto = (tarifas[r.orden] ?? "").trim();
+      const tarifa = leerTarifaPorMilIca(texto);
+      return { r, valor, conValor, texto, tarifa, invalida: texto !== "" && tarifa == null, falta: conValor && texto === "", base: conValor ? baseDeRenglonIca(valor, tarifa) : null };
+    });
+  const completo = filas.length > 0 && filas.every((f) => !f.invalida && !f.falta);
+  const total = completo ? filas.reduce((s, f) => s + (f.base ?? 0), 0) : null;
+  const raras = filas.filter((f) => f.tarifa != null && tarifaRaraIca(f.tarifa));
+
+  const usar = () => {
+    if (!completo) return;
+    if (onUsar({ fuentes: filas.map((f) => ({ orden: f.r.orden, tarifaPorMil: f.tarifa })), sinEncontrar: [] })) onClose();
+  };
+
+  return (
+    <Modal open onClose={onClose} title="Calcular la base gravable" size="3xl" footer={
+      <button type="button" disabled={!completo} onClick={usar} className={BOTON_PRIMARIO}>Usar este cálculo</button>
+    }>
+      <div className="flex flex-col gap-3 text-[12.5px] text-ink-700">
+        <p>
+          El formulario no trae la base gravable ({numeroCampoIca("base")}). Elige de qué renglones se calcula (hasta {MAX_FUENTES_BASE_ICA}) y escribe la tarifa de los que traen valor:
+          la base es el <span className="font-semibold">valor del renglón dividido por su tarifa</span>.
+        </p>
+        {actual && actual.sinEncontrar.length > 0 && (
+          <Alerta nivel="informativa" titulo="Un renglón con el que se calculaba no está en esta lectura">
+            {actual.sinEncontrar.join("; ")}. Búscalo abajo por si se leyó con otro nombre; al usar el cálculo, este aviso se quita.
+          </Alerta>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar un renglón" className={`${CLASE_CAMPO} max-w-xs`} aria-label="Buscar un renglón" />
+          <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-600">
+            <input type="checkbox" checked={soloElegidos} onChange={(e) => setSoloElegidos(e.target.checked)} /> Ver solo los elegidos
+          </label>
+          <span className="ml-auto text-[11.5px] text-ink-500">{elegidos.length} de {MAX_FUENTES_BASE_ICA} elegidos</span>
+        </div>
+        <div className="max-h-56 overflow-y-auto rounded-md border border-ink-150">
+          <table className="w-full text-[12px]">
+            <thead className="sticky top-0 bg-ink-50">
+              <tr className="border-b border-ink-150">
+                <th className={`${TH} w-8`}><span className="sr-only">Elegir</span></th>
+                <th className={TH}>Renglón</th>
+                <th className={`${TH} text-right`}>Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {grupos.flatMap((g) => [
+                <tr key={g.clave} className="border-b border-ink-100 bg-ink-50">
+                  <td colSpan={3} className="px-3 py-1 text-[11.5px] font-semibold text-navy-800">{g.titulo}</td>
+                </tr>,
+                ...g.filas.map((r) => {
+                  const marcado = marcados.has(r.orden);
+                  const valor = valorRenglonBaseIca(r);
+                  return (
+                    <tr key={r.orden} className={`border-b border-ink-100 last:border-0 ${marcado ? "bg-blue-50" : ""}`}>
+                      <td className="px-3 py-1.5">
+                        <input type="checkbox" checked={marcado} disabled={!marcado && lleno} onChange={() => alternar(r.orden)} aria-label={`Calcular con ${nombreRenglonBaseIca(r)}`} />
+                      </td>
+                      <td className="px-3 py-1.5">
+                        {r.renglon && <span className="font-semibold tabular-nums text-ink-700">{r.renglon}</span>} <span className="text-ink-700">{r.rotulo}</span>
+                        {r.columna && <span className="text-ink-400"> · {r.columna}</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums text-ink-800">{valor == null ? "—" : pesos(valor)}</td>
+                    </tr>
+                  );
+                }),
+              ])}
+              {grupos.length === 0 && (
+                <tr><td colSpan={3} className="px-3 py-3 text-center text-ink-500">{candidatos.autorretencion.length + candidatos.demas.length === 0 ? "La lectura no trae renglones con valor." : "Ningún renglón coincide con la búsqueda."}</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {lleno && <p className="text-[11.5px] text-ink-500">Ya hay {MAX_FUENTES_BASE_ICA} renglones elegidos: para escoger otro, quita uno.</p>}
+
+        {filas.length > 0 && (
+          <div className="rounded-md border border-ink-150">
+            <table className="w-full text-[12px]">
+              <thead>
+                <tr className="border-b border-ink-150 bg-ink-50">
+                  <th className={TH}>Renglón elegido</th>
+                  <th className={`${TH} text-right`}>Valor</th>
+                  <th className={TH}>Tarifa (por mil)</th>
+                  <th className={`${TH} text-right`}>Base</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filas.map((f) => (
+                  <tr key={f.r.orden} className="border-b border-ink-100 align-top last:border-0">
+                    <td className="px-3 py-2">
+                      {f.r.renglon && <span className="font-semibold tabular-nums text-ink-700">{f.r.renglon}</span>} <span className="text-ink-700">{f.r.rotulo}</span>
+                      {f.r.columna && <span className="text-ink-400"> · {f.r.columna}</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">{f.valor == null ? "—" : pesos(f.valor)}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          value={tarifas[f.r.orden] ?? ""}
+                          onChange={(e) => setTarifas((t) => ({ ...t, [f.r.orden]: e.target.value }))}
+                          placeholder={f.conValor ? "Ej. 4,2" : undefined}
+                          maxLength={12}
+                          inputMode="decimal"
+                          className={`${CLASE_CAMPO} w-20 text-right tabular-nums`}
+                          aria-label={`Tarifa por mil de ${nombreRenglonBaseIca(f.r)}`}
+                        />
+                        <span className="whitespace-nowrap text-[11.5px] text-ink-500">{f.tarifa != null ? `por mil = ${textoFactorIca(f.tarifa)}` : "por mil"}</span>
+                      </div>
+                      {f.invalida && <span className="mt-1 block text-[11.5px] text-err-700">Escríbela por mil, por ejemplo 4,2.</span>}
+                      {f.falta && <span className="mt-1 block text-[11.5px] text-ink-500">Trae valor: escribe su tarifa.</span>}
+                      {!f.conValor && <span className="mt-1 block text-[11.5px] text-ink-500">Sin valor en este período: la tarifa puede quedar vacía.</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-800">
+                      {f.base != null ? (
+                        <>
+                          <span className="block text-[11px] text-ink-500">{pesos(f.valor)} ÷ {textoFactorIca(f.tarifa!)}</span>
+                          <span className="font-semibold">{pesos(f.base)}</span>
+                        </>
+                      ) : f.conValor ? "—" : "No suma"}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="border-t-2 border-navy-700 bg-ink-50">
+                  <td colSpan={3} className="px-3 py-2 font-bold text-navy-800">Base gravable calculada</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-navy-800">{total == null ? "—" : pesos(total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        {raras.length > 0 && (
+          <Alerta nivel="informativa" titulo="Revisa la tarifa">
+            Lo usual está entre {textoTarifaIca(TARIFA_USUAL_POR_MIL_ICA.minima)} y {textoTarifaIca(TARIFA_USUAL_POR_MIL_ICA.maxima)} por mil. Se escribe por mil (4,2), no el factor (0,0042).
+          </Alerta>
+        )}
+        <p className="text-[11.5px] text-ink-500">
+          Los renglones elegidos se proponen en la siguiente declaración de {municipio}; la tarifa de cada uno, en las siguientes de este cliente en {municipio}. La base calculada es
+          aproximada: el impuesto del formulario viene redondeado.
+        </p>
+      </div>
+    </Modal>
   );
 }
 
