@@ -11,6 +11,7 @@ import {
   mensajeConflictoHomologacionIca,
   mismoRenglonSinRotuloIca,
   partesLlaveIca,
+  mismoRotuloSinColumnaIca,
   planHomologacionIca,
   proponerCampoIca,
   resumenHomologacionIca,
@@ -292,6 +293,60 @@ describe("la columna por su número (Envigado BM1 «16» y BM2 «16. Ingresos gr
     expect(plan.iguales.map((x) => x.id)).toEqual([7]);
     const otra = planHomologacionIca([{ ...filas[0]!, campo: "base" as const }], [{ id: 7, llave: bm1[0]!.llave, campo: "no_se_usa" }]);
     expect(otra.conflictos).toMatchObject([{ id: 7, campoHomologado: "no_se_usa", campoDocumento: "base" }]);
+  });
+});
+
+describe("el mismo rótulo con la columna en una sola de las dos lecturas (las sanciones de Bucaramanga)", () => {
+  const BUCARAMANGA = 5;
+  const CORRECCION = "SANCIÓN POR CORRECCIÓN: 10% del mayor valor sin emplazamiento";
+  const INEXACTITUD = "SANCIÓN POR INEXACTITUD: 1/4 de la impuesta";
+  const EXTEMPORANEIDAD = "SANCIÓN POR EXTEMPORANEIDAD: 10% por mes o fracción";
+  const AUTORRETENCION = "AUTORETENCIÓN POR VENTA DE BIENES";
+  const b = (rotulo: string, columna: string, campo: HomologacionIca["campo"]) => h(BUCARAMANGA, "Bucaramanga", llave(rotulo, columna), campo);
+  // Lo homologado: las sanciones se leyeron sin columna; la autorretención, en la matriz.
+  const homologado = [
+    b(CORRECCION, "", "sancion_1"),
+    b(INEXACTITUD, "", "sancion_1"),
+    b(EXTEMPORANEIDAD, "", "sancion_2"),
+    b(AUTORRETENCION, "IND Y CIO", "autorretencion_ica"),
+    b(AUTORRETENCION, "AVISOS Y TABL", "avisos_tableros"),
+    b(AUTORRETENCION, "TOTAL", "no_se_usa"),
+  ];
+  const campos = (filas: RenglonParaPrecedencia[], con = homologado, municipio = BUCARAMANGA) => aplicarPrecedenciaIca(filas, municipio, con).map((x) => [x.campo, x.origenCampo]);
+
+  it("leídas con la columna «TOTAL» llegan a su campo homologado, no al que propone la IA", () => {
+    expect(campos([renglon(llave(CORRECCION, "TOTAL"), "sancion_1"), renglon(llave(INEXACTITUD, "TOTAL"), "sancion_2"), renglon(llave(EXTEMPORANEIDAD, "TOTAL"), "otro_suma")])).toEqual([
+      ["sancion_1", "parecido"],
+      ["sancion_1", "parecido"],
+      ["sancion_2", "parecido"],
+    ]);
+  });
+
+  it("al revés también: homologada con columna y leída sin ella", () => {
+    expect(campos([renglon(llave(INEXACTITUD), "sancion_2")], [b(INEXACTITUD, "TOTAL", "sancion_1")])).toEqual([["sancion_1", "parecido"]]);
+  });
+
+  it("si está la exacta, manda la exacta", () => {
+    expect(campos([renglon(llave(INEXACTITUD, "TOTAL"), "otro_suma")], [...homologado, b(INEXACTITUD, "TOTAL", "sancion_2")])).toEqual([["sancion_2", "homologado"]]);
+  });
+
+  it("una fila de matriz no se confunde: ni varias columnas en el documento ni campos distintos en lo homologado", () => {
+    // El rótulo llega en dos columnas: la homologación sin columna no dice cuál es.
+    expect(campos([renglon(llave(INEXACTITUD, "IND Y CIO"), "otro_suma"), renglon(llave(INEXACTITUD, "TOTAL"), "sancion_2")])).toEqual([
+      ["otro_suma", "ia"],
+      ["sancion_2", "ia"],
+    ]);
+    // Llega sin columna y lo homologado va a campos distintos según la columna.
+    expect(campos([renglon(llave(AUTORRETENCION), "autorretencion_ica")])).toEqual([["autorretencion_ica", "ia"]]);
+    // Dos columnas distintas no son una columna que falta.
+    expect(campos([renglon(llave(AUTORRETENCION, "S. BOMB"), "bomberil")])).toEqual([["bomberil", "ia"]]);
+  });
+
+  it("solo en su municipio, y la segunda aparición del rótulo no es la primera", () => {
+    expect(campos([renglon(llave(INEXACTITUD, "TOTAL"), "sancion_2")], homologado, NEIVA)).toEqual([["sancion_2", "ia"]]);
+    expect(mismoRotuloSinColumnaIca(llave("SANCIÓN", "TOTAL", 2), llave("SANCIÓN", "", 1))).toBe(false);
+    expect(mismoRotuloSinColumnaIca(llave("SANCIÓN", "TOTAL"), llave("SANCIÓN", ""))).toBe(true);
+    expect(mismoRotuloSinColumnaIca(llave("SANCIÓN", "TOTAL"), llave("SANCIÓN", "VALOR"))).toBe(false);
   });
 });
 

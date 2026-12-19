@@ -986,7 +986,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "Todos los renglones que leyó la IA, con su renglón, rótulo, columna, sección y valor, y la lista para elegir a qué campo va cada uno: los campos de la declaración con su número y tres más (otro valor que suma, otro que resta y «No se usa»). La fecha de pago no está en la lista: el pago se registrará aparte. Un campo puede sumar varios renglones. Los que van a un campo llevan una barra azul oscuro a la izquierda y el rótulo, el valor y el campo en negrita; los de «No se usa» van en gris, y los que tienen valor y no tienen campo, en ámbar. El filtro muestra solo los que tienen valor, solo los que van a un campo o los que tienen valor y no tienen campo.",
           regla: REGLAS.cargarImpuestos,
           condiciones: [
-            "La columna Origen dice de dónde salió el campo: «Homologado» (el municipio ya lo tenía, aunque la IA haya leído la columna con su texto o solo con su número), «Parecido a lo homologado» (un rótulo casi igual del municipio, o un renglón que la IA leyó sin rótulo y tiene el número de uno homologado en el municipio: es solo una propuesta), «Como en …» (otros municipios lo tienen homologado y coinciden), «Propuesto por la IA», «A mano» o «Sin identificar».",
+            "La columna Origen dice de dónde salió el campo: «Homologado» (el municipio ya lo tenía, aunque la IA haya leído la columna con su texto o solo con su número), «Parecido a lo homologado» (un rótulo casi igual del municipio, el mismo rótulo leído con columna cuando se homologó sin ella o al revés, o un renglón que la IA leyó sin rótulo y tiene el número de uno homologado en el municipio: es solo una propuesta), «Como en …» (otros municipios lo tienen homologado y coinciden), «Propuesto por la IA», «A mano» o «Sin identificar».",
             "Lo que eliges a mano no lo cambia la homologación; «Volver a lo propuesto» lo deshace, también después de guardado.",
           ],
           fuente: { archivo: ACCIONES_CARGUES, funcion: "guardarRevisionDeclaracionIca" },
@@ -1110,7 +1110,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
   preguntas: [
     {
       pregunta: "¿Por qué un rótulo llega «Parecido a lo homologado» y no «Homologado»?",
-      respuesta: "Porque no es idéntico a uno ya homologado en el municipio: una letra de diferencia en un escaneado, o un renglón que la IA leyó sin rótulo y se reconoce por su número y su columna. Se propone el mismo campo, pero hay que mirarlo. Al confirmar, el rótulo nuevo (o el renglón sin rótulo) queda homologado también. Un renglón sin rótulo nunca se propone desde otro municipio: allá su número no dice lo mismo.",
+      respuesta: "Porque no es idéntico a uno ya homologado en el municipio: una letra de diferencia en un escaneado, el mismo rótulo con la columna en una sola de las dos lecturas (una sanción leída con «TOTAL» que se homologó sin columna), o un renglón que la IA leyó sin rótulo y se reconoce por su número y su columna. Se propone el mismo campo, pero hay que mirarlo. Al confirmar, el rótulo nuevo (o el renglón sin rótulo) queda homologado también. Un renglón sin rótulo nunca se propone desde otro municipio: allá su número no dice lo mismo.",
     },
     {
       pregunta: "¿Qué significa «Como en Neiva»?",

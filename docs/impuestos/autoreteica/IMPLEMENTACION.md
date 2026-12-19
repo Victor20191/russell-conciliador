@@ -1074,9 +1074,8 @@ tolerancia aparte para las bases calculadas.
   renglones 5, 6 y 7 de la columna «IND Y CIO» y tarifa solo en el 5. Dio lo esperado y, al recargar,
   seguía guardado.
 
-### No verificado
-
-- Confirmar una declaración real con la base calculada y, con eso, la propuesta en el mes siguiente.
+- Con una declaración real confirmada, la base calculada quedó en «Valores» y el mes siguiente llegó con
+  el cálculo propuesto.
 
 ## Ajuste · «Sin clasificar» a mano se recuerda como «No se usa» (19/Dic/2026)
 
@@ -1094,4 +1093,21 @@ volvió a proponer y el 7 y el 8 llegaron con el detalle y el total.
 - Sin migración. Lo que ya quedó homologado a un campo no cambia solo: se corrige en «Homologación de
   campos ICA» o al confirmar la siguiente con «Actualizar la homologación».
 - Pruebas: `homologacion.test.ts` y `revision.test.ts`. El texto de «Revisar» se vio en el navegador con
-  datos inventados. No se ha confirmado así una declaración real.
+  datos inventados. Con una declaración real confirmada, el mes siguiente llegó con esos renglones en
+  «No se usa».
+
+## Ajuste · El mismo rótulo con la columna en una sola lectura (19/Dic/2026)
+
+Bucaramanga: las sanciones (11 a 14) y el total (15) se homologaron leídos sin columna. En un mes la IA
+los leyó con la columna «TOTAL» y no se reconocieron, porque la columna es parte de la llave: la IA los
+repartió de otra forma entre Sanción 1, Sanción 2 y «otro valor que suma».
+
+- `proponerCampoIca`, paso 2 (después de la homologación exacta): el mismo rótulo y aparición del
+  municipio, con la columna en una sola de las dos lecturas (`mismoRotuloSinColumnaIca`), se propone
+  como «Parecido a lo homologado». Los demás pasos se corren un número.
+- Solo si el rótulo va en una columna del documento (`rotulosDeUnaColumnaIca`) y todo lo homologado con
+  ese rótulo va al mismo campo: en una fila de matriz (industria y comercio, avisos, bomberil, total) la
+  columna dice qué valor es.
+- Solo en el mismo municipio. Al confirmar se guarda también la llave con la columna leída.
+- Sin migración ni relectura: las que están por confirmar lo toman al abrirlas.
+- Pruebas: `homologacion.test.ts`.

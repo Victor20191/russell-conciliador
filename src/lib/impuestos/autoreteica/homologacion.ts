@@ -168,6 +168,34 @@ export function llavesCasiIgualesIca(a: string, b: string): boolean {
   return rotulosCasiIgualesIca(pa.rotulo, pb.rotulo);
 }
 
+/**
+ * ¿El mismo rótulo y la misma aparición, y a una sola de las dos le falta la columna? La IA lee a veces
+ * el encabezado de la columna y a veces no («SANCIÓN POR CORRECCIÓN» sin columna en un mes y con
+ * «TOTAL» en otro).
+ */
+export function mismoRotuloSinColumnaIca(a: string, b: string): boolean {
+  const pa = partesLlaveIca(a);
+  const pb = partesLlaveIca(b);
+  if (pa.rotulo !== pb.rotulo || pa.aparicion !== pb.aparicion || sinRotuloPropio(pa.rotulo)) return false;
+  return (pa.columna === "") !== (pb.columna === "");
+}
+
+/**
+ * Los rótulos que en el documento van en una sola columna (con columna o sin ella). En una fila de
+ * matriz (industria y comercio, avisos, bomberil, total) la columna dice qué valor es: ahí no se puede
+ * pasar por alto que falte.
+ */
+export function rotulosDeUnaColumnaIca(llaves: Iterable<string>): Set<string> {
+  const columnas = new Map<string, Set<string>>();
+  for (const l of llaves) {
+    const p = partesLlaveIca(l);
+    const vistas = columnas.get(p.rotulo) ?? new Set<string>();
+    vistas.add(columnaComparableIca(p.columna));
+    columnas.set(p.rotulo, vistas);
+  }
+  return new Set([...columnas].filter(([, c]) => c.size === 1).map(([rotulo]) => rotulo));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Precedencia
 // ---------------------------------------------------------------------------------------------
@@ -181,6 +209,7 @@ function porUso(a: HomologacionIca, b: HomologacionIca): number {
  * La propuesta de campo para una llave en un municipio, sin mirar lo que hizo el usuario.
  * `homologaciones`: las del municipio y las de otros municipios con la misma llave (las demás no
  * cambian el resultado). `renglon`: el número del renglón leído, para reconocerlo si llegó sin rótulo.
+ * `unaColumna`: el rótulo va en una sola columna del documento (`rotulosDeUnaColumnaIca`).
  */
 export function proponerCampoIca(
   llave: string,
@@ -188,6 +217,7 @@ export function proponerCampoIca(
   municipioId: number,
   todas: readonly HomologacionIca[],
   renglon?: string | null,
+  unaColumna = false,
 ): PropuestaCampoIca {
   // Un campo en pausa (la fecha de pago) no se propone, ni por homologación ni por la IA.
   const homologaciones = todas.filter((h) => !campoPausadoIca(h.campo));
@@ -200,21 +230,32 @@ export function proponerCampoIca(
   const propia = mismas.find((h) => h.llave === llave) ?? (new Set(mismas.map((h) => h.campo)).size === 1 ? mismas[0] : undefined);
   if (propia) return { campo: propia.campo, origenCampo: "homologado", comoEn: [] };
 
-  // 2. Casi igual a una del mismo municipio: se propone, si todas las casi iguales coinciden.
+  // 2. El mismo rótulo del municipio, con la columna en una sola de las dos lecturas: se propone si el
+  //    rótulo va en una sola columna del documento y todo lo homologado con él va al mismo campo.
+  if (unaColumna && homologaciones.some((h) => h.municipioId === municipioId && mismoRotuloSinColumnaIca(llave, h.llave))) {
+    const { rotulo, aparicion } = partesLlaveIca(llave);
+    const delRotulo = homologaciones.filter((h) => {
+      const p = partesLlaveIca(h.llave);
+      return h.municipioId === municipioId && p.rotulo === rotulo && p.aparicion === aparicion;
+    });
+    if (new Set(delRotulo.map((h) => h.campo)).size === 1) return { campo: delRotulo[0]!.campo, origenCampo: "parecido", comoEn: [] };
+  }
+
+  // 3. Casi igual a una del mismo municipio: se propone, si todas las casi iguales coinciden.
   const parecidas = homologaciones.filter((h) => h.municipioId === municipioId && llavesCasiIgualesIca(llave, h.llave));
   if (parecidas.length > 0) {
     const campos = new Set(parecidas.map((h) => h.campo));
     if (campos.size === 1) return { campo: parecidas[0]!.campo, origenCampo: "parecido", comoEn: [] };
   }
 
-  // 3. Sin rótulo: el mismo número de renglón y columna en el mismo municipio, si todas coinciden.
+  // 4. Sin rótulo: el mismo número de renglón y columna en el mismo municipio, si todas coinciden.
   const delRenglon = homologaciones.filter((h) => h.municipioId === municipioId && mismoRenglonSinRotuloIca(llave, renglon, h));
   if (delRenglon.length > 0) {
     const campos = new Set(delRenglon.map((h) => h.campo));
     if (campos.size === 1) return { campo: delRenglon[0]!.campo, origenCampo: "parecido", comoEn: [] };
   }
 
-  // 4. El mismo rótulo en otros municipios, si todas coinciden: se propone. Sin rótulo propio, no.
+  // 5. El mismo rótulo en otros municipios, si todas coinciden: se propone. Sin rótulo propio, no.
   const conRotulo = !sinRotuloPropio(partesLlaveIca(llave).rotulo);
   const otras = conRotulo ? homologaciones.filter((h) => h.municipioId !== municipioId && llaveComparableIca(h.llave) === comparable) : [];
   if (otras.length > 0) {
@@ -225,7 +266,7 @@ export function proponerCampoIca(
     }
   }
 
-  // 5. La IA; 6. nada.
+  // 6. La IA; 7. nada.
   if (campoIa) return { campo: campoIa, origenCampo: "ia", comoEn: [] };
   return { campo: null, origenCampo: null, comoEn: [] };
 }
@@ -239,9 +280,10 @@ export function aplicarPrecedenciaIca<T extends RenglonParaPrecedencia>(
   municipioId: number,
   homologaciones: readonly HomologacionIca[],
 ): (T & { comoEn: string[] })[] {
+  const deUnaColumna = rotulosDeUnaColumnaIca(renglones.filter((r) => !r.digitado).map((r) => r.llave));
   return renglones.map((r) => {
     if (r.digitado || r.origenCampo === "usuario") return { ...r, comoEn: [] };
-    const p = proponerCampoIca(r.llave, r.campoIa, municipioId, homologaciones, r.renglon);
+    const p = proponerCampoIca(r.llave, r.campoIa, municipioId, homologaciones, r.renglon, deUnaColumna.has(partesLlaveIca(r.llave).rotulo));
     return { ...r, campo: p.campo, origenCampo: p.origenCampo, comoEn: p.comoEn };
   });
 }
