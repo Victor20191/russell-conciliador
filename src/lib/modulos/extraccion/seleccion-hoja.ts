@@ -73,13 +73,18 @@ const ROTULO_HOJA_TRABAJO = /etiquetas de (fila|columna)|^suma de |^total genera
 /** Lo que delata un papel de trabajo incluso en su fila de encabezado. */
 const ROTULO_ENCABEZADO_TRABAJO = /etiquetas de (fila|columna)|^total general$|\(en blanco\)|papel de trabajo|russell bedford/;
 
+/** A igual puntaje entre hojas que no llegan a auxiliar, la que se llama como el módulo. */
+const NOMBRE_HOJA_MODULO = /\bmodulo\b|\bkardex\b/;
+const seLlamaModulo = (p: PuntajeHoja): number => Number(NOMBRE_HOJA_MODULO.test(normalizar(p.nombre)));
+
 const RANGO: Record<ClaseHoja, number> = { auxiliar: 0, otra: 1, hoja_trabajo: 1, balance: 2, vacia: 3 };
 
 function textos(filas: GridHoja["filas"]): string[] {
   return filas.flatMap((f) => (f ?? []).filter((c) => typeof c === "string").map(normalizar)).filter(Boolean);
 }
 
-function puntuarHoja(descriptor: DescriptorModulo, hoja: GridHoja): PuntajeHoja {
+/** De qué clase es una hoja, por el contenido de su encabezado. */
+export function clasificarHoja(descriptor: DescriptorModulo, hoja: GridHoja): PuntajeHoja {
   const oculta = hoja.oculta === true;
   const conDatos = hoja.filas.some((f) => (f ?? []).some((c) => c != null && String(c).trim() !== ""));
   if (!conDatos) return { nombre: hoja.nombre, clase: "vacia", puntaje: 0, filaEncabezado: 1, oculta };
@@ -122,7 +127,10 @@ function puntuarHoja(descriptor: DescriptorModulo, hoja: GridHoja): PuntajeHoja 
   }
 
   // Los requeridos cuentan con sus alternos (Nómina: devengo/deducción valen por el valor).
-  const conRequeridos = rolesRequeridosFaltantes(descriptor, spec).length === 0;
+  // Una cartera por edades que trae el nombre del cliente y no su NIT (ODOO) sigue siendo el auxiliar.
+  const faltantes = rolesRequeridosFaltantes(descriptor, spec);
+  const conRequeridos = faltantes.length === 0
+    || (edades >= 2 && (spec.columnas.nombre ?? 0) >= 1 && faltantes.every((rol) => rol === descriptor.crucePorTercero.rolClave));
   return { ...base, clase: conRequeridos && puntaje >= PUNTAJE_AUXILIAR ? "auxiliar" : "otra" };
 }
 
@@ -134,12 +142,12 @@ function puntuarHoja(descriptor: DescriptorModulo, hoja: GridHoja): PuntajeHoja 
  * solo si no queda nada visible.
  */
 export function seleccionarHojaModulo(descriptor: DescriptorModulo, hojas: readonly GridHoja[]): SeleccionHoja {
-  const puntajes = hojas.map((hoja) => puntuarHoja(descriptor, hoja));
+  const puntajes = hojas.map((hoja) => clasificarHoja(descriptor, hoja));
   const conDatos = puntajes.filter((p) => p.clase !== "vacia");
   const mejor = [...conDatos].sort((a, b) =>
     Number(a.oculta) - Number(b.oculta)
     || RANGO[a.clase] - RANGO[b.clase]
-    || (a.clase === "auxiliar" ? 0 : b.puntaje - a.puntaje))[0] ?? null;
+    || (a.clase === "auxiliar" ? 0 : b.puntaje - a.puntaje || seLlamaModulo(b) - seLlamaModulo(a)))[0] ?? null;
   const visibles = conDatos.filter((p) => !p.oculta);
   return {
     propuesta: mejor?.nombre ?? null,
@@ -194,4 +202,10 @@ export function avisoSeleccionHoja(puntajes: readonly PuntajeHoja[], hojaCargada
       : `Las hojas ${lista(auxiliares)} también parecen auxiliares: si corresponde, cárgalas por separado.`);
   }
   return partes.length > 0 ? partes.join(" ") : null;
+}
+
+/** La hoja que el sistema abre por su cuenta: la propuesta por contenido o, sin ella, la primera visible. */
+export function hojaSugerida(descriptor: DescriptorModulo, hojas: readonly GridHoja[]): string | null {
+  return seleccionarHojaModulo(descriptor, hojas).propuesta
+    ?? hojas.find((h) => !h.oculta)?.nombre ?? hojas[0]?.nombre ?? null;
 }

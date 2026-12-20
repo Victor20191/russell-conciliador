@@ -57,7 +57,8 @@
     "db:patrones:columna-inicial": "tsx scripts/completar-columna-inicial-patrones.ts",
     "db:patrones:filas-excel": "tsx scripts/completar-filas-excel-patrones.ts",
     "db:conceptos:capas": "tsx scripts/diagnostico-capas-conceptos.ts",
-    "balance:probar": "tsx scripts/balance-probar.ts"
+    "balance:probar": "tsx scripts/balance-probar.ts",
+    "modulos:probar": "tsx scripts/modulos-probar.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",

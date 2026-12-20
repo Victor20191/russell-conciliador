@@ -49,6 +49,7 @@ import { SpecModuloSchema, type SpecModulo } from "@/lib/modulos/extraccion/esqu
 import { sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
 import { confirmarAsistenciaInventario } from "@/lib/modulos/asistencia-inventario-confirmacion";
 import { leerPropuestaPatronDeLote } from "@/lib/modulos/patrones/propuesta-lote";
+import { avisoDelArchivo, avisoSinNomina, impedimentoArchivo, type AvisoArchivo } from "@/lib/modulos/extraccion/archivo-apto";
 import { mensajeSinPatron, rechazoFormatoPropio } from "@/lib/modulos/patrones/sin-patron";
 import { leerDestinoAjuste, MENSAJE_AJUSTE_SOLO_ADMIN, motivoNoModificable } from "@/lib/modulos/patrones/ajuste-correccion";
 import { motivoNoVersionable, notaVersionDeCorreccion } from "@/lib/modulos/patrones/ajuste-correccion-mapeo";
@@ -95,8 +96,9 @@ import type { TotalVersion } from "@/lib/modulos/patrones/total-version";
 import { detalleAuditoriaContenidoDistinto } from "@/lib/modulos/patrones/contenido-version";
 import { contenidoCargadoDe } from "@/lib/modulos/patrones/contenido-version-servidor";
 import { descripcionVersion, versionesCoincidentes, type DescripcionVersion, type VersionCoincidente } from "@/lib/modulos/patrones/versiones-coincidentes";
-import { FILAS_MAXIMAS_PRUEBA, MENSAJE_TIPO_FORMATO, revisarMapeoMuestra } from "@/lib/modulos/patrones/revision-mapeo";
-import { vistaPruebaMapeo, type ResultadoPruebaMapeo } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
+import { probarMapeo } from "@/lib/modulos/patrones/prueba-mapeo";
+import { MENSAJE_TIPO_FORMATO } from "@/lib/modulos/patrones/revision-mapeo";
+import type { ResultadoPruebaMapeo } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
 import { encabezadoParaGuardar } from "@/lib/modulos/patrones/rotulos";
 import {
   elegirFormatoManual,
@@ -149,7 +151,9 @@ import { fechaCalendarioISO, fechaCalendarioPrisma } from "@/lib/fecha-hora";
 import { getTRM } from "@/lib/ia/trm";
 import { materializarSaldosTercero, type NivelCartera } from "@/lib/modulos/cartera/saldos-tercero";
 import { normalizarTerceroCartera } from "@/lib/modulos/cartera/tercero-cartera";
-import { seleccionarHojaModulo } from "@/lib/modulos/extraccion/seleccion-hoja";
+import { hojaSugerida, seleccionarHojaModulo } from "@/lib/modulos/extraccion/seleccion-hoja";
+import { hojaPorNombre } from "@/lib/modulos/extraccion/hoja-por-nombre";
+import type { TotalesRecomendados } from "@/lib/modulos/extraccion/respuesta-totales";
 import { controlSubtotales } from "@/lib/modulos/subtotales";
 import {
   diferenciaAjustada,
@@ -407,6 +411,8 @@ export type AnalisisModulo = {
    * la fila de total no puede ofrecer la celda que hay que señalar.
    */
   muestraCola?: { filaNum: number; celdas: CeldaMuestra[] }[];
+  /** Patrón nuevo: qué responder en «¿El archivo trae subtotales o un total al pie?» y por qué. */
+  totalesRecomendados?: TotalesRecomendados;
   /** Pies de página que se reconocen solos en la hoja: la carga los da como respuesta propuesta. */
   piesReconocidos?: PieReconocido[];
   /** Filas rotuladas «Total general»: con «No trae totales» se sumarían como renglones. */
@@ -450,6 +456,12 @@ export type AnalisisModulo = {
   formatosCoincidentes?: { formatos: FormatoCoincidente[]; motivo: string | null };
   /** Cartera y CxP: el archivo no trae documento ni edades, así que no sirve para conciliar. */
   advertenciaFormato?: string;
+  /**
+   * El archivo no sirve para el módulo, o hay que saber algo antes de usarlo (`archivo-apto.ts`). No
+   * llega si un patrón o un formato propio coincide: ese formato ya se aprobó. También acompaña al
+   * rechazo de un balance o de un libro sin nómina, con el texto para pedir el archivo correcto.
+   */
+  avisoArchivo?: AvisoArchivo;
   /**
    * El libro trae otra hoja con exactamente el mismo formato que la elegida. No se bloquea
    * —a veces es legítimo—, pero se avisa: si es el mismo reporte exportado en otro momento,
@@ -558,14 +570,15 @@ async function resolverHojaModulo(
   /** Hoja propuesta por contenido (`seleccionarHojaModulo`); sin ella, la primera VISIBLE del libro. */
   propuesta: string | null = null,
 ): Promise<string | null> {
-  if (hojaElegida && hojas.some((h) => h.nombre === hojaElegida)) return hojaElegida;
+  const elegida = hojaPorNombre(hojas, hojaElegida);
+  if (elegida) return elegida.nombre;
   if (!hojaElegida) {
     const ajustes = await prisma.ajustesCargaModulo.findUnique({
       where: { clienteId_moduloCodigo: { clienteId, moduloCodigo } },
       select: { hojaPreferida: true },
     });
-    const preferida = ajustes?.hojaPreferida?.trim();
-    if (preferida && hojas.some((h) => h.nombre === preferida)) return preferida;
+    const preferida = hojaPorNombre(hojas, ajustes?.hojaPreferida?.trim());
+    if (preferida) return preferida.nombre;
   }
   // Una hoja oculta (resto de la plantilla del auditor) solo se toma si el usuario la nombra.
   return propuesta ?? hojas.find((h) => !h.oculta)?.nombre ?? hojas[0]?.nombre ?? null;
@@ -829,9 +842,9 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
         }
       }
     }
-    const noProcesable = async (message: string): Promise<AnalisisModulo> => {
+    const noProcesable = async (message: string, avisoArchivo: AvisoArchivo | null = null): Promise<AnalisisModulo> => {
       // Corregir lectura: el original es del borrador, que sigue intacto; no se marca nada.
-      if (!archivo) return { ok: false, recepcionLoteId: loteId, message };
+      if (!archivo) return { ok: false, recepcionLoteId: loteId, message, ...(avisoArchivo ? { avisoArchivo } : {}) };
       await prisma.archivoOriginalModulo.updateMany({
         where: { loteId, estado: { in: ["recibido", "no_procesable"] } },
         data: datosArchivoOriginalNoProcesable(recepcionOriginalDisponible),
@@ -841,6 +854,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
         ok: false,
         recepcionLoteId: loteId,
         message: `${message} El original quedó conservado y registrado como no procesable en la Bitácora.`,
+        ...(avisoArchivo ? { avisoArchivo } : {}),
       };
     };
 
@@ -851,25 +865,33 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
       return noProcesable(mensajeErrorLecturaArchivoModulo("analizarArchivoModulo.ingerir", e));
     }
     if (ingesta.modo !== "tabular") return noProcesable("Por ahora solo se admiten archivos tabulares (Excel/CSV).");
-    // Cartera y CxP: los libros de conciliación traen el auxiliar junto al balance por terceros
-    // y a hojas de trabajo. La hoja se propone por su contenido, y un archivo que solo trae
-    // balances no se procesa como auxiliar.
-    const seleccionHoja = descriptor.crucePorTercero.detalleTercero === true || descriptor.nomina != null
-      ? seleccionarHojaModulo(descriptor, ingesta.hojas)
-      : null;
-    if (seleccionHoja?.soloBalances) {
-      return noProcesable("Este archivo es un balance (saldo inicial, débitos, créditos y saldo final), no un auxiliar del módulo: cárgalo en Balance.");
+    // Los libros de conciliación traen el auxiliar junto al balance y a las hojas de trabajo del
+    // auditor, que suelen ir primero: la hoja se propone por su contenido en todos los módulos. En
+    // Cartera, CxP y Nómina, además, un archivo que solo trae balances no se procesa como auxiliar.
+    const seleccionHoja = seleccionarHojaModulo(descriptor, ingesta.hojas);
+    // Período que eligió el analista («YYYY-MM»): ubica el cargue vigente al que se podría agregar este
+    // archivo y pone la fecha al texto con que se pide otro. La promoción lo vuelve a validar.
+    const periodoAnalisis = String(formData.get("periodo") ?? "").trim();
+    const contextoAviso = { seleccion: seleccionHoja, corte: periodoAnalisis || null, nombreArchivo };
+    if ((descriptor.crucePorTercero.detalleTercero === true || descriptor.nomina != null) && seleccionHoja.soloBalances) {
+      const balance = ingesta.hojas.find((h) => h.nombre === seleccionHoja.propuesta);
+      return noProcesable(
+        "Este archivo es un balance (saldo inicial, débitos, créditos y saldo final), no un auxiliar del módulo: cárgalo en Balance.",
+        balance ? avisoDelArchivo(descriptor, ingesta.hojas, balance, contextoAviso) : null,
+      );
     }
     // Nómina (D5): de un libro se lee solo la hoja del módulo; un archivo sin ninguna (un libro
     // auxiliar de todas las cuentas, un catálogo de conceptos, una lista de empleados) no es el
     // módulo y no se carga como tal.
-    if (descriptor.nomina && seleccionHoja?.sinAuxiliar) {
+    if (descriptor.nomina && seleccionHoja.sinAuxiliar) {
       return noProcesable(
         "Este archivo no trae una hoja de nómina (detalle por concepto con su valor, devengo o deducción). "
         + "Si es la relación de conceptos, cárgala en Configuración › Conceptos de nómina; si es un balance, en Balance.",
+        avisoSinNomina(descriptor, contextoAviso),
       );
     }
-    const hojaElegida = String(formData.get("hoja") ?? "").trim();
+    const hojaPedida = String(formData.get("hoja") ?? "").trim();
+    const hojaElegida = hojaPorNombre(ingesta.hojas, hojaPedida)?.nombre ?? hojaPedida;
     // La hoja que escogió el usuario («Hoja del archivo» o el selector del mapeo) acota la búsqueda;
     // si no llegó con datos, se dice en vez de leer otra en silencio.
     if (hojaElegida && !ingesta.hojas.some((h) => h.nombre === hojaElegida)) {
@@ -879,14 +901,11 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
         message: `La hoja «${hojaElegida}» no trae datos que se puedan leer. Escoge otra en «Hoja del archivo» o deja que el sistema la busque.`,
       };
     }
-    const nombreHoja = await resolverHojaModulo(ingesta.hojas, hojaElegida, clienteId, moduloCodigo, seleccionHoja?.propuesta ?? null);
+    const nombreHoja = await resolverHojaModulo(ingesta.hojas, hojaElegida, clienteId, moduloCodigo, seleccionHoja.propuesta);
     const hoja = ingesta.hojas.find((h) => h.nombre === nombreHoja);
     if (!hoja) return noProcesable("El archivo no tiene hojas legibles.");
 
     const aplicativoVm = { id: aplicativo.id, nombre: aplicativo.name, manual: aplicativo.manual };
-    // Período que eligió el analista («YYYY-MM»): solo para ubicar el cargue vigente al que se
-    // podría agregar este archivo. No se confía para nada más; la promoción lo vuelve a validar.
-    const periodoAnalisis = String(formData.get("periodo") ?? "").trim();
 
     // ARCHIVO MANUAL: el analista mapea las columnas. Los FORMATOS PROPIOS del cliente (21/Oct/2026)
     // se reconocen por % de coincidencia de sus títulos, sin mirar la hoja; los perfiles anteriores
@@ -907,6 +926,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
       const hojaLectura = (elegido && ingesta.hojas.find((h) => h.nombre === elegido.ubicacion.hoja)) || hoja;
       const spec = elegido?.spec ?? anterior?.spec ?? sugerirSpec(descriptor, hoja);
       const origen: "perfil" | "ia" = elegido || anterior ? "perfil" : "ia";
+      const avisoArchivo = elegido || anterior ? null : avisoDelArchivo(descriptor, ingesta.hojas, hojaLectura, contextoAviso);
       const formatoManual = elegido
         ? vistaFormatoManual(elegido.formato, elegido.porcentaje, elegido.advertencias)
         : anterior ? vistaFormatoManual(anterior.formato, null) : undefined;
@@ -923,6 +943,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
         ...vistaAnalisisHoja(descriptor, ingesta.hojas, hojaLectura, spec, seleccionHoja),
         spec,
         origen,
+        ...(avisoArchivo ? { avisoArchivo } : {}),
         ...(formatoManual ? { formatoManual } : {}),
         ...(formatosCoincidentes.formatos.length > 1 ? { formatosCoincidentes } : {}),
         ...(vigentePeriodo ? { vigentePeriodo } : {}),
@@ -984,6 +1005,7 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
     // en «Patrones» (`mensajeSinPatron`). La vista de la hoja y la sugerencia heurística viajan solo
     // para mostrar el archivo; nunca el perfil del cliente, que es la memoria de «Formato propio».
     const specSugerido = sugerirSpec(descriptor, hoja);
+    const avisoArchivo = avisoDelArchivo(descriptor, ingesta.hojas, hoja, contextoAviso);
     const [vigentePeriodo, agruparPorUltimo] = await Promise.all([
       vigenteDelPeriodo(descriptor, clienteId, periodoAnalisis),
       ultimoAgruparPor(descriptor, clienteId, null),
@@ -1001,7 +1023,8 @@ export async function analizarArchivoModulo(formData: FormData): Promise<Analisi
       ...(agruparPorUltimo ? { agruparPorUltimo } : {}),
       hoja: hoja.nombre,
       hojas: ingesta.hojas.map((h) => h.nombre),
-      ...(descriptor.crucePorTercero.detalleTercero
+      ...(avisoArchivo ? { avisoArchivo } : {}),
+      ...(descriptor.crucePorTercero.detalleTercero && !avisoArchivo
         && !esTipoFormatoDeclarable(tipoFormatoCartera(specSugerido).tipo)
         ? { advertenciaFormato: MENSAJE_FORMATO_NO_CONCILIABLE }
         : {}),
@@ -1152,8 +1175,8 @@ async function originalDeBorrador(entrada: {
 /**
  * PROBAR EL MAPEO en la carga (columnas del patrón ajustadas al corregir la lectura, o «Formato
  * propio»): la misma
- * lectura que «Probar el mapeo» de la pantalla de patrones (`revisarMapeoMuestra`, con el mismo
- * tope de filas), pero sobre el original que se está cargando y con el permiso de cargar. Es de
+ * lectura que «Probar el mapeo» de la pantalla de patrones (`probarMapeo`, con el mismo tope de
+ * filas y los mismos controles), pero sobre el original que se está cargando y con el permiso de cargar. Es de
  * solo lectura: no toca el original, el borrador ni el mapeo del modal.
  */
 export async function probarMapeoCarga(formData: FormData): Promise<ResultadoPruebaMapeo> {
@@ -1189,25 +1212,15 @@ export async function probarMapeoCarga(formData: FormData): Promise<ResultadoPru
       return { ok: false, message: mensajeErrorLecturaArchivoModulo("probarMapeoCarga.ingerir", e) };
     }
     if (ingesta.modo !== "tabular") return { ok: false, message: "Por ahora solo se admiten archivos tabulares (Excel/CSV) para módulos." };
-    // Con tope de filas: la lectura es sincrónica (ver `FILAS_MAXIMAS_PRUEBA`).
-    // Con las respuestas que ya tiene el modal, por la misma puerta que «Leer y crear borrador»
-    // (`mapeoDeCarga`): la prueba no puede leer distinto de lo que leerá la carga.
-    const revision = revisarMapeoMuestra(descriptor, ingesta.hojas, specEntrada, {
-      exigirTipoFormato: true,
-      maxFilasDatos: FILAS_MAXIMAS_PRUEBA,
-      carga: { respuestas: respuestasCargaDeFormulario(formData), conPatron: false },
-    });
     return {
       ok: true,
       origen: { tipo: "muestra", nombre: original.nombreArchivo },
-      ...vistaPruebaMapeo({
-        descriptor,
-        spec: revision.spec,
-        hoja: revision.hoja,
-        lectura: revision.lectura,
-        impedimentos: revision.impedimentos,
-        recorte: revision.recorte,
-        carga: revision.carga,
+      ...probarMapeo(descriptor, ingesta.hojas, specEntrada, {
+        // Las que ya tiene el modal, por la misma puerta que «Leer y crear borrador» (`mapeoDeCarga`):
+        // la prueba no puede leer distinto de lo que leerá la carga.
+        carga: { respuestas: respuestasCargaDeFormulario(formData), conPatron: false },
+        archivoCompleto: formData.get("archivoCompleto") === "1",
+        nombreArchivo: original.nombreArchivo,
       }),
     };
   } catch (e) {
@@ -1731,7 +1744,8 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     if (ingesta.modo !== "tabular") {
       return marcarNoProcesable("Por ahora solo se admiten archivos tabulares (Excel/CSV) para módulos.");
     }
-    const hojaElegida = String(formData.get("hoja") ?? "").trim();
+    const hojaPedida = String(formData.get("hoja") ?? "").trim();
+    const hojaElegida = hojaPorNombre(ingesta.hojas, hojaPedida)?.nombre ?? hojaPedida;
     type Lectura = {
       hoja: GridHoja;
       spec: SpecModulo;
@@ -1770,7 +1784,8 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
     };
 
     const lecturaManual = async (): Promise<Lectura | Rechazo | string> => {
-      const nombreHoja = await resolverHojaModulo(ingesta.hojas, hojaElegida, clienteId, moduloCodigo);
+      // La misma hoja que propuso el análisis: si no llega elegida, no se lee otra en silencio.
+      const nombreHoja = await resolverHojaModulo(ingesta.hojas, hojaElegida, clienteId, moduloCodigo, hojaSugerida(descriptor, ingesta.hojas));
       const hoja = ingesta.hojas.find((h) => h.nombre === nombreHoja);
       if (!hoja) return "El archivo no tiene hojas legibles.";
       const administraFormatos = (await authorizePermiso("perfiles_carga:administrar")).ok;
@@ -1800,6 +1815,10 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
         if (errorFormato) return { rechazo: `${errorFormato} Un administrador debe corregir el formato propio del cliente.` };
       }
       if (editado) {
+        // Sin un formato guardado, el archivo se juzga como en el análisis: un balance no se lee y el
+        // asiento contable de la nómina solo con la confirmación.
+        const noSirve = delFormato ? null : impedimentoArchivo(descriptor, ingesta.hojas, hoja, editado);
+        if (noSirve) return { rechazo: noSirve };
         // El origen es metadata de auditoría: se recompone contra fuentes del
         // servidor y nunca se acepta una etiqueta arbitraria enviada por el navegador.
         const spec = editado;
@@ -1828,7 +1847,7 @@ export async function leerDatosModulo(_prev: ActionState | undefined, formData: 
       const editado = specDelFormulario();
       if (!editado) return { rechazo: "Indica qué es cada columna antes de leer el archivo." };
       if ("rechazo" in editado) return editado;
-      const hoja = ingesta.hojas.find((h) => h.nombre === (hojaElegida || editado.hoja));
+      const hoja = hojaPorNombre(ingesta.hojas, hojaElegida || editado.hoja);
       if (!hoja) return { rechazo: `El archivo no tiene la hoja «${hojaElegida || editado.hoja}».` };
       const { versiones } = await versionesPatronCandidatas(descriptor, aplicativo.id, clienteId);
       const ubicacion = mejorVersion(descriptor, ingesta.hojas, versiones, { hojaElegida: hoja.nombre });

@@ -10,10 +10,13 @@ import { columnasDetalleModulo, type ColumnaDetalle } from "../cartera/columnas-
 import { CLAVE_FORMULA, datosConExtrasCartera } from "../cartera/detalle-cartera";
 import { valorColumnaDetalle } from "../celda-detalle-modulo";
 import type { DescriptorModulo } from "../descriptores";
+import type { CorteArchivo } from "../patrones/corte-archivo";
+import type { PropuestasPrueba } from "../patrones/propuestas-prueba";
 import type { RecorteMuestra } from "../patrones/revision-mapeo";
 import { letraColumnaModulo, modoClasificadorDe, valorAlternoMapeado } from "../perfil-modulo";
 import { esImputable, type FilaStagingModulo } from "../promocion";
 import { etiquetaRenglonNoSuma } from "../renglones-archivo";
+import type { DiagnosticoMapeo } from "./diagnostico-mapeo";
 import type { SpecModulo } from "./esquema";
 import type { ResultadoTransformModulo, TipoFilaModulo } from "./transformar";
 import { claveTerminoFormula, textoValorFormula, tieneValorFormula } from "./valor-formula";
@@ -73,11 +76,20 @@ export type VistaPruebaMapeo = {
   pendientesCarga: string[];
 };
 
+/** La prueba completa (`probarMapeo`): la tabla, si quedó bien y lo que contestó el propio archivo. */
+export type PruebaMapeo = VistaPruebaMapeo & {
+  diagnostico: DiagnosticoMapeo;
+  /** Las respuestas de la carga que se buscaron en el archivo. Vacío si el administrador ya respondió. */
+  propuestas: PropuestasPrueba;
+  /** De qué mes es el archivo, para compararlo con el balance; `null` si no lo dice. */
+  corte: CorteArchivo | null;
+};
+
 /** De qué archivo se probó: la muestra recién subida, la guardada de la versión, o la del cliente. */
 export type OrigenPruebaMapeo = { tipo: "muestra" | "version" | "original"; nombre: string; cliente?: string };
 
 export type ResultadoPruebaMapeo =
-  | ({ ok: true; origen: OrigenPruebaMapeo } & VistaPruebaMapeo)
+  | ({ ok: true; origen: OrigenPruebaMapeo } & PruebaMapeo)
   | { ok: false; message: string };
 
 /**

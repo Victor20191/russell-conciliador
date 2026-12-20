@@ -180,7 +180,7 @@ export const FICHA_PARAMETROS_ALERTAS: FichaAyuda = {
         {
           nombre: "Encender · Apagar",
           queHace:
-            "Enciende o apaga una función nueva de la plataforma (hoy, «Probar variantes de lectura del balance»). Apagarla solo la oculta: no borra datos.",
+            "Enciende o apaga una función nueva de la plataforma (hoy, «Probar variantes de lectura del balance» y «Probar variantes del mapeo de un patrón»). Apagarla solo la oculta: no borra datos.",
           regla: REGLAS.funcionesBeta,
           condiciones: ["La sección solo aparece a quien puede encender o apagar la función.", "Sin cambios, cada función queda como viene de fábrica."],
           fuente: { archivo: `${ACCIONES}/funciones-beta.ts`, funcion: "cambiarFuncionBeta" },

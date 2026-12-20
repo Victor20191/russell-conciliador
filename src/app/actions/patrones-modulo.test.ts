@@ -23,6 +23,8 @@ vi.mock("@/lib/rbac", () => ({ authorizePermiso: mocks.authorizePermiso }));
 // «Quién la usa» consulta la cartera de quien mira; estas pruebas no la necesitan.
 vi.mock("@/lib/rbac/contexto", () => ({ alcanceLecturaUsuario: vi.fn(async () => ({ todos: true })) }));
 vi.mock("@/lib/modulos/patrones/edicion-version-servidor", () => ({ carguesDeVersion: vi.fn(async () => []), usoVersionParaEditar: mocks.usoVersionParaEditar }));
+// El balance del cliente tiene su propia prueba (patrones-modulo-balance.test.ts).
+vi.mock("@/lib/modulos/patrones/comparacion-balance-servidor", () => ({ compararTotalConBalance: vi.fn() }));
 vi.mock("@/lib/dal", () => ({ getCurrentUser: vi.fn(async () => ({ id: 1, name: "Admin" })) }));
 vi.mock("@/lib/audit", () => ({ logAudit: mocks.logAudit }));
 vi.mock("@/lib/errores", () => ({ mensajeErrorBD: (_c: string, e: unknown) => String(e), registrarError: vi.fn() }));
@@ -45,7 +47,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-import { actualizarVersionPatron, asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, crearVersionPatron, declararContenidoVersion, declararTipoFormatoVersion, subirMuestraVersionPatron } from "./patrones-modulo";
+import { actualizarVersionPatron, analizarMuestraPatron, asistirMuestraPatronInventario, asignarClienteMuestraVersionPatron, borrarVersionPatron, cambiarEstadoVersionPatron, crearVersionPatron, declararContenidoVersion, declararTipoFormatoVersion, subirMuestraVersionPatron } from "./patrones-modulo";
 
 const HOJA = {
   nombre: "Inventario",
@@ -196,6 +198,29 @@ describe("patrones de archivo", () => {
     expect(await crearVersionPatron(formulario())).toEqual({ ok: false, message: "Sin alcance" });
     expect(mocks.subirObjeto).not.toHaveBeenCalled();
     expect(mocks.tx.versionPatronArchivoModulo.create).not.toHaveBeenCalled();
+  });
+
+  it("dice si la muestra no sirve, con el texto para pedir otra y el mes del nombre del archivo", async () => {
+    mocks.ingerir.mockResolvedValue({ modo: "tabular", hojas: [{ nombre: "CXP", filas: [["Proveedor", "Nombre", "TOTAL"], ...Array.from({ length: 10 }, (_, i) => [String(900100200 + i * 7), `PROVEEDOR ${"ABCDEFGHIJ"[i]}`, 1000 + i])] }] });
+    const r = await analizarMuestraPatron(formulario({ moduloCodigo: "CXP" }));
+    expect(r).toMatchObject({ ok: true, avisoArchivo: { motivo: "sin_documento", nivel: "bloquea" } });
+    expect(r.avisoArchivo?.solicitud).toContain("«kardex.xlsx»");
+    mocks.ingerir.mockResolvedValue({ modo: "tabular", hojas: [HOJA] });
+    expect(await analizarMuestraPatron(formulario())).not.toHaveProperty("avisoArchivo");
+  });
+
+  it("un balance como muestra de Inventarios se detiene antes de leerlo, y no se puede guardar", async () => {
+    const balance = { nombre: "Balance", filas: [
+      ["Cuenta", "Nombre cuenta", "Saldo inicial", "Débitos", "Créditos", "Saldo final"],
+      ...["110505", "143505", "220505", "310505", "413505", "510506"].map((c, i) => [c, `CUENTA ${i}`, 100, 50, 20, 130]),
+    ] };
+    mocks.ingerir.mockResolvedValue({ modo: "tabular", hojas: [balance] });
+    const r = await asistirMuestraPatronInventario(formulario());
+    expect(r).toMatchObject({ ok: false, avisoArchivo: { motivo: "balance" } });
+    expect(r).not.toHaveProperty("lectura");
+    const guardado = await crearVersionPatron(formulario({ specJson: JSON.stringify({ hoja: "Balance", filaEncabezado: 1, primeraFilaDatos: 2, columnas: { tipo: 1, referencia: 2, valorTotal: 6 } }) }));
+    expect(guardado).toMatchObject({ ok: false, message: expect.stringContaining("balance") });
+    expect(mocks.subirObjeto).not.toHaveBeenCalled();
   });
 
   it("no crea patrones para «Formato propio» ni con un mapeo que no lee filas", async () => {

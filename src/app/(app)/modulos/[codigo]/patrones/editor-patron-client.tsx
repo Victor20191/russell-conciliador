@@ -11,7 +11,7 @@ import { SelectBuscable } from "@/components/select-buscable";
 import { BannerProcesando } from "@/components/banner-procesando";
 import { Icon } from "@/components/icons";
 import { Card } from "@/components/ui";
-import { notifyError, notifySuccess } from "@/lib/client-notifications";
+import { notifyError, notifyInfo, notifySuccess } from "@/lib/client-notifications";
 import { mensajeMuestraPatronMuyGrande } from "@/lib/modulos/limites-archivo";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import {
@@ -28,9 +28,11 @@ import {
 import { modeloVacio, type ModeloUsuarioInventario } from "@/lib/modulos/asistencia/modelo-usuario";
 import { ConstructorLectura, type ConsultaVentana } from "../constructor-lectura/constructor-lectura";
 import { AsistenciaMuestraPanel } from "./asistencia-muestra-panel";
+import { AvisoArchivoModulo } from "../aviso-archivo";
+import { avisoResuelto, type AvisoArchivo } from "@/lib/modulos/extraccion/archivo-apto";
 import { motivoNoGuardarPatron } from "./motivo-no-guardar";
 import { MENSAJE_TIPO_FORMATO_EDITOR } from "../campo-error-mapeo";
-import { EditorMapeoModulo, type EditorMapeoModuloHandle, type RolModulo } from "../editor-mapeo-modulo";
+import { EditorMapeoModulo, type EditorMapeoModuloHandle, type RevisionCampos, type RolModulo } from "../editor-mapeo-modulo";
 import { PruebaMapeoPatron, type FuentePrueba } from "./prueba-mapeo-patron";
 import type { PreguntasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { RESPUESTAS_PRUEBA_INICIALES, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
@@ -38,6 +40,7 @@ import { ResumenLecturaEstructurada } from "../resumen-lectura-estructurada";
 import { CampoClienteMuestra, type ClienteMuestra } from "./campo-cliente-muestra";
 import { ConfirmarEdicionModal, textoCarguesEnFirme } from "./confirmar-edicion-modal";
 import type { UsoEdicionVm } from "@/lib/modulos/patrones/edicion-version";
+import type { VarianteMapeoVista } from "@/lib/modulos/patrones/variantes-mapeo-vista";
 
 export type BasePatron = {
   version: number;
@@ -58,6 +61,8 @@ export type EdicionPatron = {
   inactiva: boolean;
   /** Con qué respuestas de la carga se prueba su mapeo: las que se dejaron al guardarla, o lo que se sabe de ella. */
   respuestas: RespuestasPrueba;
+  /** De qué cliente es la muestra: con su balance se compara el total de la prueba. */
+  clienteMuestra: ClienteMuestra | null;
   /** Los cargues en firme que ya se leyeron con ella: con alguno, se confirma antes de editarla. */
   uso: UsoEdicionVm;
 };
@@ -81,6 +86,7 @@ export default function EditorPatronClient({
   edicion,
   clientes = [],
   clienteMuestraInicial = null,
+  probarVariantes = false,
 }: {
   moduloCodigo: string;
   moduloLabel: string;
@@ -104,6 +110,8 @@ export default function EditorPatronClient({
   clientes?: ClienteMuestra[];
   /** Con `?recepcion=`, el cliente de ese original llega preseleccionado. */
   clienteMuestraInicial?: number | null;
+  /** «Probar variantes (Beta)» encendida en Configuración › Parámetros. */
+  probarVariantes?: boolean;
 }) {
   const router = useRouter();
   const ruta = `/modulos/${moduloCodigo.toLowerCase()}/patrones`;
@@ -128,13 +136,20 @@ export default function EditorPatronClient({
   const [usoConfirmado, setUsoConfirmado] = useState<string | null>(null);
   // Remonta el panel de la prueba al cambiar el archivo o la hoja (descarta su resultado).
   const [pruebaId, setPruebaId] = useState(0);
+  const [revisionCampos, setRevisionCampos] = useState<RevisionCampos | null>(null);
+  // El mapeo es el de una variante: trae sus respuestas y las recomendadas no deben pisarlas.
+  const [varianteUsada, setVarianteUsada] = useState<"misma_hoja" | "otra_hoja" | null>(null);
   const esNuevoInventario = moduloCodigo === "INV" && !edicion;
+  // Nómina se compara por concepto, cuando el cargue ya tiene sus cuentas: aquí no hay cómo.
+  const comparaBalance = moduloCodigo !== "NOM";
   const [hayMuestra, setHayMuestra] = useState(false);
   const [nombreMuestra, setNombreMuestra] = useState("");
   const [asistencia, setAsistencia] = useState<AsistenciaMuestraPatron | null>(null);
   const [asistenciaPendiente, setAsistenciaPendiente] = useState(false);
   const [mapeoEditado, setMapeoEditado] = useState(false);
   const [errorAsistencia, setErrorAsistencia] = useState("");
+  /** ¿Esta muestra sirve para el módulo? Se juzga en cada análisis (otra muestra, otra hoja). */
+  const [avisoArchivo, setAvisoArchivo] = useState<AvisoArchivo | null>(null);
   // Lectura por ejemplo: el producto armado sobre la grilla sobrevive a cada reprocesamiento.
   const [modeloEjemplo, setModeloEjemplo] = useState<ModeloUsuarioInventario | null>(null);
   const [modeloEditado, setModeloEditado] = useState(false);
@@ -147,14 +162,17 @@ export default function EditorPatronClient({
   const lecturaRef = useRef<HTMLDivElement>(null);
   const reiniciarEjemplo = () => { setModeloEjemplo(null); setModeloEditado(false); setConstructorAbierto(false); };
 
-  const aplicar = (r: AnalisisPatron, esMuestra: boolean) => {
+  const aplicar = (r: AnalisisPatron, esMuestra: boolean, deVariante?: SpecModulo) => {
     if (!r.ok || !r.spec) {
       notifyError(r.message ?? "No se pudo analizar el archivo.");
       return;
     }
+    setRevisionCampos(null);
     setPruebaId((n) => n + 1); // otro archivo u otra hoja: la prueba anterior ya no corresponde
     setAnalisis(r);
-    setSpec({ ...r.spec, subtotalesFila: undefined, fechaCorte: undefined, trmCierre: undefined });
+    setAvisoArchivo(r.avisoArchivo ?? null);
+    setVarianteUsada(deVariante ? "otra_hoja" : null);
+    setSpec({ ...(deVariante ?? r.spec), subtotalesFila: undefined, fechaCorte: undefined, trmCierre: undefined });
     setMuestraLista(esMuestra);
   };
 
@@ -208,6 +226,7 @@ export default function EditorPatronClient({
           if (opciones?.modelo) fd.set("modeloJson", JSON.stringify(opciones.modelo));
           const r = await asistirMuestraPatronInventario(fd);
           if (secuencia.current !== peticion) return;
+          if (r.avisoArchivo) { setAvisoArchivo(r.avisoArchivo); setAsistenciaPendiente(false); return; }
           if (!r.ok) { setErrorAsistencia(r.message ?? "No se pudo interpretar la muestra. Puedes reintentar."); return; }
           if (r.analisis) aplicar(r.analisis, true);
           // Mientras el usuario no haya armado nada, el ejemplo muestra lo último que se entendió.
@@ -249,6 +268,7 @@ export default function EditorPatronClient({
     setNombreMuestra(archivo.name);
     setHayMuestra(true);
     setAsistencia(null);
+    setAvisoArchivo(null);
     setMuestraLista(false);
     setMapeoEditado(false);
     reiniciarEjemplo();
@@ -283,6 +303,36 @@ export default function EditorPatronClient({
     setMapeoEditado(false);
     reiniciarEjemplo();
     analizarMuestra(muestraRef.current, hoja);
+  };
+
+  // «Usar esta variante» solo llena el mapeo: se revisa y se guarda como siempre. La de otra hoja
+  // necesita primero las columnas de esa hoja.
+  const usarVariante = (variante: VarianteMapeoVista) => {
+    const aviso = "El mapeo quedó con la variante. Todavía no se ha guardado.";
+    if (!variante.cambiaHoja) {
+      setVarianteUsada("misma_hoja");
+      setSpec(variante.spec);
+      if (esNuevoInventario) { setMapeoEditado(true); setAsistenciaPendiente(true); }
+      notifyInfo(aviso);
+      return;
+    }
+    const peticion = ++secuencia.current;
+    startAnalizar(async () => {
+      let r: AnalisisPatron;
+      if (edicion) {
+        r = await analizarMuestraDeVersion({ id: edicion.id, hoja: variante.hoja });
+      } else {
+        if (!muestraRef.current) return;
+        const fd = new FormData();
+        fd.set("moduloCodigo", moduloCodigo);
+        fd.set("archivo", muestraRef.current);
+        fd.set("hoja", variante.hoja);
+        r = await analizarMuestraPatron(fd);
+      }
+      if (secuencia.current !== peticion) return;
+      aplicar(r, true, variante.spec);
+      if (r.ok) notifyInfo(aviso);
+    });
   };
 
   // La grilla del archivo para armar el ejemplo: se relee del servidor por tramos.
@@ -373,7 +423,8 @@ export default function EditorPatronClient({
 
   const opcionesErp = useMemo(() => erps.map((e) => ({ value: String(e.id), label: e.nombre })), [erps]);
   const erpNombre = edicion?.erpNombre ?? erps.find((e) => e.id === erpId)?.nombre ?? "";
-  const puedeGuardar = spec != null && muestraLista && (edicion != null || erpId != null) && !analizando && !guardando
+  const avisoPorAtender = avisoArchivo && avisoArchivo.nivel !== "informativa" && !(spec && avisoResuelto(avisoArchivo, spec)) ? avisoArchivo : null;
+  const puedeGuardar = spec != null && !avisoPorAtender && muestraLista && (edicion != null || erpId != null) && !analizando && !guardando
     && (!esNuevoInventario || (!asistenciaPendiente && asistencia?.lectura?.listoParaBorrador === true));
   const lectura = asistencia?.lectura;
   const motivoNoGuardar = puedeGuardar ? null : motivoNoGuardarPatron({
@@ -385,6 +436,7 @@ export default function EditorPatronClient({
     muestraLista,
     haySpec: spec != null,
     esNuevoInventario,
+    archivo: avisoPorAtender ? (avisoPorAtender.nivel === "bloquea" ? "bloquea" : "accion") : null,
     asistenciaPendiente,
     falloLectura: !!errorAsistencia || lectura?.errorProveedorIA === true,
     lectura: lectura ? { listoParaBorrador: lectura.listoParaBorrador, preguntas: lectura.preguntas.length, errores: lectura.errores.length } : null,
@@ -457,6 +509,14 @@ export default function EditorPatronClient({
               : "Estamos leyendo las hojas y columnas del archivo. No cierres ni recargues la página."}
           />
         )}
+        {avisoArchivo && !analizando && (avisoPorAtender || avisoArchivo.motivo !== "sin_documento") && (
+          <AvisoArchivoModulo
+            aviso={avisoArchivo}
+            rotuloBloqueo="Bloquea el patrón"
+            confirmado={avisoArchivo.motivo === "asiento" && !avisoPorAtender}
+            onConfirmar={spec ? (si) => setSpec((s) => (s ? { ...s, asientoConfirmado: si || undefined } : s)) : undefined}
+          />
+        )}
         {edicion && edicion.uso.total > 0 && (
           <p className="rounded-md border border-warn-500 bg-warn-100 px-3 py-2 text-[11.5px] leading-relaxed text-warn-700">
             Estás modificando una versión con {textoCarguesEnFirme(edicion.uso.total)}. Lo ya cargado no cambia, pero seguirá diciendo que se leyó con esta versión.
@@ -479,7 +539,7 @@ export default function EditorPatronClient({
       </Card>
       </div>
 
-      {esNuevoInventario && hayMuestra && (
+      {esNuevoInventario && hayMuestra && avisoPorAtender?.nivel !== "bloquea" && (
         <div ref={lecturaRef} className="scroll-mt-2">
         <Card className="p-4">
           <AsistenciaMuestraPanel
@@ -541,7 +601,8 @@ export default function EditorPatronClient({
             onCambiarHoja={cambiarHoja}
             // Solo el mapeo que propone la lectura: el de una versión guardada o el que se trasladó
             // de otra («Nueva a partir de esta») ya trae sus elecciones.
-            marcarRecomendadas={!edicion && !esNuevoInventario && analisis.coincidenciaBase == null}
+            marcarRecomendadas={!edicion && !esNuevoInventario && analisis.coincidenciaBase == null && varianteUsada == null}
+            revisionCampos={revisionCampos}
           /></details>}
           <label className="mt-4 flex flex-col gap-1">
             <span className="text-[11px] font-medium text-ink-600">Nota (opcional)</span>
@@ -560,6 +621,10 @@ export default function EditorPatronClient({
           fuente={fuentePrueba}
           puedeProbar={muestraLista || edicion != null || recepcionLoteId != null}
           onError={enfocarErrorPrueba}
+          onRevision={setRevisionCampos}
+          probarAlAbrir={varianteUsada === "otra_hoja"}
+          variantes={probarVariantes && !spec.lecturaEstructurada ? { onUsar: usarVariante, puedeCambiarHoja: edicion != null || (hayMuestra && !esNuevoInventario) } : undefined}
+          {...(comparaBalance ? { clienteMuestra: edicion ? edicion.clienteMuestra : clientes.find((c) => c.id === clienteMuestraId) ?? null } : {})}
           simularCarga={preguntasCarga && {
             preguntas: preguntasCarga,
             respuestas: respuestasPrueba,

@@ -47,6 +47,8 @@ import { totalesAutomaticos } from "@/lib/modulos/patrones/total-version";
 import { avisoContenidoDistinto } from "@/lib/modulos/patrones/contenido-version";
 import { esContenidoArchivo, esSignoNotasCredito, esSignoVentas } from "@/lib/modulos/ingresos/contenido-archivo";
 import { esContenidoActivos } from "@/lib/modulos/activos/contenido-archivo";
+import { AvisoArchivoModulo } from "./aviso-archivo";
+import { avisoResuelto, type AvisoArchivo } from "@/lib/modulos/extraccion/archivo-apto";
 import { PruebaMapeoPatron } from "./patrones/prueba-mapeo-patron";
 import type { CeldaMuestra } from "@/lib/modulos/extraccion/vista-analisis";
 import { tieneValorFormula, validarValorFormula } from "@/lib/modulos/extraccion/valor-formula";
@@ -92,7 +94,7 @@ import { AvisoFormatoPropio, ElegirFormatoPropio } from "./aviso-formato-propio"
 import { DestinoAjustePatron } from "./destino-ajuste-patron";
 import type { DestinoAjuste } from "@/lib/modulos/patrones/ajuste-correccion";
 import { ConfirmacionFecha } from "@/components/confirmacion-fecha";
-import { CamposCargueCartera, EditorMapeoModulo, avisosColumnaDobleAnalisis, celdaTxt, opcionesColumnaAnalisis, rolDerivado, type RolModulo } from "./editor-mapeo-modulo";
+import { CamposCargueCartera, EditorMapeoModulo, avisosColumnaDobleAnalisis, celdaTxt, opcionesColumnaAnalisis, rolDerivado, type RevisionCampos, type RolModulo } from "./editor-mapeo-modulo";
 import { AvisosColumnaDoble } from "./avisos-columna-doble";
 import { prepararBorradorInventario } from "@/app/actions/asistencia-inventario";
 import type { ResultadoAsistenciaVista } from "./asistencia-inventario-panel";
@@ -920,6 +922,8 @@ function CargarModal({
   // Al corregir una lectura no hay File: se usa el original que conservó el borrador.
   const archivoRef = useRef<File | null>(null);
   const [tieneArchivo, setTieneArchivo] = useState(correccion != null);
+  /** El archivo se rechazó porque no es el del módulo: por qué, y el texto para pedir el correcto. */
+  const [rechazoArchivo, setRechazoArchivo] = useState<AvisoArchivo | null>(null);
   const [nombreArchivo, setNombreArchivo] = useState(correccion?.nombreArchivo ?? "");
   // «Hoja del archivo»: con dos o más hojas se ofrece escoger una ("" = el sistema la busca).
   // La escogida acota cada análisis del archivo; el selector del mapeo la cambia solo para esa lectura.
@@ -935,6 +939,8 @@ function CargarModal({
   const [analisis, setAnalisis] = useState<AnalisisModulo | null>(null);
   const [recepcionLoteId, setRecepcionLoteId] = useState<string | null>(null);
   const [spec, setSpec] = useState<SpecModulo | null>(null);
+  // Lo que «Probar el mapeo» dijo de cada campo: solo vale para el archivo que se probó.
+  const [revisionCampos, setRevisionCampos] = useState<(RevisionCampos & { recepcionLoteId: string | null }) | null>(null);
   const [asistencia, setAsistencia] = useState<ResultadoAsistenciaVista | null>(null);
   const [mes, setMes] = useState(anexo?.periodo ?? correccion?.periodo ?? "");
   // El período y la fecha de corte se confirman al elegirlos: se guarda QUÉ valor se confirmó,
@@ -1117,6 +1123,7 @@ function CargarModal({
     // Otro archivo: sus hojas se leen de nuevo y la lectura pendiente del anterior se descarta.
     const turnoHojas = ++lecturaHojasRef.current;
     setHojasArchivo(null);
+    setRechazoArchivo(null);
     setHojaCarga("");
     // Un archivo por encima del tope llegaría cortado al servidor: se dice aquí, antes de enviarlo.
     const muyGrande = mensajeArchivoModuloMuyGrande(f.size);
@@ -1199,6 +1206,7 @@ function CargarModal({
     if (!eleccionLista) { notifyError("Confirma de qué aplicativo es el archivo."); return; }
     // Sin una hoja puntual (la del mapeo o la del borrador que se corrige), la de «Hoja del archivo».
     const hojaPedida = hojaArg ?? (hojaCarga || undefined);
+    setRechazoArchivo(null);
     startAnalizar(async () => {
       try {
         const aplicativo = await resolverAplicativo();
@@ -1221,6 +1229,7 @@ function CargarModal({
         const r = await analizarArchivoModulo(fd);
         if (r.recepcionLoteId) setRecepcionLoteId(r.recepcionLoteId);
         if (!r.ok) {
+          if (r.avisoArchivo) { setRechazoArchivo(r.avisoArchivo); setFase("archivo"); return; }
           notifyError(r.message ?? "No se pudo analizar el archivo.");
           return;
         }
@@ -1416,6 +1425,10 @@ function CargarModal({
   // La versión dice «No trae totales» y una fila «Total general» cae en una columna mapeada: sumaría.
   const totalRotuladoSumado = fase === "patron" && spec ? totalesQueSeSumarian(spec, analisis?.rotulosGranTotal, { clasificador: clasificadorRol, valor: rolValor })[0] : undefined;
 
+  // «¿Este archivo sirve?»: solo llega sin patrón ni formato propio que coincida.
+  const avisoArchivo = analisis?.avisoArchivo ?? null;
+  const avisoPorAtender = avisoArchivo && avisoArchivo.nivel !== "informativa" && !(spec && avisoResuelto(avisoArchivo, spec)) ? avisoArchivo : null;
+
   const leer = () => {
     const aplicativo = analisis?.aplicativo;
     if ((!archivoRef.current && !correccion) || !spec || !analisis || !aplicativo) { notifyError("Falta analizar el archivo."); return; }
@@ -1454,6 +1467,7 @@ function CargarModal({
         && !rolDerivado(rc, spec.columnas)
         && !(rc.nombre === rolValor && tieneValorFormula(spec))
         && (spec.columnas[rc.nombre] ?? 0) < 1);
+      if (avisoPorAtender) { notifyError(avisoPorAtender.nivel === "accion" ? "Confirma en el aviso que el cliente no tiene otro reporte de nómina." : `${avisoPorAtender.titulo}.`); return; }
       if (faltantes.length) { notifyError("Faltan columnas obligatorias: " + faltantes.map((f) => f.etiqueta).join(", ") + "."); return; }
       // El agrupador: su columna o «Un único clasificador para todo el archivo» (Nómina agrupa por el concepto).
       const rolAgrupador = roles.find((rc) => rc.nombre === clasificadorRol);
@@ -1934,6 +1948,11 @@ function CargarModal({
       )}
       {fase === "archivo" && (
         <fieldset disabled={analizando} className="flex min-w-0 flex-col gap-3.5 text-[12.5px]">
+          {rechazoArchivo && (
+            <AvisoArchivoModulo aviso={rechazoArchivo} rotuloBloqueo="Bloquea la carga">
+              <p className="mt-1">No se creó ningún borrador{correccion ? "" : " y el original quedó conservado en la Bitácora"}.</p>
+            </AvisoArchivoModulo>
+          )}
           {correccion && !anexo ? (
             <p className="rounded-md border border-ink-200 bg-ink-50 px-3 py-2 text-[11.5px] text-ink-600">
               Cliente: <b>{correccion.clienteNombre}</b>. {analizando ? "Analizando el original…" : ""}
@@ -2102,7 +2121,7 @@ function CargarModal({
         )
       )}
 
-      {fase === "sin_patron" && analisis?.modo === "manual" && (
+      {fase === "sin_patron" && analisis?.modo === "manual" && avisoArchivo?.nivel !== "bloquea" && (
         <div className="flex flex-col gap-3 text-[12.5px]">
           <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2.5 text-[12px] leading-relaxed text-err-700">
             <p className="font-semibold">
@@ -2121,7 +2140,13 @@ function CargarModal({
         </div>
       )}
 
-      {fase === "sin_patron" && analisis && analisis.modo !== "manual" && (
+      {fase === "sin_patron" && avisoArchivo?.nivel === "bloquea" && (
+        <AvisoArchivoModulo aviso={avisoArchivo} rotuloBloqueo="Bloquea la carga">
+          <p className="mt-1">No se creó ningún borrador y el original quedó conservado.</p>
+        </AvisoArchivoModulo>
+      )}
+
+      {fase === "sin_patron" && analisis && analisis.modo !== "manual" && avisoArchivo?.nivel !== "bloquea" && (
         <div className="flex flex-col gap-3 text-[12.5px]">
           <div className="rounded-md border border-err-500 bg-err-100 px-3 py-2.5 text-[12px] leading-relaxed text-err-700">
             <p className="font-semibold">
@@ -2163,6 +2188,7 @@ function CargarModal({
               No se creó ningún borrador y el original quedó conservado.
             </p>
           </div>
+          {avisoArchivo && <AvisoArchivoModulo aviso={avisoArchivo} rotuloBloqueo="Bloquea la carga" />}
           {analisis.advertenciaFormato && (
             <p className="rounded-md border border-err-200 bg-err-50 px-3 py-2 text-[11.5px] font-medium leading-relaxed text-err-700">{analisis.advertenciaFormato}</p>
           )}
@@ -2430,6 +2456,14 @@ function CargarModal({
           {preguntaContenido}
           {preguntaContenidoActivos}
           {preguntaDestinoCarga}
+          {avisoArchivo && (avisoPorAtender || avisoArchivo.motivo !== "sin_documento") && (
+            <AvisoArchivoModulo
+              aviso={avisoArchivo}
+              rotuloBloqueo="Bloquea la carga"
+              confirmado={avisoArchivo.motivo === "asiento" && !avisoPorAtender}
+              onConfirmar={(si) => setSpec((s) => (s ? { ...s, asientoConfirmado: si || undefined } : s))}
+            />
+          )}
           <EditorMapeoModulo
             moduloCodigo={moduloCodigo}
             analisis={analisis}
@@ -2450,6 +2484,7 @@ function CargarModal({
             marcaTotalesCarga={marcaTotalesCargaDe("marca")}
             exigirTipoFormato={configurando}
             mapeoBloqueado={analisis.modo === "manual" && !puedeAdministrarPatrones}
+            revisionCampos={revisionCampos?.recepcionLoteId === recepcionLoteId ? revisionCampos : null}
           />
           {/* Nómina: el mismo aviso que con patrón, sobre la columna de la cuenta que quedó en el mapeo. */}
           {avisaCuentaArchivo && (spec.columnas[ROL_CUENTA] ?? 0) >= 1 && (
@@ -2489,6 +2524,7 @@ function CargarModal({
               fuente={() => (recepcionLoteId ? { tipo: "original", recepcionLoteId } : null)}
               puedeProbar={recepcionLoteId != null}
               accion={probarEnCarga}
+              onRevision={(revision) => setRevisionCampos({ ...revision, recepcionLoteId })}
               respuestas={camposRespuestasCarga}
             />
           )}

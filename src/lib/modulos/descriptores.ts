@@ -559,7 +559,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
       // La etiqueta nombra primero la CUENTA: de este campo se extrae la cuenta del cliente
       // («AF152805» → 152805) y, cuando el archivo solo trae una categoría sin cuenta, sigue
       // siendo el grupo que se asigna a mano en el Consolidado.
-      { ...col("grupo", "Cuenta contable o grupo de activo", "texto", true, ["grupo", "tipo", "clase", "cuenta", "categoria"]), etiquetaPlural: "cuentas o grupos de activo" },
+      { ...col("grupo", "Cuenta contable o grupo de activo", "texto", true, ["grupo", "tipo", "clase", "cuenta", "cta contable", "categoria"]), etiquetaPlural: "cuentas o grupos de activo" },
       col("placa", "Placa / código", "texto", true, ["placa", "codigo", "activo", "id", "referencia"]),
       col("descripcion", "Descripción", "texto", false, ["descripcion", "detalle", "nombre"]),
       col("fechaAdquisicion", "Fecha de adquisición", "fecha", false, ["fecha", "adquisicion", "compra", "ingreso"]),
@@ -632,7 +632,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
       col("documento", "Documento / factura", "texto", false, ["documento", "factura", "comprobante", "n documento", "num", "numero documento"]),
       col("tipoDocumento", "Tipo de documento", "texto", false, ["tipo documento", "t dcto", "t op", "doc", "serie"]),
       col("fecha", "Fecha del documento", "fecha", false, ["fecha", "fecha factura", "f expedic", "fecha de contabilizacion", "f doc", "emision"]),
-      col("vencimiento", "Fecha de vencimiento", "fecha", false, ["vencimiento", "vence", "f vcto", "fec vence", "fecha vencimiento", "f venc", "f vencim"]),
+      col("vencimiento", "Fecha de vencimiento", "fecha", false, ["vencimiento", "vence", "f vcto", "fecha vto", "f vto", "vto", "fec vence", "fecha vencimiento", "f venc", "f vencim"]),
       col("diasVencidos", "Días vencidos", "numero", false, ["dias vencidos", "diasvc", "numdias", "dias de mora", "dias"]),
       col("total", "Saldo", "moneda", false, ["saldo", "total", "valor total", "total cartera", "importe", "saldo pendiente", "monto"]),
       col("edadEtiqueta", "Rango de edad (etiqueta)", "texto", false, ["edad", "edades", "rango", "estado cartera"]),
@@ -712,7 +712,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
       col("tipoDocumento", "Tipo de documento", "texto", false, ["tipo documento", "tipo dcto", "tipo", "t dcto", "t op", "doc", "serie"]),
       // Sin «fecha de contabilización»: en SAP convive con «Fecha de documento» y le ganaba.
       col("fecha", "Fecha del documento", "fecha", false, ["fecha", "fecha factura", "fecha de documento", "fecha dcto", "fech exp", "f expedic", "fecha asiento", "f doc", "emision"]),
-      col("vencimiento", "Fecha de vencimiento", "fecha", false, ["vencimiento", "vence", "f vcto", "fec vence", "fecha vence", "fecha vencimiento", "fecha de vencimiento", "fech ven", "f venc", "f vencim"]),
+      col("vencimiento", "Fecha de vencimiento", "fecha", false, ["vencimiento", "vence", "f vcto", "fecha vto", "f vto", "vto", "fec vence", "fecha vence", "fecha vencimiento", "fecha de vencimiento", "fech ven", "f venc", "f vencim"]),
       col("diasVencidos", "Días vencidos", "numero", false, ["dias vencidos", "dias vcto", "dias ven", "d m", "numdias", "dias de mora", "dias"]),
       // «Saldo vencido» es, en SAP, el saldo ABIERTO del documento, no solo lo vencido.
       // Mismo nombre que en Cartera (5/Oct/2026): es el saldo total de la fila, sea una factura o un
@@ -783,7 +783,7 @@ export const MODULOS_IMPORT: Record<string, DescriptorModulo> = {
     label: "Ingresos",
     columnas: [
       col("concepto", "Concepto / línea", "texto", true, ["concepto", "linea", "tipo", "cuenta", "rubro"]),
-      col("documento", "Documento", "texto", false, ["factura", "documento", "comprobante", "numero", "referencia"]),
+      col("documento", "Documento", "texto", false, ["factura", "documento", "comprobante", "recibo", "numero", "referencia"]),
       col("tercero", "Tercero / cliente", "texto", false, ["tercero", "cliente", "nombre", "nit"]),
       col("fecha", "Fecha", "fecha", false, ["fecha", "emision"]),
       col("valor", "Ingreso neto sin impuestos", "moneda", true, ["ingreso neto", "venta neta", "subtotal", "base gravable", "valor sin iva", "valor sin impuestos", "total sin iva", "total sin impuestos", "ingreso", "venta"]),

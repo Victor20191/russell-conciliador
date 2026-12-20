@@ -25,6 +25,8 @@ import { descriptorModulo, type DescriptorModulo } from "@/lib/modulos/descripto
 import { SpecModuloSchema, type SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import { conEdadesDeLaMuestra, conMarcaSaldoFavor, sugerirSpec } from "@/lib/modulos/extraccion/sugerir";
 import { seleccionarHojaModulo } from "@/lib/modulos/extraccion/seleccion-hoja";
+import { hojaPorNombre } from "@/lib/modulos/extraccion/hoja-por-nombre";
+import { recomendarTotales } from "@/lib/modulos/extraccion/totales-recomendados";
 import { vistaAnalisisHoja } from "@/lib/modulos/extraccion/vista-analisis";
 import { letraColumnaModulo, normalizarSpecModulo, validarSpecModulo } from "@/lib/modulos/perfil-modulo";
 import { filaExcelDe } from "@/lib/modulos/filas-excel";
@@ -33,8 +35,15 @@ import { textoValorFormula, tieneValorFormula } from "@/lib/modulos/extraccion/v
 import { aplicarPatronASpec } from "@/lib/modulos/patrones/aplicar";
 import { mejorVersion, type VersionCandidata } from "@/lib/modulos/patrones/mejor-version";
 import { guardarMuestraRecortada } from "@/lib/modulos/patrones/muestra-recortada-servidor";
-import { FILAS_MAXIMAS_PRUEBA, MENSAJE_SIN_FILAS, MENSAJE_TIPO_FORMATO, revisarMapeoMuestra } from "@/lib/modulos/patrones/revision-mapeo";
-import { vistaPruebaMapeo, type ResultadoPruebaMapeo, type OrigenPruebaMapeo } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
+import { compararTotalConBalance } from "@/lib/modulos/patrones/comparacion-balance-servidor";
+import type { ComparacionBalance } from "@/lib/modulos/patrones/comparacion-balance";
+import { probarMapeo } from "@/lib/modulos/patrones/prueba-mapeo";
+import { probarVariantesMapeo } from "@/lib/modulos/patrones/variantes-mapeo";
+import { vistaVariantesMapeo, type VariantesMapeoVista } from "@/lib/modulos/patrones/variantes-mapeo-vista";
+import { getFuncionBetaDef } from "@/lib/beta/catalogo";
+import { funcionBetaActiva } from "@/lib/beta/funciones";
+import { MENSAJE_SIN_FILAS, MENSAJE_TIPO_FORMATO, revisarMapeoMuestra } from "@/lib/modulos/patrones/revision-mapeo";
+import type { OrigenPruebaMapeo, ResultadoPruebaMapeo } from "@/lib/modulos/extraccion/vista-prueba-mapeo";
 import { respuestasCargaDeFormulario } from "@/lib/modulos/mapeo-de-carga";
 import {
   esVersionPendiente,
@@ -53,6 +62,8 @@ import { almacenamientoDisponible, eliminarObjeto, obtenerObjeto, subirObjeto } 
 import { esTipoFormatoDeclarable, INFO_TIPO_FORMATO, MENSAJE_FORMATO_NO_CONCILIABLE, nivelCarteraDeSpec, tipoFormatoCartera, TIPOS_FORMATO_DECLARABLES, type TipoFormatoCartera } from "@/lib/modulos/cartera/tipo-formato";
 import type { ActionState } from "@/lib/definitions";
 import type { AnalisisModulo } from "@/app/actions/modulos-datos";
+import { avisoDelArchivo, type AvisoArchivo } from "@/lib/modulos/extraccion/archivo-apto";
+import { corteDelArchivo } from "@/lib/modulos/patrones/corte-archivo";
 import { asistenciaCoincideConSpec, firmarAsistenciaMuestra, leerAsistenciaMuestra, type LecturaMuestraInventario } from "@/lib/modulos/patrones/asistencia-muestra";
 import { claveModelo, ModeloUsuarioSchema, type ModeloUsuarioInventario } from "@/lib/modulos/asistencia/modelo-usuario";
 import { construirVentanaMuestra, type VentanaMuestra } from "@/lib/modulos/asistencia/ventana-muestra";
@@ -153,18 +164,30 @@ function baseComparable(spec: SpecModulo, encabezado: readonly unknown[]): Versi
   };
 }
 
+/** ¿La muestra sirve para el módulo? Con el mes que digan sus títulos o su nombre para el texto que se copia. */
+function avisoDeMuestra(
+  descriptor: DescriptorModulo,
+  hojas: GridHoja[],
+  hoja: GridHoja,
+  spec: SpecModulo,
+  seleccion: ReturnType<typeof seleccionarHojaModulo>,
+  nombreArchivo: string | null,
+): { avisoArchivo?: AvisoArchivo } {
+  const corte = corteDelArchivo({ nombreArchivo, hoja, filaEncabezado: spec.filaEncabezado, filas: [] })?.mes ?? null;
+  const avisoArchivo = avisoDelArchivo(descriptor, hojas, hoja, { seleccion, corte, nombreArchivo });
+  return avisoArchivo ? { avisoArchivo } : {};
+}
+
 /** Vista para el editor: hoja elegida (o la que propone el contenido) con el mapeo dado o sugerido. */
 function analisisDeHojas(
   descriptor: DescriptorModulo,
   hojas: GridHoja[],
-  opciones: { hojaElegida?: string | null; base?: { spec: SpecModulo; encabezado: readonly unknown[] } | null },
+  opciones: { hojaElegida?: string | null; base?: { spec: SpecModulo; encabezado: readonly unknown[] } | null; nombreArchivo?: string | null },
 ): { analisis: AnalisisPatron } {
-  const seleccion = descriptor.crucePorTercero.detalleTercero === true || descriptor.nomina != null
-    ? seleccionarHojaModulo(descriptor, hojas)
-    : null;
-  const elegida = opciones.hojaElegida ? hojas.find((h) => h.nombre === opciones.hojaElegida) : undefined;
+  const seleccion = seleccionarHojaModulo(descriptor, hojas);
+  const elegida = hojaPorNombre(hojas, opciones.hojaElegida);
   let hoja = elegida
-    ?? hojas.find((h) => h.nombre === seleccion?.propuesta)
+    ?? hojas.find((h) => h.nombre === seleccion.propuesta)
     ?? hojas.find((h) => !h.oculta)
     ?? hojas[0];
   if (!hoja) throw new ErrorPatron("El archivo no tiene hojas legibles.");
@@ -184,14 +207,16 @@ function analisisDeHojas(
       coincidenciaBase = ubicacion.coincidencia.porcentaje;
     }
   }
-  spec = normalizarSpecModulo(descriptor, spec);
+  spec = { ...normalizarSpecModulo(descriptor, spec), hoja: hoja.nombre };
   return {
     analisis: {
       ok: true,
       modo: "manual",
       ...vistaAnalisisHoja(descriptor, hojas, hoja, spec, seleccion),
+      ...avisoDeMuestra(descriptor, hojas, hoja, spec, seleccion, opciones.nombreArchivo ?? null),
       spec,
-      ...(coincidenciaBase != null ? { coincidenciaBase } : {}),
+      // Con un mapeo de partida, la respuesta sobre los totales ya viene con él.
+      ...(coincidenciaBase != null ? { coincidenciaBase } : { totalesRecomendados: recomendarTotales(descriptor, hoja, spec) }),
     },
   };
 }
@@ -289,7 +314,7 @@ export async function analizarMuestraPatron(formData: FormData): Promise<Analisi
     const encabezadoBase = typeof encabezadoCrudo === "string" && encabezadoCrudo ? (JSON.parse(encabezadoCrudo) as unknown) : null;
     const base = specBase && Array.isArray(encabezadoBase) ? { spec: specBase, encabezado: encabezadoBase } : null;
     const hojaElegida = String(formData.get("hoja") ?? "").trim() || null;
-    return analisisDeHojas(descriptor, hojas, { hojaElegida, base }).analisis;
+    return analisisDeHojas(descriptor, hojas, { hojaElegida, base, nombreArchivo: archivo.name }).analisis;
   } catch (e) {
     return respuestaError("analizarMuestraPatron", e);
   }
@@ -301,6 +326,8 @@ export type AsistenciaMuestraPatron = {
   analisis?: AnalisisPatron;
   lectura?: LecturaMuestraInventario;
   asistenciaJson?: string;
+  /** La muestra no sirve para el módulo (un balance): no se leyó ni se consultó la IA. */
+  avisoArchivo?: AvisoArchivo;
 };
 
 /** La muestra del administrador usa el motor de INV, sin recepción ni staging de cliente. */
@@ -343,13 +370,16 @@ export async function asistirMuestraPatronInventario(formData: FormData): Promis
     if (hoja) respuestas.hoja = hoja;
     // Lectura por ejemplo: los productos armados mandan sobre la hoja.
     if (modelo) respuestas.hoja = modelo.hoja;
-    if (respuestas.hoja && !hojas.some((h) => h.nombre === respuestas.hoja)) throw new ErrorPatron("La hoja elegida no existe en esta muestra.");
+    if (respuestas.hoja && !hojaPorNombre(hojas, respuestas.hoja)) throw new ErrorPatron("La hoja elegida no existe en esta muestra.");
     const huellaModelo = modelo ? createHash("sha256").update(claveModelo(modelo)).digest("hex").slice(0, 32) : previa?.huellaModelo;
     const modeloNuevo = modelo != null && huellaModelo !== previa?.huellaModelo;
     const specBase = previa ? null : specDeFormulario(descriptor, formData.get("baseSpecJson"));
     const encabezadoBase = specBase ? JSON.parse(String(formData.get("baseEncabezadoJson") ?? "null")) : null;
     const base = specBase && Array.isArray(encabezadoBase) ? { spec: specBase, encabezado: encabezadoBase } : null;
-    const inicial = analisisDeHojas(descriptor, hojas, { hojaElegida: respuestas.hoja, base }).analisis;
+    const inicial = analisisDeHojas(descriptor, hojas, { hojaElegida: respuestas.hoja, base, nombreArchivo: archivo.name }).analisis;
+    if (inicial.avisoArchivo?.nivel === "bloquea") {
+      return { ok: false, message: `${inicial.avisoArchivo.titulo}.`, avisoArchivo: inicial.avisoArchivo };
+    }
     let specManual: SpecModulo | undefined;
     if (formData.get("specManualJson")) {
       const parseado = SpecModuloSchema.safeParse(JSON.parse(String(formData.get("specManualJson"))));
@@ -403,7 +433,7 @@ export async function asistirMuestraPatronInventario(formData: FormData): Promis
       }
     }
     const spec = lectura.spec;
-    const elegida = hojas.find((h) => h.nombre === spec?.hoja);
+    const elegida = hojaPorNombre(hojas, spec?.hoja);
     const analisis: AnalisisPatron = spec && elegida
       ? { ok: true, modo: "manual", ...vistaAnalisisHoja(descriptor, hojas, elegida, spec, null), spec }
       : inicial;
@@ -469,13 +499,19 @@ export async function analizarMuestraDeVersion(input: { id: number; hoja?: strin
     const parsed = SpecModuloSchema.safeParse(version.specJson);
     if (!parsed.success) throw new ErrorPatron("El mapeo guardado de la versión es ilegible.");
     const spec = normalizarSpecModulo(descriptor, parsed.data);
-    const hoja = hojas.find((h) => h.nombre === (input.hoja || spec.hoja));
+    const hoja = hojaPorNombre(hojas, input.hoja || spec.hoja);
     if (!hoja) throw new ErrorPatron(`La muestra no tiene la hoja «${spec.hoja}».`);
-    const specHoja = hoja.nombre === spec.hoja ? conMarcaSaldoFavor(descriptor, hoja, conEdadesDeLaMuestra(descriptor, hoja, spec)) : sugerirSpec(descriptor, hoja);
-    const seleccion = descriptor.crucePorTercero.detalleTercero === true || descriptor.nomina != null
-      ? seleccionarHojaModulo(descriptor, hojas)
-      : null;
-    return { ok: true, modo: "manual", ...vistaAnalisisHoja(descriptor, hojas, hoja, specHoja, seleccion), spec: specHoja };
+    const specHoja = hoja === hojaPorNombre(hojas, spec.hoja)
+      ? { ...conMarcaSaldoFavor(descriptor, hoja, conEdadesDeLaMuestra(descriptor, hoja, spec)), hoja: hoja.nombre }
+      : sugerirSpec(descriptor, hoja);
+    const seleccion = seleccionarHojaModulo(descriptor, hojas);
+    return {
+      ok: true,
+      modo: "manual",
+      ...vistaAnalisisHoja(descriptor, hojas, hoja, specHoja, seleccion),
+      ...avisoDeMuestra(descriptor, hojas, hoja, specHoja, seleccion, version.muestraNombre),
+      spec: specHoja,
+    };
   } catch (e) {
     return respuestaError("analizarMuestraDeVersion", e);
   }
@@ -487,7 +523,7 @@ export async function analizarOriginalParaPatron(input: { recepcionLoteId: strin
   try {
     const descriptor = descriptorDe(input.moduloCodigo);
     const { hojas, referencia } = await hojasDeOriginalCliente(descriptor, input.recepcionLoteId);
-    const { analisis } = analisisDeHojas(descriptor, hojas, {});
+    const { analisis } = analisisDeHojas(descriptor, hojas, { nombreArchivo: referencia.nombreArchivo });
     return { ...analisis, referencia };
   } catch (e) {
     return respuestaError("analizarOriginalParaPatron", e);
@@ -495,10 +531,11 @@ export async function analizarOriginalParaPatron(input: { recepcionLoteId: strin
 }
 
 /**
- * PROBAR EL MAPEO: devuelve las primeras filas de la muestra tal como las lee el motor, con lo
- * que impediría guardar la versión. Es de solo lectura —no toca la versión ni el spec guardado—
- * y comparte la comprobación con el guardado (`revisarMapeoMuestra`), así que lo que se ve aquí
- * es exactamente lo que se guardaría.
+ * PROBAR EL MAPEO: lee la muestra y dice si quedó bien —el total contra el del archivo, los demás
+ * controles y lo que dice cada campo—, con las primeras filas tal como las lee el motor y lo que
+ * impediría guardar la versión. Es de solo lectura —no toca la versión ni el spec guardado— y
+ * comparte la comprobación con el guardado (`revisarMapeoMuestra`), así que lo que se ve aquí es
+ * exactamente lo que se guardaría.
  */
 export async function probarMapeoPatron(formData: FormData): Promise<ResultadoPruebaMapeo> {
   const permiso = await authorizePermiso(PERMISO);
@@ -508,30 +545,80 @@ export async function probarMapeoPatron(formData: FormData): Promise<ResultadoPr
     const spec = specDeFormulario(descriptor, formData.get("specJson"));
     if (!spec) throw new ErrorPatron("Falta el mapeo de columnas.");
     const { hojas, origen } = await hojasParaProbar(descriptor, formData);
-    // Con tope de filas: la lectura es sincrónica y una muestra grande dejaría al servidor
-    // entero sin responder mientras corre. El guardado sí lee el archivo completo.
-    // Con las respuestas que el panel supone para la carga, por la misma puerta que la carga:
-    // lo que se ve aquí es lo que saldría en el borrador con esas respuestas.
-    const revision = revisarMapeoMuestra(descriptor, hojas, spec, {
-      exigirTipoFormato: true,
-      maxFilasDatos: FILAS_MAXIMAS_PRUEBA,
-      carga: { respuestas: respuestasCargaDeFormulario(formData), conPatron: true },
-    });
     return {
       ok: true,
       origen,
-      ...vistaPruebaMapeo({
-        descriptor,
-        spec: revision.spec,
-        hoja: revision.hoja,
-        lectura: revision.lectura,
-        impedimentos: revision.impedimentos,
-        recorte: revision.recorte,
-        carga: revision.carga,
+      ...probarMapeo(descriptor, hojas, spec, {
+        // Las que el panel supone para la carga, por la misma puerta que la carga: lo que se ve aquí
+        // es lo que saldría en el borrador con esas respuestas.
+        carga: { respuestas: respuestasCargaDeFormulario(formData), conPatron: true },
+        proponer: formData.get("proponer") === "1",
+        archivoCompleto: formData.get("archivoCompleto") === "1",
+        nombreArchivo: origen.nombre,
       }),
     };
   } catch (e) {
     return respuestaError("probarMapeoPatron", e);
+  }
+}
+
+/**
+ * «Probar variantes (Beta)»: otras lecturas del mismo archivo, con las respuestas de la prueba, y cuáles
+ * quedan mejor que el mapeo del editor. Solo lee: usar una llena el mapeo en pantalla y no guarda nada.
+ */
+export async function probarVariantesPatron(formData: FormData): Promise<{ ok: true; prueba: VariantesMapeoVista } | { ok: false; message: string }> {
+  const permiso = await authorizePermiso(PERMISO);
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  try {
+    if (!(await funcionBetaActiva("modulos_probar_variantes"))) {
+      throw new ErrorPatron(`«${getFuncionBetaDef("modulos_probar_variantes").nombre}» está apagada en Configuración › Parámetros.`);
+    }
+    const descriptor = descriptorDe(formData.get("moduloCodigo"));
+    const spec = specDeFormulario(descriptor, formData.get("specJson"));
+    if (!spec) throw new ErrorPatron("Falta el mapeo de columnas.");
+    if (spec.lecturaEstructurada) throw new ErrorPatron("Este patrón lee con reglas propias, no por columnas: no hay variantes que probar.");
+    const { hojas, origen } = await hojasParaProbar(descriptor, formData);
+    const inicio = Date.now();
+    const resultado = await probarVariantesMapeo({
+      descriptor,
+      hojas,
+      spec,
+      carga: { respuestas: respuestasCargaDeFormulario(formData), conPatron: true },
+      proponer: formData.get("proponer") === "1",
+      archivoCompleto: formData.get("archivoCompleto") === "1",
+      nombreArchivo: origen.nombre,
+    });
+    return { ok: true, prueba: vistaVariantesMapeo(descriptor, resultado, (Date.now() - inicio) / 1000) };
+  } catch (e) {
+    return { ok: false, message: respuestaError("probarVariantesPatron", e).message ?? "No se pudieron probar las variantes." };
+  }
+}
+
+const CompararBalanceSchema = z.object({
+  moduloCodigo: z.string(),
+  clienteId: z.number().int().positive(),
+  periodo: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  total: z.number().finite(),
+  depreciacion: z.number().finite().nullable(),
+});
+
+/**
+ * El total de la prueba contra el balance cerrado del cliente de la muestra, en el mes del archivo.
+ * Solo informa, y va aparte para no demorar la prueba. Los datos son del cliente: además del permiso
+ * de los patrones, exige alcance sobre él.
+ */
+export async function compararPruebaConBalance(input: z.infer<typeof CompararBalanceSchema>): Promise<{ ok: true; comparacion: ComparacionBalance } | { ok: false; message: string }> {
+  const parsed = CompararBalanceSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Elige el mes del archivo para compararlo con el balance." };
+  const { clienteId, periodo, total, depreciacion } = parsed.data;
+  const permiso = await authorizePermiso(PERMISO, { clientId: clienteId, modo: "lectura" });
+  if (!permiso.ok) return { ok: false, message: permiso.message };
+  try {
+    const descriptor = descriptorDe(parsed.data.moduloCodigo);
+    if (descriptor.nomina) throw new ErrorPatron("Nómina se compara por concepto, cuando el cargue ya tiene sus cuentas.");
+    return { ok: true, comparacion: await compararTotalConBalance({ descriptor, clienteId, periodo, total, depreciacion }) };
+  } catch (e) {
+    return respuestaError("compararPruebaConBalance", e);
   }
 }
 

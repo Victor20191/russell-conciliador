@@ -11,9 +11,11 @@
 import type { GridHoja } from "@/lib/balance/extraccion/ingesta";
 import type { DescriptorModulo } from "../descriptores";
 import type { SpecModulo } from "../extraccion/esquema";
+import { hojaPorNombre } from "../extraccion/hoja-por-nombre";
 import { transformarModulo, type ResultadoTransformModulo } from "../extraccion/transformar";
 import { normalizarSpecModulo, normalizarSpecModuloArchivo, validarSpecModulo } from "../perfil-modulo";
 import { impedimentoValorSinConfirmar } from "../extraccion/valor-sin-impuestos";
+import { impedimentoArchivo } from "../extraccion/archivo-apto";
 import { validarLecturaInventario } from "../asistencia/validar";
 import { encabezadoParaGuardar, normalizarRotulo } from "./rotulos";
 import { mapeoDeCarga, type RespuestasCarga } from "../mapeo-de-carga";
@@ -30,14 +32,13 @@ export const MENSAJE_ENCABEZADO_POBRE =
   "La fila de encabezado de la muestra no tiene rótulos suficientes para reconocer el archivo.";
 
 /**
- * Cuántas filas de datos lee una PRUEBA del mapeo. El guardado no lleva tope: lee la muestra
- * entera, como siempre. La prueba sí, porque `transformarModulo` es sincrónico —mientras corre,
- * el servidor no atiende nada— y leer 125.000 filas para enseñar las 15 primeras no compensa:
- * una nómina de ese tamaño son 25 s, y con este tope, un segundo. No es un parche del barrido
- * cuadrático que se arregló el 28/Sep/2026 en `subtotales.ts` (eso hacía que la misma lectura
- * tardara minutos y afectaba también al guardado y a cada carga): es no hacer trabajo de más.
+ * Cuántas filas de datos lee una PRUEBA del mapeo sin pedirlo. La prueba compara el total con el del
+ * archivo, así que necesita leerlo entero: con este tope entran enteros casi todos (un auxiliar de
+ * 11.000 filas tarda menos de un segundo). `transformarModulo` es sincrónico —mientras corre, el
+ * servidor no atiende nada—, y una nómina de 125.000 filas no se lee en cada clic: de ahí en
+ * adelante se pide con «Leer el archivo completo». El guardado no lleva tope: lee la muestra entera.
  */
-export const FILAS_MAXIMAS_PRUEBA = 5_000;
+export const FILAS_MAXIMAS_PRUEBA = 30_000;
 
 export type RecorteMuestra = {
   /** Filas de datos que se leyeron. */
@@ -104,6 +105,11 @@ export function revisarMapeoMuestra(
      * aparte); sin patrón, el mapeo del modal ya trae la TRM, la fecha de corte y la celda del total.
      */
     carga?: { respuestas: RespuestasCarga; conPatron: boolean };
+    /**
+     * La lectura de este mismo archivo con este mismo mapeo, cuando las respuestas que cambiaron no la
+     * alteran (el mes de corte, si todas las filas ya caen en él): se conserva en vez de repetirla.
+     */
+    lectura?: ResultadoTransformModulo;
   },
 ): RevisionMapeoMuestra {
   const spec = normalizarSpecModulo(descriptor, specEntrada);
@@ -113,13 +119,18 @@ export function revisarMapeoMuestra(
   if (opciones.exigirTipoFormato && descriptor.crucePorTercero.detalleTercero && !spec.tipoFormato) {
     return { ...vacia, impedimentos: [MENSAJE_TIPO_FORMATO] };
   }
-  const sinAgrupador = (opciones.exigirAgrupador ?? opciones.exigirTipoFormato) ? faltaAgrupador(agrupadorDeDescriptor(descriptor), spec) : null;
+  // Se está armando un mapeo: no se sube otra muestra ni se reactiva una versión que ya funcionaba.
+  const armando = opciones.exigirAgrupador ?? opciones.exigirTipoFormato;
+  const sinAgrupador = armando ? faltaAgrupador(agrupadorDeDescriptor(descriptor), spec) : null;
   if (sinAgrupador) return { ...vacia, impedimentos: [sinAgrupador] };
   const error = validarSpecModulo(descriptor, spec);
   if (error) return { ...vacia, impedimentos: [error] };
 
-  const completa = hojas.find((h) => h.nombre === spec.hoja);
+  const completa = hojaPorNombre(hojas, spec.hoja);
   if (!completa) return { ...vacia, impedimentos: [`La muestra no tiene la hoja «${spec.hoja}».`] };
+
+  // Un balance no es la muestra de un módulo, y el asiento contable de la nómina pide confirmarlo.
+  const noSirve = armando ? impedimentoArchivo(descriptor, hojas, completa, spec) : null;
 
   // Con tope, se lee solo el principio del archivo (ver `FILAS_MAXIMAS_PRUEBA`). El encabezado
   // queda intacto: el corte empieza después de la primera fila de datos.
@@ -153,8 +164,8 @@ export function revisarMapeoMuestra(
         : { spec: normalizarSpecModuloArchivo(descriptor, base), aplicadas: [], pendientes: [mapeo.message] };
     })()
     : null;
-  const lectura = transformarModulo(descriptor, carga?.spec ?? normalizarSpecModuloArchivo(descriptor, spec), hoja);
-  const impedimentos: string[] = [];
+  const lectura = opciones.lectura ?? transformarModulo(descriptor, carga?.spec ?? normalizarSpecModuloArchivo(descriptor, spec), hoja);
+  const impedimentos: string[] = noSirve ? [noSirve] : [];
   const estructurada = descriptor.codigo === "INV" && spec.lecturaEstructurada != null;
   if (encabezado.filter((rotulo) => normalizarRotulo(rotulo) !== "").length < (estructurada ? 1 : MINIMO_ROTULOS)) {
     impedimentos.push(MENSAJE_ENCABEZADO_POBRE);

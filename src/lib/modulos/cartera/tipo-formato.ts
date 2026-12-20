@@ -12,6 +12,7 @@
 // El administrador lo declara en el patrón (`SpecModulo.tipoFormato`). Los specs anteriores no lo
 // traen: se DEDUCE del nivel de la fila y de los rangos de edades, y se rotula como deducido.
 import type { SpecModulo } from "../extraccion/esquema";
+import { claseSuma } from "./edades";
 import type { NivelCartera } from "./saldos-tercero";
 
 export type TipoFormatoCartera = NonNullable<SpecModulo["tipoFormato"]>;
@@ -79,9 +80,12 @@ export function nivelDeTipoFormato(tipo: TipoFormatoCartera): NivelCartera {
 
 type SpecFormato = Pick<SpecModulo, "tipoFormato" | "nivel" | "columnas" | "familias" | "edadesModo">;
 
-/** ¿El mapeo lee la antigüedad? En columnas (rangos) o como rótulo de una columna. */
+/**
+ * ¿El mapeo lee la antigüedad? En columnas (rangos) o como rótulo de una columna. Una columna que se
+ * excluye de la suma («Cupo», «Posfechados» de SIESA) no reparte el saldo: no es un rango.
+ */
 export function specConEdades(spec: SpecFormato): boolean {
-  if ((spec.familias?.edades?.length ?? 0) > 0) return true;
+  if (spec.familias?.edades?.some((e) => claseSuma(e.clase ?? "vencido"))) return true;
   return spec.edadesModo === "largo" && (spec.columnas.edadEtiqueta ?? 0) >= 1;
 }
 

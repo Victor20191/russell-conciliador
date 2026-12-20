@@ -256,6 +256,16 @@ export function fichaModuloCargados(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.cargarModulo,
           },
           {
+            nombre: "El archivo no sirve para el módulo · Copiar texto",
+            queHace: "Si el archivo no coincide con ningún patrón, antes de pedir uno se revisa si sirve. El aviso dice qué trae y muestra el texto para pedirle el archivo correcto al cliente, con la fecha del período; «Copiar texto» lo copia y la plataforma no lo envía."
+              + (conDetalleTercero(d) ? " Con solo el NIT y el saldo de cada tercero, sin documentos ni rangos de vencimiento, la carga se detiene; si otra hoja del libro sí los trae, el aviso la nombra." : "")
+              + (esNomina(d) ? " Un archivo sin el detalle por concepto no se carga. Si parece el asiento contable de la nómina (débitos y créditos por cuenta que se cancelan), el aviso lo dice; con «Formato propio», el administrador confirma que el cliente no tiene otro reporte." : "")
+              + (esAfi(d) ? " Si el archivo repite cada activo con fechas distintas, avisa que trae movimientos y no saldos; no detiene la carga." : "")
+              + (esIng(d) ? " Si trae cuentas que no son de ingreso, avisa cuántos renglones son y de qué cuentas; no detiene la carga." : "")
+              + " Un balance de prueba detiene la carga: va en Balance.",
+            regla: REGLAS.cargarModulo,
+          },
+          {
             nombre: "Crear patrón",
             queHace: "Desde un archivo sin patrón, abre «Nuevo patrón» con ese archivo como muestra.",
             regla: REGLAS.administrarPatrones,
@@ -683,9 +693,15 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           {
             nombre: "Nuevo patrón · Nueva versión · Nueva a partir de esta",
             queHace:
-              "Crea una versión a partir de una muestra, con el mapeo de columnas y la prueba de lectura. La fila de encabezado y la primera fila de datos se escriben como se ven en Excel, contando las filas vacías; si la primera fila de datos está vacía, se toma la siguiente con datos." +
+              "Crea una versión a partir de una muestra, con el mapeo de columnas y la prueba de lectura. La fila de encabezado y la primera fila de datos se escriben como se ven en Excel, contando las filas vacías; si la primera fila de datos está vacía, se toma la siguiente con datos. De un libro con varias hojas se abre la que parece el módulo, no la conciliación, el balance ni las ocultas, y se puede cambiar. El mapeo llega propuesto: cada columna se reconoce por su título y se descarta si su contenido no corresponde (una fecha que trae días, un NIT sin dígitos, una columna vacía cuando hay otra con datos). Es una propuesta: se revisa con la prueba antes de guardar." +
+              (conDetalleTercero(d)
+                ? " El saldo propuesto es el que coincide con la suma de las edades."
+                : "") +
+              (esIng(d)
+                ? " Si el archivo trae la base, el IVA y el total, el valor propuesto es la base."
+                : "") +
               (esAfi(d)
-                ? " Si dos campos que se suman leen la misma columna (el costo y una adición, mejora o valorización, o la depreciación y el deterioro), el mapeo avisa que ese valor quedará duplicado; el aviso no impide guardar."
+                ? " El costo, la depreciación y el valor neto propuestos son los que cuadran entre sí (costo = depreciación + neto); si el archivo trae dos juegos que cuadran, por ejemplo PCGA y NIIF, hay que confirmar cuál es. Si dos campos que se suman leen la misma columna (el costo y una adición, mejora o valorización, o la depreciación y el deterioro), el mapeo avisa que ese valor quedará duplicado; el aviso no impide guardar."
                 : "") +
               (esNomina(d)
                 ? " Debajo de cada campo una nota dice para qué sirve y cuándo dejarlo sin mapear (por ejemplo, que Tipo y Neto pagado sobran si el archivo separa devengos y deducciones, o que la fecha de una incapacidad no es la fecha de corte); son las mismas al mapear en la carga."
@@ -700,6 +716,15 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             regla: REGLAS.administrarPatrones,
           },
           {
+            nombre: "La muestra no sirve para el módulo · Copiar texto",
+            queHace: "Al subir la muestra se revisa si el archivo sirve. Si no, un aviso dice qué trae y muestra el texto para pedirle el archivo correcto al cliente; «Copiar texto» lo copia y la plataforma no lo envía. Un balance de prueba no se puede guardar como muestra."
+              + (conDetalleTercero(d) ? " Tampoco un archivo con solo el NIT y el saldo de cada tercero, sin documentos ni rangos de vencimiento; si el documento está en una columna que no se reconoció, al señalarla el aviso se quita." : "")
+              + (esNomina(d) ? " Si parece el asiento contable de la nómina (débitos y créditos por cuenta que se cancelan), hay que confirmar que el cliente no tiene otro reporte para poder guardar." : "")
+              + (esAfi(d) ? " Si repite cada activo con fechas distintas, avisa que trae movimientos y no saldos; se puede guardar." : "")
+              + (esIng(d) ? " Si trae cuentas que no son de ingreso, lo informa; se puede guardar." : ""),
+            regla: REGLAS.administrarPatrones,
+          },
+          {
             nombre: "Es una fórmula (sumar o restar varias columnas)",
             queHace: "Cuando el valor no viene en una sola columna, se arma con varias: cada una con su signo más o menos, y debajo se ve el cálculo con las primeras filas de la muestra. Una celda vacía vale cero."
               + recordatorioFormula(d)
@@ -709,7 +734,9 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "¿El archivo trae subtotales o un total al pie?",
-            queHace: "Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»); total al pie: el del final del archivo, que además se señala en la carga. Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Ninguno se carga como renglón: el borrador los compara con la suma de los renglones y avisa si no cuadran. Con «No trae totales», si la muestra trae una fila que dice «Total general» sin negrita y en una columna mapeada, un aviso ámbar advierte que se sumaría como un renglón más. Un total que va debajo de los subtotales de su grupo (por ejemplo «Total Cuenta:» debajo del «Total Tercero:» de cada tercero) se compara con todo su grupo, no solo con el último bloque."
+            queHace: "Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»); total al pie: el del final del archivo, que además se señala en la carga. Se elige con una tarjeta con dibujo: «Detectarlas solas», «Solo las que dicen «Total»», «No trae totales» o «Indicarlas yo». Ninguno se carga como renglón: el borrador los compara con la suma de los renglones y avisa si no cuadran. Con «No trae totales», si la muestra trae una fila que dice «Total general» sin negrita y en una columna mapeada, un aviso ámbar advierte que se sumaría como un renglón más." +
+              (esInv(d) ? "" : " Al crear una versión, salvo con «Nueva a partir de esta», la recomendada llega elegida, con el motivo debajo de las tarjetas, y se puede elegir otra: «Detectarlas solas», también si la muestra no trae totales, porque otro archivo del mismo formato puede traerlos; o «Indicarlas yo», con la columna y el texto ya puestos, cuando detectadas solas se sumarían.") +
+              " Un total que va debajo de los subtotales de su grupo (por ejemplo «Total Cuenta:» debajo del «Total Tercero:» de cada tercero) se compara con todo su grupo, no solo con el último bloque."
               + (conDetalleTercero(d) ? " Una fila que dice «Total» en la columna del agrupador no se lee como un documento, aunque traiga una cifra bajo «Documento» y valga cero; si vale cero, cierra el bloque de su cliente. El subtotal que cierra los documentos de un solo cliente es el total de ese cliente en el control «Documentos vs subtotal del cliente»; un total de totales (el «Total Cuenta:» de una cuenta con un solo tercero) no lo cuenta otra vez. Una fila sin cuenta, NIT ni documento que dice «Total» en una columna mapeada (por ejemplo «Total Tercero:» bajo el tipo de documento) se toma como total solo si cuadra al peso con sus documentos; si alguna no cuadra, ninguna del archivo se toma y quedan como filas sin identificación, que no suman." : ""),
             regla: REGLAS.administrarPatrones,
           },
@@ -744,8 +771,17 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
           },
           {
             nombre: "Probar el mapeo",
-            queHace: "Muestra las primeras filas tal como quedarían en el borrador, antes de guardar. Lee con las respuestas de la carga que se indican en el mismo panel (si el archivo trae el valor total y en qué celda, qué trae, cómo se agrupa, la TRM, el mes de corte). Vienen como se dejaron al guardar la versión; si nunca se guardaron, con lo declarado en qué trae y los signos de su última carga, o con lo más habitual. Solo son de la prueba: la carga las pregunta siempre. También dice qué faltaría responder para que la carga cree el borrador.",
+            queHace: `Lee el archivo y dice cómo quedó el mapeo: «Listo para guardar», «Por confirmar» o «Falta esto», con el total y las filas que suman. Debajo va cada motivo: compara lo leído con el total del archivo, sus subtotales y los demás controles que traiga, y revisa qué trae cada columna. El motivo también aparece junto a su campo; si el sistema reconoce otra columna, «Usar la columna…» la elige. La tabla muestra las primeras filas como quedarían en el borrador. Lee con las respuestas de la carga que se indican en el mismo panel (si el archivo trae el valor total y en qué celda, qué trae, cómo se agrupa, la TRM, el mes de corte), que vienen como se dejaron al guardar la versión. La celda del total, el pie de página y el último mes de las filas se buscan en el archivo mientras no se respondan, y se marcan «Encontrado en el archivo». Solo son de la prueba: la carga las pregunta siempre. Un archivo grande se lee en parte y «Leer el archivo completo» termina la comparación.${d.nomina ? "" : " Si la muestra tiene cliente, compara el total con su balance cerrado del mes del archivo, sin las cuentas no modulares: solo informa y no impide guardar."}`,
             regla: REGLAS.administrarPatrones,
+          },
+          {
+            nombre: "Probar variantes (Beta)",
+            queHace: `Cuando la prueba del mapeo no queda lista, vuelve a leer el archivo de otras formas: otra hoja, otra fila de títulos, otra columna del valor, los campos señalados${porTercero(d) ? ", los rangos de vencimiento, el NIT y el tipo de formato" : ""} y las filas de total. Muestra las lecturas que sí coinciden con lo que el archivo trae: qué cambia, cuántas filas y cuánto suman frente al mapeo de ahora. Si hay más de una, se elige la que corresponde. Si ninguna sirve, dice de dónde sale la diferencia: una fila, una columna, varios listados en la misma hoja o el propio archivo del cliente. «Usar esta variante» llena el mapeo y lo vuelve a probar.`,
+            regla: REGLAS.funcionesBeta,
+            condiciones: [
+              "Solo aparece si la función está encendida en Configuración › Parámetros › Funciones en beta y la prueba tiene algo por corregir o confirmar.",
+              "No usa IA ni guarda nada: el patrón se guarda como siempre. La búsqueda dura hasta 20 segundos.",
+            ],
           },
           {
             nombre: "Aprobar · Reactivar",

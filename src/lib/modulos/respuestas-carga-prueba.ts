@@ -8,6 +8,7 @@
 // que el modal de carga. El servidor las lee con el mismo lector (`respuestasCargaDeFormulario`).
 import type { SpecModulo } from "./extraccion/esquema";
 import type { PreguntasCarga } from "./mapeo-de-carga";
+import type { PropuestasPrueba } from "./patrones/propuestas-prueba";
 import { esContenidoActivos } from "./activos/contenido-archivo";
 import { esContenidoArchivo, esSignoNotasCredito, esSignoVentas, exigeSignoNotasCredito, exigeSignoVentas } from "./ingresos/contenido-archivo";
 
@@ -45,6 +46,18 @@ export const RESPUESTAS_PRUEBA_INICIALES: RespuestasPrueba = {
   mes: "",
   celdaPie: "",
 };
+
+/** ¿Siguen sin responder las que la prueba puede buscar en el archivo: el total, el pie y el mes? */
+export const sinResponderDelArchivo = (r: RespuestasPrueba): boolean =>
+  r.total === "no" && r.celdaTotal.trim() === "" && r.celdaPie.trim() === "" && r.mes === "";
+
+/** Las respuestas como se ven en el panel, con lo que la prueba encontró en el archivo. */
+export const conPropuestas = (r: RespuestasPrueba, p: PropuestasPrueba): RespuestasPrueba => ({
+  ...r,
+  ...(p.total ? { total: "si" as const, celdaTotal: p.total.celda } : {}),
+  ...(p.pie ? { celdaPie: p.pie.celda } : {}),
+  ...(p.mes ? { mes: p.mes } : {}),
+});
 
 /**
  * Las respuestas guardadas con una versión de patrón. Lo que no sea válido queda en lo habitual;

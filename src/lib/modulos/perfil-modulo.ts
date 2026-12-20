@@ -258,6 +258,7 @@ function normalizarSpecModuloInterno(
     const firma = spec.valorSinImpuestosConfirmado?.trim();
     if (firma) normalizado.valorSinImpuestosConfirmado = firma.slice(0, 400);
   }
+  if (descriptor.nomina && spec.asientoConfirmado) normalizado.asientoConfirmado = true;
   // Cuántos caracteres sobran antes de la cuenta dentro del clasificador («AF152805» → 2): es del
   // FORMATO, así que vale en el patrón del aplicativo y en el perfil del cliente.
   if (descriptor.cuentaDesdeClasificador) {

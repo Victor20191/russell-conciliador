@@ -13,10 +13,17 @@ const listo: EstadoGuardarPatron = {
   asistenciaPendiente: false,
   falloLectura: false,
   lectura: null,
+  archivo: null,
 };
 const inventario: EstadoGuardarPatron = { ...listo, esNuevoInventario: true, lectura: { listoParaBorrador: true, preguntas: 0, errores: 0 } };
 
 describe("por qué no se puede guardar el patrón", () => {
+  it("la muestra no sirve para el módulo, o falta confirmarla", () => {
+    expect(motivoNoGuardarPatron({ ...listo, archivo: "bloquea" })).toMatchObject({ destino: "aplicativo", texto: expect.stringContaining("no sirve") });
+    expect(motivoNoGuardarPatron({ ...inventario, archivo: "bloquea", lectura: null })?.texto).toContain("no sirve");
+    expect(motivoNoGuardarPatron({ ...listo, archivo: "accion" })?.texto).toContain("Confirma");
+  });
+
   it("sin motivo cuando todo está listo o mientras guarda", () => {
     expect(motivoNoGuardarPatron(listo)).toBeNull();
     expect(motivoNoGuardarPatron(inventario)).toBeNull();

@@ -33,7 +33,8 @@ type Familias = NonNullable<SpecModulo["familias"]>;
 
 /**
  * Rangos de vencimiento del archivo, con la clase que la versión les dio (una columna que el
- * administrador marcó «excluir» sigue excluida) y sin las que retiró del mapeo.
+ * administrador marcó «excluir» sigue excluida) y sin las que retiró del mapeo. Un rango que el patrón
+ * lee por la cuenta con el saldo y no por su título («361 >», `rangosQueSuman`) se ubica por ese título.
  */
 function familiasDelArchivo(
   descriptor: DescriptorModulo,
@@ -41,10 +42,16 @@ function familiasDelArchivo(
   columnasDeRoles: ReadonlySet<number>,
 ): Familias | undefined {
   const base = ubicacion.version.spec;
-  const detectadas = detectarFamilias(descriptor, ubicacion.encabezadoArchivo);
-  if (!detectadas) return undefined;
+  const detectadas = detectarFamilias(descriptor, ubicacion.encabezadoArchivo) ?? {};
+  const porTitulo = (c: Familias[string][number]): Familias[string] => {
+    if (esRotuloFamilia(descriptor, c.etiqueta)) return [];
+    const columnas = ubicacion.encabezadoArchivo.flatMap((celda, i) => (normalizarRotulo(celda) === normalizarRotulo(c.etiqueta) ? [i + 1] : []));
+    return columnas.length === 1 ? [{ columna: columnas[0], etiqueta: c.etiqueta }] : [];
+  };
+  const nombres = new Set([...Object.keys(detectadas), ...Object.keys(base.familias ?? {})]);
   const salida: Familias = {};
-  for (const [nombre, columnas] of Object.entries(detectadas)) {
+  for (const nombre of nombres) {
+    const columnas = [...(detectadas[nombre] ?? []), ...(base.familias?.[nombre] ?? []).flatMap(porTitulo)].sort((a, b) => a.columna - b.columna);
     const delPatron = base.familias?.[nombre] ?? [];
     if (delPatron.length === 0) continue;
     const incluidas = new Map(delPatron.map((c) => [normalizarRotulo(c.etiqueta), c]));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CeldaCruda, GridHoja } from "@/lib/balance/extraccion/ingesta";
 import { descriptorModulo } from "../descriptores";
-import { avisoSeleccionHoja, seleccionarHojaModulo } from "./seleccion-hoja";
+import { avisoSeleccionHoja, hojaSugerida, seleccionarHojaModulo } from "./seleccion-hoja";
 import encabezados from "../cxp/__fixtures__/encabezados-cxp.json";
 
 /**
@@ -110,6 +110,35 @@ describe("seleccionarHojaModulo", () => {
     expect(seleccionarHojaModulo(CXP, [comprobacion])).toMatchObject({ propuesta: "Hoja 1", soloBalances: true });
     expect(seleccionarHojaModulo(CXP, [balancePorTerceros(), hoja("Hoja2", [])]).soloBalances).toBe(true);
     expect(seleccionarHojaModulo(CXP, [hoja("Hoja1", [])])).toMatchObject({ propuesta: null, soloBalances: false });
+  });
+});
+
+describe("hojaSugerida", () => {
+  const conciliacion = hoja("1. EO - D&I", [["RUSSELL BEDFORD GCT S.A.S."], ["NOMBRE DEL CLIENTE", "EMPRESA DE PRUEBA S.A.S."], ["OBJETIVO"], ["PROCEDIMIENTO"]]);
+
+  it("en Activos fijos, Ingresos e Inventarios tampoco abre el papel de trabajo que va primero", () => {
+    const activos = hoja("ANEXO PPE", [
+      ["Placa", "Descripción", "Cuenta contable", "Fecha de adquisición", "Costo", "Depreciación acumulada", "Valor neto"],
+      ["A-1", "EQUIPO DE CÓMPUTO", "15280505", "2025-01-10", 500_000, 100_000, 400_000],
+      ["A-2", "ESCRITORIO", "15240505", "2025-02-10", 300_000, 50_000, 250_000],
+    ]);
+    const ventas = hoja("Módulo FV", [
+      ["Documento", "Fecha", "Cliente", "Concepto", "Valor sin IVA"],
+      ["F-1", "2026-01-05", "ALFA S.A.S.", "VENTA", 100_000],
+      ["F-2", "2026-01-06", "BETA LTDA", "VENTA", 200_000],
+    ]);
+    const kardex = hoja("KARDEX", [
+      ["Referencia", "Descripción", "Bodega", "Cantidad", "Costo unitario", "Valor total"],
+      ["R-1", "PRODUCTO UNO", "01", 2, 5_000, 10_000],
+      ["R-2", "PRODUCTO DOS", "01", 3, 4_000, 12_000],
+    ]);
+    expect(hojaSugerida(descriptorModulo("AFI")!, [conciliacion, activos])).toBe("ANEXO PPE");
+    expect(hojaSugerida(descriptorModulo("ING")!, [conciliacion, ventas])).toBe("Módulo FV");
+    expect(hojaSugerida(descriptorModulo("INV")!, [conciliacion, kardex])).toBe("KARDEX");
+  });
+
+  it("sin hojas con datos abre la primera visible", () => {
+    expect(hojaSugerida(descriptorModulo("INV")!, [{ ...hoja("Oculta", []), oculta: true }, hoja("Hoja2", [])])).toBe("Hoja2");
   });
 });
 

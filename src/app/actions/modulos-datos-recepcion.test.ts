@@ -46,6 +46,7 @@ vi.mock("@/lib/balance/extraccion/ingesta", () => ({
 vi.mock("@/lib/prisma", () => ({
   default: {
     client: { findUnique: mocks.clientFindUnique },
+    conciliacionModuloCierre: { findFirst: async () => null },
     archivoOriginalModulo: {
       findUnique: mocks.originalFindUnique,
       create: mocks.originalCreate,
@@ -128,6 +129,20 @@ describe("analizarArchivoModulo · recepción durable", () => {
       estado: "no_procesable",
       disponible: true,
     });
+  });
+
+  it("el balance y el libro sin nómina se rechazan con el texto para pedir el archivo del período", async () => {
+    const balance = { nombre: "Balance", filas: [["Cuenta", "Nombre cuenta", "NIT", "Saldo inicial", "Débitos", "Créditos", "Saldo final"], ...Array.from({ length: 6 }, (_, i) => [`22050${i}`, `CUENTA ${i}`, "900100200", 100, 50, 20, 130])] };
+    mocks.ingerir.mockResolvedValue({ modo: "tabular", hojas: [balance] });
+    const pedir = (modulo: string) => { const fd = formulario(); fd.set("moduloCodigo", modulo); fd.set("periodo", "2025-12"); return analizarArchivoModulo(fd); };
+    const cxp = await pedir("CXP");
+    expect(cxp).toMatchObject({ ok: false, avisoArchivo: { motivo: "balance", nivel: "bloquea" } });
+    expect(cxp.avisoArchivo?.solicitud).toContain("31 de diciembre de 2025");
+    mocks.ingerir.mockResolvedValue({ modo: "tabular", hojas: [{ nombre: "Hoja1", filas: [["Ciudad", "Teléfono"], ["Medellín", "6041234"]] }] });
+    const nom = await pedir("NOM");
+    expect(nom).toMatchObject({ ok: false, avisoArchivo: { motivo: "sin_nomina", nivel: "bloquea" } });
+    expect(nom.avisoArchivo?.solicitud).toContain("de enero a diciembre de 2025");
+    expect(mocks.eventos.filter((e) => e === "no_procesable")).toHaveLength(2);
   });
 
   it("no eleva disponible si la recepción falla antes de ejecutar PutObject", async () => {

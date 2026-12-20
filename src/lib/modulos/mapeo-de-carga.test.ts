@@ -434,10 +434,14 @@ describe("candado: las respuestas de la carga solo se aplican en mapeo-de-carga.
     expect(carga).toContain("respuestasCargaDeFormulario(formData)");
     const pruebaCarga = cuerpo(leer("app/actions/modulos-datos.ts"), "export async function probarMapeoCarga(");
     expect(pruebaCarga).toContain("carga: { respuestas: respuestasCargaDeFormulario(formData), conPatron: false }");
-    expect(pruebaCarga).toContain("carga: revision.carga");
+    expect(pruebaCarga).toContain("probarMapeo(descriptor,");
     const pruebaPatron = cuerpo(leer("app/actions/patrones-modulo.ts"), "export async function probarMapeoPatron(");
     expect(pruebaPatron).toMatch(/carga: \{ respuestas: [^}]*respuestasCargaDeFormulario\(formData\)/);
-    expect(pruebaPatron).toContain("carga: revision.carga");
+    expect(pruebaPatron).toContain("probarMapeo(descriptor,");
+    // Y las dos muestran lo leído con esas respuestas, no el mapeo solo.
+    const prueba = leer("lib/modulos/patrones/prueba-mapeo.ts");
+    expect(prueba).toContain("carga: { respuestas, conPatron }");
+    expect(prueba).toContain("carga: revision.carga");
   });
 
   it("el modal manda las mismas respuestas a «Leer y crear borrador» y a la prueba", () => {

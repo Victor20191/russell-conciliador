@@ -45,6 +45,13 @@ Regla única para Balance, Módulos e Impuestos: **el color dice qué hacer**. F
 |---|---|
 | Reporte con documentos repetidos, lectura pendiente | bloquea |
 | Archivo sin patrón o sin formato propio, valor con IVA sin confirmar | bloquea |
+| «¿Este archivo sirve?»: solo trae el saldo de cada tercero (Cartera y CxP), es un balance o no trae la nómina | bloquea |
+| «¿Este archivo sirve?»: parece el asiento contable de la nómina, por confirmar / confirmado | acción / resuelta |
+| «¿Este archivo sirve?»: movimientos de activos en vez de saldos, cuentas que no son de ingreso | informativa |
+| «Probar el mapeo»: falta corregir un campo, o lo leído no coincide con el total u otro control del archivo | bloquea |
+| «Probar el mapeo»: por confirmar (sin total con qué comparar, archivo leído en parte, norma del costo) / listo | acción / resuelta |
+| «Probar variantes» de un patrón: la lectura coincide / queda por confirmar / por qué no hay otra mejor | resuelta / acción / informativa |
+| «Probar el mapeo»: total frente al balance del cliente, si coincide / si no coincide o no hay balance | resuelta / informativa |
 | Nómina: cliente sin catálogo de conceptos o catálogo incompleto (paso 1 del mapa; impide cerrar) | bloquea |
 | Nómina: declaración «el cliente no tiene catálogo» por aprobar / aprobada y vigente | acción / resuelta |
 | ¿Signo contrario? (hay que recargar o revisar el archivo) | bloquea |

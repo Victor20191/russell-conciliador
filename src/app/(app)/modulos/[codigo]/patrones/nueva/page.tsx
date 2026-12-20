@@ -8,6 +8,7 @@ import { sumaDelRol } from "@/lib/modulos/columna-doble";
 import { ERP_MANUAL_CODE } from "@/lib/erp-procesos";
 import EditorPatronClient, { type BasePatron } from "../editor-patron-client";
 import { preguntasCargaDeModulo } from "@/lib/modulos/mapeo-de-carga";
+import { funcionBetaActiva } from "@/lib/beta/funciones";
 import { respuestasPruebaDeVersion } from "@/lib/modulos/patrones/respuestas-version-servidor";
 
 // Nueva versión de patrón de archivo (Administrador). `?erp=` preselecciona el aplicativo,
@@ -29,7 +30,7 @@ export default async function NuevoPatronPage({
 
   const baseId = Number(sp.base);
   const recepcion = /^[0-9a-f-]{36}$/i.test(sp.recepcion ?? "") ? sp.recepcion! : null;
-  const [erps, baseFila, clientes, original] = await Promise.all([
+  const [erps, baseFila, clientes, original, probarVariantes] = await Promise.all([
     prisma.erp.findMany({
       where: { active: true, code: { not: ERP_MANUAL_CODE } },
       orderBy: [{ order: "asc" }, { name: "asc" }],
@@ -50,6 +51,7 @@ export default async function NuevoPatronPage({
     recepcion
       ? prisma.archivoOriginalModulo.findFirst({ where: { loteId: recepcion, moduloCodigo }, select: { clienteId: true } })
       : Promise.resolve(null),
+    funcionBetaActiva("modulos_probar_variantes"),
   ]);
   if (baseFila?.clienteOrigenId != null) await requirePermiso("perfiles_carga:administrar", { clientId: baseFila.clienteOrigenId, modo: "lectura" });
   const erpPedido = Number(sp.erp);
@@ -87,6 +89,7 @@ export default async function NuevoPatronPage({
         base={base}
         clientes={clientes}
         clienteMuestraInicial={clienteMuestraInicial}
+        probarVariantes={probarVariantes}
       />
     </div>
   );

@@ -22,6 +22,8 @@ export type EstadoGuardarPatron = {
   falloLectura: boolean;
   /** Resultado de la última lectura de la muestra (solo patrón nuevo de Inventarios). */
   lectura: { listoParaBorrador: boolean; preguntas: number; errores: number } | null;
+  /** El aviso de «¿este archivo sirve?» sin atender: el archivo no sirve, o falta confirmarlo. */
+  archivo: "bloquea" | "accion" | null;
 };
 
 const PANEL = "«Reconocer el formato de la muestra»";
@@ -32,6 +34,8 @@ export function motivoNoGuardarPatron(e: EstadoGuardarPatron): { texto: string; 
   if (e.analizando) return { texto: "Analizando la muestra…", destino: null };
   if (!e.esEdicion && !e.erpElegido) return { texto: "Elige el aplicativo del patrón.", destino: "aplicativo" };
   if (!e.esEdicion && !e.hayMuestra) return { texto: "Sube el archivo de muestra del aplicativo.", destino: "aplicativo" };
+  if (e.archivo === "bloquea") return { texto: "La muestra no sirve para este módulo: haz lo que indica el aviso.", destino: "aplicativo" };
+  if (e.archivo === "accion") return { texto: "Confirma en el aviso que esta es la única nómina del cliente.", destino: "aplicativo" };
   if (e.esNuevoInventario) {
     if (e.asistenciaPendiente) {
       return { texto: `Cambiaste la lectura de la muestra: valídala otra vez con el botón de ${PANEL} («Validar ajustes» o «Validar respuestas»).`, destino: "lectura" };

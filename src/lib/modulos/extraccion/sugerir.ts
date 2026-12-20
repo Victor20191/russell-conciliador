@@ -6,6 +6,20 @@ import type { DescriptorModulo, RolColumna } from "../descriptores";
 import { esRotuloEdad, saldoFavorQueResta, saldoFavorRedundante } from "../cartera/edades";
 import { esIdentificadorVacio } from "../cartera/identificador-compartido";
 import { monedaPorNombreHoja } from "../cartera/moneda";
+import {
+  ajustarActivos,
+  ajustarSaldo,
+  ajustarValorDeIngresos,
+  candidatasSegunContenido,
+  columnaDeCuentaEnSeccion,
+  corregirTitulosCorridos,
+  detectarFilaDelCliente,
+  fechaDeAdquisicion,
+  reasignarDescartadas,
+  type Candidata,
+} from "./ajustes-por-contenido";
+import { ContenidoHoja } from "./contenido-columnas";
+import { rangosQueSuman } from "./rangos-que-suman";
 import type { SpecModulo } from "./esquema";
 import { rolRequeridoExento } from "../perfil-modulo";
 
@@ -68,6 +82,10 @@ export function invalidarValorAmbiguoIngresos(
   };
 }
 
+/** Una clave de una o dos letras («id») cuenta al comienzo de una palabra: no en «vida» ni en «unidad». */
+const contieneClave = (headerNorm: string, clave: string): boolean =>
+  clave.length <= 2 ? ` ${headerNorm}`.includes(` ${clave}`) : headerNorm.includes(clave);
+
 /**
  * Puntaje de coincidencia encabezado↔rol. Prefiere el match EXACTO, luego que el
  * encabezado CONTENGA la clave (encabezado específico), y por último que la clave
@@ -81,7 +99,7 @@ export function puntajeRol(headerNorm: string, rc: RolColumna): number {
   let mejor = 0;
   for (const k of claves) {
     if (headerNorm === k) mejor = Math.max(mejor, 1000 + k.length);
-    else if (headerNorm.includes(k)) mejor = Math.max(mejor, 500 + k.length);
+    else if (contieneClave(headerNorm, k)) mejor = Math.max(mejor, 500 + k.length);
     else if (k.includes(headerNorm)) mejor = Math.max(mejor, headerNorm.length);
   }
   return mejor;
@@ -186,10 +204,6 @@ export function detectarTerceroModo(
   return ambos === 0 && soloClave >= 3 && soloDocumento >= 3 ? "cabecera" : "columna";
 }
 
-/**
- * Sugiere un `SpecModulo` para una hoja: detecta encabezado y asigna columnas a roles de
- * forma greedy (mayor puntaje primero; cada columna y cada rol se usan una sola vez).
- */
 /**
  * Columna del identificador del tercero reconocida por su CONTENIDO, para los reportes de
  * SIESA donde ningún encabezado la nombra: en Zarzal comparte la columna «Documento» y en el
@@ -440,8 +454,17 @@ export function detectarFilaTercero(
   };
 }
 
-export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecModulo {
-  const filaEncabezado = detectarEncabezado(descriptor, hoja);
+/** Con qué empiezan las cuentas de terceros: anticipos y cartera (13, 28), proveedores (21 a 25). */
+const PREFIJOS_CUENTA_TERCERO = ["13", "21", "22", "23", "24", "25", "28"];
+
+/**
+ * Sugiere un `SpecModulo` para una hoja: detecta el encabezado y reparte las columnas entre los
+ * campos por el puntaje de su título (cada columna y cada campo se usan una sola vez), descartando
+ * las que el contenido desmiente (`contenido-columnas.ts`) y corrigiendo lo que el título no puede
+ * decir (`ajustes-por-contenido.ts`). Con `filaEncabezado`, los títulos se leen de esa fila.
+ */
+export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja, opciones: { filaEncabezado?: number } = {}): SpecModulo {
+  const filaEncabezado = opciones.filaEncabezado ?? detectarEncabezado(descriptor, hoja);
   const header = hoja.filas[filaEncabezado - 1] ?? [];
   const columnas: Record<string, number> = Object.fromEntries(descriptor.columnas.map((rc) => [rc.nombre, 0]));
 
@@ -452,7 +475,8 @@ export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecM
     for (const c of columnasFamilia) reservadas.add(c.columna);
   }
 
-  const candidatos: { col: number; rol: string; score: number }[] = [];
+  const contenido = new ContenidoHoja(hoja, filaEncabezado);
+  const candidatos: Candidata[] = [];
   for (let c = 0; c < header.length; c++) {
     if (reservadas.has(c + 1)) continue;
     const h = norm(header[c]);
@@ -475,12 +499,16 @@ export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecM
     || a.col - b.col);
   const colUsada = new Set<number>();
   const rolUsado = new Set<string>();
-  for (const cand of candidatos) {
+  const { candidatas, aplazadas } = candidatasSegunContenido(descriptor, contenido, candidatos, norm);
+  for (const cand of [...candidatas, ...aplazadas]) {
     if (colUsada.has(cand.col) || rolUsado.has(cand.rol)) continue;
     columnas[cand.rol] = cand.col;
     colUsada.add(cand.col);
     rolUsado.add(cand.rol);
   }
+
+  if (descriptor.codigo === "AFI") fechaDeAdquisicion(contenido, columnas, candidatas);
+  if (descriptor.codigo === "INV") corregirTitulosCorridos(descriptor, contenido, columnas, reservadas, []);
 
   // Identificador del tercero por CONTENIDO cuando ningún encabezado lo nombró (SIESA).
   const rolIdentificador = descriptor.crucePorTercero.rolClave;
@@ -503,12 +531,35 @@ export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecM
     }
   }
 
+  let clienteEnSuFila = false;
+  let cuentaEnSeccion = false;
+  if (descriptor.crucePorTercero.detalleTercero && rolIdentificador && !filaTercero) {
+    corregirTitulosCorridos(descriptor, contenido, columnas, reservadas, PREFIJOS_CUENTA_TERCERO);
+    reasignarDescartadas(descriptor, contenido, columnas, candidatos);
+    if ((columnas[rolIdentificador] ?? 0) < 1) {
+      const cliente = detectarFilaDelCliente(contenido, columnas.documento);
+      if (cliente) {
+        columnas[rolIdentificador] = cliente.nit;
+        if ("nombre" in columnas && (columnas.nombre ?? 0) < 1) columnas.nombre = cliente.nombre;
+        clienteEnSuFila = true;
+      }
+    }
+    if ((columnas.cuenta ?? 0) < 1) {
+      const cuenta = columnaDeCuentaEnSeccion(hoja, filaEncabezado);
+      if (cuenta >= 1) {
+        columnas.cuenta = cuenta;
+        cuentaEnSeccion = true;
+      }
+    }
+  }
+
   const base: SpecModulo = {
     hoja: hoja.nombre,
     filaEncabezado,
     primeraFilaDatos: filaEncabezado + 1,
     columnas,
     ...(familias ? { familias } : {}),
+    ...(cuentaEnSeccion && rolIdentificador ? { clasificadorModo: "seccion" as const, seccionColumnaVaciaRol: rolIdentificador } : {}),
   };
   if (familias) base.edadesModo = "ancho";
   else if (descriptor.familiasDinamicas?.length && (columnas.edadEtiqueta ?? 0) >= 1) base.edadesModo = "largo";
@@ -520,6 +571,7 @@ export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecM
     // Identificador y documento en la MISMA columna: cada fila trae uno u otro, así que el
     // conteo de detectarTerceroModo no los puede separar. Es jerárquico por construcción.
     if ((columnas[rolClave] ?? 0) >= 1 && columnas[rolClave] === columnas.documento) base.terceroModo = "cabecera";
+    if (clienteEnSuFila) base.terceroModo = "cabecera";
     if (filaTercero) {
       base.filaTercero = filaTercero;
       base.terceroModo = "cabecera";
@@ -579,13 +631,31 @@ export function sugerirSpec(descriptor: DescriptorModulo, hoja: GridHoja): SpecM
   const alineadas = edadesAlineadasConSusCifras(hoja, base);
   if (alineadas) base.familias = { ...base.familias, edades: alineadas };
 
+  if (descriptor.crucePorTercero.detalleTercero) {
+    ajustarSaldo(descriptor, contenido, base, norm);
+    completarRangos(descriptor, contenido, base);
+  }
+
   // «Anticipos» impreso como desglose de otro balde (CEMCO SAFIX): se propone sin sumar cuando la
   // muestra lo demuestra contra su columna de total. El transform lo vuelve a comprobar al leer.
   if (aplicaMarcaSaldoFavor(descriptor)) marcarSaldoFavorRedundante(hoja, base, descriptor.valor);
 
   if (descriptor.nomina) ajustarRolesNomina(descriptor, hoja, base);
+  if (descriptor.codigo === "AFI") ajustarActivos(contenido, base, norm);
+  if (descriptor.codigo === "ING" && ajustarValorDeIngresos(contenido, columnas, descriptor.valor, norm)) return base;
 
   return invalidarValorAmbiguoIngresos(descriptor, hoja, base).spec;
+}
+
+/** Los rangos de vencimiento que el título no dejó reconocer, si con ellos las edades suman el saldo. */
+export function completarRangos(descriptor: DescriptorModulo, contenido: ContenidoHoja, spec: SpecModulo): boolean {
+  if (!descriptor.familiasDinamicas?.some((f) => f.nombre === "edades")) return false;
+  const deRoles = new Set(Object.values(spec.columnas).filter((c) => c >= 1));
+  const rangos = rangosQueSuman(contenido, spec.columnas[descriptor.valor] ?? 0, spec.familias?.edades ?? [], deRoles);
+  if (!rangos) return false;
+  spec.familias = { ...spec.familias, edades: rangos };
+  spec.edadesModo = "ancho";
+  return true;
 }
 
 /** Importe de una celda cruda para cotejar baldes contra el total. Solo números: el transform,
@@ -821,6 +891,40 @@ export function columnaDeCorteLateral(hoja: GridHoja, spec: Pick<SpecModulo, "fi
   return conRotulo || repetidos || pocaAltura ? hueco : 0;
 }
 
+/** ¿La columna del neto es devengo − deducción en la mayoría de los renglones? */
+function netoDelRenglon(hoja: GridHoja, primeraFila: number, cols: Readonly<Record<string, number>>): boolean {
+  let utiles = 0;
+  let cumplen = 0;
+  for (let r = primeraFila - 1; r < hoja.filas.length && utiles < 400; r++) {
+    const fila = hoja.filas[r] ?? [];
+    const [neto, devengo, deduccion] = [cols.neto, cols.devengo, cols.deduccion].map((c) => fila[c - 1]);
+    if (typeof neto !== "number" || (typeof devengo !== "number" && typeof deduccion !== "number")) continue;
+    utiles++;
+    const [d, x] = [Number(devengo ?? 0), Math.abs(Number(deduccion ?? 0))];
+    if (Math.abs(Math.abs(neto) - Math.abs(d - x)) <= 1) cumplen++;
+  }
+  return utiles < 5 || cumplen / utiles >= 0.5;
+}
+
+/**
+ * ¿La columna del código alterna códigos cortos EN NEGRITA con cédulas debajo? Es el concepto impreso
+ * como título de sus empleados.
+ */
+function conceptoEnTitulo(hoja: GridHoja, primeraFila: number, columna: number): boolean {
+  let titulos = 0;
+  let cedulas = 0;
+  let otros = 0;
+  for (let r = primeraFila - 1; r < hoja.filas.length; r++) {
+    const v = String(hoja.filas[r]?.[columna - 1] ?? "").trim();
+    if (!v) continue;
+    const enNegrita = hoja.negrita?.[r]?.[columna - 1] === true;
+    if (esCedula(v) && !enNegrita) cedulas++;
+    else if (enNegrita && ES_CODIGO.test(v) && !esCedula(v)) titulos++;
+    else otros++;
+  }
+  return titulos >= 3 && cedulas >= titulos && otros <= (titulos + cedulas) * 0.1;
+}
+
 function ajustarRolesNomina(descriptor: DescriptorModulo, hoja: GridHoja, spec: SpecModulo): void {
   const header = hoja.filas[spec.filaEncabezado - 1] ?? [];
   const cols = spec.columnas;
@@ -975,6 +1079,32 @@ function ajustarRolesNomina(descriptor: DescriptorModulo, hoja: GridHoja, spec: 
     const llenas = muestraColumna(hoja, primera, c, 60).length;
     const total = Math.min(60, Math.max(0, hoja.filas.length - (primera - 1)));
     if (total > 0 && llenas / total < 0.3) cols[rol] = 0;
+  }
+  // 7b) Con el devengo y la deducción en columnas aparte, la naturaleza ya está dicha: el tipo sobra.
+  //     Y un «Neto a pagar» que no es devengo − deducción de su renglón es el del EMPLEADO,
+  //     repetido en cada concepto (ZARZAL): sumarlo daría cualquier cosa.
+  if ((cols.devengo ?? 0) >= 1 && (cols.deduccion ?? 0) >= 1) {
+    cols.tipo = 0;
+    if ((cols.neto ?? 0) >= 1 && !netoDelRenglon(hoja, primera, cols)) cols.neto = 0;
+  }
+  // 7c) El centro de costo por su nombre: junto al código («Grupo de CCostos» = CP) suele ir
+  //     «Descripción Grupo de CCostos». La clase contable (51/52/72/73) se queda como está.
+  const colAgrupador = cols.agrupador ?? 0;
+  if (colAgrupador >= 1 && proporcion(muestra(colAgrupador), (v) => /^(51|52|61|72|73)$/.test(v)) < 0.8) {
+    const titulo = encabezado(colAgrupador);
+    const nombre = header.findIndex((h, i) => !usada(i + 1) && norm(h).replace(/^(descripcion|nombre|desc|nom)( del?)? /, "") === titulo && norm(h) !== titulo && esTexto(i + 1));
+    if (nombre >= 0) cols.agrupador = nombre + 1;
+  }
+  // 7d) El concepto en un renglón de título («01 | SALARIO BASICO») y debajo sus empleados en las
+  //     mismas columnas (NATUFAR): el código y la cédula comparten columna, y el nombre también.
+  if ((cols.codigo ?? 0) >= 1 && (cols.concepto ?? 0) >= 1 && (cols.cedula ?? 0) < 1 && (cols.empleado ?? 0) < 1) {
+    const senal = conceptoEnTitulo(hoja, primera, cols.codigo);
+    if (senal) {
+      cols.cedula = cols.codigo;
+      cols.empleado = cols.concepto;
+      spec.clasificadorModo = "seccion";
+      spec.seccionSenal = ["negrita"];
+    }
   }
   // 8) Los roles que se arrastran (mes, concepto, empleado impresos una vez por bloque) se
   //    recalculan con el mapeo ya corregido: el reparto inicial los fijó antes de estos ajustes.

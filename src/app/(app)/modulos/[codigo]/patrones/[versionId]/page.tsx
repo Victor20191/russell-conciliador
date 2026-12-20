@@ -8,6 +8,7 @@ import { motivoNoEditable } from "@/lib/modulos/patrones/version";
 import { usoVersionParaEditar } from "@/lib/modulos/patrones/edicion-version-servidor";
 import EditorPatronClient from "../editor-patron-client";
 import { preguntasCargaDeModulo } from "@/lib/modulos/mapeo-de-carga";
+import { funcionBetaActiva } from "@/lib/beta/funciones";
 import { respuestasPruebaDeVersion } from "@/lib/modulos/patrones/respuestas-version-servidor";
 
 // Edición de una versión PENDIENTE o INACTIVA sobre su muestra (Administrador). La que está en uso
@@ -28,9 +29,9 @@ export default async function EditarPatronPage({ params }: { params: Promise<{ c
   if (version.clienteOrigenId != null) await requirePermiso("perfiles_carga:administrar", { clientId: version.clienteOrigenId, modo: "lectura" });
   const ruta = `/modulos/${codigo.toLowerCase()}/patrones`;
   const motivo = motivoNoEditable({ estado: version.estado, conMuestra: version.muestraClaveObjeto != null });
-  const [uso, respuestas] = motivo
-    ? [null, null]
-    : await Promise.all([usoVersionParaEditar(version).then((r) => r.uso), respuestasPruebaDeVersion(descriptor, version)]);
+  const [uso, respuestas, probarVariantes] = motivo
+    ? [null, null, false]
+    : await Promise.all([usoVersionParaEditar(version).then((r) => r.uso), respuestasPruebaDeVersion(descriptor, version), funcionBetaActiva("modulos_probar_variantes")]);
   const inactiva = version.estado === "inactiva";
 
   return (
@@ -57,6 +58,7 @@ export default async function EditarPatronPage({ params }: { params: Promise<{ c
         cuentaEnClasificador={descriptor.cuentaDesdeClasificador === true}
           conNivelCartera={descriptor.crucePorTercero.detalleTercero === true}
           preguntasCarga={preguntasCargaDeModulo(descriptor)}
+          probarVariantes={probarVariantes}
           erps={[]}
           edicion={{
             id: version.id,
@@ -68,6 +70,7 @@ export default async function EditarPatronPage({ params }: { params: Promise<{ c
             muestraNombre: version.muestraNombre ?? "muestra",
             inactiva,
             respuestas,
+            clienteMuestra: version.muestraClienteId != null ? { id: version.muestraClienteId, nombre: version.muestraClienteNombre ?? "el cliente de la muestra" } : null,
             uso,
           }}
         />

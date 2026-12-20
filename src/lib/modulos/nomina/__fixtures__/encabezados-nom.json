@@ -91,7 +91,7 @@
         [625, 3563245, "VALENCIA LOPEZ ANDRES CAMILO", "NLV", "501", "DEDUCCION SALUD", 0, 5685000, "Deduccion", 0, 0, 151600, "PRODUCCION INDIRECTA", "GENERALES DE PRODUCCION", "LÍDER DE GESTIÓN GANADERA", "004", "Automático", null, null, null, null, "CP", null, null, "COSTOS DE PRODUCCION", "002", "PLANTA BELLO", "002", 1, 202501, -151600, "2023-01-17", null, "ARL COLMENA", "EPS SURA", "14-25", "EPS010", "EL ZARZAL S.A.", 7.33, 220, 5685000, 4.35, null],
         [626, 3563245, "VALENCIA LOPEZ ANDRES CAMILO", "NNQ", "001", "SUELDO BASICO", 220, 5685000, "Devengo", 30, 5685000, 0, "PRODUCCION INDIRECTA", "GENERALES DE PRODUCCION", "LÍDER DE GESTIÓN GANADERA", "004", "Automático", null, null, null, null, "CP", null, null, "COSTOS DE PRODUCCION", "002", "PLANTA BELLO", "002", 1, 202501, 5685000, "2023-01-17", null, "ARL COLMENA", "EPS SURA", "14-25", "EPS010", "EL ZARZAL S.A.", 7.33, 220, 5685000, 4.35, null]
       ],
-      "esperado": { "cedula": 2, "empleado": 3, "tipoDocumento": 4, "codigo": 5, "concepto": 6, "cantidad": 7, "tipo": 9, "devengo": 11, "deduccion": 12, "agrupador": 22, "periodo": 30, "neto": 31, "valor": 0, "fecha": 0, "fechaCorte": 0 },
+      "esperado": { "cedula": 2, "empleado": 3, "tipoDocumento": 4, "codigo": 5, "concepto": 6, "cantidad": 7, "tipo": 0, "devengo": 11, "deduccion": 12, "agrupador": 25, "periodo": 30, "neto": 31, "valor": 0, "fecha": 0, "fechaCorte": 0 },
       "faltantes": []
     },
     {
@@ -125,7 +125,7 @@
         [1, 3805391, "VERGARA BOLAÑO ANTONIO TADEO", 3805391, "001", "ADMINISTRATIVOS-ASISTENCIAL", "CV", "INGENIERIA BIOMEDICA", "MANTENIMIENTO", "GASTO DE VENTA", "TECNICO EN SISTEMA DE REFIGERACION", 1, 202501, "NLQ", 1, "406", "VACACIONES", 99.67, 0, 0, 0, "Automático", 489, "14-11", "ARL SURA (ANTES SURATEP)", "EPS002", "SALUD TOTAL EPS", "INSTITUTO COLOMBIANO DEL DOLOR SAS", 220, 7.33],
         [1, 3805391, "VERGARA BOLAÑO ANTONIO TADEO", 3805391, "001", "ADMINISTRATIVOS-ASISTENCIAL", "CV", "INGENIERIA BIOMEDICA", "MANTENIMIENTO", "GASTO DE VENTA", "TECNICO EN SISTEMA DE REFIGERACION", 1, 202501, "NLQ", 1, "001", "SUELDO BASICO", 220, 3200000, 0, 3200000, "Automático", 489, "14-11", "ARL SURA (ANTES SURATEP)", "EPS002", "SALUD TOTAL EPS", "INSTITUTO COLOMBIANO DEL DOLOR SAS", 220, 7.33]
       ],
-      "esperado": { "cedula": 2, "empleado": 3, "agrupador": 7, "periodo": 13, "tipoDocumento": 14, "codigo": 16, "concepto": 17, "cantidad": 18, "devengo": 19, "deduccion": 20, "valor": 0 },
+      "esperado": { "cedula": 2, "empleado": 3, "agrupador": 10, "periodo": 13, "tipoDocumento": 14, "codigo": 16, "concepto": 17, "cantidad": 18, "devengo": 19, "deduccion": 20, "valor": 0 },
       "faltantes": []
     },
     {

@@ -3,6 +3,8 @@
 // Las respuestas de la carga que supone la prueba del mapeo en el editor de patrones. El borrador
 // sale del mapeo MÁS estas respuestas, así que la prueba las pide igual que el modal de carga,
 // como se dejaron al guardar la versión o, si no, con lo más habitual. Solo cambian la prueba.
+import type { ReactNode } from "react";
+import { IconoEnTexto } from "@/components/icons";
 import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import type { PreguntasCarga } from "@/lib/modulos/mapeo-de-carga";
 import { preguntasVisibles, type RespuestasPrueba } from "@/lib/modulos/respuestas-carga-prueba";
@@ -21,23 +23,34 @@ import {
 } from "@/lib/modulos/ingresos/contenido-archivo";
 import { CONTENIDOS_ACTIVOS, INFO_CONTENIDO_ACTIVOS } from "@/lib/modulos/activos/contenido-archivo";
 import { CampoMes } from "@/components/campo-mes";
+import type { PropuestasPrueba } from "@/lib/modulos/patrones/propuestas-prueba";
 
 const claseCampo = "rounded-md border border-ink-200 bg-white px-2 py-1 text-[12px] text-ink-800";
 const claseEtiqueta = "flex min-w-0 flex-col gap-1 text-[11px] font-medium text-ink-600";
+
+/** De dónde salió una respuesta que nadie ha escrito. */
+const Encontrado = ({ children }: { children: ReactNode }) => (
+  <span className="font-normal leading-snug text-info-700">
+    <IconoEnTexto name="info" />Encontrado en el archivo: {children}
+  </span>
+);
 
 export function RespuestasCargaPrueba({
   preguntas,
   spec,
   valor,
+  propuestas = {},
   onCambio,
 }: {
   preguntas: PreguntasCarga;
   spec: Pick<SpecModulo, "columnas" | "monedaArchivo">;
   valor: RespuestasPrueba;
-  onCambio: (siguiente: RespuestasPrueba) => void;
+  /** Lo que la prueba encontró en el archivo: ya viene en `valor`, aquí se dice de dónde salió. */
+  propuestas?: PropuestasPrueba;
+  onCambio: (siguiente: RespuestasPrueba, clave: keyof RespuestasPrueba) => void;
 }) {
   const visibles = preguntasVisibles(preguntas, spec);
-  const cambiar = <K extends keyof RespuestasPrueba>(clave: K, v: RespuestasPrueba[K]) => onCambio({ ...valor, [clave]: v });
+  const cambiar = <K extends keyof RespuestasPrueba>(clave: K, v: RespuestasPrueba[K]) => onCambio({ ...valor, [clave]: v }, clave);
   // Siempre hay al menos una: el pie de página se pregunta en todos los módulos.
   const contenido = esContenidoArchivo(valor.contenido) ? valor.contenido : null;
 
@@ -46,7 +59,8 @@ export function RespuestasCargaPrueba({
       <p className="text-[11.5px] leading-snug text-ink-600">
         <span className="font-semibold">Respuestas de la carga para esta prueba.</span>{" "}
         El borrador se lee con el patrón y con lo que se responda al cargar. Cámbialas para ver cómo quedaría con otra
-        respuesta: al guardar el patrón quedan así para la próxima vez que lo edites. La carga las pregunta siempre.
+        respuesta: al guardar el patrón quedan así para la próxima vez que lo edites. El total, el pie de página y el mes
+        se buscan en el archivo mientras no los respondas. La carga las pregunta siempre.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {visibles.total && (
@@ -71,6 +85,7 @@ export function RespuestasCargaPrueba({
                 className={`${claseCampo} w-24 uppercase disabled:opacity-50`}
               />
             </div>
+            {propuestas.total && <Encontrado>$ {propuestas.total.texto}</Encontrado>}
           </div>
         )}
         {visibles.trm && (
@@ -138,6 +153,7 @@ export function RespuestasCargaPrueba({
           <label className={claseEtiqueta}>
             <span>Mes de corte (opcional)</span>
             <CampoMes value={valor.mes} onChange={(mes) => cambiar("mes", mes)} placeholder="Sin mes" className={claseCampo} />
+            {propuestas.mes && <Encontrado>el último mes de sus filas</Encontrado>}
           </label>
         )}
         <label className={claseEtiqueta}>
@@ -150,6 +166,7 @@ export function RespuestasCargaPrueba({
             aria-label="Celda del pie de página"
             className={`${claseCampo} w-24 uppercase`}
           />
+          {propuestas.pie && <Encontrado>«{propuestas.pie.texto.slice(0, 60)}»</Encontrado>}
         </label>
       </div>
     </div>

@@ -369,12 +369,14 @@ export function PreguntaTotales({
   etiqueta,
   valor,
   onCambiar,
+  recomendado,
   pie,
 }: {
   familia: FamiliaDibujo;
   etiqueta: ReactNode;
   valor: ModoSubtotales;
   onCambiar: (modo: ModoSubtotales) => void;
+  recomendado?: ModoSubtotales | null;
   pie?: ReactNode;
 }) {
   const { columnas: c, grupos: [g1, g2] } = ejemploDibujo(familia);
@@ -410,5 +412,5 @@ export function PreguntaTotales({
       dibujo: <TablaDibujo encabezados={enc} filas={[...items(g1), total("", g1.total, { texto: "Total cliente", clase: "marca" }), ...items(g2).slice(0, 1)]} />,
     },
   ];
-  return <OpcionesConDibujo nombre="modo-totales" etiqueta={etiqueta} opciones={opciones} valor={valor} onCambiar={onCambiar} pie={pie} />;
+  return <OpcionesConDibujo nombre="modo-totales" etiqueta={etiqueta} opciones={opciones.map((o) => ({ ...o, recomendado: o.valor === recomendado }))} valor={valor} onCambiar={onCambiar} pie={pie} />;
 }

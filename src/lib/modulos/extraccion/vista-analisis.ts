@@ -97,7 +97,11 @@ export function vistaAnalisisHoja(
         hoja.nombre,
       )
     : null;
-  const avisoHoja = seleccion ? avisoSeleccionHoja(seleccion.puntajes, hoja.nombre) : null;
+  // En Inventarios, Ingresos y Activos fijos el aviso ayuda a escoger entre hojas: con una sola no hay
+  // otra que leer, y un módulo con columna «Diferencia» pasaría por hoja de trabajo.
+  const explicaSiempre = descriptor.crucePorTercero.detalleTercero === true || descriptor.nomina != null;
+  const hojasConDatos = seleccion?.puntajes.filter((p) => p.clase !== "vacia").length ?? 0;
+  const avisoHoja = seleccion && (explicaSiempre || hojasConDatos > 1) ? avisoSeleccionHoja(seleccion.puntajes, hoja.nombre) : null;
   const advertenciaHojas = [avisoHoja, avisoGemelas].filter((aviso): aviso is string => aviso != null).join(" ");
   const filasExcel = filasExcelVentana(hoja.filasFisicas);
   const piesReconocidos = piesDeLaHoja(hoja.filas, spec.primeraFilaDatos - 1, (r) => hoja.filasFisicas?.[r] ?? r + 1);

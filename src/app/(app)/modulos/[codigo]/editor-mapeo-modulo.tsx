@@ -22,6 +22,7 @@ import type { SpecModulo } from "@/lib/modulos/extraccion/esquema";
 import type { ModoSubtotales } from "@/lib/modulos/subtotales";
 import { Alerta } from "@/components/alerta";
 import { totalesQueSeSumarian } from "@/lib/modulos/extraccion/rotulo-gran-total";
+import { conTotalesRecomendados, tieneTotalesRecomendados } from "@/lib/modulos/extraccion/respuesta-totales";
 import {
   esTipoFormatoCartera,
   esTipoFormatoDeclarable,
@@ -62,9 +63,16 @@ import { AvisosColumnaDoble } from "./avisos-columna-doble";
 import { conModoTercero, modoTerceroDe, muestraPareceCabecera, type ModoTercero } from "@/lib/modulos/cartera/modo-tercero";
 import { familiaDibujo, muestraPareceSeccion } from "@/lib/modulos/dibujos-formato";
 import { conSenalSeccion, opcionesSenalSeccion, sinSenalSeccion, sugerirSenalSeccion, valorSenalSeccion } from "@/lib/modulos/senal-seccion";
+import type { ComprobacionMapeo } from "@/lib/modulos/extraccion/diagnostico-mapeo";
 import { etiquetaAgrupador, mensajeAgrupadorObligatorio } from "@/lib/modulos/etiqueta-agrupador";
 import { CampoFilaExcel } from "./campo-fila-excel";
 import { MuestraDeColumnas, PreguntaModoClasificador, PreguntaModoTercero, PreguntaTipoFormato, PreguntaTotales } from "./dibujos-formato";
+
+/** Lo que «Probar el mapeo» dijo de cada campo y con qué mapeo lo dijo. */
+export type RevisionCampos = {
+  spec: Pick<SpecModulo, "hoja" | "filaEncabezado" | "columnas">;
+  motivos: Record<string, ComprobacionMapeo[]>;
+};
 
 export type RolModulo = {
   nombre: string;
@@ -95,7 +103,7 @@ type ModoClasificador = "columna" | "arrastrar" | "seccion" | "global";
 const modoClasificadorDe = (s: SpecModulo): ModoClasificador => s.clasificadorModo ?? (s.arrastrarClasificador ? "arrastrar" : "columna");
 
 /** Las tarjetas de la forma del archivo que pueden llegar con la opción recomendada marcada. */
-type PreguntaForma = "tipoFormato" | "agrupador" | "tercero";
+type PreguntaForma = "tipoFormato" | "agrupador" | "tercero" | "totales";
 const NINGUNA_TOCADA: ReadonlySet<PreguntaForma> = new Set();
 
 export const celdaTxt = (v: CeldaMuestra): string => (v == null ? "" : typeof v === "number" ? String(v) : v);
@@ -313,6 +321,27 @@ function RangosCodigosNomina({
   );
 }
 
+const COLOR_MOTIVO: Record<ComprobacionMapeo["nivel"], string> = {
+  corregir: "text-err-700",
+  confirmar: "text-warn-700",
+  informa: "text-info-700",
+  bien: "text-ok-700",
+};
+
+/** Lo que la prueba del mapeo dijo de un campo, con la columna que el sistema pondría. */
+function MotivoCampo({ motivo, letra, onUsar }: { motivo: ComprobacionMapeo; letra: string | null; onUsar: (columna: number) => void }) {
+  return (
+    <span className={`text-[11px] leading-snug ${COLOR_MOTIVO[motivo.nivel]}`}>
+      <IconoEnTexto name={motivo.nivel === "informa" ? "info" : "warn"} />{motivo.detalle}
+      {motivo.columna != null && letra && (
+        <button type="button" onClick={() => onUsar(motivo.columna!)} className="ml-1 font-semibold underline underline-offset-2">
+          Usar la columna {letra}
+        </button>
+      )}
+    </span>
+  );
+}
+
 export function EditorMapeoModulo({
   moduloCodigo,
   analisis,
@@ -335,6 +364,7 @@ export function EditorMapeoModulo({
   exigirTipoFormato = false,
   mapeoBloqueado = false,
   marcarRecomendadas = false,
+  revisionCampos = null,
 }: {
   moduloCodigo: string;
   analisis: AnalisisModulo;
@@ -380,6 +410,8 @@ export function EditorMapeoModulo({
    * otra, la carga) la recomendación solo se señala.
    */
   marcarRecomendadas?: boolean;
+  /** La última prueba del mapeo: su motivo se muestra junto a cada campo, mientras no se cambie. */
+  revisionCampos?: RevisionCampos | null;
 }) {
   const esCarga = modoEditor === "carga";
   // Nómina es el único módulo con devengo/deducción. Los códigos de deducción solo hacen falta
@@ -480,8 +512,15 @@ export function EditorMapeoModulo({
   const modoSubtotales: ModoSubtotales = spec.subtotales ?? "auto";
   // «No trae totales» con una fila «Total general» en una columna mapeada: se sumaría como renglón.
   const totalSumado = totalesQueSeSumarian(spec, analisis.rotulosGranTotal, { clasificador: clasificadorRol, valor: rolValor })[0];
+  const totalesRecomendados = marcarRecomendadas ? analisis.totalesRecomendados ?? null : null;
   const setModoSubtotales = (m: ModoSubtotales) => {
+    tocar("totales");
     onCambioMarcaTotales?.();
+    // Al volver a «Indicarlas yo» recomendada, regresan su columna y su texto.
+    if (m === "manual" && totalesRecomendados?.modo === "manual") {
+      setSpec((s) => (s ? conTotalesRecomendados(s, totalesRecomendados) : s));
+      return;
+    }
     setSpec((s) =>
       s
         ? {
@@ -498,10 +537,17 @@ export function EditorMapeoModulo({
     );
   };
   const setColumnaMarcaTotales = (columna: number) => {
+    tocar("totales");
     onCambioMarcaTotales?.();
     setSpec((s) => (s ? { ...s, subtotalesColumna: columna || undefined, subtotalesFila: undefined, subtotalesTexto: esCarga ? undefined : s.subtotalesTexto } : s));
   };
 
+  // El motivo de un campo deja de valer en cuanto se le cambia la columna, la hoja o los títulos.
+  const motivosDe = (rol: string): ComprobacionMapeo[] =>
+    revisionCampos && revisionCampos.spec.hoja === spec.hoja && revisionCampos.spec.filaEncabezado === spec.filaEncabezado
+      && (revisionCampos.spec.columnas[rol] ?? 0) === (spec.columnas[rol] ?? 0)
+      ? revisionCampos.motivos[rol] ?? []
+      : [];
   const opciones = opcionesColumnaAnalisis(analisis);
   const preview = (rol: string): string[] => {
     const col = spec.columnas[rol] ?? 0;
@@ -519,7 +565,11 @@ export function EditorMapeoModulo({
   const clasificadorEtiqueta = roles.find((rol) => rol.nombre === clasificadorRol)?.etiqueta ?? "clasificador";
   // Los dibujos de las preguntas sobre la forma del archivo usan los encabezados de este módulo.
   const familia = familiaDibujo(roles, clasificadorRol);
-  const modoRecomendado = muestraPareceSeccion(analisis.muestraFilas ?? [], spec.columnas, clasificadorRol, rolValor)
+  // La lectura ya vio en el archivo entero que la cuenta va en renglones de título («Cuenta: | 2101…»):
+  // pesa más que las primeras filas, mientras el agrupador siga en esa columna.
+  const seccionPropuesta = marcarRecomendadas && analisis.spec != null && modoClasificadorDe(analisis.spec) === "seccion"
+    && (spec.columnas[clasificadorRol] ?? 0) === (analisis.spec.columnas[clasificadorRol] ?? 0);
+  const modoRecomendado = seccionPropuesta || muestraPareceSeccion(analisis.muestraFilas ?? [], spec.columnas, clasificadorRol, rolValor)
     ? "seccion"
     : clasifEsparso ? "arrastrar" : null;
   // Los primeros valores de unas columnas del archivo, para compararlos con los dibujos.
@@ -552,6 +602,7 @@ export function EditorMapeoModulo({
     libre("agrupador") && modo !== "global" && modoPropuesto !== "global" ? (modoRecomendado ?? modoPropuesto) : null;
   const objetivoTercero: ModoTercero | null =
     libre("tercero") && conNivelCartera ? (terceroPareceCabecera ? "cabecera" : modoTerceroDe(propuesto)) : null;
+  const objetivoTotales = libre("totales") ? totalesRecomendados : null;
   const marcarObjetivos = useEffectEvent(() => {
     setSpec((s) => {
       if (!s) return s;
@@ -568,15 +619,18 @@ export function EditorMapeoModulo({
       if (objetivoTercero != null && modoTerceroDe(siguiente) !== objetivoTercero) {
         siguiente = conModoTercero(siguiente, objetivoTercero);
       }
+      if (objetivoTotales != null && !tieneTotalesRecomendados(siguiente, objetivoTotales)) {
+        siguiente = conTotalesRecomendados(siguiente, objetivoTotales);
+      }
       // Sin cambios se devuelve el mismo mapeo: no hay otro render.
       return siguiente;
     });
   });
   // También corre si el mapeo cambia de mano (otra muestra u otra hoja) con los mismos objetivos.
   useEffect(() => {
-    if (objetivoTipo == null && objetivoAgrupador == null && objetivoTercero == null) return;
+    if (objetivoTipo == null && objetivoAgrupador == null && objetivoTercero == null && objetivoTotales == null) return;
     marcarObjetivos();
-  }, [objetivoTipo, objetivoAgrupador, objetivoTercero, spec.tipoFormato, modo, modoTercero]);
+  }, [objetivoTipo, objetivoAgrupador, objetivoTercero, objetivoTotales, spec.tipoFormato, modo, modoTercero, modoSubtotales]);
 
   const etiquetaNit =roles.find((rol) => rol.nombre === "nit")?.etiqueta ?? "NIT / cédula del tercero";
   // En renglones de sección, si la sección se lee en la columna del NIT, la fila del cliente se toma
@@ -594,7 +648,8 @@ export function EditorMapeoModulo({
       ref={raizRef}
       className={`flex flex-col gap-4${mapeoBloqueado ? " [&_fieldset:disabled_:is(select,input,button)]:cursor-not-allowed [&_fieldset:disabled_:is(select,input)]:bg-ink-50 [&_fieldset:disabled_:is(select,input)]:text-ink-500 [&_fieldset:disabled_button]:opacity-60" : ""}`}
     >
-      {analisis.advertenciaHojas && (
+      {/* Si todo el archivo es un balance, ya lo dice el aviso de «¿Este archivo sirve?». */}
+      {analisis.advertenciaHojas && analisis.avisoArchivo?.motivo !== "balance" && (
         <p className="rounded-md border border-info-500 bg-info-100 px-3 py-2 text-[11.5px] font-medium leading-relaxed text-info-700">
           {analisis.advertenciaHojas}
         </p>
@@ -727,6 +782,14 @@ export function EditorMapeoModulo({
                     {mensajeError}
                   </span>
                 )}
+                {motivosDe(rc.nombre).map((m) => (
+                  <MotivoCampo
+                    key={m.id}
+                    motivo={m}
+                    letra={m.columna ? letraDe(m.columna) : null}
+                    onUsar={(columna) => (rc.nombre === clasificadorRol ? onSelectClasificador(columna) : setCol(rc.nombre, columna))}
+                  />
+                ))}
                 {rc.nombre !== rolValor && notaCampoMapeo(moduloCodigo, rc.nombre) && (
                   <span className="text-[11px] leading-snug text-ink-500">{notaCampoMapeo(moduloCodigo, rc.nombre)}</span>
                 )}
@@ -973,8 +1036,10 @@ export function EditorMapeoModulo({
             etiqueta={<>¿El archivo trae subtotales o un total al pie?</>}
             valor={modoSubtotales}
             onCambiar={setModoSubtotales}
+            recomendado={totalesRecomendados?.modo}
             pie={
               <span className="text-[11px] leading-snug text-ink-500">
+                {totalesRecomendados && <b className="block font-semibold text-ink-700">{totalesRecomendados.motivo}</b>}
                 Subtotales: uno por cliente, cuenta o grupo (por ejemplo «Total cliente»). Total al pie: el del final del archivo, que además se señala en la carga. Ninguno se carga como movimiento: el borrador los compara con la suma de los movimientos y avisa si no cuadran.
                 {esCarga ? " El perfil recuerda el modo y la columna; la fila exacta se ubica de nuevo en cada archivo." : " El patrón recuerda el modo y la columna; la fila exacta se pide en cada carga."}
               </span>
@@ -1007,7 +1072,7 @@ export function EditorMapeoModulo({
                   type="text"
                   maxLength={80}
                   value={spec.subtotalesTexto ?? ""}
-                  onChange={(e) => setSpec((s) => (s ? { ...s, subtotalesTexto: e.target.value || undefined } : s))}
+                  onChange={(e) => { tocar("totales"); setSpec((s) => (s ? { ...s, subtotalesTexto: e.target.value || undefined } : s)); }}
                   placeholder="Vacío = cualquier valor en esa columna"
                   className={claseCampo}
                 />
@@ -1020,6 +1085,7 @@ export function EditorMapeoModulo({
                 value={spec.subtotalesImporteColumna ?? 0}
                 onChange={(e) => {
                   const columna = Number(e.target.value);
+                  tocar("totales");
                   setSpec((s) => (s ? { ...s, subtotalesImporteColumna: columna >= 1 ? columna : undefined } : s));
                 }}
                 className={claseCampo}

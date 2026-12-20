@@ -12,6 +12,7 @@ import {
 
 const INV = descriptorModulo("INV")!;
 const ING = descriptorModulo("ING")!;
+const NOM = descriptorModulo("NOM")!;
 const CXP = descriptorModulo("CXP")!;
 
 const HOJA: GridHoja = {
@@ -174,6 +175,24 @@ describe("revisarMapeoMuestra", () => {
 
     // Un tope mayor que el archivo no recorta nada.
     expect(revisarMapeoMuestra(INV, [hoja], SPEC, { exigirTipoFormato: true, maxFilasDatos: FILAS_MAXIMAS_PRUEBA }).recorte).toBeNull();
+  });
+
+  it("el asiento contable de la nómina se guarda solo confirmado; una versión que ya funcionaba no lo pide", () => {
+    const hoja: GridHoja = {
+      nombre: "Interfaz",
+      filas: [
+        ["Cuenta", "Cédula", "Concepto", "Fecha", "Débito", "Crédito"],
+        ...Array.from({ length: 8 }, (_, i) => [i % 2 ? "250505" : "510506", String(43100200 + i), i % 2 ? "POR PAGAR" : "SUELDO", "2025-12-30", i % 2 ? 0 : 900000, i % 2 ? 900000 : 0]),
+      ],
+    };
+    const spec: SpecModulo = { hoja: "Interfaz", filaEncabezado: 1, primeraFilaDatos: 2, columnas: { cuenta: 1, cedula: 2, concepto: 3, fecha: 4, debito: 5, credito: 6 } };
+    const impedimentos = (s: SpecModulo, exigirAgrupador?: boolean) =>
+      revisarMapeoMuestra(NOM, [hoja], s, { exigirTipoFormato: true, ...(exigirAgrupador == null ? {} : { exigirAgrupador }) }).impedimentos.filter((i) => i.includes("asiento"));
+    expect(impedimentos(spec)).toHaveLength(1);
+    expect(impedimentos({ ...spec, asientoConfirmado: true })).toEqual([]);
+    expect(impedimentos(spec, false)).toEqual([]);
+    // La confirmación es del formato: queda en la versión.
+    expect(revisarMapeoMuestra(NOM, [hoja], { ...spec, asientoConfirmado: true }, { exigirTipoFormato: true }).spec.asientoConfirmado).toBe(true);
   });
 
   it("Ingresos acepta una columna de total como valor, pero solo con la confirmación del IVA", () => {

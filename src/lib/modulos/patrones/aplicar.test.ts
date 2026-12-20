@@ -557,3 +557,25 @@ describe("aplicarContenidoDeCarga (Ingresos: qué trae el archivo)", () => {
     expect(r.ok && r.spec.contenidoArchivo).toBeUndefined();
   });
 });
+
+describe("rangos de vencimiento que solo reconoce el patrón", () => {
+  it("traslada el rango cuyo título está en el archivo aunque no parezca un rango", () => {
+    const encabezado = ["Código", "Nombre", "Corriente", "De 1 a 30", "361 >", "Total"];
+    const spec: SpecModulo = {
+      ...SPEC,
+      subtotales: "auto", subtotalesColumna: undefined, subtotalesTexto: undefined,
+      familias: { edades: [
+        { columna: 3, etiqueta: "Corriente", clase: "corriente" },
+        { columna: 4, etiqueta: "De 1 a 30", clase: "vencido" },
+        { columna: 5, etiqueta: "361 >", clase: "vencido" },
+      ] },
+    };
+    const archivo = ["Código", "Nombre", "Ciudad", "Corriente", "De 1 a 30", "361 >", "Total"];
+    const { spec: leido } = aplicarPatronASpec(CXP, ubicar(archivo, 2, version(spec, encabezado)));
+    expect(leido.familias?.edades).toEqual([
+      { columna: 4, etiqueta: "Corriente", clase: "corriente" },
+      { columna: 5, etiqueta: "De 1 a 30", clase: "vencido" },
+      { columna: 6, etiqueta: "361 >", clase: "vencido" },
+    ]);
+  });
+});

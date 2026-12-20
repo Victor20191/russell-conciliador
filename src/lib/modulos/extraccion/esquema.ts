@@ -198,6 +198,9 @@ export const SpecModuloSchema = z.object({
   // la columna del valor, o los de la fórmula unidos con « + » (`valor-sin-impuestos.ts`). Se
   // guarda la firma y no un booleano para que una confirmación no valide en silencio otro mapeo.
   valorSinImpuestosConfirmado: z.string().max(400).optional(),
+  // Nómina: el archivo es el asiento contable (débitos y créditos que se cancelan) y el administrador
+  // confirmó que el cliente no tiene otro reporte (`archivo-apto.ts`). Es del FORMATO: viaja con él.
+  asientoConfirmado: z.literal(true).optional(),
   // ===== La cuenta del cliente DENTRO del código del clasificador (4/Oct/2026) =====
   // Activos fijos: los ERP pegan la cuenta al grupo del activo («AF152805», «01-1528-05»). Esto es
   // cuántos caracteres sobran al inicio antes de la cuenta; el administrador lo declara en el

@@ -8,6 +8,7 @@ import { almacenamientoDisponible, eliminarObjeto, obtenerObjeto, subirObjeto } 
 import { claveMuestraPatronModulo, huellaSha256Archivo } from "../archivo-original";
 import { descriptorModulo } from "../descriptores";
 import { SpecModuloSchema } from "../extraccion/esquema";
+import { hojaPorNombre } from "../extraccion/hoja-por-nombre";
 import { filaExcelDe } from "../filas-excel";
 import { normalizarSpecModulo } from "../perfil-modulo";
 import { FILAS_DATOS_MUESTRA, generarMuestraRecortada } from "./muestra-recortada";
@@ -62,7 +63,7 @@ export async function guardarMuestraRecortada(
     }
     const ingesta = await ingerir(objeto.cuerpo.slice().buffer as ArrayBuffer, original.nombreArchivo);
     const spec = normalizarSpecModulo(descriptor, parsed.data);
-    const hoja = ingesta.modo === "tabular" ? ingesta.hojas.find((h) => h.nombre === spec.hoja) : undefined;
+    const hoja = ingesta.modo === "tabular" ? hojaPorNombre(ingesta.hojas, spec.hoja) : undefined;
     if (!hoja) return { ok: false, motivo: `El original no tiene la hoja «${spec.hoja}».` };
 
     const muestra = await generarMuestraRecortada(descriptor, { bytes: objeto.cuerpo, nombre: original.nombreArchivo }, hoja, {
