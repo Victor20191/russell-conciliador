@@ -15,6 +15,7 @@ import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmtDate } from "@/lib/format";
 import { esPeriodicidadIca } from "@/lib/impuestos/autoreteica/municipios";
 import {
+  calendariosEmpezadosIca,
   DIGITOS_NIT_ICA,
   digitoVencimientoIca,
   etiquetaPeriodoCalendarioIca,
@@ -30,7 +31,7 @@ import { hrefMunicipiosIca } from "./tabs";
 
 type Mostrar = "todo" | "cargados" | "faltan";
 
-/** Una fila de la tabla: un período con calendario o uno que usan los clientes y no lo tiene. */
+/** Una fila de la tabla: un período con calendario o uno que falta (lo usan los clientes o su calendario está a medias). */
 type FilaTabla = {
   clave: string;
   municipioId: number;
@@ -87,7 +88,9 @@ export default function PestanaVencimientos({
 
   const filas = useMemo<FilaTabla[]>(() => {
     const cargados = calendario.filter((c) => clienteId == null || delCliente.has(`${c.municipioId}|${c.periodicidad}`));
-    const faltan = periodosSinCalendarioIca(usos, calendario, anio);
+    // Sin cliente, también los huecos de los calendarios a medias, aunque nadie declare en ese municipio.
+    const empezados = clienteId == null ? calendariosEmpezadosIca(calendario, anio, new Set(catalogo.filter((m) => m.activo).map((m) => m.id))) : [];
+    const faltan = periodosSinCalendarioIca([...usos, ...empezados], calendario, anio);
     const todas: FilaTabla[] = [
       ...cargados.map((c) => ({ clave: llavePeriodoCalendarioIca(c), municipioId: c.municipioId, municipio: c.municipio, departamento: c.departamento, periodicidad: c.periodicidad, mesFinal: c.mesFinal, periodo: c.periodo, calendario: c })),
       ...faltan.map((f) => ({
@@ -107,7 +110,7 @@ export default function PestanaVencimientos({
         (a, b) =>
           a.municipio.localeCompare(b.municipio, "es") || a.departamento.localeCompare(b.departamento, "es") || a.periodicidad.localeCompare(b.periodicidad, "es") || a.mesFinal - b.mesFinal,
       );
-  }, [calendario, usos, delCliente, clienteId, municipioId, anio]);
+  }, [calendario, catalogo, usos, delCliente, clienteId, municipioId, anio]);
   const conCalendario = filas.filter((f) => f.calendario != null).length;
   const porCargar = filas.length - conCalendario;
   const visibles = filas.filter((f) => mostrar === "todo" || (mostrar === "cargados" ? f.calendario != null : f.calendario == null));
@@ -211,7 +214,7 @@ export default function PestanaVencimientos({
         <div className="grid gap-3 sm:grid-cols-3">
           <StatCard label="Municipios con calendario" value={String(new Set(filas.filter((f) => f.calendario).map((f) => f.municipioId)).size)} hint={`en ${anio}`} />
           <StatCard label="Períodos cargados" value={String(conCalendario)} hint="cada uno con la fecha de los 10 dígitos" />
-          <StatCard label="Por cargar" value={String(porCargar)} tone={porCargar === 0 ? "ok" : "warn"} hint="períodos que usan los clientes y no tienen calendario" />
+          <StatCard label="Por cargar" value={String(porCargar)} tone={porCargar === 0 ? "ok" : "warn"} hint="períodos que usan los clientes o que faltan en un calendario ya empezado" />
         </div>
       )}
 
@@ -362,7 +365,7 @@ function CargaVencimientosModal({ anio, plantilla, onClose }: { anio: number; pl
         ) : (
           <form id="vencimientos-ica-form" action={formAction} className="flex flex-col gap-3">
             <p className="text-[12.5px] leading-relaxed text-ink-600">
-              La plantilla de {anio} trae los calendarios ya cargados y, en blanco, los períodos que usan los clientes y no tienen calendario. Va una fila por municipio, periodicidad y
+              La plantilla de {anio} trae los calendarios ya cargados y, en blanco, los períodos sin fecha que usan los clientes o que faltan en un calendario ya empezado. Va una fila por municipio, periodicidad y
               período, con el año y el mes en que vence y, en las columnas del 1 al 0, el día de vencimiento de los NIT que terminan en ese dígito (si un dígito vence en otro mes, la
               fecha completa, DD/MM/AAAA).
             </p>

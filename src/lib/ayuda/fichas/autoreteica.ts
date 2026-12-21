@@ -192,10 +192,11 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
             {
               nombre: "Año · Municipio · Cliente · Mostrar",
               queHace:
-                "Elige el año y, si se quiere, un municipio o un cliente. La tabla trae una fila por municipio, periodicidad y período, con el mes en que vence y el día de cada dígito del 1 al 0 (si un dígito vence en otro mes, su fecha como día/mes); los períodos que usan los clientes y no tienen calendario salen con «Sin calendario». «Mostrar» deja todo, solo lo que tiene calendario o solo lo que falta.",
+                "Elige el año y, si se quiere, un municipio o un cliente. La tabla trae una fila por municipio, periodicidad y período, con el mes en que vence y el día de cada dígito del 1 al 0 (si un dígito vence en otro mes, su fecha como día/mes); los períodos sin fecha que usan los clientes o que faltan en un calendario ya empezado salen con «Sin calendario». «Mostrar» deja todo, solo lo que tiene calendario o solo lo que falta.",
               regla: REGLAS.verImpuestos,
               condiciones: [
-                "Sin cliente, arriba se ven cuántos municipios y períodos tienen calendario y cuántos períodos que usan los clientes de tu cartera faltan por cargar.",
+                "Sin cliente, arriba se ven cuántos municipios y períodos tienen calendario y cuántos faltan por cargar.",
+                "Falta por cargar un período sin fecha si lo usa algún cliente de tu cartera o si el municipio, activo, ya tiene cargado otro período del año con esa periodicidad, aunque ningún cliente declare ahí. Con un cliente elegido, solo cuentan los períodos de sus municipios.",
                 "Con cliente, solo sus municipios activos con su periodicidad, su último dígito del NIT (sin el de verificación) con la columna resaltada y cuántos de sus períodos del año tienen fecha.",
               ],
             },
@@ -207,7 +208,7 @@ export const FICHA_MUNICIPIOS_ICA: FichaAyuda = {
             {
               nombre: "Descargar plantilla",
               queHace:
-                "Descarga la plantilla del año con los filtros elegidos: los calendarios ya cargados escritos y, en blanco, los períodos que usan los clientes y no tienen calendario. Una fila por municipio, periodicidad y período, con el año del reporte, el año y el mes de vencimiento y una columna por dígito del 1 al 0. La hoja «Listas» trae los municipios del catálogo, los períodos y los meses.",
+                "Descarga la plantilla del año con los filtros elegidos: los calendarios ya cargados escritos y, en blanco, los períodos sin fecha que usan los clientes o que faltan en un calendario ya empezado. Una fila por municipio, periodicidad y período, con el año del reporte, el año y el mes de vencimiento y una columna por dígito del 1 al 0. La hoja «Listas» trae los municipios del catálogo, los períodos y los meses.",
               regla: REGLAS.configurarImpuestos,
               fuente: { archivo: `${PLANTILLAS}/plantilla-vencimientos/route.ts`, funcion: "GET" },
             },

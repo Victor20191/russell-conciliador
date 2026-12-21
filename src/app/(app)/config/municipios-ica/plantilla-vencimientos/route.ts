@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { alcanceLecturaUsuario } from "@/lib/rbac/contexto";
 import { autorizarAutoreteica } from "@/lib/impuestos/autoreteica/acceso-servidor";
 import { calendarioIcaGuardado, catalogoParaComparar, municipiosEnUsoIca } from "@/lib/impuestos/autoreteica/configuracion-servidor";
-import { periodosSinCalendarioIca } from "@/lib/impuestos/autoreteica/vencimientos";
+import { calendariosEmpezadosIca, periodosSinCalendarioIca } from "@/lib/impuestos/autoreteica/vencimientos";
 import { crearPlantillaVencimientosIca, nombrePlantillaVencimientosIca } from "@/lib/import/vencimientos-ica";
 import { VencimientosIcaSchema } from "@/lib/definitions";
 import { mensajeErrorBD } from "@/lib/errores";
@@ -19,9 +19,9 @@ function idDe(valor: string | null): number | null | "invalido" {
 
 /**
  * Plantilla del calendario de vencimientos de un año (`?anio=<año>`, y opcionales `&municipio=<id>`
- * y `&cliente=<id>`): trae escritos los calendarios ya cargados y, en blanco, los períodos que usan
- * los clientes y no tienen calendario. Con municipio, solo ese; con cliente, solo sus municipios y
- * su periodicidad.
+ * y `&cliente=<id>`): trae escritos los calendarios ya cargados y, en blanco, los períodos sin fecha
+ * que usan los clientes o que faltan en un calendario ya empezado. Con municipio, solo ese; con
+ * cliente, solo sus municipios y su periodicidad.
  */
 export async function GET(request: NextRequest) {
   const authz = await autorizarAutoreteica("impuestos:configurar");
@@ -52,7 +52,8 @@ export async function GET(request: NextRequest) {
     // Con cliente, solo la periodicidad con la que declara en cada municipio.
     const delCliente = new Set(usos.map((u) => `${u.municipioId}|${u.periodicidad}`));
     const cargados = clienteId != null ? guardados.filter((g) => delCliente.has(`${g.municipioId}|${g.periodicidad}`)) : guardados;
-    const faltantes = periodosSinCalendarioIca(usos, cargados, anio).map((f) => ({ nombre: f.nombre, departamento: f.departamento, periodicidad: f.periodicidad, mesFinal: f.mesFinal }));
+    const empezados = clienteId != null ? [] : calendariosEmpezadosIca(cargados, anio, new Set(catalogo.filter((m) => m.activo).map((m) => m.id)));
+    const faltantes = periodosSinCalendarioIca([...usos, ...empezados], cargados, anio).map((f) => ({ nombre: f.nombre, departamento: f.departamento, periodicidad: f.periodicidad, mesFinal: f.mesFinal }));
 
     const buffer = await crearPlantillaVencimientosIca({ anio, cargados, faltantes, catalogo: catalogo.filter((m) => m.activo) });
     const body = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;

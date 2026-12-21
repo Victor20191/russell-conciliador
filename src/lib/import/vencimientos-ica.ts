@@ -179,7 +179,7 @@ export type DatosPlantillaVencimientosIca = {
   anio: number;
   /** Los calendarios ya cargados del año: salen escritos. */
   cargados: readonly PeriodoPlantillaIca[];
-  /** Períodos que usan los clientes y no tienen calendario: salen en blanco para llenarlos. */
+  /** Períodos sin calendario (los usan los clientes o faltan en uno ya empezado): salen en blanco para llenarlos. */
   faltantes: readonly { nombre: string; departamento: string; periodicidad: PeriodicidadIca; mesFinal: number }[];
   /** Municipios activos del catálogo, para la lista. */
   catalogo: readonly { nombre: string; departamento: string }[];
@@ -257,7 +257,7 @@ export async function crearPlantillaVencimientosIca(datos: DatosPlantillaVencimi
     ["Año", datos.anio],
     ["Uso", "Una fila por municipio, periodicidad y período: el año y el mes en que vence y, en cada columna del 1 al 0, el día de vencimiento para los NIT que terminan en ese dígito (sin el de verificación). Sube el archivo en «Cargar vencimientos»."],
     ["Por partes", "Un archivo puede traer uno o varios municipios, de cualquier año. Cada fila crea o reemplaza el calendario de ese municipio, periodicidad y período; lo que no viene en el archivo se queda como está. Una fila sin días se omite."],
-    ["Filas que trae", "Los calendarios ya cargados del año y, en blanco, los períodos que usan los clientes y todavía no tienen calendario."],
+    ["Filas que trae", "Los calendarios ya cargados del año y, en blanco, los períodos sin fecha que usan los clientes o que faltan en un calendario ya empezado."],
     ["Municipio y departamento", "Como están en el catálogo de Municipios ICA (lista en la hoja Listas): las tildes, las mayúsculas y la puntuación no cuentan. Un municipio que no está en el catálogo se agrega con la carga, con la clase sin definir, si la fila trae su departamento; si su nombre se parece al de otro (una letra o los espacios), escríbelo como está en el catálogo o, si es otro municipio, agrégalo primero en la pestaña Municipios."],
     ["Periodicidad", "Mensual o Bimestral. Un municipio puede tener las dos tablas: van en filas distintas. Si se deja vacía, se toma del período («Bimestre 04 · …» es bimestral; «Mes 08 · …», mensual)."],
     ["Período", "De la lista: «Bimestre 01 · Enero-Febrero» a «Bimestre 06 · Noviembre-Diciembre» o «Mes 01 · Enero» a «Mes 12 · Diciembre»."],

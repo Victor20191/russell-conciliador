@@ -1245,3 +1245,12 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
   un aviso (`venceAntesDelCierre`). Hay municipios que cobran el bimestre 06 en diciembre. Antes de
   ese mes sigue siendo error. Sin año de vencimiento, el último mes del período es del mismo año.
 - Pruebas: `src/lib/import/vencimientos-ica.test.ts`.
+
+## Ajuste · Los huecos de un calendario a medias salen por cargar (21/Dic/2026)
+
+- «Por cargar» y las filas en blanco de la plantilla solo miraban los municipios que usan los
+  clientes: a un municipio sin clientes con 10 de 12 meses no se le veía el hueco.
+- `calendariosEmpezadosIca` suma los municipios activos con algún período cargado en el año y esa
+  periodicidad. Uno sin períodos ni clientes, o inactivo, no se pide.
+- Con un cliente elegido no cambia: solo cuentan sus municipios y su periodicidad.
+- Pruebas: `src/lib/impuestos/autoreteica/vencimientos.test.ts`.

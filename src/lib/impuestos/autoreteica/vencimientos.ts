@@ -95,18 +95,27 @@ export function mismasFechasIca(a: Record<number, string>, b: Record<number, str
 }
 
 /**
- * Los períodos del año que usan los clientes y no tienen calendario: por cada municipio y
- * periodicidad en uso (sin repetir), los períodos de esa periodicidad que no están cargados.
+ * Los calendarios ya empezados en el año (con algún período cargado) de los municipios activos: se
+ * esperan completos aunque ningún cliente declare ahí. Uno inactivo no se puede cargar: no se pide.
+ */
+export function calendariosEmpezadosIca<T extends { municipioId: number; periodicidad: string; anio: number }>(cargados: readonly T[], anio: number, activos: ReadonlySet<number>): T[] {
+  return cargados.filter((c) => c.anio === anio && activos.has(c.municipioId));
+}
+
+/**
+ * Los períodos del año sin calendario: por cada municipio y periodicidad que se espera completo (sin
+ * repetir), los períodos de esa periodicidad que no están cargados. Se esperan los que usan los
+ * clientes y, sin un cliente elegido, también los ya empezados (`calendariosEmpezadosIca`).
  */
 export function periodosSinCalendarioIca<T extends { municipioId: number; periodicidad: string }>(
-  usados: readonly T[],
+  esperados: readonly T[],
   cargados: readonly { municipioId: number; periodicidad: string; anio: number; mesFinal: number }[],
   anio: number,
 ): (T & { periodicidad: PeriodicidadIca; mesFinal: number })[] {
   const hay = new Set(cargados.map(llavePeriodoCalendarioIca));
   const vistos = new Set<string>();
   const salida: (T & { periodicidad: PeriodicidadIca; mesFinal: number })[] = [];
-  for (const u of usados) {
+  for (const u of esperados) {
     const periodicidad = u.periodicidad;
     if (!esPeriodicidadIca(periodicidad)) continue;
     const clave = `${u.municipioId}|${periodicidad}`;
