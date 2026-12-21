@@ -676,6 +676,7 @@ function DescartarSeleccionadasModal({
 const fechaHoraCorta = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 
+/** Las confirmadas ya se atendieron: llegan contraídas, con su conteo. Al contraerlas se conservan los filtros. */
 function ListaConfirmadas({
   cargueId,
   declaraciones,
@@ -687,14 +688,24 @@ function ListaConfirmadas({
   puedeEliminar: boolean;
   onDescartar: (d: DeclaracionConfirmadaIca) => void;
 }) {
+  const [abierta, setAbierta] = useState(false);
   const lista = useListaIca(declaraciones);
   const th = { orden: lista.orden, onOrdenar: lista.ordenar };
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">
-        Confirmadas ({lista.filtrando ? `${lista.visibles.length} de ${declaraciones.length}` : declaraciones.length})
+        <button
+          type="button"
+          onClick={() => setAbierta((a) => !a)}
+          aria-expanded={abierta}
+          title={abierta ? "Contraer la lista" : "Expandir la lista"}
+          className="inline-flex items-center gap-1.5 rounded uppercase tracking-wide hover:text-navy-700"
+        >
+          Confirmadas ({lista.filtrando ? `${lista.visibles.length} de ${declaraciones.length}` : declaraciones.length})
+          <Icon name={abierta ? "chev-d" : "chev-r"} size={15} stroke={2.2} />
+        </button>
       </h2>
-      <Card className="overflow-x-auto p-0">
+      {abierta && <Card className="overflow-x-auto p-0">
         <BarraFiltrosIca filas={declaraciones} lista={lista} textoBusqueda="Buscar por municipio, período, número, archivo o establecimiento" />
         <table className="w-full min-w-[960px] text-[12.5px]">
           <thead>
@@ -737,7 +748,7 @@ function ListaConfirmadas({
             ))}
           </tbody>
         </table>
-      </Card>
+      </Card>}
     </section>
   );
 }

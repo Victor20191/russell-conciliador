@@ -1264,3 +1264,9 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
   colores (`NIVEL_ESTADO_PERIODO_ICA`) de «Completitud». Pulsar la de uno incompleto abre esa pestaña.
 - Si el corte no cierra ningún período del municipio (enero en uno bimestral), «Sin períodos al corte».
 - Pruebas: `completitud.test.ts`.
+
+## Ajuste · «Confirmadas» llega contraída (21/Dic/2026)
+
+- En la pestaña «Municipios» del cargue, la lista de confirmadas llega contraída, con su conteo en el
+  título; se expande al pulsarlo. Al contraerla se conservan la búsqueda, los filtros y el orden. «Por
+  confirmar» sigue siempre a la vista: es lo que falta por hacer.

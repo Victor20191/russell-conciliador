@@ -551,6 +551,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               queHace: "Cada declaración confirmada del cliente y el año, con su período, tipo, número, establecimiento, total a pagar (campo 13) y quién la confirmó y cuándo.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
+                "Llega contraída, con el número de confirmadas en el título: se expande o se contrae al pulsarlo. Al contraerla se conservan la búsqueda, los filtros y el orden.",
                 "Se busca y se filtra igual que en «Por confirmar» (por municipio, período y tipo; la búsqueda incluye el establecimiento) y, como allá, al abrir va por municipio y período; se ordena con un clic en el título de cada columna. El total a pagar y la fecha de confirmación empiezan de mayor a menor.",
               ],
             },
