@@ -1270,3 +1270,10 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
 - En la pestaña «Municipios» del cargue, la lista de confirmadas llega contraída, con su conteo en el
   título; se expande al pulsarlo. Al contraerla se conservan la búsqueda, los filtros y el orden. «Por
   confirmar» sigue siempre a la vista: es lo que falta por hacer.
+
+## Ajuste · Valores de «Conciliación» con dos decimales (21/Dic/2026)
+
+- La pestaña mezcla cifras con centavos (auxiliar, balance) y sin ellos (declaraciones). Sin decimales en
+  las enteras, los miles de una fila no quedaban debajo de los de otra. Todos los valores van con dos
+  decimales (`formatoCentavosIca`, en `numeros.ts`), como en el Excel.
+- Las demás pestañas siguen con `formatoPesosIca`: son valores de las declaraciones, en pesos enteros.

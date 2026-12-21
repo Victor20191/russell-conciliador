@@ -20,13 +20,13 @@ import { sumarValoresIca } from "@/lib/impuestos/autoreteica/completitud";
 import type { RenglonDetalleIca } from "@/lib/impuestos/autoreteica/conciliacion";
 import type { ExclusionIca } from "@/lib/impuestos/autoreteica/marcas-conciliacion";
 import { normalizarTextoMunicipio } from "@/lib/impuestos/autoreteica/municipios";
-import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
+import { formatoCentavosIca } from "@/lib/impuestos/autoreteica/numeros";
 import type { ConciliacionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 const BOTON_SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
 const CAMPO = "rounded-md border border-ink-200 bg-white px-2 py-1.5 text-[12.5px]";
-const pesos = (v: string) => formatoPesosIca(Number(v));
+const pesos = (v: string) => formatoCentavosIca(Number(v));
 /** Cuántas cuentas se listan completas en un aviso. */
 const CUENTAS_EN_AVISO = 8;
 

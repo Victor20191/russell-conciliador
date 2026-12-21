@@ -35,7 +35,7 @@ import {
 } from "@/lib/impuestos/autoreteica/conciliacion";
 import { claveMunicipioIca } from "@/lib/impuestos/autoreteica/marcas-conciliacion";
 import { nombreMes } from "@/lib/impuestos/autoreteica/municipios";
-import { formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
+import { formatoCentavosIca, formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
 import type { ArchivoAuxiliarIcaVista, BalanceConciliacionIcaVista, CargueIcaVista, ConciliacionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
 import { AdjuntarAuxiliarModal } from "./auxiliar-modal";
 import { CuentasExcluidas, ExcluirCuentasModal, type AperturaExclusion } from "./exclusiones-client";
@@ -45,7 +45,7 @@ const BOTON_SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border bor
 const TITULO_TABLA = "sticky top-0 z-10 bg-ink-50 px-2 py-2 shadow-[inset_0_-1px_0_var(--color-ink-150)]";
 const FILA_TITULOS = "text-left text-[10.5px] font-semibold uppercase tracking-wide text-ink-500";
 
-const pesos = (v: string | null) => (v == null ? "" : formatoPesosIca(Number(v)));
+const pesos = (v: string | null) => (v == null ? "" : formatoCentavosIca(Number(v)));
 const esCero = (v: string) => Number(v) === 0;
 const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });

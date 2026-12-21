@@ -92,6 +92,14 @@ export function convertirImporte(texto: string | null | undefined): number | nul
   return negativo && valor !== 0 ? -valor : valor;
 }
 
+/**
+ * «3.671.000,00»: siempre con dos decimales, para las columnas que mezclan cifras con centavos (el
+ * auxiliar, el balance) y sin ellos (las declaraciones). Así los miles y los decimales quedan alineados.
+ */
+export function formatoCentavosIca(valor: number): string {
+  return (valor || 0).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 /** «3.671.000» con separador de miles de Colombia, para mensajes y pantallas. */
 export function formatoPesosIca(valor: number): string {
   const entero = Number.isInteger(valor);

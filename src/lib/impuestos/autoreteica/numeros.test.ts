@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertirImporte, formatoPesosIca } from "./numeros";
+import { convertirImporte, formatoCentavosIca, formatoPesosIca } from "./numeros";
 
 describe("convertirImporte (formatos de la sección 4 del PROMPT)", () => {
   it.each([
@@ -37,6 +37,15 @@ describe("convertirImporte (formatos de la sección 4 del PROMPT)", () => {
   it("acepta null y undefined", () => {
     expect(convertirImporte(null)).toBeNull();
     expect(convertirImporte(undefined)).toBeNull();
+  });
+});
+
+describe("formatoCentavosIca", () => {
+  it("siempre lleva dos decimales, también si la cifra es entera", () => {
+    expect(formatoCentavosIca(-3671000)).toBe("-3.671.000,00");
+    expect(formatoCentavosIca(1234.5)).toBe("1.234,50");
+    expect(formatoCentavosIca(0)).toBe("0,00");
+    expect(formatoCentavosIca(-0)).toBe("0,00");
   });
 });
 
