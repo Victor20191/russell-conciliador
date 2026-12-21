@@ -581,7 +581,7 @@ export function PestanaOportunidad({ valores }: { valores: VistaValoresIca }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11.5px] text-ink-500">
-        Las fechas de las declaraciones confirmadas que cuentan: el vencimiento sale del calendario del municipio (debajo, la fecha límite del formulario si es otra); la presentación, de la última vigente. «A tiempo» es presentada el día del vencimiento o antes; «Tarde», después.
+        Las fechas de las declaraciones confirmadas que cuentan: el vencimiento sale del calendario del municipio (debajo, la fecha límite del formulario si es otra); la presentación, de la última vigente. «A tiempo» es presentada el día del vencimiento o antes; «Tarde», después. Los días son calendario, no hábiles.
       </p>
       <Card className="overflow-x-auto p-0">
         <table className="w-full min-w-[900px] text-[12px]">

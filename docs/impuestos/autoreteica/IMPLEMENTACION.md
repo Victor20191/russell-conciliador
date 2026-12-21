@@ -1299,3 +1299,9 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
 - En el Excel: la sección «Auxiliar frente al balance, por cuenta» y «Marcas de las cuentas frente al
   balance».
 - Pruebas: `balance-ingresos.test.ts` y `export/autoreteica.test.ts`.
+
+## Ajuste · «Oportunidad» dice «días calendario» (21/Dic/2026)
+
+- El cálculo no cambia: siempre fueron días calendario. Ahora lo dicen la columna «Cumplimiento»
+  («A tiempo · 2 días calendario antes», «Tarde · 3 días calendario»), el texto de la pestaña y la
+  columna del Excel, «Días calendario (presentación menos vencimiento)».

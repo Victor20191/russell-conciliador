@@ -623,12 +623,12 @@ export function cumplimientoIca(fechaPresentacion: string | null, vencimiento: s
   return dias > 0 ? "tarde" : "a_tiempo";
 }
 
-/** «A tiempo · 2 días antes», «A tiempo · el mismo día», «Tarde · 3 días», «Sin calendario». */
+/** «A tiempo · 2 días calendario antes», «A tiempo · el mismo día», «Tarde · 3 días calendario», «Sin calendario». */
 export function textoCumplimientoIca(cumplimiento: CumplimientoIca, dias: number | null): string {
   if (cumplimiento === "sin_calendario") return "Sin calendario";
   if (dias == null) return cumplimiento === "tarde" ? "Tarde" : "A tiempo";
   const n = Math.abs(dias);
-  const enDias = `${n} ${n === 1 ? "día" : "días"}`;
+  const enDias = `${n} ${n === 1 ? "día" : "días"} calendario`;
   if (cumplimiento === "tarde") return `Tarde · ${enDias}`;
   return dias === 0 ? "A tiempo · el mismo día" : `A tiempo · ${enDias} antes`;
 }

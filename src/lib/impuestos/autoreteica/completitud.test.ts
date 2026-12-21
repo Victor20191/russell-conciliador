@@ -375,8 +375,8 @@ describe("valores · aritmética exacta y días", () => {
     expect(cumplimientoIca("2026-03-13", null)).toBe("sin_calendario");
     expect(cumplimientoIca(null, "2026-03-12")).toBeNull();
     expect(textoCumplimientoIca("a_tiempo", 0)).toBe("A tiempo · el mismo día");
-    expect(textoCumplimientoIca("a_tiempo", -2)).toBe("A tiempo · 2 días antes");
-    expect(textoCumplimientoIca("tarde", 1)).toBe("Tarde · 1 día");
+    expect(textoCumplimientoIca("a_tiempo", -2)).toBe("A tiempo · 2 días calendario antes");
+    expect(textoCumplimientoIca("tarde", 1)).toBe("Tarde · 1 día calendario");
     expect(textoCumplimientoIca("sin_calendario", null)).toBe("Sin calendario");
   });
 

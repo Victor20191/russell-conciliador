@@ -180,7 +180,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
     `${numeroCampoIca("fecha_presentacion")} Fecha de presentación`,
     `${numeroCampoIca("radicado")} Radicado`,
     "Fecha límite del formulario",
-    "Días (presentación menos vencimiento)",
+    "Días calendario (presentación menos vencimiento)",
     ...dinero.map((c) => (c.numero ? `${c.numero} ${c.nombre}` : c.nombre)),
     `Tipo de la sanción 1 (${numeroCampoIca("sancion_1")})`,
     `Tipo de la sanción 2 (${numeroCampoIca("sancion_2")})`,

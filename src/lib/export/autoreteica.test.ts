@@ -113,7 +113,7 @@ describe("Excel de un cargue de AutoReteICA", () => {
     expect(columna("14 Saldo a favor")).toBe(columna("13 Total a pagar") + 1);
     // Como en «Revisar», los datos de la presentación van antes que los valores.
     expect(columna("1 Fecha de vencimiento (Excel)")).toBe(columna("Estado") + 1);
-    expect(columna("4 Base gravable")).toBe(columna("Días (presentación menos vencimiento)") + 1);
+    expect(columna("4 Base gravable")).toBe(columna("Días calendario (presentación menos vencimiento)") + 1);
     // El tipo de cada sanción va después de los valores.
     expect(columna("Tipo de la sanción 1 (10)")).toBe(columna("14 Saldo a favor") + 1);
     expect(columna("Tipo de la sanción 2 (11)")).toBe(columna("14 Saldo a favor") + 2);
@@ -134,7 +134,7 @@ describe("Excel de un cargue de AutoReteICA", () => {
     expect(enero.getCell(columna("Otros que suman")).value).toBeNull();
     expect(enero.getCell(columna("Otros que restan")).value).toBe(5_000);
     expect(enero.getCell(columna("1 Fecha de vencimiento (Excel)")).value).toEqual(new Date(Date.UTC(2026, 1, 18)));
-    expect(enero.getCell(columna("Días (presentación menos vencimiento)")).value).toBe(2);
+    expect(enero.getCell(columna("Días calendario (presentación menos vencimiento)")).value).toBe(2);
     expect(enero.getCell(columna("Cuenta en la completitud")).value).toBe("Sí");
     const inicialCucuta = cuerpo.find((f) => f.getCell(columna("3 Radicado")).value === "042408")!;
     expect(inicialCucuta.getCell(columna("Cuenta en la completitud")).value).toBe("No: la reemplaza una corrección.");

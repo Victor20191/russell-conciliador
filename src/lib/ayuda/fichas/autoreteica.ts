@@ -384,7 +384,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción, si la base gravable se calculó con la tarifa, la explicación de la diferencia en la suma y si cuenta en la completitud). Si el cargue tiene el auxiliar de ingresos, trae también «Conciliación»: los totales y de qué se compone la diferencia, las cuentas que no valen lo mismo en el balance, cada municipio con sus marcas y su estado, la explicación de cada marca, las cuentas excluidas y los ingresos que no caen en un municipio del cargue.",
+            "Descarga el cargue con la marca, en hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días calendario frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción, si la base gravable se calculó con la tarifa, la explicación de la diferencia en la suma y si cuenta en la completitud). Si el cargue tiene el auxiliar de ingresos, trae también «Conciliación»: los totales y de qué se compone la diferencia, las cuentas que no valen lo mismo en el balance, cada municipio con sus marcas y su estado, la explicación de cada marca, las cuentas excluidas y los ingresos que no caen en un municipio del cargue.",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -670,7 +670,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Cumplimiento",
               queHace:
-                "La presentación frente al vencimiento: «A tiempo» (verde) si se presentó el día del vencimiento o antes, con los días de anticipación; «Tarde» (azul claro, informa) si después, con los días de atraso; «Sin calendario» si se presentó y el municipio no tiene el vencimiento de ese período. Sin fecha de presentación, vacío.",
+                "La presentación frente al vencimiento: «A tiempo» (verde) si se presentó el día del vencimiento o antes, con los días calendario de anticipación; «Tarde» (azul claro, informa) si después, con los días calendario de atraso; «Sin calendario» si se presentó y el municipio no tiene el vencimiento de ese período. Sin fecha de presentación, vacío.",
               regla: REGLAS.verRevisionImpuestos,
             },
           ],
