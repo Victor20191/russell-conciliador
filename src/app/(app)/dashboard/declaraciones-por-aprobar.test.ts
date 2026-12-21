@@ -16,7 +16,7 @@ import DeclaracionesPorAprobar from "./declaraciones-por-aprobar";
 
 const fila = (id: number, clienteId: number) => ({
   id, clienteId, justificacion: "Liquida a mano.", estado: "pendiente", declaradoPor: "Ana", declaradoPorId: 7, declaradoEn: new Date("2026-12-03T15:00:00Z"),
-  resueltoPor: null, resueltoEn: null, notaResolucion: null, vigenteDesde: null, vigenteHasta: null,
+  resueltoPor: null, resueltoEn: null, notaResolucion: null, vigenteDesde: null,
 });
 beforeEach(() => {
   vi.resetAllMocks();

@@ -2,8 +2,8 @@
 
 // Nómina: declaración «el cliente definitivamente NO tiene catálogo de conceptos» (por cliente). La
 // escribe quien trabaja el cargue, con su justificación; la aprueba o rechaza el gerente o el socio
-// de la cartera (o un administrador) y vale unos meses (`vigenciaDeclaracion`). Los avisos van a la
-// campana. Reglas en `src/lib/modulos/nomina/estado-catalogo.ts`.
+// de la cartera (o un administrador), una sola vez por cliente: no vence. Los avisos van a la campana.
+// Reglas en `src/lib/modulos/nomina/estado-catalogo.ts`.
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
@@ -12,7 +12,6 @@ import { logAudit } from "@/lib/audit";
 import { authorizePermiso } from "@/lib/rbac";
 import { mensajeErrorBD, registrarError } from "@/lib/errores";
 import { fechaCalendarioPrisma, fechaColombiaISO } from "@/lib/fecha-hora";
-import { fmtCalendarDate } from "@/lib/format";
 import type { ActionState } from "@/lib/definitions";
 import { autorizarComentarioAlertaModulo } from "@/lib/conciliacion/verificar-bloqueo";
 import { usuariosDestinatariosAviso } from "@/lib/correo/destinatarios";
@@ -22,7 +21,6 @@ import {
   declaracionVigente,
   MAX_JUSTIFICACION_SIN_CATALOGO,
   MIN_JUSTIFICACION_SIN_CATALOGO,
-  vigenciaDeclaracion,
 } from "@/lib/modulos/nomina/estado-catalogo";
 
 const id = z.number().int().positive();
@@ -71,6 +69,10 @@ export async function declararSinCatalogoNomina(input: { clienteId: number; just
       getCurrentUser(),
     ]);
     if (!cliente) return { ok: false, message: "Cliente inexistente." };
+    // La aprobación es una sola por cliente: con una vigente no hay nada que declarar.
+    if (declaracionVigente(await declaracionesSinCatalogo(clienteId), fechaColombiaISO())) {
+      return { ok: false, message: "Ya está aprobado que este cliente no tiene catálogo: no hay que declararlo otra vez. Recarga la página." };
+    }
     await prisma.declaracionSinCatalogoNomina.create({
       data: { clienteId, justificacion, declaradoPor: user?.name ?? null, declaradoPorId: authz.userId },
     });
@@ -106,7 +108,6 @@ export async function resolverDeclaracionCatalogo(input: { id: number; decision:
     ]);
     const aprobada = datos.decision === "aprobar";
     const ahora = new Date();
-    const vigencia = vigenciaDeclaracion(fechaColombiaISO(ahora));
     const nota = datos.nota || null;
     const cambio = await prisma.declaracionSinCatalogoNomina.updateMany({
       where: { id: fila.id, estado: "pendiente" },
@@ -116,30 +117,29 @@ export async function resolverDeclaracionCatalogo(input: { id: number; decision:
         resueltoPorId: authz.userId,
         resueltoEn: ahora,
         notaResolucion: nota,
-        ...(aprobada ? { vigenteDesde: fechaCalendarioPrisma(vigencia.desde), vigenteHasta: fechaCalendarioPrisma(vigencia.hasta) } : {}),
+        ...(aprobada ? { vigenteDesde: fechaCalendarioPrisma(fechaColombiaISO(ahora)) } : {}),
       },
     });
     if (cambio.count === 0) return { ok: false, message: YA_RESUELTA };
     const actor = user?.name ?? "Sistema";
     const nombre = cliente?.name ?? `Cliente ${fila.clienteId}`;
-    const rango = `del ${fmtCalendarDate(vigencia.desde)} al ${fmtCalendarDate(vigencia.hasta)}`;
     await logAudit({
       user: actor,
       action: aprobada ? "APROBÓ CLIENTE SIN CATÁLOGO DE NÓMINA" : "RECHAZÓ CLIENTE SIN CATÁLOGO DE NÓMINA",
       entity: nombre,
-      detail: `${aprobada ? `Vigente ${rango}. ` : ""}Justificación: ${fila.justificacion}${nota ? ` · Nota: ${nota}` : ""}`,
+      detail: `${aprobada ? "Sin vencimiento, para todos los períodos del cliente. " : ""}Justificación: ${fila.justificacion}${nota ? ` · Nota: ${nota}` : ""}`,
       clientId: fila.clienteId,
     });
     if (fila.declaradoPorId) {
       await avisar({
         clienteId: fila.clienteId, cliente: nombre, permiso: "modulos_datos:ver", usuarioIds: [fila.declaradoPorId], actorId: authz.userId, actor,
         text: aprobada
-          ? `aprobó que ${nombre} no tiene catálogo de conceptos de nómina (${rango})`
+          ? `aprobó que ${nombre} no tiene catálogo de conceptos de nómina`
           : `rechazó la declaración de que ${nombre} no tiene catálogo de conceptos de nómina`,
       });
     }
     revalidar();
-    return { ok: true, message: aprobada ? `Declaración aprobada: vigente ${rango}.` : "Declaración rechazada." };
+    return { ok: true, message: aprobada ? "Declaración aprobada: vale para todos los períodos de Nómina del cliente y no vence." : "Declaración rechazada." };
   } catch (e) {
     return { ok: false, message: mensajeErrorBD("resolverDeclaracionCatalogo", e) };
   }
@@ -179,10 +179,11 @@ export async function retirarDeclaracionCatalogo(input: { id: number }): Promise
 export async function catalogoNominaDelCliente(clienteId: number): Promise<{
   ok: boolean;
   conceptos: number;
-  vigenteHasta: string | null;
+  /** Día en que se aprobó que no tiene catálogo; null si no está aprobado. */
+  aprobadaDesde: string | null;
   porAprobar: boolean;
 }> {
-  const vacio = { ok: false, conceptos: 0, vigenteHasta: null, porAprobar: false };
+  const vacio = { ok: false, conceptos: 0, aprobadaDesde: null, porAprobar: false };
   const parsed = id.safeParse(clienteId);
   if (!parsed.success) return vacio;
   const authz = await authorizePermiso("modulos_datos:crear", { clientId: parsed.data, modo: "lectura" });
@@ -192,7 +193,7 @@ export async function catalogoNominaDelCliente(clienteId: number): Promise<{
     return {
       ok: true,
       conceptos: catalogo.length,
-      vigenteHasta: declaracionVigente(declaraciones, fechaColombiaISO())?.vigenteHasta ?? null,
+      aprobadaDesde: declaracionVigente(declaraciones, fechaColombiaISO())?.vigenteDesde ?? null,
       porAprobar: declaracionPendiente(declaraciones) != null,
     };
   } catch (e) {

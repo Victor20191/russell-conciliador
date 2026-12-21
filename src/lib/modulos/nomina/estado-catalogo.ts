@@ -3,24 +3,21 @@
 //
 // El catálogo cuenta como tal si cubre un mínimo (parámetro de alertas) de los conceptos DISTINTOS
 // del archivo; no importa el valor ni de dónde tomó cada renglón su cuenta. La salida de un cliente
-// que no lo tiene es una declaración justificada, aprobada por el gerente o el socio, que vale
-// `MESES_VIGENCIA_SIN_CATALOGO` meses desde la aprobación.
+// que no lo tiene es una declaración justificada, aprobada por el gerente o el socio: se aprueba una
+// sola vez por cliente y vale para todos sus períodos, sin vencimiento, mientras no se retire.
 //
 // Puro: sin BD. Pruebas en `estado-catalogo.test.ts`.
 
 import { etiquetaAgruparPor, type AgruparPorNomina } from "./agrupar-por";
 import { clasificadorCanonico } from "./homologacion";
 
-export const MESES_VIGENCIA_SIN_CATALOGO = 4;
-/** Con estos días o menos de vigencia, la pantalla avisa que hay que renovar la declaración. */
-export const DIAS_AVISO_RENOVACION = 30;
 export const MIN_JUSTIFICACION_SIN_CATALOGO = 10;
 export const MAX_JUSTIFICACION_SIN_CATALOGO = 1_000;
 
 export const ESTADOS_DECLARACION = ["pendiente", "aprobada", "rechazada", "retirada"] as const;
 export type EstadoDeclaracion = (typeof ESTADOS_DECLARACION)[number];
 
-/** Declaración «el cliente NO tiene catálogo», lista para la pantalla. Vigencia en «AAAA-MM-DD». */
+/** Declaración «el cliente NO tiene catálogo», lista para la pantalla. */
 export type DeclaracionSinCatalogo = {
   id: number;
   justificacion: string;
@@ -31,8 +28,8 @@ export type DeclaracionSinCatalogo = {
   resueltoPor: string | null;
   resueltoEn: string | null;
   notaResolucion: string | null;
+  /** Día de la aprobación, «AAAA-MM-DD» en Colombia: rige desde entonces y no vence. */
   vigenteDesde: string | null;
-  vigenteHasta: string | null;
 };
 
 /** Una declaración por aprobar en la lista de Inicio; `cargueId` es la Nómina vigente más reciente del cliente. */
@@ -55,30 +52,11 @@ export function coberturaCatalogo(
   return { enCatalogo: [...archivo].filter((c) => catalogo.has(c)).length, total: archivo.size };
 }
 
-/** Fecha de calendario + meses; un día que no existe pasa al último del mes (31/Oct + 4 = 28/Feb). */
-export function sumarMesesISO(fechaISO: string, meses: number): string {
-  const [anio, mes, dia] = fechaISO.split("-").map(Number);
-  const indice = anio * 12 + (mes - 1) + meses;
-  const a = Math.floor(indice / 12);
-  const m = indice % 12;
-  const ultimo = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();
-  return `${a}-${String(m + 1).padStart(2, "0")}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
-}
-
-/** Vigencia de una aprobación dada el día `aprobadaISO` (fecha de Colombia), ambos días incluidos. */
-export function vigenciaDeclaracion(aprobadaISO: string): { desde: string; hasta: string } {
-  return { desde: aprobadaISO, hasta: sumarMesesISO(aprobadaISO, MESES_VIGENCIA_SIN_CATALOGO) };
-}
-
-export function diasEntreISO(desde: string, hasta: string): number {
-  return Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000);
-}
-
-/** La aprobada que cubre esa fecha; con varias, la que vence más tarde. */
+/** La aprobación que rige en esa fecha: desde el día en que se aprobó y sin vencimiento, hasta que se retire. */
 export function declaracionVigente(declaraciones: readonly DeclaracionSinCatalogo[], fechaISO: string): DeclaracionSinCatalogo | null {
   return declaraciones
-    .filter((d) => d.estado === "aprobada" && d.vigenteDesde != null && d.vigenteHasta != null && d.vigenteDesde <= fechaISO && fechaISO <= d.vigenteHasta)
-    .sort((a, b) => b.vigenteHasta!.localeCompare(a.vigenteHasta!) || b.id - a.id)[0] ?? null;
+    .filter((d) => d.estado === "aprobada" && d.vigenteDesde != null && d.vigenteDesde <= fechaISO)
+    .sort((a, b) => b.id - a.id)[0] ?? null;
 }
 
 export function declaracionPendiente(declaraciones: readonly DeclaracionSinCatalogo[]): DeclaracionSinCatalogo | null {
@@ -98,10 +76,8 @@ export type EstadoCatalogoNomina = {
   minimo: number;
   vigente: DeclaracionSinCatalogo | null;
   pendiente: DeclaracionSinCatalogo | null;
-  /** La última resuelta que no sirve (rechazada o vencida): explica por qué hay que declarar otra vez. */
+  /** La última resuelta, si fue rechazada: explica por qué hay que declarar otra vez. */
   anterior: DeclaracionSinCatalogo | null;
-  /** Días que le quedan a la vigente; null si no hay. */
-  diasRestantes: number | null;
   impideCierre: boolean;
 };
 
@@ -118,7 +94,6 @@ export function estadoCatalogoNomina(p: {
   const vigente = declaracionVigente(p.declaraciones, p.fechaISO);
   const pendiente = declaracionPendiente(p.declaraciones);
   const ultima = [...p.declaraciones].filter((d) => d.estado === "rechazada" || d.estado === "aprobada").sort((a, b) => b.id - a.id)[0] ?? null;
-  const anteriorSirve = ultima != null && (ultima.estado === "rechazada" || (ultima.vigenteHasta != null && ultima.vigenteHasta < p.fechaISO));
   // En enteros: 79,9 % no alcanza el 80 % por redondeo.
   const alcanza = p.cobertura.enCatalogo * 100 >= p.minimo * p.cobertura.total;
   let tipo: TipoEstadoCatalogo;
@@ -136,8 +111,7 @@ export function estadoCatalogoNomina(p: {
     minimo: p.minimo,
     vigente,
     pendiente,
-    anterior: !vigente && anteriorSirve ? ultima : null,
-    diasRestantes: vigente ? diasEntreISO(p.fechaISO, vigente.vigenteHasta!) : null,
+    anterior: !vigente && ultima?.estado === "rechazada" ? ultima : null,
     impideCierre: tipo === "en_aprobacion" || tipo === "sin_catalogo" || tipo === "incompleto",
   };
 }

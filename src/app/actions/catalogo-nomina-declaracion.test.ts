@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   createMany: vi.fn(),
   logAudit: vi.fn(),
   destinatarios: vi.fn(),
+  declaraciones: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
@@ -24,7 +25,7 @@ vi.mock("@/lib/rbac", () => ({ authorizePermiso: m.authorizePermiso }));
 vi.mock("@/lib/errores", () => ({ mensajeErrorBD: () => "error", registrarError: vi.fn() }));
 vi.mock("@/lib/conciliacion/verificar-bloqueo", () => ({ autorizarComentarioAlertaModulo: m.comentar }));
 vi.mock("@/lib/correo/destinatarios", () => ({ usuariosDestinatariosAviso: m.destinatarios }));
-vi.mock("@/lib/modulos/nomina/catalogo-conceptos-servidor", () => ({ conceptosDelCatalogo: vi.fn(), declaracionesSinCatalogo: vi.fn() }));
+vi.mock("@/lib/modulos/nomina/catalogo-conceptos-servidor", () => ({ conceptosDelCatalogo: vi.fn(), declaracionesSinCatalogo: m.declaraciones }));
 
 import { declararSinCatalogoNomina, resolverDeclaracionCatalogo, retirarDeclaracionCatalogo } from "./catalogo-nomina-declaracion";
 
@@ -38,6 +39,7 @@ beforeEach(() => {
   m.findUnique.mockResolvedValue(fila);
   m.updateMany.mockResolvedValue({ count: 1 });
   m.destinatarios.mockResolvedValue([{ id: 8 }]);
+  m.declaraciones.mockResolvedValue([]);
 });
 
 describe("declaración «el cliente no tiene catálogo»", () => {
@@ -59,7 +61,15 @@ describe("declaración «el cliente no tiene catálogo»", () => {
     expect((await declararSinCatalogoNomina({ clienteId: 9, justificacion: JUSTIFICACION })).message).toMatch(/ya tiene una declaración/);
   });
 
-  it("solo aprueba quien configura el cliente; aprobar fija desde y hasta", async () => {
+  it("con la aprobación dada no se declara otra vez: es una sola por cliente", async () => {
+    m.declaraciones.mockResolvedValue([{ id: 2, estado: "aprobada", vigenteDesde: "2026-08-01" }]);
+    const r = await declararSinCatalogoNomina({ clienteId: 9, justificacion: JUSTIFICACION });
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/Ya está aprobado/);
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it("solo aprueba quien configura el cliente; aprobar fija desde cuándo, sin vencimiento", async () => {
     m.authorizePermiso.mockResolvedValueOnce({ ok: false, message: "no" });
     expect((await resolverDeclaracionCatalogo({ id: 3, decision: "aprobar" })).ok).toBe(false);
     expect(m.updateMany).not.toHaveBeenCalled();
@@ -69,14 +79,14 @@ describe("declaración «el cliente no tiene catálogo»", () => {
     const { where, data } = m.updateMany.mock.calls[0][0];
     expect(where).toEqual({ id: 3, estado: "pendiente" });
     expect(data.estado).toBe("aprobada");
-    const meses = (data.vigenteHasta.getUTCFullYear() - data.vigenteDesde.getUTCFullYear()) * 12 + data.vigenteHasta.getUTCMonth() - data.vigenteDesde.getUTCMonth();
-    expect(meses).toBe(4);
+    expect(data.vigenteDesde).toBeInstanceOf(Date);
+    expect(data).not.toHaveProperty("vigenteHasta");
   });
 
   it("rechazar exige el porqué y no deja vigencia", async () => {
     expect((await resolverDeclaracionCatalogo({ id: 3, decision: "rechazar" })).ok).toBe(false);
     await resolverDeclaracionCatalogo({ id: 3, decision: "rechazar", nota: "Sí tiene catálogo, pídelo." });
-    expect(m.updateMany.mock.calls[0][0].data).not.toHaveProperty("vigenteHasta");
+    expect(m.updateMany.mock.calls[0][0].data).not.toHaveProperty("vigenteDesde");
   });
 
   it("quien la declaró retira la pendiente, no la aprobada", async () => {

@@ -1514,7 +1514,8 @@ model ComentarioAlertaModulo {
 
 /// DECLARACIÓN «el cliente definitivamente NO tiene catálogo de conceptos de nómina»: la escribe quien
 /// trabaja el cargue, con su justificación, y la aprueba o rechaza el gerente o el socio. Es por CLIENTE
-/// y la aprobación vale unos meses (`vigente_desde`/`vigente_hasta`, ambos incluidos). Historial: una fila
+/// y la aprobación se da una sola vez: rige desde `vigente_desde` y no vence. `vigente_hasta` quedó de
+/// cuando valía cuatro meses: ya no se escribe ni se lee (21/Dic/2026). Historial: una fila
 /// por declaración; a lo sumo una pendiente por cliente (índice único parcial de la migración). FK suaves.
 model DeclaracionSinCatalogoNomina {
   id             Int       @id @default(autoincrement()) @map("id")

@@ -94,7 +94,7 @@ describe("Nómina: el catálogo de conceptos es el paso 1", () => {
   });
   const pendiente = {
     id: 1, justificacion: "x", estado: "pendiente" as const, declaradoPor: null, declaradoPorId: null, declaradoEn: "2026-12-03T00:00:00Z",
-    resueltoPor: null, resueltoEn: null, notaResolucion: null, vigenteDesde: null, vigenteHasta: null,
+    resueltoPor: null, resueltoEn: null, notaResolucion: null, vigenteDesde: null,
   };
 
   it("sin catálogo queda en falta y no detiene a los demás", () => {

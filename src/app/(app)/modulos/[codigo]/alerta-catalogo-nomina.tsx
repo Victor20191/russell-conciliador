@@ -15,10 +15,8 @@ import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { ActionState } from "@/lib/definitions";
 import { fmtCalendarDate, fmtDate } from "@/lib/format";
 import {
-  DIAS_AVISO_RENOVACION,
   enlaceCatalogo,
   MAX_JUSTIFICACION_SIN_CATALOGO,
-  MESES_VIGENCIA_SIN_CATALOGO,
   MIN_JUSTIFICACION_SIN_CATALOGO,
   notaOtraLlave,
   textoCobertura,
@@ -55,7 +53,7 @@ export function AlertaCatalogoNomina({
     </Link>
   );
   const declarar = !enFirme && puedeDeclarar && !e.pendiente
-    ? <button type="button" className={SECUNDARIO} onClick={() => setDialogo({ tipo: "declarar" })}>{e.vigente ? "Renovar la declaración" : "Declarar que el cliente no tiene catálogo"}</button>
+    ? <button type="button" className={SECUNDARIO} onClick={() => setDialogo({ tipo: "declarar" })}>Declarar que el cliente no tiene catálogo</button>
     : null;
   const cierre = enFirme ? "" : " Puedes seguir con los demás pasos, pero la conciliación no se puede cerrar en firme.";
   const botones = (...b: React.ReactNode[]) => <div className="mt-2 flex flex-wrap items-center gap-2">{b.map((x, i) => <span key={i} className="contents">{x}</span>)}</div>;
@@ -82,22 +80,14 @@ export function AlertaCatalogoNomina({
     );
   } else if (e.tipo === "exceptuado" && e.vigente) {
     const v = e.vigente;
-    const porVencer = !enFirme && e.diasRestantes != null && e.diasRestantes <= DIAS_AVISO_RENOVACION;
     alerta = (
       <Alerta nivel="resuelta" rotulo="Aprobada" titulo="El cliente no tiene catálogo de conceptos de nómina" className={className}>
         <p>
-          «{v.justificacion}» — {v.declaradoPor ?? "Sin nombre"}. Aprobada por {v.resueltoPor ?? "Sin nombre"}: vigente desde el <b>{fmtCalendarDate(v.vigenteDesde)}</b> hasta el <b>{fmtCalendarDate(v.vigenteHasta)}</b>.
+          «{v.justificacion}» — {v.declaradoPor ?? "Sin nombre"}. Aprobada por {v.resueltoPor ?? "Sin nombre"} el <b>{fmtCalendarDate(v.vigenteDesde)}</b>: vale para todos los períodos de Nómina del cliente y no vence.
           {v.notaResolucion && ` Nota: ${v.notaResolucion}`}
         </p>
-        {porVencer && (
-          <p className="mt-1 font-semibold text-warn-700">
-            {e.diasRestantes === 0 ? "Vence hoy." : `Vence en ${e.diasRestantes} ${e.diasRestantes === 1 ? "día" : "días"}.`} Si el cliente sigue sin catálogo, renueva la declaración.
-          </p>
-        )}
-        {porVencer && porAprobar ? <div className="mt-1"><b>Renovación por aprobar.</b> {porAprobar}</div> : null}
         {!enFirme && botones(
           catalogo("Cargar catálogo", false),
-          porVencer && declarar,
           puedeAprobar && <button type="button" className={SECUNDARIO} onClick={() => setDialogo({ tipo: "retirar", declaracion: v })}>Retirar aprobación</button>,
         )}
       </Alerta>
@@ -125,9 +115,7 @@ export function AlertaCatalogoNomina({
         </p>
         {e.anterior && (
           <p className="mt-1">
-            {e.anterior.estado === "rechazada"
-              ? <>La declaración anterior fue rechazada por {e.anterior.resueltoPor ?? "Sin nombre"}{e.anterior.notaResolucion ? `: «${e.anterior.notaResolucion}»` : ""}.</>
-              : <>La aprobación anterior venció el {fmtCalendarDate(e.anterior.vigenteHasta)}.</>}
+            La declaración anterior fue rechazada por {e.anterior.resueltoPor ?? "Sin nombre"}{e.anterior.notaResolucion ? `: «${e.anterior.notaResolucion}»` : ""}.
           </p>
         )}
         {!enFirme && botones(catalogo(sin ? "Cargar catálogo" : "Completar catálogo"), declarar)}
@@ -180,10 +168,10 @@ export function DialogoDeclaracion({ dialogo, clienteId, onClose }: { dialogo: D
     >
       <div className="flex flex-col gap-2 text-[12.5px] text-ink-700">
         {dialogo.tipo === "declarar" && (
-          <p>Explica por qué el cliente definitivamente no tiene catálogo de conceptos de nómina. El gerente o el socio lo aprueba y la aprobación vale {MESES_VIGENCIA_SIN_CATALOGO} meses para todos los períodos de Nómina de este cliente.</p>
+          <p>Explica por qué el cliente definitivamente no tiene catálogo de conceptos de nómina. El gerente o el socio lo aprueba una sola vez: vale para todos los períodos de Nómina de este cliente y no vence.</p>
         )}
         {dialogo.tipo !== "declarar" && <p>«{dialogo.declaracion.justificacion}» — {dialogo.declaracion.declaradoPor ?? "Sin nombre"}, {fmtDate(dialogo.declaracion.declaradoEn)}.</p>}
-        {tipo === "aprobar" && <p>La aprobación vale desde hoy y durante {MESES_VIGENCIA_SIN_CATALOGO} meses, para todos los períodos de Nómina de este cliente. Mientras tanto se puede cerrar en firme sin catálogo.</p>}
+        {tipo === "aprobar" && <p>La aprobación se da una sola vez: vale desde hoy para todos los períodos de Nómina de este cliente y no vence. Con ella se puede cerrar en firme sin catálogo. Si el cliente llega a tenerlo, se puede retirar.</p>}
         {tipo === "retirar" && <p>Al retirarla, sin catálogo no se podrá cerrar en firme. Las conciliaciones que ya están en firme siguen en firme.</p>}
         {tipo !== "retirar" && (
           <>
@@ -209,12 +197,12 @@ export function DialogoDeclaracion({ dialogo, clienteId, onClose }: { dialogo: D
 }
 
 /** El aviso de «Cargar nómina» al elegir el cliente: antes de subir el archivo todavía no se mide la cobertura. */
-export function AvisoCatalogoCarga({ clienteId, conceptos, vigenteHasta, porAprobar }: { clienteId: number; conceptos: number; vigenteHasta: string | null; porAprobar: boolean }) {
+export function AvisoCatalogoCarga({ clienteId, conceptos, aprobadaDesde, porAprobar }: { clienteId: number; conceptos: number; aprobadaDesde: string | null; porAprobar: boolean }) {
   if (conceptos > 0) return null;
-  if (vigenteHasta) {
+  if (aprobadaDesde) {
     return (
       <Alerta nivel="resuelta" rotulo="Aprobada" titulo="El cliente no tiene catálogo de conceptos de nómina">
-        Está aprobado hasta el {fmtCalendarDate(vigenteHasta)}.
+        Se aprobó el {fmtCalendarDate(aprobadaDesde)} y vale para todos sus períodos.
       </Alerta>
     );
   }

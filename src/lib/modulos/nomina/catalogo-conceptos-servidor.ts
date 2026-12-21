@@ -41,7 +41,6 @@ function paraPantalla(f: FilaDeclaracion): DeclaracionSinCatalogo {
     resueltoEn: f.resueltoEn?.toISOString() ?? null,
     notaResolucion: f.notaResolucion,
     vigenteDesde: f.vigenteDesde ? fechaCalendarioISO(f.vigenteDesde) : null,
-    vigenteHasta: f.vigenteHasta ? fechaCalendarioISO(f.vigenteHasta) : null,
   };
 }
 

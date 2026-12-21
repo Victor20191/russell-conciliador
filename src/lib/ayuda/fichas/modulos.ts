@@ -98,24 +98,24 @@ const ETAPA_CATALOGO_NOMINA: EtapaAyuda = {
       regla: REGLAS.verConceptosNomina,
     },
     {
-      nombre: "Declarar que el cliente no tiene catálogo · Renovar la declaración",
+      nombre: "Declarar que el cliente no tiene catálogo",
       queHace:
         "Declara, con una justificación, que el cliente definitivamente no tiene catálogo de conceptos. Queda por aprobar: sale en Inicio a quien la aprueba y avisa en la campana al gerente y al socio del cliente.",
       regla: REGLAS.comentarAlertaModulo,
-      condiciones: ["De 10 a 1.000 caracteres.", "Una sola declaración por aprobar en cada cliente.", "Se renueva cuando faltan 30 días o menos para que venza.", "No con la conciliación en firme."],
+      condiciones: ["De 10 a 1.000 caracteres.", "Una sola declaración por aprobar en cada cliente.", "Una vez aprobada no se vuelve a declarar.", "No con la conciliación en firme."],
       fuente: { archivo: "src/lib/conciliacion/verificar-bloqueo.ts", funcion: "autorizarComentarioAlertaModulo" },
     },
     {
       nombre: "Aprobar · Rechazar (sin catálogo)",
       queHace:
-        "Aprueba o rechaza la declaración, aquí o en la lista «Clientes sin catálogo de nómina por aprobar» de Inicio. Aprobada vale 4 meses desde ese día para todos los períodos de Nómina del cliente —la alerta muestra desde y hasta cuándo— y permite cerrar en firme sin catálogo. El rechazo pide decir por qué.",
+        "Aprueba o rechaza la declaración, aquí o en la lista «Clientes sin catálogo de nómina por aprobar» de Inicio. Se aprueba una sola vez por cliente: vale desde ese día para todos sus períodos de Nómina, no vence —la alerta muestra quién la aprobó y cuándo— y permite cerrar en firme sin catálogo. El rechazo pide decir por qué.",
       regla: REGLAS.aprobarSinCatalogoNomina,
       condiciones: ["En la pantalla de una conciliación en firme no se ofrece; en Inicio sí."],
       fuente: { archivo: "src/app/actions/catalogo-nomina-declaracion.ts", funcion: "resolverDeclaracionCatalogo" },
     },
     {
       nombre: "Retirar · Retirar aprobación",
-      queHace: "Quita la declaración. Mientras está por aprobar también la retira quien la escribió. Las conciliaciones ya en firme no se abren.",
+      queHace: "Quita la declaración, por ejemplo si el cliente llega a tener catálogo. Mientras está por aprobar también la retira quien la escribió. Retirada la aprobación, sin catálogo vuelve a impedir el cierre; las conciliaciones ya en firme no se abren.",
       regla: REGLAS.aprobarSinCatalogoNomina,
       fuente: { archivo: "src/app/actions/catalogo-nomina-declaracion.ts", funcion: "retirarDeclaracionCatalogo" },
     },
