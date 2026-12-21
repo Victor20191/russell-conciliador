@@ -264,9 +264,14 @@ const rangoSinMedir = (rotulo: RotuloEdad, dias: number): boolean =>
  * sin vencimiento, los días vencidos del archivo; sin ninguno, el saldo en sus rangos de edad que
  * pasan de esos días; lo que no trae nada de eso se informa como no medido. Un saldo a favor del tercero no envejece, y el vencimiento imposible tiene su
  * propia alerta. Toda obligación con saldo cuenta. La alerta informa y admite un comentario por
- * tercero: no impide cerrar.
+ * tercero: no impide cerrar. `maxPorTercero`: cuántas obligaciones se listan de cada uno (el Excel, todas).
  */
-export function obligacionesConMasDe(filas: readonly FilaReporteTercero[], fechaCorte: string | null, diasAlerta: number): ObligacionesAntiguas {
+export function obligacionesConMasDe(
+  filas: readonly FilaReporteTercero[],
+  fechaCorte: string | null,
+  diasAlerta: number,
+  maxPorTercero: number = MAX_OBLIGACIONES_TERCERO,
+): ObligacionesAntiguas {
   const porTercero = new Map<string, TerceroObligacionesAntiguas>();
   const sinMedir = { cantidad: 0, saldo: 0, rangos: new Set<string>() };
   const sinDatos = { cantidad: 0, saldo: 0, terceros: new Set<string>() };
@@ -324,7 +329,7 @@ export function obligacionesConMasDe(filas: readonly FilaReporteTercero[], fecha
     saldo = redondear(saldo + obligacion.valor);
   }
   const terceros = [...porTercero.values()]
-    .map((t) => ({ ...t, obligaciones: t.obligaciones.sort((a, b) => (a.dias === b.dias ? 0 : (b.dias ?? Infinity) - (a.dias ?? Infinity)) || b.valor - a.valor).slice(0, MAX_OBLIGACIONES_TERCERO) }))
+    .map((t) => ({ ...t, obligaciones: t.obligaciones.sort((a, b) => (a.dias === b.dias ? 0 : (b.dias ?? Infinity) - (a.dias ?? Infinity)) || b.valor - a.valor).slice(0, maxPorTercero) }))
     .sort((a, b) => b.saldo - a.saldo || a.clave.localeCompare(b.clave));
   return {
     dias: diasAlerta,

@@ -1251,6 +1251,17 @@ export function fichaModuloCargue(d: DescriptorModulo): FichaAyuda {
                 ],
               },
               {
+                nombre: "Descargar en Excel",
+                queHace:
+                  "Descarga los terceros de la alerta en dos hojas: «Terceros», con NIT, nombre, número de obligaciones, días de la más vencida, saldo y comentario; y «Obligaciones», con todas las de cada tercero (la pantalla muestra hasta 50): documento, vencimiento, días al corte o rango de edad, saldo y fila del archivo.",
+                regla: REGLAS.verModulo,
+                aplica: porTercero,
+                condiciones: [
+                  "Trae todos los terceros de la alerta, sin importar la búsqueda o el filtro de la pantalla.",
+                  "Si hay saldo que no se pudo medir, el Excel lo dice en el encabezado y no lo lista.",
+                ],
+              },
+              {
                 nombre: "Comentar · Comentar seleccionados",
                 queHace:
                   "Deja un comentario en un tercero («Comentar») o el mismo en varios: se marcan sus casillas, las de la página o todos los filtrados, y se usa «Comentar seleccionados». Lo marcado se conserva al buscar o filtrar (la barra dice cuántos no se ven). Los terceros que ya tenían comentario quedan con el nuevo. El comentario se conserva al cargar otra versión y, si cambian las obligaciones o el saldo del tercero, lo indica.",

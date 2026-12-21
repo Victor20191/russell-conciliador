@@ -6,6 +6,7 @@ import "server-only";
 // la alerta las exigía: se conservan y se pueden retirar, pero ya no se ponen ni impiden cerrar.
 import prisma from "@/lib/prisma";
 import { fmtDateTime } from "@/lib/format";
+import { fechaCorteDelCargue } from "../comentarios-alertas-servidor";
 import type { MarcaCruce } from "../marcas-cruce";
 import {
   anotarObligacionesConComentarios,
@@ -14,7 +15,7 @@ import {
   type ComentarioObligacion,
   type ObligacionesAntiguasComentadas,
 } from "./comentarios-obligaciones";
-import type { ObligacionesAntiguas } from "./validaciones-tercero";
+import { obligacionesConMasDe, type ObligacionesAntiguas } from "./validaciones-tercero";
 
 type Periodo = { clienteId: number; moduloCodigo: string; periodo: string };
 
@@ -69,5 +70,28 @@ export async function obligacionesAntiguasComentadas(
 ): Promise<ObligacionesAntiguasComentadas | null> {
   if (!obligaciones) return null;
   const [comentarios, marcas] = await Promise.all([comentariosObligacionesDelPeriodo(periodo), marcasAntiguedadDelPeriodo(periodo)]);
+  return anotarObligacionesConComentarios(obligaciones, comentarios, marcas);
+}
+
+/**
+ * Para el Excel: las mismas obligaciones de la tarjeta, con sus comentarios, pero con TODAS las de
+ * cada tercero (la pantalla lista hasta 50). `dias`: los de la ficha del cliente o los del cierre.
+ */
+export async function obligacionesVencidasCompletas(
+  encabezado: Periodo & { id: number; fechaCorte: Date | string | null },
+  dias: number,
+): Promise<ObligacionesAntiguasComentadas> {
+  const filas = await prisma.moduloDatoDetalle.findMany({
+    where: { encabezadoId: encabezado.id, imputable: true },
+    select: { filaNum: true, valor: true, nitCanonico: true, datos: true },
+    orderBy: { filaNum: "asc" },
+  });
+  const obligaciones = obligacionesConMasDe(
+    filas.map((f) => ({ ...f, valor: Number(f.valor), datos: (f.datos ?? {}) as Record<string, unknown> })),
+    fechaCorteDelCargue(encabezado),
+    dias,
+    Infinity,
+  );
+  const [comentarios, marcas] = await Promise.all([comentariosObligacionesDelPeriodo(encabezado), marcasAntiguedadDelPeriodo(encabezado)]);
   return anotarObligacionesConComentarios(obligaciones, comentarios, marcas);
 }

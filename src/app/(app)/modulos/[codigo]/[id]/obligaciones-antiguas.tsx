@@ -44,6 +44,7 @@ type Filtro = "todos" | "sin" | "con";
 export function ObligacionesAntiguasCard({
   datos,
   encabezadoId,
+  moduloCodigo,
   comentarios,
   puedeEditar,
   puedeComentar,
@@ -51,6 +52,7 @@ export function ObligacionesAntiguasCard({
 }: {
   datos: ObligacionesAntiguasComentadas;
   encabezadoId: number;
+  moduloCodigo: string;
   /** Mensajes por ancla de la conversación del cargue. */
   comentarios: Record<string, number>;
   /** Retirar las marcas que se pusieron cuando la alerta las exigía. */
@@ -130,6 +132,16 @@ export function ObligacionesAntiguasCard({
             <span className="text-[11px] text-ink-500">
               {contar(datos.cantidad, "obligación", "obligaciones")} de {contar(terceros.length, "tercero", "terceros")} · {fmtContable(datos.saldo)}
             </span>
+          )}
+          {terceros.length > 0 && (
+            <a
+              href={`/modulos/${moduloCodigo.toLowerCase()}/${encabezadoId}/obligaciones-vencidas`}
+              data-sin-aviso-salida
+              className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md border border-ok-200 bg-ok-100 px-2.5 py-1.5 text-[12px] font-semibold text-ok-700 hover:bg-ok-200"
+              title={`Descarga en Excel los terceros con obligaciones de ${textoDias} de vencidas, con sus comentarios y todas sus obligaciones`}
+            >
+              <Icon name="download" size={13} /> Descargar en Excel
+            </a>
           )}
         </div>
         {terceros.length > 0 && (

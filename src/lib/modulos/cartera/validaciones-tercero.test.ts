@@ -247,6 +247,16 @@ describe("obligacionesConMasDe", () => {
     expect(r.sinMedir).toEqual({ cantidad: 1, saldo: 800, rangos: ["Más de 90"] });
   });
 
+  it("lista hasta 50 obligaciones por tercero, o todas si se piden (el Excel), sin cambiar los totales", () => {
+    const filas = Array.from({ length: 60 }, (_, i) => doc(i + 1, 10, "900000001", { diasVencidos: 100 + i }));
+    const pantalla = obligacionesConMasDe(filas, CORTE, 90);
+    const excel = obligacionesConMasDe(filas, CORTE, 90, Infinity);
+    expect(pantalla.terceros[0].obligaciones).toHaveLength(50);
+    expect(excel.terceros[0].obligaciones).toHaveLength(60);
+    expect(excel.terceros[0].obligaciones[0].dias).toBe(159);
+    expect([excel.cantidad, excel.saldo]).toEqual([pantalla.cantidad, pantalla.saldo]);
+  });
+
   it("mide con los días de cada cliente: lo mismo alerta o no según su ficha", () => {
     const filas = [
       doc(1, 100, "900000001", { vencimiento: "2025-10-02" }), // 90 días

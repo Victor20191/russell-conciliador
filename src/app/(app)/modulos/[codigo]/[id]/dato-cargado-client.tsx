@@ -932,7 +932,7 @@ export default function DatoCargadoClient({
           <CruceTerceroTab cruceTercero={cruceTercero} cuentasPeriodo={cruceContable.cuentasPeriodo ?? []} referenciasMarcas={referenciasMarcas} encabezadoId={encabezadoId} comentarios={comentarios} puedeEditar={puedeEditar} onIrConsolidado={() => irATab("consolidado")} />
         </div>
       ) : tab === "novedades" ? (
-        <NovedadesTab novedades={novedades} titulo={tituloPanelNovedades} encabezadoId={encabezadoId} comentarios={comentarios} puedeEditar={puedeEditar} />
+        <NovedadesTab novedades={novedades} titulo={tituloPanelNovedades} encabezadoId={encabezadoId} moduloCodigo={moduloCodigo} comentarios={comentarios} puedeEditar={puedeEditar} />
       ) : (
         <VersionesTab moduloCodigo={moduloCodigo} versiones={versiones} versionActualId={versionActualId} />
       )}
@@ -5226,12 +5226,14 @@ function NovedadesTab({
   novedades,
   titulo,
   encabezadoId,
+  moduloCodigo,
   comentarios,
   puedeEditar,
 }: {
   novedades: NovedadesVm;
   titulo?: string | null;
   encabezadoId: number;
+  moduloCodigo: string;
   comentarios: Record<string, number>;
   /** Retirar las marcas que se pusieron cuando las obligaciones vencidas las exigían. */
   puedeEditar: boolean;
@@ -5252,6 +5254,7 @@ function NovedadesTab({
         <ObligacionesAntiguasCard
           datos={novedades.obligacionesAntiguas}
           encabezadoId={encabezadoId}
+          moduloCodigo={moduloCodigo}
           comentarios={comentarios}
           puedeEditar={puedeEditar}
           puedeComentar={novedades.puedeComentarAlertas === true}
