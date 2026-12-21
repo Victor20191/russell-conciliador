@@ -13,6 +13,7 @@ import { Modal } from "@/components/modal";
 import { EstadoProcesando } from "@/components/estado-procesando";
 import { agregarParteBorrador } from "@/app/actions/balance";
 import { cargarArchivoBalanceTemporal } from "@/lib/balance/carga-archivo-cliente";
+import { generarUuidV4Cliente } from "@/lib/balance/uuid-cliente";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmtContable } from "@/lib/format";
 import type { CuentaRepetidaEntrePartes, ParteArchivoBalance } from "@/lib/balance/partes-archivo";
@@ -67,7 +68,7 @@ export function AgregarParteBalance({
         if (!r.ok) {
           // El archivo temporal ya se consumió: un nuevo intento vuelve a subirlo con
           // otra solicitud.
-          setSolicitudId(crypto.randomUUID());
+          setSolicitudId(generarUuidV4Cliente());
           setError(r.message ?? "No se pudo agregar la parte.");
           notifyError(r.message ?? "No se pudo agregar la parte.");
           return;
@@ -142,7 +143,7 @@ export function AgregarParteBalance({
                 onChange={(e) => {
                   const elegido = e.target.files?.[0] ?? null;
                   setArchivo(elegido);
-                  setSolicitudId(elegido ? crypto.randomUUID() : null);
+                  setSolicitudId(elegido ? generarUuidV4Cliente() : null);
                   setError(null);
                 }}
                 className="rounded-md border border-ink-200 bg-white text-[12.5px] text-ink-700"

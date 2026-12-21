@@ -1305,3 +1305,12 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
 - El cálculo no cambia: siempre fueron días calendario. Ahora lo dicen la columna «Cumplimiento»
   («A tiempo · 2 días calendario antes», «Tarde · 3 días calendario»), el texto de la pestaña y la
   columna del Excel, «Días calendario (presentación menos vencimiento)».
+
+## Ajuste · Adjuntar el auxiliar en un sitio http (21/Dic/2026)
+
+- El servidor se abre por `http://`, donde el navegador no tiene `crypto.randomUUID`. «Adjuntar
+  auxiliar» la llamaba directo: al elegir el archivo fallaba sin avisar y la ventana seguía en
+  «Ningún archivo seleccionado». En localhost funcionaba.
+- Ahora usa `generarUuidV4Cliente` (`lib/balance/uuid-cliente.ts`), igual que la carga del balance. Se
+  corrigió lo mismo en los movimientos por tercero y en «Agregar parte» de un borrador de balance.
+- Prueba: `uuid-cliente.test.ts` falla si una pantalla vuelve a llamar `crypto.randomUUID` directo.

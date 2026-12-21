@@ -12,6 +12,7 @@ import { Icon } from "@/components/icons";
 import { Modal } from "@/components/modal";
 import { adjuntarAuxiliarIca, previsualizarAuxiliarIca } from "@/app/actions/autoreteica-conciliacion";
 import { cancelarArchivoBalanceTemporal, cargarArchivoBalanceTemporal, esCancelacionCarga } from "@/lib/balance/carga-archivo-cliente";
+import { generarUuidV4Cliente } from "@/lib/balance/uuid-cliente";
 import { notifySuccess } from "@/lib/client-notifications";
 import {
   ETIQUETA_ROL_AUXILIAR_ICA,
@@ -69,7 +70,7 @@ export function AdjuntarAuxiliarModal({ cargueId, anio, mesCorte, onCerrar }: { 
       setError("El auxiliar debe ser un Excel .xlsx. Si el ERP lo entrega en otro formato, ábrelo en Excel y guárdalo como .xlsx.");
       return;
     }
-    const loteId = crypto.randomUUID();
+    const loteId = generarUuidV4Cliente();
     const control = new AbortController();
     subida.current = { loteId, control };
     setNombre(archivo.name);

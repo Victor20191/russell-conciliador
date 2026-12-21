@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   generarUuidV4Cliente,
@@ -6,6 +8,21 @@ import {
 } from "./uuid-cliente";
 
 const UUID_NATIVO = "11111111-1111-4111-8111-111111111111";
+
+// El servidor se abre por http, donde `crypto.randomUUID` no existe: una pantalla que la llame directo
+// funciona en localhost y en el servidor no hace nada al elegir el archivo.
+describe("las pantallas no llaman a crypto.randomUUID", () => {
+  it("ningún componente ni archivo «use client» la usa directo", () => {
+    const src = join(process.cwd(), "src");
+    const directos = (readdirSync(src, { recursive: true }) as string[])
+      .filter((ruta) => /\.tsx?$/.test(ruta) && !/\.test\.tsx?$/.test(ruta) && !ruta.startsWith("generated"))
+      .filter((ruta) => {
+        const texto = readFileSync(join(src, ruta), "utf8");
+        return texto.includes("crypto.randomUUID(") && (ruta.endsWith(".tsx") || /^\s*["']use client["']/.test(texto));
+      });
+    expect(directos).toEqual([]);
+  });
+});
 
 describe("generarUuidV4Cliente", () => {
   it("prioriza randomUUID cuando el contexto seguro lo expone", () => {

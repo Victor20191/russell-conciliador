@@ -8,6 +8,7 @@ import { EstadoProcesando } from "@/components/estado-procesando";
 import { notifyError, notifySuccess } from "@/lib/client-notifications";
 import { fmt, fmtNum } from "@/lib/format";
 import { cargarArchivoBalanceTemporal, cancelarArchivoBalanceTemporal } from "@/lib/balance/carga-archivo-cliente";
+import { generarUuidV4Cliente } from "@/lib/balance/uuid-cliente";
 import {
   adjuntarMovimientosTercero,
   exportarDescuadreMovimientos,
@@ -87,7 +88,7 @@ export function MovimientosTerceroPanel({
       notifyError("Formato no admitido", "El archivo de movimientos debe ser un Excel .xlsx.");
       return;
     }
-    const loteId = crypto.randomUUID();
+    const loteId = generarUuidV4Cliente();
     // Cada archivo nuevo se vuelve a confirmar.
     setConfirmaPeriodo(false);
     setNombreArchivo(archivo.name);
