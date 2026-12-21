@@ -66,7 +66,8 @@ export const CLASES_NIVEL: Record<NivelAlerta, ClasesNivel> = {
     caja: "border-err-300 bg-err-100",
     franja: "border-l-err-500",
     acento: "text-err-700",
-    pildora: "border-err-700 bg-err-700 text-white",
+    // Con el texto blanco, la admiración del ícono toma el magenta del fondo: en blanco no se vería.
+    pildora: "border-err-700 bg-err-700 text-white [--icono-hueco:var(--color-err-700)]",
   },
   resuelta: {
     caja: "border-ok-300 bg-ok-100",

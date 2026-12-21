@@ -31,7 +31,7 @@ import type { ActionState } from "@/lib/definitions";
 import { fechaCorteTexto, tipoCorte } from "@/lib/impuestos/impuestos-dian";
 import { ACEPTA_ARCHIVO_FORMULARIO } from "@/lib/impuestos/retencion/archivo-formulario";
 import { DEPARTAMENTOS, PERIODICIDADES_ICA } from "@/lib/impuestos/autoreteica/municipios";
-import { periodosTardeIca, textoResumenCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import { marcaMunicipioIca, periodosTardeIca, textoResumenCompletitudIca, type FilaCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
 import { municipiosPorExplicarIca } from "@/lib/impuestos/autoreteica/conciliacion";
 import { nivelAlertaControlIca } from "@/lib/impuestos/autoreteica/revision";
 import { separarEscogidasIca } from "@/lib/impuestos/autoreteica/lista-declaraciones";
@@ -153,7 +153,9 @@ export default function CargueIcaClient({
         <TablaMunicipios
           cargueId={cargue.id}
           municipios={cargue.municipios}
+          filas={cargue.completitud.filas}
           puedeCargar={puedeCargar}
+          onVerCompletitud={() => setTab("completitud")}
           onAgregar={(municipioId) => setAgregando({ municipioId })}
           onRetirar={retirar}
         />
@@ -205,16 +207,47 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 // Municipios
 // ---------------------------------------------------------------------------------------------
 
+/** Los períodos del municipio hasta el corte: completo (verde) o qué le falta, con paso a «Completitud». */
+function MarcaMunicipio({ fila, onVerCompletitud }: { fila: FilaCompletitudIca | undefined; onVerCompletitud: () => void }) {
+  if (!fila) return null;
+  const { nivel, conteo, detalle } = marcaMunicipioIca(fila);
+  if (nivel == null) return <span className="text-[11.5px] text-ink-500">{conteo}</span>;
+  if (nivel === "resuelta") {
+    return (
+      <span title={`Completo: ${conteo} períodos hasta el corte`}>
+        <RotuloNivel nivel={nivel} rotulo={conteo} />
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onVerCompletitud}
+      title="Ver en Completitud qué período falta"
+      aria-label={`${fila.nombre}: incompleto, ${conteo} períodos hasta el corte. ${detalle}. Ver en Completitud`}
+      className="inline-flex flex-wrap items-center gap-1.5 text-left hover:underline"
+    >
+      <RotuloNivel nivel={nivel} rotulo={conteo} />
+      <span className="text-[11.5px] text-ink-600">{detalle}</span>
+    </button>
+  );
+}
+
 function TablaMunicipios({
   cargueId,
   municipios,
+  filas,
   puedeCargar,
+  onVerCompletitud,
   onAgregar,
   onRetirar,
 }: {
   cargueId: number;
   municipios: MunicipioCargueIcaVista[];
+  /** La completitud de los municipios activos. */
+  filas: FilaCompletitudIca[];
   puedeCargar: boolean;
+  onVerCompletitud: () => void;
   onAgregar: (municipioId: number) => void;
   onRetirar: (m: MunicipioParaRetirar) => void;
 }) {
@@ -233,8 +266,8 @@ function TablaMunicipios({
             <th className="px-3 py-2">Municipio</th>
             <th className="px-3 py-2">Periodicidad</th>
             <th className="px-3 py-2 text-right">Declaraciones del año</th>
+            <th className="py-2 pl-8 pr-3">Períodos al corte</th>
             <th className="px-3 py-2 text-right">Por confirmar</th>
-            <th className="px-3 py-2">Estado</th>
             {puedeCargar && <th className="px-3 py-2"><span className="sr-only">Acciones</span></th>}
           </tr>
         </thead>
@@ -249,11 +282,11 @@ function TablaMunicipios({
                 </td>
                 <td className="px-3 py-2">{m.periodicidad}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{m.documentos}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{m.porConfirmar > 0 ? <span className="font-semibold text-warn-700">{m.porConfirmar}</span> : "0"}</td>
-                <td className="px-3 py-2">
-                  {retirado ? <Chip label="Retirado" tone="ink" /> : m.documentos === 0 ? <Chip label="Pendiente" tone="warn" /> : <Chip label="Con documentos" tone="blue" />}
+                <td className="py-2 pl-8 pr-3 tabular-nums">
+                  {retirado ? <Chip label="Retirado" tone="ink" /> : <MarcaMunicipio fila={filas.find((f) => f.municipioId === m.municipioId)} onVerCompletitud={onVerCompletitud} />}
                   {retirado && m.motivoRetiro && <div className="mt-1 max-w-[280px] text-[11px] text-ink-500">Motivo: {m.motivoRetiro}</div>}
                 </td>
+                <td className="px-3 py-2 text-right tabular-nums">{m.porConfirmar > 0 ? <span className="font-semibold text-warn-700">{m.porConfirmar}</span> : "0"}</td>
                 {puedeCargar && (
                   <td className="px-3 py-2 text-right">
                     {retirado ? (

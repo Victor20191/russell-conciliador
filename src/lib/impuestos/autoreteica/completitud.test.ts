@@ -4,6 +4,7 @@ import {
   completitudIca,
   cumplimientoIca,
   diasPresentacionIca,
+  marcaMunicipioIca,
   numeroComparableIca,
   periodosTardeIca,
   sumarValoresIca,
@@ -22,6 +23,22 @@ import type { ValoresConfirmadosIca } from "./revision";
 
 // Fixtures ANONIMIZADOS: los municipios y las cifras son los de los casos del PROMPT §8; el cliente
 // no aparece (la lógica no lo necesita) y los números de formulario son inventados.
+
+describe("marca de completo o incompleto por municipio", () => {
+  const fila = (completos: number, porConfirmar: number, faltan: number) => ({ esperados: completos + porConfirmar + faltan, completos, porConfirmar, faltan });
+
+  it("el color es el de lo más grave: falta, solo por confirmar o completo", () => {
+    expect(marcaMunicipioIca(fila(4, 0, 0))).toEqual({ nivel: "resuelta", conteo: "4 de 4", detalle: null });
+    expect(marcaMunicipioIca(fila(3, 1, 0))).toEqual({ nivel: "accion", conteo: "3 de 4", detalle: "Falta 1 por confirmar" });
+    expect(marcaMunicipioIca(fila(3, 0, 1))).toEqual({ nivel: "bloquea", conteo: "3 de 4", detalle: "Falta 1 por cargar" });
+    expect(marcaMunicipioIca(fila(0, 3, 1))).toEqual({ nivel: "bloquea", conteo: "0 de 4", detalle: "Falta 1 por cargar · faltan 3 por confirmar" });
+    expect(marcaMunicipioIca(fila(0, 0, 8))).toEqual({ nivel: "bloquea", conteo: "0 de 8", detalle: "Faltan 8 por cargar" });
+  });
+
+  it("si el corte no cierra ningún período del municipio, no hay color", () => {
+    expect(marcaMunicipioIca(fila(0, 0, 0))).toEqual({ nivel: null, conteo: "Sin períodos al corte", detalle: null });
+  });
+});
 
 const SIN_VALORES: ValoresConfirmadosIca = {
   base: null,

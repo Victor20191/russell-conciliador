@@ -403,8 +403,14 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
           acciones: [
             {
               nombre: "Lista de municipios",
-              queHace: "Un municipio sin declaraciones aparece «Pendiente»; con alguna, «Con documentos»; retirado del cargue, «Retirado», con su motivo.",
+              queHace: "«Períodos al corte» dice si el municipio está completo: cuántos de sus períodos hasta la fecha de corte están resueltos, cuántos faltan por cargar y cuántos por confirmar. Al pulsar la marca de uno incompleto se abre «Completitud», donde se ve cuál período es. Retirado del cargue, dice «Retirado», con su motivo.",
               regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Verde, completo: todos sus períodos hasta el corte tienen una declaración confirmada o la causal de «Sin declaración».",
+                "Ámbar: no falta cargar ninguna declaración, solo confirmar.",
+                "Magenta: falta la declaración de al menos un período.",
+                "«Por confirmar» cuenta las declaraciones del municipio en el año; «Períodos al corte», solo los períodos hasta la fecha de corte.",
+              ],
             },
             {
               nombre: "Retirar",
@@ -868,7 +874,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
     },
   ],
   estados: [
-    { etiqueta: "Pendiente · Con documentos", significado: "Si el municipio tiene o no declaraciones del año cargadas." },
+    { etiqueta: "Períodos al corte (municipio)", significado: "«4 de 4» en verde: completo hasta la fecha de corte. En ámbar, solo falta confirmar; en magenta, falta alguna declaración." },
     { etiqueta: "Retirado", significado: "El municipio no se espera en este cargue: no entra en la completitud ni en los valores. Sus declaraciones se conservan." },
     { etiqueta: "Por confirmar", significado: "La IA la leyó y la controló; falta revisarla y confirmarla. Un período que solo tiene declaraciones por confirmar se ve en ámbar." },
     { etiqueta: "Confirmada", significado: "Se revisó y se confirmó: sus valores quedaron guardados y su homologación aprendida." },

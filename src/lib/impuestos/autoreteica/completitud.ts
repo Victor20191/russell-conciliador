@@ -481,6 +481,20 @@ export function textoCeldaCompletitudIca(c: CeldaCompletitudIca): string {
   return partes.join(" · ");
 }
 
+/**
+ * La marca de un municipio en la pestaña «Municipios»: sus períodos hasta el corte, con el color de
+ * lo más grave que tenga (falta → magenta; solo por confirmar → ámbar; todos resueltos → verde).
+ * `nivel` null: el corte todavía no cierra ningún período suyo.
+ */
+export type MarcaMunicipioIca = { nivel: NivelAlerta | null; conteo: string; detalle: string | null };
+export function marcaMunicipioIca(f: Pick<FilaCompletitudIca, "esperados" | "completos" | "porConfirmar" | "faltan">): MarcaMunicipioIca {
+  if (f.esperados === 0) return { nivel: null, conteo: "Sin períodos al corte", detalle: null };
+  const estado: EstadoPeriodoIca = f.faltan > 0 ? "falta" : f.porConfirmar > 0 ? "por_confirmar" : "completo";
+  const falta = (n: number, que: string) => (n > 0 ? `${n === 1 ? "falta" : "faltan"} ${n} por ${que}` : null);
+  const detalle = [falta(f.faltan, "cargar"), falta(f.porConfirmar, "confirmar")].filter((t) => t != null).join(" · ");
+  return { nivel: NIVEL_ESTADO_PERIODO_ICA[estado], conteo: textoCompletosIca(f), detalle: detalle === "" ? null : detalle.replace(/^./, (c) => c.toUpperCase()) };
+}
+
 /** «61 de 84»: la columna «Completos» del listado. */
 export function textoCompletosIca(r: Pick<ResumenCompletitudIca, "esperados" | "completos">): string {
   return `${r.completos} de ${r.esperados}`;

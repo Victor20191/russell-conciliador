@@ -1254,3 +1254,13 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
   periodicidad. Uno sin períodos ni clientes, o inactivo, no se pide.
 - Con un cliente elegido no cambia: solo cuentan sus municipios y su periodicidad.
 - Pruebas: `src/lib/impuestos/autoreteica/vencimientos.test.ts`.
+
+## Ajuste · Marca de completo o incompleto por municipio (21/Dic/2026)
+
+- La pestaña «Municipios» del cargue decía «Con documentos» aunque faltara un período. La columna
+  «Estado» pasa a «Períodos al corte»: «4 de 4» con el color de lo más grave que tenga el municipio y
+  qué falta («Falta 1 por cargar · faltan 3 por confirmar»). «Retirado» sigue igual.
+- `marcaMunicipioIca` (`completitud.ts`) la arma con la fila de `completitudIca`: los mismos conteos y
+  colores (`NIVEL_ESTADO_PERIODO_ICA`) de «Completitud». Pulsar la de uno incompleto abre esa pestaña.
+- Si el corte no cierra ningún período del municipio (enero en uno bimestral), «Sin períodos al corte».
+- Pruebas: `completitud.test.ts`.
