@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import type { FilaAuxiliarIca } from "@/lib/impuestos/autoreteica/auxiliar-mapeo";
 import { completitudIca, textoCeldaCompletitudIca, valoresIca, type DeclaracionCompletitudIca, type MunicipioCargueCompletitudIca } from "@/lib/impuestos/autoreteica/completitud";
+import { compararBalanceIca } from "@/lib/impuestos/autoreteica/balance-ingresos";
 import { conciliarIca } from "@/lib/impuestos/autoreteica/conciliacion";
-import { claveMunicipioIca, valorarExclusionesIca } from "@/lib/impuestos/autoreteica/marcas-conciliacion";
+import { claveBalanceIca, claveMunicipioIca, valorarExclusionesIca } from "@/lib/impuestos/autoreteica/marcas-conciliacion";
 import type { ValoresConfirmadosIca } from "@/lib/impuestos/autoreteica/revision";
 import { excelAutoreteica, libroAutoreteica, type DatosCargueIcaExcel } from "./autoreteica";
 
@@ -182,7 +183,7 @@ describe("Excel de un cargue de AutoReteICA", () => {
     const ws = libroAutoreteica(meta, {
       ...datos,
       completitud: enero,
-      conciliacion: { archivos: [], mesesSinAuxiliar: [], resultado, balance: { hay: false, mensaje: "No hay un balance cerrado." }, exclusiones },
+      conciliacion: { archivos: [], mesesSinAuxiliar: [], resultado, balance: { hay: false, mensaje: "No hay un balance cerrado.", marcasSinFila: [] }, exclusiones },
     }).getWorksheet("Conciliación")!;
     const todas = filas(ws);
     const fila = (columnaA: string, desde = 0) => todas.find((f) => f.number > desde && f.getCell(1).value === columnaA)!;
@@ -201,6 +202,37 @@ describe("Excel de un cargue de AutoReteICA", () => {
     expect([2, 5, 12].map((c) => fila("421005 · Rendimientos").getCell(c).value)).toEqual([1, 7_000, "No se declaran en el ICA"]);
     expect(fila("Sabaneta").getCell(5).value).toBe(900);
     expect(fila("12 · Bodega").getCell(5).value).toBe(80);
+    expect(todas.some((f) => String(f.getCell(1).value).startsWith("Auxiliar frente al balance"))).toBe(false);
+  });
+
+  it("Conciliación: con balance, resta las excluidas de los dos y lista las cuentas que valen distinto con sus marcas", () => {
+    const uno = completitudIca({ mesCorte: 1, municipios: [municipio(1, "Neiva", "Mensual")], declaraciones: [], causales: [] });
+    const ingreso = (cuenta: string, nombreCuenta: string, valor: string): FilaAuxiliarIca => ({ cuenta, nombreCuenta, centro: null, nombreCentro: null, municipio: "Neiva", mes: null, valor });
+    const excluidas = new Set(["421005"]);
+    const resultado = conciliarIca({
+      completitud: uno, valores: valoresIca(uno, []), auxiliar: [ingreso("413501", "Ventas", "90000.00"), ingreso("421005", "Rendimientos", "7000.00")],
+      catalogo: [], ubicaciones: [], excluidas, marcas: [], umbral: 2_000, mesCorte: 1,
+    });
+    const marca = (cuenta: string, numero: number, monto: number) => ({ clave: claveBalanceIca(cuenta), numero, nota: "Vienen en otro anexo", referenciaAnexo: "PT-9", diferencia: monto, monto, marcadoPor: "Ana", marcadoEn: "2026-10-02T15:00:00.000Z" });
+    const comparacion = compararBalanceIca({
+      auxiliar: resultado.cuentas,
+      balance: [{ codigo: "413501", nombre: "Ventas", valor: "90000.00" }, { codigo: "421005", nombre: "Rendimientos", valor: "7000.00" }, { codigo: "429505", nombre: "Aprovechamientos", valor: "5000.00" }],
+      excluidas, marcas: [marca("429505", 1, -5_000), marca("428000", 2, 30)], umbral: 2_000,
+    });
+    const ws = libroAutoreteica(meta, {
+      ...datos, completitud: uno,
+      conciliacion: { archivos: [], mesesSinAuxiliar: [], resultado, balance: { hay: true, id: 1, descripcion: "Balance enero 2026", ...comparacion }, exclusiones: [] },
+    }).getWorksheet("Conciliación")!;
+    const todas = filas(ws);
+    const fila = (columnaA: string, desde = 0) => todas.find((f) => f.number > desde && f.getCell(1).value === columnaA)!;
+    const delBalance = fila("Balance cerrado (cuentas 4)").number;
+    expect([fila("Auxiliar de ingresos"), fila("  Queda en la base"), fila("  Menos cuentas excluidas", delBalance), fila("  Queda en la base", delBalance)].map((f) => f.getCell(5).value)).toEqual([97_000, 90_000, 7_000, 95_000]);
+    expect([5, 6].map((c) => fila("Auxiliar menos balance").getCell(c).value)).toEqual([-5_000, "Diferencia explicada"]);
+    const tabla = fila("Auxiliar frente al balance, por cuenta").number;
+    expect([5, 6, 7, 8, 9, 10, 11].map((c) => fila("429505 · Aprovechamientos", tabla).getCell(c).value)).toEqual([null, 5_000, -5_000, "1", -5_000, 0, "Explicada"]);
+    const marcas = fila("Marcas de las cuentas frente al balance").number;
+    expect([2, 3, 5, 12].map((c) => fila("429505 · Aprovechamientos", marcas).getCell(c).value)).toEqual([1, "PT-9", -5_000, "Vienen en otro anexo"]);
+    expect(fila("428000 (ya no está en ninguno de los dos)", marcas).getCell(2).value).toBe(2);
   });
 
   it("se escribe con la marca (Arial)", async () => {

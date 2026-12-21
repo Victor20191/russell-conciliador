@@ -181,6 +181,8 @@ export type CiudadSinDeclaracionIca = { llave: string; nombre: string; enCatalog
 export type TotalesConciliacionIca = {
   declarado: string;
   auxiliar: string;
+  /** El auxiliar sin las cuentas excluidas. */
+  base: string;
   /** Auxiliar − declarado. */
   diferencia: string;
   /** De qué se compone la diferencia: estas seis partes la suman exacta. */
@@ -406,6 +408,7 @@ export function conciliarIca(e: EntradaConciliacionIca): ConciliacionIca {
     totales: {
       declarado: textoDeCentavosIca(declaradoTotal),
       auxiliar: textoDeCentavosIca(auxiliar),
+      base: textoDeCentavosIca(auxiliar - excluido),
       diferencia: textoDeCentavosIca(auxiliar - declaradoTotal),
       porMunicipios: textoDeCentavosIca(porMunicipios),
       excluido: textoDeCentavosIca(excluido),

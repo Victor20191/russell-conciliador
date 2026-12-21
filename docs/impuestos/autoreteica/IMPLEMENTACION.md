@@ -946,7 +946,8 @@ es un parámetro más de «Parámetros de alertas».
 
 ### Reglas
 
-- El balance se compara con el auxiliar completo, también con las cuentas excluidas.
+- El balance se compara con el auxiliar completo, también con las cuentas excluidas. Cuenta por cuenta:
+  «Ajuste · Auxiliar frente al balance, por cuenta».
 - Solo se marca un municipio con diferencia. Mientras no se pueda comparar, sus marcas se conservan y
   no piden nada; las de un municipio retirado siguen en Observaciones.
 - Permiso: `impuestos:editar` con alcance de escritura. Los soportes se abren con `impuestos:ver`.
@@ -1277,3 +1278,24 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
   las enteras, los miles de una fila no quedaban debajo de los de otra. Todos los valores van con dos
   decimales (`formatoCentavosIca`, en `numeros.ts`), como en el Excel.
 - Las demás pestañas siguen con `formatoPesosIca`: son valores de las declaraciones, en pesos enteros.
+
+## Ajuste · Auxiliar frente al balance, por cuenta (21/Dic/2026)
+
+- Las cuentas excluidas son **una sola lista** para el auxiliar y el balance: es la misma cuenta en los
+  dos. Las dos tarjetas dicen el total, lo que se resta por las excluidas y lo que queda en la base.
+- Los totales se siguen comparando completos, porque el balance comprueba que al auxiliar no le falte
+  nada. Si no coinciden, `compararBalanceIca` (`balance-ingresos.ts`, puro) dice en qué cuentas y
+  `balance-client.tsx` las lista. Contraída si no queda nada por explicar.
+- Si uno trae la cuenta más detallada que el otro, se comparan en la más corta que las contiene. Si
+  ninguna cuenta está en los dos, la pantalla avisa que los códigos no son los mismos.
+- Con el umbral `ica_ingresos_municipio`: si los totales coinciden, las cuentas solo informan; si no,
+  cada una desde el umbral pide una marca. «Diferencia explicada» exige además que lo que quede sin
+  explicar, sumado, no llegue al umbral.
+- **Marcas**: `clave = 'balance:<cuenta>'` en `marca_cruce_modulo`, con las mismas acciones y sin
+  migración. Una marca nueva puede explicar completas otras cuentas (`tambien`, en
+  `renglon_marca_cruce`): el auxiliar que llega solo con las 41 deja muchas 42 con la misma razón. Una
+  marca de cuenta no explica un municipio, ni al revés. Las de una cuenta que ya no está, o sin balance
+  con qué comparar, se conservan en Observaciones.
+- En el Excel: la sección «Auxiliar frente al balance, por cuenta» y «Marcas de las cuentas frente al
+  balance».
+- Pruebas: `balance-ingresos.test.ts` y `export/autoreteica.test.ts`.

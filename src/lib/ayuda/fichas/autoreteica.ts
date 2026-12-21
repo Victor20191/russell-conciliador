@@ -384,7 +384,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
         {
           nombre: "Descargar Excel",
           queHace:
-            "Descarga el cargue con la marca, en hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción, si la base gravable se calculó con la tarifa, la explicación de la diferencia en la suma y si cuenta en la completitud). Si el cargue tiene el auxiliar de ingresos, trae también «Conciliación»: los totales y de qué se compone la diferencia, cada municipio con sus marcas y su estado, la explicación de cada marca, las cuentas excluidas y los ingresos que no caen en un municipio del cargue.",
+            "Descarga el cargue con la marca, en hojas: «Completitud» (el resumen, una fila por municipio y una columna por mes hasta el corte con el estado de cada período, los municipios retirados y las declaraciones fuera de los períodos esperados) y «Declaraciones» (una fila por declaración confirmada o por confirmar del cliente y el año, con los datos de la presentación —vencimiento, presentación, radicado, la fecha límite del formulario y los días frente al vencimiento—, después los campos de dinero, del 4 al 14, con los otros valores que suman o restan, en el orden de «Revisar», el tipo de cada sanción, si la base gravable se calculó con la tarifa, la explicación de la diferencia en la suma y si cuenta en la completitud). Si el cargue tiene el auxiliar de ingresos, trae también «Conciliación»: los totales y de qué se compone la diferencia, las cuentas que no valen lo mismo en el balance, cada municipio con sus marcas y su estado, la explicación de cada marca, las cuentas excluidas y los ingresos que no caen en un municipio del cargue.",
           regla: REGLAS.verRevisionImpuestos,
           condiciones: ["La descarga queda en la bitácora."],
           fuente: { archivo: EXCEL_CARGUE, funcion: "GET" },
@@ -754,11 +754,24 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Total de ingresos de la empresa",
               queHace:
-                "La base declarada en todos los municipios, el total del auxiliar y el total de las cuentas 4 del balance cerrado del cliente que termina en la fecha de corte, con sus diferencias. Debajo, de qué se compone la diferencia entre el auxiliar y lo declarado: los municipios del cargue, las cuentas excluidas, los municipios sin declaración, lo que no tiene municipio y los meses que todavía no se declaran.",
+                "La base declarada en todos los municipios, el total del auxiliar y el total de las cuentas 4 del balance cerrado del cliente que termina en la fecha de corte, con sus diferencias. Si hay cuentas excluidas, el auxiliar y el balance dicen cuánto se les resta y cuánto queda en la base. Debajo, de qué se compone la diferencia entre el auxiliar y lo declarado: los municipios del cargue, las cuentas excluidas, los municipios sin declaración, lo que no tiene municipio y los meses que todavía no se declaran.",
               regla: REGLAS.verRevisionImpuestos,
               condiciones: [
-                "El auxiliar se compara con el balance completo, también con las cuentas excluidas. Si no coinciden, el archivo está incompleto o trae algo de más: se revisa antes de explicar diferencias.",
+                "El auxiliar y el balance se comparan completos, también con las cuentas excluidas, porque el balance comprueba que al auxiliar no le falte nada. Si no coinciden, «Auxiliar frente al balance, por cuenta» dice en cuáles está la diferencia.",
+                "«Diferencia explicada»: los totales no coinciden, pero cada cuenta con diferencia tiene marcas que la cubren.",
                 "Sin un balance cerrado a la fecha de corte, lo dice; la comparación por municipio se puede hacer igual.",
+              ],
+            },
+            {
+              nombre: "Auxiliar frente al balance, por cuenta",
+              queHace:
+                "Las cuentas 4 que no valen lo mismo en el auxiliar y en el balance: lo que trae cada uno («No la trae» si la cuenta falta), la diferencia, sus marcas y su estado. Llega abierta si queda algo por explicar y contraída si no; se abre o se cierra con el título. Las cuentas iguales no se listan, solo se dice cuántas son.",
+              regla: REGLAS.verRevisionImpuestos,
+              condiciones: [
+                "Solo sale si hay un balance cerrado a la fecha de corte y alguna cuenta vale distinto.",
+                "Si uno de los dos trae la cuenta más detallada, sus subcuentas se suman para compararla y el renglón dice cuántas.",
+                "Si los totales coinciden, las cuentas que se compensan entre sí solo informan.",
+                "El monto desde el que una cuenta queda por explicar es el mismo de los municipios, en Parámetros de alertas («Ingresos por municipio de AutoReteICA»).",
               ],
             },
             {
@@ -801,7 +814,7 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               queHace:
                 "La base son todas las cuentas 4 del auxiliar de ingresos. Aquí se escogen las que el cliente no declara en el ICA y se escribe por qué, con la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV) si hacen falta. Sus ingresos se restan de la comparación de todos los municipios y su total queda en «De qué se compone la diferencia».",
               regla: REGLAS.marcarImpuestos,
-              condiciones: ["Las cuentas son del auxiliar, no del balance: se pueden excluir aunque no haya un balance cargado. El balance no cambia y se compara con el auxiliar completo.", "La explicación tiene al menos 10 caracteres.", "Una cuenta está en una sola exclusión.", "Cada exclusión toma un número de la misma serie de las marcas."],
+              condiciones: ["Es una sola lista para los dos: las cuentas se escogen del auxiliar, aunque no haya un balance cargado, y cuando lo haya se restan también de él. El balance guardado no cambia.", "La explicación tiene al menos 10 caracteres.", "Una cuenta está en una sola exclusión.", "Cada exclusión toma un número de la misma serie de las marcas."],
               fuente: { archivo: ACCIONES_MARCAS, funcion: "guardarExclusionIca" },
             },
             {
@@ -834,15 +847,27 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
               fuente: { archivo: ACCIONES_MARCAS, funcion: "guardarMarcaIca" },
             },
             {
+              nombre: "Explicar una cuenta frente al balance",
+              queHace:
+                "En la columna «Marcas» de «Auxiliar frente al balance, por cuenta»: explica por qué la cuenta no vale lo mismo en los dos, con la misma nota, referencia y soportes. Al poner una marca nueva se pueden señalar otras cuentas por explicar con la misma razón («Marcar todas»): quedan explicadas completas con esa marca. La cuenta sigue en la lista, como «Explicada».",
+              regla: REGLAS.marcarImpuestos,
+              condiciones: [
+                "Si la cuenta falta porque el archivo vino incompleto, se pide el auxiliar completo y se adjunta de nuevo: la marca es para una diferencia con una razón.",
+                "Explicar una cuenta no la excluye de la base ni cambia lo que se compara con lo declarado.",
+                "Una marca de una cuenta no explica un municipio, ni al revés.",
+              ],
+              fuente: { archivo: ACCIONES_MARCAS, funcion: "guardarMarcaIca" },
+            },
+            {
               nombre: "Editar o quitar una marca",
-              queHace: "Desde Observaciones, debajo de la tabla. Editar cambia la explicación, la referencia, el monto o los soportes; quitarla la borra con sus soportes, también de los otros municipios donde se usa.",
+              queHace: "Desde Observaciones, debajo de la tabla. Editar cambia la explicación, la referencia, el monto o los soportes; quitarla la borra con sus soportes, también de los otros municipios o cuentas donde se usa.",
               regla: REGLAS.marcarImpuestos,
               fuente: { archivo: ACCIONES_MARCAS, funcion: "quitarMarcaIca" },
             },
             {
               nombre: "Usar una marca que ya existe",
               queHace:
-                "Una marca de un municipio puede explicar también otro, con el monto que se indique allí: sirve cuando lo que sobra en uno falta en otro. En Observaciones, «Cambiar o quitar» ajusta ese monto o la quita de ese municipio.",
+                "Una marca de un municipio puede explicar también otro, con el monto que se indique allí: sirve cuando lo que sobra en uno falta en otro. Con las cuentas frente al balance es igual. En Observaciones, «Cambiar o quitar» ajusta ese monto o la quita de allí.",
               regla: REGLAS.marcarImpuestos,
               fuente: { archivo: ACCIONES_MARCAS, funcion: "usarMarcaIcaEnFila" },
             },

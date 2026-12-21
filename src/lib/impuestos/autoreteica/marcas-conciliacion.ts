@@ -4,6 +4,8 @@
 // `ICA` y el período del cargue («2026-08»), y comparten una sola numeración:
 //  - la marca de un municipio explica su diferencia, con las reglas de las marcas de Retención e IVA
 //    (varias por municipio, cada una con su monto, y una que explica también a otros);
+//  - la marca de una cuenta explica lo que vale distinto en el auxiliar y en el balance
+//    (`balance-ingresos.ts`), con las mismas reglas;
 //  - una exclusión es una marca con las cuentas que saca de la base (`cuenta_no_modular_cruce`): su nota
 //    es la explicación de por qué no entran.
 import type { AdjuntoMarca } from "@/lib/modulos/marcas-cruce";
@@ -13,6 +15,10 @@ export const CODIGO_MARCAS_ICA = "ICA";
 export const CLAVE_EXCLUSION_ICA = "exclusion";
 export const CLAVE_MUNICIPIO_ICA = /^municipio:[1-9]\d{0,8}$/;
 
+export const CLAVE_BALANCE_ICA = /^balance:4\d{0,39}$/;
+
+export const claveBalanceIca = (cuenta: string) => `balance:${cuenta}`;
+export const cuentaDeClaveIca = (clave: string) => (CLAVE_BALANCE_ICA.test(clave) ? clave.slice("balance:".length) : null);
 export const claveMunicipioIca = (municipioId: number) => `municipio:${municipioId}`;
 export const municipioDeClaveIca = (clave: string) => (CLAVE_MUNICIPIO_ICA.test(clave) ? Number(clave.slice("municipio:".length)) : null);
 export const periodoMarcasIca = (cargue: { anio: number; mesCorte: number }) => `${cargue.anio}-${String(cargue.mesCorte).padStart(2, "0")}`;

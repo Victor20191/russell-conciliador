@@ -62,7 +62,7 @@ export function CuentasExcluidas({
           <p>
             Si el cliente no declara en el ICA alguna cuenta 4 del <b className="text-ink-800">auxiliar de ingresos</b>, exclúyela aquí con su explicación: sus ingresos se restan de la comparación de todos los municipios con lo declarado.
           </p>
-          <p>No hace falta tener el balance cargado. Cuando esté, se compara con el auxiliar completo, también con las cuentas excluidas, porque el balance las trae.</p>
+          <p>No hace falta tener el balance cargado. Cuando esté, estas cuentas se restan también de él. Para comprobar que al auxiliar no le falte nada, los dos se comparan completos.</p>
         </div>
         {exclusionesAnteriores && <DelCorteAnterior cargueId={cargueId} anteriores={exclusionesAnteriores} puedeMarcar={puedeMarcar} />}
       </div>

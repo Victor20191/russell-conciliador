@@ -7,7 +7,7 @@
 //     radicado y los días de la presentación frente al vencimiento), los campos de dinero (de las
 //     sumas guardadas al confirmar) con la ReteICA a terceros, y si cuenta.
 //   · «Conciliación», si el cargue tiene el auxiliar de ingresos: los totales y de qué se compone la
-//     diferencia, una fila por municipio con sus marcas, la explicación de cada marca, las cuentas
+//     diferencia, las cuentas que no valen lo mismo en el balance, una fila por municipio con sus marcas, la explicación de cada marca, las cuentas
 //     excluidas de la base y los ingresos que no caen en un municipio del cargue.
 
 import ExcelJS from "exceljs";
@@ -26,6 +26,7 @@ import { numeroCampoIca } from "@/lib/impuestos/autoreteica/campos";
 import type { NivelAlerta } from "@/lib/alertas/nivel";
 import { fmtDateTime } from "@/lib/format";
 import { textoRangoMesesIca } from "@/lib/impuestos/autoreteica/auxiliar-mapeo";
+import { NIVEL_CUENTA_BALANCE_ICA, ROTULO_BALANCE_ICA, ROTULO_CUENTA_BALANCE_ICA } from "@/lib/impuestos/autoreteica/balance-ingresos";
 import { NIVEL_ESTADO_CONCILIACION_ICA, notasMunicipioIca, partesDiferenciaIca, ROTULO_ESTADO_CONCILIACION_ICA } from "@/lib/impuestos/autoreteica/conciliacion";
 import { nombreMes } from "@/lib/impuestos/autoreteica/municipios";
 import { ETIQUETA_CLASE_ICA, type ConciliacionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
@@ -303,12 +304,20 @@ function hojaConciliacion(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos:
 
   filaSeccion(ws, `Total de ingresos de la empresa · enero a ${nombreMes(mesCorte)}`, COLUMNAS_CONCILIACION);
   total("Base declarada (campo 4)", t.declarado, "Declaraciones confirmadas que cuentan");
+  /** Lo que se resta por las cuentas excluidas y lo que queda; nada si no hay. */
+  const sinExcluidas = (excluido: string, base: string) => {
+    if (Number(excluido) === 0) return;
+    total("  Menos cuentas excluidas", excluido);
+    total("  Queda en la base", base);
+  };
   total("Auxiliar de ingresos", t.auxiliar, archivos.map((a) => `${a.nombreArchivo} (${textoRangoMesesIca(a)})`).join("; "));
+  sinExcluidas(t.excluido, t.base);
   total("Auxiliar menos declarado", t.diferencia).font = { bold: true };
   if (balance?.hay) {
     total("Balance cerrado (cuentas 4)", balance.total, balance.descripcion);
-    const fila = total("Auxiliar menos balance", balance.diferencia, balance.coincide ? "Coincide" : "No coincide");
-    fila.getCell(6).fill = rellenoMarca(RELLENO_NIVEL[balance.coincide ? "resuelta" : "bloquea"]);
+    sinExcluidas(balance.excluido, balance.base);
+    const fila = total("Auxiliar menos balance", balance.diferencia, ROTULO_BALANCE_ICA[balance.estado]);
+    fila.getCell(6).fill = rellenoMarca(RELLENO_NIVEL[balance.estado === "no_coincide" ? "bloquea" : "resuelta"]);
   } else if (balance) total("Balance cerrado (cuentas 4)", null, balance.mensaje);
   if (mesesSinAuxiliar.length > 0) total("Meses sin auxiliar", null, mesesSinAuxiliar.map(nombreMes).join(", ")).getCell(6).fill = rellenoMarca(RELLENO_NIVEL.bloquea);
 
@@ -316,6 +325,37 @@ function hojaConciliacion(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos:
   if (partes.length > 0) {
     seccion("De qué se compone la diferencia entre el auxiliar y lo declarado", []);
     for (const p of partes) total(p.texto, p.valor);
+  }
+
+  if (balance?.hay && balance.filas.length > 0) {
+    seccion("Auxiliar frente al balance, por cuenta", ["Cuenta", "", "", "", "Auxiliar", "Balance", "Diferencia", "Marcas", "Explicado", "Por explicar", "Estado", "Notas"]);
+    for (const f of balance.filas) {
+      const conMarcas = f.marcas.marcas.length > 0;
+      const notas = [
+        ...(f.excluida ? ["Excluida de la base"] : []),
+        ...(f.sumadas > 0 ? [f.sumadas === 1 ? "Suma 1 cuenta más detallada" : `Suma ${f.sumadas} cuentas más detalladas`] : []),
+      ];
+      const fila = filaConPesos(
+        ws,
+        [
+          f.nombre ? `${f.cuenta} · ${f.nombre}` : f.cuenta,
+          "",
+          "",
+          "",
+          numeroExcel(f.auxiliar),
+          numeroExcel(f.balance),
+          numeroExcel(f.diferencia),
+          f.marcas.marcas.map((m) => m.numero).join(", "),
+          conMarcas ? f.marcas.explicado : null,
+          conMarcas ? f.marcas.porExplicar : null,
+          ROTULO_CUENTA_BALANCE_ICA[f.estado],
+          notas.join("\n"),
+        ],
+        [5, 6, 7, 9, 10],
+      );
+      ajustarTexto(fila, [1, 12]);
+      fila.getCell(11).fill = rellenoMarca(RELLENO_NIVEL[NIVEL_CUENTA_BALANCE_ICA[f.estado]]);
+    }
   }
 
   seccion("Por municipio", ["Municipio", "Departamento", "Periodicidad", "Hasta", "Base declarada (4)", "Ingresos del auxiliar", "Diferencia", "Marcas", "Explicado", "Por explicar", "Estado", "Notas"]);
@@ -344,20 +384,25 @@ function hojaConciliacion(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos:
   }
   if (resultado.filas.length === 0) ws.addRow(["El cargue no tiene municipios activos."]).font = { italic: true, color: { argb: EXCEL.textoSecundario } };
 
-  const observaciones: { municipio: string; marca: MarcaFila }[] = [
-    ...resultado.filas.flatMap((f) => f.marcas.marcas.map((marca) => ({ municipio: f.nombre, marca }))),
-    ...resultado.marcasSinFila.flatMap(({ municipioId, marcas }) => {
-      const municipio = `${retirados.find((r) => r.municipioId === municipioId)?.nombre ?? "Municipio"} (retirado del cargue)`;
-      return marcas.map((marca) => ({ municipio, marca }));
-    }),
-  ].sort((a, b) => a.marca.numero - b.marca.numero || a.municipio.localeCompare(b.municipio, "es"));
-  if (observaciones.length > 0) {
-    seccion("Marcas de los municipios", ["Municipio", "Marca", "Referencia", "", "Explica", "Por", "Fecha", "Soportes", "", "", "", "Explicación"]);
-    for (const { municipio, marca: m } of observaciones) {
-      const fila = filaConPesos(ws, [municipio, m.numero, m.referenciaAnexo ?? "", "", m.monto, m.marcadoPor ?? "", fmtDateTime(m.marcadoEn), textoSoportes(m.soportes), "", "", "", m.nota], [5]);
-      ajustarTexto(fila, [7, 8, 12]);
+  const observaciones = (titulo: string, columna: string, marcas: { de: string; marca: MarcaFila }[]) => {
+    if (marcas.length === 0) return;
+    seccion(titulo, [columna, "Marca", "Referencia", "", "Explica", "Por", "Fecha", "Soportes", "", "", "", "Explicación"]);
+    for (const { de, marca: m } of marcas.sort((a, b) => a.marca.numero - b.marca.numero || a.de.localeCompare(b.de, "es"))) {
+      const fila = filaConPesos(ws, [de, m.numero, m.referenciaAnexo ?? "", "", m.monto, m.marcadoPor ?? "", fmtDateTime(m.marcadoEn), textoSoportes(m.soportes), "", "", "", m.nota], [5]);
+      ajustarTexto(fila, [1, 7, 8, 12]);
     }
-  }
+  };
+  observaciones("Marcas de los municipios", "Municipio", [
+    ...resultado.filas.flatMap((f) => f.marcas.marcas.map((marca) => ({ de: f.nombre, marca }))),
+    ...resultado.marcasSinFila.flatMap(({ municipioId, marcas }) => {
+      const de = `${retirados.find((r) => r.municipioId === municipioId)?.nombre ?? "Municipio"} (retirado del cargue)`;
+      return marcas.map((marca) => ({ de, marca }));
+    }),
+  ]);
+  observaciones("Marcas de las cuentas frente al balance", "Cuenta", [
+    ...(balance?.hay ? balance.filas : []).flatMap((f) => f.marcas.marcas.map((marca) => ({ de: f.nombre ? `${f.cuenta} · ${f.nombre}` : f.cuenta, marca }))),
+    ...(balance?.marcasSinFila ?? []).flatMap(({ cuenta, marcas }) => marcas.map((marca) => ({ de: `${cuenta} (${balance?.hay ? "ya no está en ninguno de los dos" : "sin balance con qué compararla"})`, marca }))),
+  ]);
 
   if (exclusiones.length > 0) {
     seccion("Cuentas excluidas de la base", ["Cuenta", "Marca", "Referencia", "", "Ingresos", "Por", "Fecha", "Soportes", "", "", "", "Explicación"]);

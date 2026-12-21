@@ -3,6 +3,7 @@
 // /config/homologacion-ica (Fase 3) y la completitud del cargue (Fase 4). Viven aquí porque un
 // archivo "use server" no puede re-exportar tipos.
 
+import type { ComparacionBalanceIca } from "./balance-ingresos";
 import type { CentroIngresoIca, ConciliacionIca, MunicipioIcaRef } from "./conciliacion";
 import type { CompletitudIca, VistaValoresIca } from "./completitud";
 import type { ExclusionIca } from "./marcas-conciliacion";
@@ -209,8 +210,8 @@ export type ArchivoAuxiliarIcaVista = {
 
 /** La clase 4 del balance cerrado a la fecha de corte frente al auxiliar, o por qué no se puede comparar. */
 export type BalanceConciliacionIcaVista =
-  | { hay: true; id: number; descripcion: string; total: string; diferencia: string; coincide: boolean }
-  | { hay: false; mensaje: string };
+  | ({ hay: true; id: number; descripcion: string } & ComparacionBalanceIca)
+  | { hay: false; mensaje: string; marcasSinFila: ComparacionBalanceIca["marcasSinFila"] };
 
 /** Pestaña «Conciliación»: los ingresos del auxiliar frente a la base declarada. */
 export type ConciliacionIcaVista = {

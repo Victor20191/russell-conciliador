@@ -80,6 +80,7 @@ export function MarcaModal({
   marca,
   monto,
   compartibles = [],
+  tambien = [],
   placeholder,
   acciones = ACCIONES_REVISION,
   onClose,
@@ -94,6 +95,8 @@ export function MarcaModal({
   monto?: { cifra: number; fila: MarcasFila };
   /** Marcas de otras filas que se pueden usar en esta (solo al poner una nueva). */
   compartibles?: MarcaCompartible[];
+  /** Otras filas por explicar que una marca nueva puede explicar completas de una vez. */
+  tambien?: readonly FilaConMarcas[];
   placeholder: string;
   acciones?: AccionesMarcas;
   onClose: () => void;
@@ -247,6 +250,7 @@ export function MarcaModal({
             />
           </>
         )}
+        {!marca && tambien.length > 0 && <TambienExplica filas={tambien} />}
         <label className="flex flex-col gap-1">
           <span className="text-[11.5px] font-semibold text-ink-500">Explicación</span>
           <textarea
@@ -285,6 +289,42 @@ export function MarcaModal({
         </form>
       )}
     </Modal>
+  );
+}
+
+/** Las otras filas que la misma explicación cubre completas: se marcan aquí y no una por una. */
+function TambienExplica({ filas }: { filas: readonly FilaConMarcas[] }) {
+  const [elegidas, setElegidas] = useState<ReadonlySet<string>>(new Set());
+  const todas = filas.every((f) => elegidas.has(f.clave));
+  const cambiar = (clave: string, incluir: boolean) => setElegidas((previas) => {
+    const nuevas = new Set(previas);
+    if (incluir) nuevas.add(clave);
+    else nuevas.delete(clave);
+    return nuevas;
+  });
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="sr-only">También explica</legend>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11.5px] font-semibold text-ink-500">
+          La misma explicación también sirve para ({elegidas.size} de {filas.length}):
+        </span>
+        <button type="button" onClick={() => setElegidas(todas ? new Set() : new Set(filas.map((f) => f.clave)))} className={BOTON_SECUNDARIO}>
+          {todas ? "Desmarcar todas" : "Marcar todas"}
+        </button>
+      </div>
+      <ul className="max-h-[24vh] divide-y divide-ink-100 overflow-y-auto rounded-md border border-ink-150">
+        {filas.map((f) => (
+          <li key={f.clave}>
+            <label className="flex cursor-pointer items-start gap-2.5 px-3 py-1.5 text-[12px] hover:bg-ink-50">
+              <input type="checkbox" name="tambien" value={f.clave} className="mt-0.5" checked={elegidas.has(f.clave)} onChange={(e) => cambiar(f.clave, e.target.checked)} />
+              <span className="min-w-0 flex-1 text-ink-800">{f.titulo}</span>
+              <span className="whitespace-nowrap tabular-nums text-ink-700">{fmtContable(f.marcas.porExplicar)}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
 }
 

@@ -22,6 +22,7 @@ import { eliminarSoporteMarcaIca, guardarMarcaIca, quitarMarcaIca, quitarMarcaIc
 import { notifyActionState, notifyError, notifySuccess } from "@/lib/client-notifications";
 import type { ActionState } from "@/lib/definitions";
 import { textoRangoMesesIca } from "@/lib/impuestos/autoreteica/auxiliar-mapeo";
+import { ROTULO_BALANCE_ICA } from "@/lib/impuestos/autoreteica/balance-ingresos";
 import {
   NIVEL_ESTADO_CONCILIACION_ICA,
   notasMunicipioIca,
@@ -38,6 +39,7 @@ import { nombreMes } from "@/lib/impuestos/autoreteica/municipios";
 import { formatoCentavosIca, formatoPesosIca } from "@/lib/impuestos/autoreteica/numeros";
 import type { ArchivoAuxiliarIcaVista, BalanceConciliacionIcaVista, CargueIcaVista, ConciliacionIcaVista } from "@/lib/impuestos/autoreteica/pantalla";
 import { AdjuntarAuxiliarModal } from "./auxiliar-modal";
+import { CuentasDelBalance } from "./balance-client";
 import { CuentasExcluidas, ExcluirCuentasModal, type AperturaExclusion } from "./exclusiones-client";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
@@ -72,6 +74,7 @@ export function PestanaConciliacion({ cargue, puedeCargar, puedeMarcar }: { carg
       {resultado && (
         <>
           <Totales resultado={resultado} balance={conciliacion.balance} mesCorte={cargue.mesCorte} />
+          {conciliacion.balance && <CuentasDelBalance cargueId={cargue.id} balance={conciliacion.balance} puedeMarcar={puedeMarcar} acciones={ACCIONES_MARCAS} />}
           <CuentasExcluidas cargueId={cargue.id} conciliacion={conciliacion} puedeMarcar={puedeMarcar} onAbrir={setExcluyendo} />
           {sinMunicipio > 0 && (
             <Alerta nivel="accion" rotulo="Falta el municipio" titulo={`${sinMunicipio} ${sinMunicipio === 1 ? "centro de costo no tiene" : "centros de costo no tienen"} municipio`}>
@@ -226,6 +229,23 @@ function Total({ titulo, valor, children }: { titulo: string; valor: string; chi
   );
 }
 
+/** Lo que se resta por las cuentas excluidas y lo que queda; nada si no hay. */
+function SinExcluidas({ excluido, base }: { excluido: string; base: string }) {
+  if (esCero(excluido)) return null;
+  return (
+    <dl className="mb-1 flex flex-col gap-0.5 border-b border-ink-100 pb-1">
+      <div className="flex justify-between gap-3">
+        <dt>Menos cuentas excluidas</dt>
+        <dd className="whitespace-nowrap tabular-nums">{pesos(excluido)}</dd>
+      </div>
+      <div className="flex justify-between gap-3 font-semibold text-ink-800">
+        <dt>Queda en la base</dt>
+        <dd className="whitespace-nowrap tabular-nums">{pesos(base)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 function Totales({ resultado, balance, mesCorte }: { resultado: ConciliacionIca; balance: BalanceConciliacionIcaVista | null; mesCorte: number }) {
   const t = resultado.totales;
   const partes = partesDiferenciaIca(t);
@@ -235,13 +255,14 @@ function Totales({ resultado, balance, mesCorte }: { resultado: ConciliacionIca;
       <div className="grid gap-3 p-4 md:grid-cols-3">
         <Total titulo="Base declarada (campo 4)" valor={pesos(t.declarado)}>Suma de las declaraciones confirmadas que cuentan.</Total>
         <Total titulo="Auxiliar de ingresos" valor={pesos(t.auxiliar)}>
-          Frente a lo declarado: <b className="tabular-nums">{pesos(t.diferencia)}</b>
-          {!esCero(t.excluido) && <span className="block">Incluye <b className="tabular-nums">{pesos(t.excluido)}</b> de cuentas excluidas de la base.</span>}
+          <SinExcluidas excluido={t.excluido} base={t.base} />
+          Total frente a lo declarado: <b className="tabular-nums">{pesos(t.diferencia)}</b>
         </Total>
         {balance?.hay ? (
           <Total titulo="Balance cerrado (cuentas 4)" valor={pesos(balance.total)}>
+            <SinExcluidas excluido={balance.excluido} base={balance.base} />
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <RotuloNivel nivel={balance.coincide ? "resuelta" : "bloquea"} rotulo={balance.coincide ? "Coincide con el auxiliar" : "No coincide con el auxiliar"} />
+              <RotuloNivel nivel={balance.estado === "no_coincide" ? "bloquea" : "resuelta"} rotulo={ROTULO_BALANCE_ICA[balance.estado]} />
               {!esCero(balance.diferencia) && <span>Auxiliar menos balance: <b className="tabular-nums">{pesos(balance.diferencia)}</b></span>}
             </div>
             <Link href={`/balance/${balance.id}`} className="mt-1 inline-block font-semibold text-blue-700 hover:underline">Balance {balance.descripcion}</Link>

@@ -2,15 +2,16 @@ import "server-only";
 // Conciliación de AutoReteICA: los archivos de ingresos del cargue, la tabla de centros del cliente y el
 // balance cerrado del corte, con lo que `conciliarIca` calcula. El cálculo es puro (`conciliacion.ts`).
 import prisma from "@/lib/prisma";
-import { requiereMarcaPorUmbral } from "@/lib/balance/umbrales-alertas";
 import { cargarMarcasImpuesto } from "@/lib/impuestos/retencion/marcas-servidor";
 import { cargarCandidatosBalanceCruce, resolverBalanceCruceDelPeriodo } from "@/lib/modulos/balance-cruce-servidor";
 import { describirBalanceCruce, motivoSinBalanceCruce } from "@/lib/modulos/compuerta-cruce";
 import { getUmbralesAlertas } from "@/lib/parametros/umbrales";
-import { cuentasAgrupadorasIca } from "./auxiliar-ingresos";
+import type { MarcaGuardada } from "@/lib/impuestos/retencion/marcas";
+import { codigoCuentaIca, cuentasAgrupadorasIca } from "./auxiliar-ingresos";
 import { mesesSinAuxiliarIca, type FilaAuxiliarIca, type MapeoGuardadoIca } from "./auxiliar-mapeo";
-import { centavosIca, sumarValoresIca, textoDeCentavosIca, type CompletitudIca, type VistaValoresIca } from "./completitud";
-import { centrosDelAuxiliarIca, conciliarIca, type MunicipioIcaRef, type UbicacionIngresoIca } from "./conciliacion";
+import { compararBalanceIca, marcasDeCuentasIca } from "./balance-ingresos";
+import type { CompletitudIca, VistaValoresIca } from "./completitud";
+import { centrosDelAuxiliarIca, conciliarIca, type MunicipioIcaRef, type RenglonDetalleIca, type UbicacionIngresoIca } from "./conciliacion";
 import {
   CLAVE_EXCLUSION_ICA,
   CODIGO_MARCAS_ICA,
@@ -23,7 +24,6 @@ import {
 import { nombreMes } from "./municipios";
 import type { BalanceConciliacionIcaVista, ConciliacionIcaVista } from "./pantalla";
 
-const CERO = BigInt(0);
 /** Llave con la que se buscaría un balance escogido a mano para esta conciliación. */
 const CODIGO_CONCILIACION = "autoreteica";
 
@@ -103,25 +103,26 @@ export async function exclusionesDelCargueIca(
  * La clase 4 del balance cerrado que termina en la fecha de corte. El saldo de una cuenta de resultado
  * viene acumulado desde enero, así que el final es el ingreso del año a esa fecha (crédito: negativo).
  */
-async function ingresosDelBalance(cargue: CargueConciliacion, auxiliar: string, umbral: number): Promise<BalanceConciliacionIcaVista> {
+async function compararConBalance(
+  cargue: CargueConciliacion,
+  datos: { auxiliar: readonly RenglonDetalleIca[]; excluidas: ReadonlySet<string>; marcas: readonly MarcaGuardada[]; umbral: number },
+): Promise<BalanceConciliacionIcaVista> {
   const periodo = `${cargue.anio}-${String(cargue.mesCorte).padStart(2, "0")}`;
   const { candidatos, vigentes } = await cargarCandidatosBalanceCruce(cargue.clienteId, false);
   const { balance } = await resolverBalanceCruceDelPeriodo({ clienteId: cargue.clienteId, moduloCodigo: CODIGO_CONCILIACION, periodo, candidatos, opciones: { vigentes } });
   if (!balance) {
-    return { hay: false, mensaje: motivoSinBalanceCruce(candidatos, periodo, { vigentes })?.mensaje ?? "No hay un balance cerrado a la fecha de corte." };
+    return {
+      hay: false,
+      mensaje: motivoSinBalanceCruce(candidatos, periodo, { vigentes })?.mensaje ?? "No hay un balance cerrado a la fecha de corte.",
+      marcasSinFila: marcasDeCuentasIca(datos.marcas),
+    };
   }
-  const cuentas = await prisma.balancePruebaDetalle.findMany({ where: { encabezadoId: balance.id, cuenta8: { startsWith: "4" } }, select: { cuenta8: true, saldoFinal: true } });
+  const cuentas = await prisma.balancePruebaDetalle.findMany({ where: { encabezadoId: balance.id, cuenta8: { startsWith: "4" } }, select: { cuenta8: true, nombreCuenta: true, saldoFinal: true } });
   const agrupadoras = cuentasAgrupadorasIca(cuentas.map((c) => c.cuenta8));
-  const saldo = centavosIca(sumarValoresIca(cuentas.filter((c) => !agrupadoras.has(c.cuenta8)).map((c) => c.saldoFinal.toFixed(2)))) ?? CERO;
-  const diferencia = (centavosIca(auxiliar) ?? CERO) + saldo;
-  return {
-    hay: true,
-    id: balance.id,
-    descripcion: describirBalanceCruce(balance),
-    total: textoDeCentavosIca(-saldo),
-    diferencia: textoDeCentavosIca(diferencia),
-    coincide: !requiereMarcaPorUmbral(Number(diferencia) / 100, umbral),
-  };
+  const saldos = cuentas
+    .filter((c) => !agrupadoras.has(c.cuenta8))
+    .map((c): RenglonDetalleIca => ({ codigo: codigoCuentaIca(c.cuenta8), nombre: c.nombreCuenta || null, valor: c.saldoFinal.negated().toFixed(2) }));
+  return { hay: true, id: balance.id, descripcion: describirBalanceCruce(balance), ...compararBalanceIca({ ...datos, balance: saldos }) };
 }
 
 export async function cargarConciliacionIca(cargue: CargueConciliacion): Promise<ConciliacionIcaVista> {
@@ -162,7 +163,7 @@ export async function cargarConciliacionIca(cargue: CargueConciliacion): Promise
   return {
     ...vista,
     resultado,
-    balance: await ingresosDelBalance(cargue, resultado.totales.auxiliar, umbral),
+    balance: await compararConBalance(cargue, { auxiliar: resultado.cuentas, excluidas, marcas, umbral }),
     exclusiones: valorarExclusionesIca(actuales, resultado.cuentas),
     exclusionesAnteriores: anteriores && paraTraer.length > 0 ? { corte: corteDePeriodo(anteriores.periodo), cuentas: paraTraer.flatMap((e) => e.cuentas.map((c) => c.cuenta)) } : null,
     // Un centro que solo tiene cuentas excluidas no necesita municipio.
