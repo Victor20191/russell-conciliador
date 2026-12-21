@@ -799,9 +799,9 @@ export const FICHA_AUTORETEICA_CARGUE: FichaAyuda = {
             {
               nombre: "Excluir cuentas",
               queHace:
-                "La base son todas las cuentas 4 del auxiliar. Aquí se escogen las que el cliente no declara en el ICA y se escribe por qué, con la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV) si hacen falta. Salen de todos los municipios y su total queda en «De qué se compone la diferencia».",
+                "La base son todas las cuentas 4 del auxiliar de ingresos. Aquí se escogen las que el cliente no declara en el ICA y se escribe por qué, con la referencia del anexo y hasta 5 soportes de 10 MB (imagen, PDF, Excel o CSV) si hacen falta. Sus ingresos se restan de la comparación de todos los municipios y su total queda en «De qué se compone la diferencia».",
               regla: REGLAS.marcarImpuestos,
-              condiciones: ["La explicación tiene al menos 10 caracteres.", "Una cuenta está en una sola exclusión.", "Cada exclusión toma un número de la misma serie de las marcas."],
+              condiciones: ["Las cuentas son del auxiliar, no del balance: se pueden excluir aunque no haya un balance cargado. El balance no cambia y se compara con el auxiliar completo.", "La explicación tiene al menos 10 caracteres.", "Una cuenta está en una sola exclusión.", "Cada exclusión toma un número de la misma serie de las marcas."],
               fuente: { archivo: ACCIONES_MARCAS, funcion: "guardarExclusionIca" },
             },
             {
