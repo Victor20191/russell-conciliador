@@ -585,6 +585,9 @@ Los detalles de la llamada:
   Bogotá.
 - **Establecimientos:** solo cuando los dos períodos traen un número mayor que 0.
 - **Fecha que no se puede convertir:** queda vacía, con aviso, para que el usuario la escriba.
+- **Sin fecha de presentación:** aviso para escribirla a mano (del sello, el radicado o el soporte
+  de pago). Sigue aunque el campo esté marcado «No viene» y se va al escribirla; «Escribir la fecha»
+  lleva al campo. Sin ella, «Oportunidad» no dice si se presentó a tiempo.
 - **Opción de uso «solo pago» marcada** (Piedecuesta): aviso de que puede no ser una declaración.
 
 ## Plan de pruebas

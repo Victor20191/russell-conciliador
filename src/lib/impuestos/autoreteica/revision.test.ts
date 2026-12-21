@@ -283,6 +283,16 @@ describe("qué impide confirmar y qué solo avisa", () => {
     expect(controlesRevisionIca(otra, CTX_NEIVA).controles.find((k) => k.clave === "nit_distinto")?.mensaje).toContain("que la declaración sea del cliente");
   });
 
+  it("el aviso de la fecha de presentación sigue con «No viene» y se va al escribirla", () => {
+    const e = cambiar(marcarFaltantesComoAusentesIca(estadoDe(NEIVA_ENERO, "Mensual")), (x) => {
+      x.ausentes = [...x.ausentes, "fecha_presentacion"];
+    });
+    expect(e.ausentes).toContain("fecha_presentacion");
+    expect(claves(e, CTX_NEIVA)).toContain("sin_fecha_presentacion");
+    expect(impidenConfirmarIca(controlesRevisionIca(e, CTX_NEIVA).controles).map((k) => k.clave)).not.toContain("sin_fecha_presentacion");
+    expect(claves(cambiar(e, (x) => { x.cabecera.fechaPresentacion = "2026-02-18"; }), CTX_NEIVA)).not.toContain("sin_fecha_presentacion");
+  });
+
   it("el aviso del nombre del archivo no impide confirmar y se va al elegir el período", () => {
     const e = marcarFaltantesComoAusentesIca(estadoDe(BARRANQUILLA_BM1_DECLARACION, "Bimestral"));
     const c = ctx("Barranquilla", "Atlántico", "Bimestral", { nombreArchivo: "Autorretencion BIM 2.pdf" });

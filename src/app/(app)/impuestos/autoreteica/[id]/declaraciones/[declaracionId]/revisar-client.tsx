@@ -529,7 +529,22 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
   sancion_tipo: { id: "ica-campos", texto: "Ir a los campos" },
 };
 
-const irASeccion = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+/** Lleva a una sección; si es un campo, lo deja en el centro y con el cursor puesto. */
+const irASeccion = (id: string) => {
+  const el = document.getElementById(id);
+  if (el instanceof HTMLInputElement) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+  } else {
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+};
+
+/** Los avisos que se atienden escribiendo un dato de la cabecera: llevan a ese dato. */
+const DESTINO_AVISO: Record<string, { id: string; texto: string }> = {
+  sin_fecha_presentacion: { id: "ica-presentacion", texto: "Escribir la fecha" },
+  fecha_presentacion: { id: "ica-presentacion", texto: "Escribir la fecha" },
+};
 
 const CLASE_ENLACE_CONTROL = "shrink-0 text-[11.5px] font-semibold text-blue-600 hover:underline";
 
@@ -559,7 +574,7 @@ type ControlRevision = ReturnType<typeof controlesRevisionIca>["controles"][numb
 
 function FilaControl({ c, conDestino, revision }: { c: ControlRevision; conDestino: boolean; revision: RevisionIcaVista }) {
   const n = nivelAlertaControlIca(c);
-  const destino = conDestino ? DESTINO_CONTROL[c.clave] : undefined;
+  const destino = conDestino ? DESTINO_CONTROL[c.clave] : DESTINO_AVISO[c.clave];
   return (
     <li className="flex items-start gap-2 text-[12px] text-ink-700">
       <RotuloNivel nivel={n} rotulo={ROTULO_CONTROL[n]} className="mt-0.5 shrink-0" />
@@ -755,7 +770,7 @@ function CabeceraRevision({
         </Fila>
         <Fila etiqueta={`Presentación (${numeroCampoIca("fecha_presentacion")})`} leido={distinto(leida.fechaPresentacion?.iso, c.fechaPresentacion?.iso) ? (leida.fechaPresentacion?.iso ?? leida.fechaPresentacion?.texto ?? null) : undefined}
           nota={c.fechaPresentacion && !c.fechaPresentacion.iso ? `Impresa: «${c.fechaPresentacion.texto}» (no es una fecha válida)` : undefined}>
-          <input type="date" value={k.fechaPresentacion ?? ""} onChange={(e) => setCabecera("fechaPresentacion", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px]`} aria-label="Fecha de presentación" />
+          <input id="ica-presentacion" type="date" value={k.fechaPresentacion ?? ""} onChange={(e) => setCabecera("fechaPresentacion", e.target.value || null)} disabled={!editable} className={`${CLASE_CAMPO} max-w-[180px] scroll-mt-20`} aria-label="Fecha de presentación" />
         </Fila>
         <Fila etiqueta={`Vencimiento (${numeroCampoIca("fecha_vencimiento")})`} nota={c.fechaLimite ? `El formulario dice: ${c.fechaLimite.iso ?? c.fechaLimite.texto}` : undefined}>
           {c.mesFinal == null ? (

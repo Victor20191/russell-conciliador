@@ -1174,3 +1174,16 @@ imagen.
 - El NIT leído se guarda como se leyó; «NIT y DV» de «Revisar» muestra al lado el del cliente.
 - El pedido a la IA sigue sin llevar el NIT del cliente: no se le sugiere la respuesta.
 - Sin migración. Pruebas: `controles.test.ts`, `revision.test.ts` y `lectura-servidor.test.ts`.
+
+## Ajuste · Aviso cuando falta la fecha de presentación (20/Dic/2026)
+
+Cartagena no imprime la fecha de presentación. El campo 2 quedaba «Falta» o «No viene en el formulario»
+sin que nada recordara escribirla, y sin ella «Oportunidad» no dice si la declaración se presentó a
+tiempo.
+
+- Control `sin_fecha_presentacion` (azul claro, no impide confirmar): no hay fecha de presentación.
+  Sigue aunque el campo 2 esté marcado «No viene» y se va al escribir la fecha. Si se imprimió una que no
+  se pudo convertir, sale el aviso `fecha_presentacion` de siempre y no este.
+- «Revisar»: los dos avisos traen «Escribir la fecha», que lleva al campo con el cursor puesto.
+- Con el aviso, la declaración se confirma en «Revisar» y no en bloque desde la lista.
+- Sin migración. Pruebas: `controles.test.ts` y `revision.test.ts`.

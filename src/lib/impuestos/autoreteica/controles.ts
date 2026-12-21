@@ -568,9 +568,16 @@ export function controlesDeclaracionIca(d: DeclaracionLeidaIca, periodo: Periodo
   else if (d.presentada !== true) avisa("sin_constancia", "No se ve constancia de presentación (sello, radicado o firma electrónica con fecha).");
   if (d.opcionUso === "solo_pago") avisa("solo_pago", "Está marcada la opción «solo pago»: puede no ser una declaración.");
 
-  // Fechas que no se pudieron convertir: quedan vacías.
+  // Fechas que no se pudieron convertir: quedan vacías. Sin fecha de presentación, se recuerda
+  // escribirla a mano: «Oportunidad» la necesita para decir si se presentó a tiempo. El aviso sigue
+  // aunque el campo esté marcado «No viene en el formulario»: solo se va al escribirla.
   if (d.fechaPresentacion && !d.fechaPresentacion.iso) {
     avisa("fecha_presentacion", `La fecha de presentación «${d.fechaPresentacion.texto}» no se pudo convertir: escríbela en «Revisar».`);
+  } else if (!d.fechaPresentacion?.iso) {
+    avisa(
+      "sin_fecha_presentacion",
+      `El formulario no trae la fecha de presentación (${numeroCampoIca("fecha_presentacion")}): escríbela a mano, del sello, el radicado o el soporte de pago. Sin ella, «Oportunidad» no puede decir si se presentó a tiempo.`,
+    );
   }
   // Una declaración presentada no puede tener fecha futura: casi siempre es un error al escribirla
   // (2610 por 2026).

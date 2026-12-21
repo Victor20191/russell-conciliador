@@ -380,6 +380,20 @@ describe("las sanciones (Neiva septiembre: un solo renglón «Más sanciones» d
 });
 
 describe("año, período y fechas", () => {
+  it("sin fecha de presentación recuerda escribirla; con ella, o con una impresa que no se convirtió, no", () => {
+    const sin = evaluar(NEIVA_ENERO, NEIVA);
+    expect(control(sin, "sin_fecha_presentacion")).toEqual({
+      clave: "sin_fecha_presentacion",
+      nivel: "informativa",
+      mensaje: "El formulario no trae la fecha de presentación (2): escríbela a mano, del sello, el radicado o el soporte de pago. Sin ella, «Oportunidad» no puede decir si se presentó a tiempo.",
+    });
+    const con = evaluar({ ...NEIVA_ENERO, campos: [...NEIVA_ENERO.campos, f("", "FECHA DE PRESENTACIÓN", "18/02/2026", "fecha_presentacion")] }, NEIVA);
+    expect(claves(con)).not.toContain("sin_fecha_presentacion");
+    const ilegible = evaluar({ ...NEIVA_ENERO, campos: [...NEIVA_ENERO.campos, f("", "FECHA DE PRESENTACIÓN", "23/09/026", "fecha_presentacion")] }, NEIVA);
+    expect(claves(ilegible)).toContain("fecha_presentacion");
+    expect(claves(ilegible)).not.toContain("sin_fecha_presentacion");
+  });
+
   it("el año distinto del cargue no deja confirmar; el ilegible pide releer", () => {
     expect(control(evaluar({ ...NEIVA_ENERO, anio: "2025" }, NEIVA), "anio")).toMatchObject({ nivel: "bloquea", mensaje: "La declaración es del año 2025; el cargue es de 2026." });
     expect(control(evaluar({ ...NEIVA_ENERO, anio: "" }, NEIVA), "anio")).toMatchObject({ nivel: "bloquea", releer: true });
