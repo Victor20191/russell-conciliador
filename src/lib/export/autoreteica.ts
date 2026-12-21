@@ -184,6 +184,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
     `Tipo de la sanción 1 (${numeroCampoIca("sancion_1")})`,
     `Tipo de la sanción 2 (${numeroCampoIca("sancion_2")})`,
     `Base gravable (${numeroCampoIca("base")}) calculada`,
+    "Explicación de la diferencia en la suma",
     "Cuenta en la completitud",
     "Archivo",
   ]);
@@ -193,7 +194,8 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   const colDinero = colLimite + 2;
   const colTipoSancion = colDinero + dinero.length;
   const colBaseCalculada = colTipoSancion + 2;
-  const colCuenta = colBaseCalculada + 1;
+  const colExplicacion = colBaseCalculada + 1;
+  const colCuenta = colExplicacion + 1;
 
   const orden = [...datos.declaraciones]
     .filter((d) => d.estado !== "descartado")
@@ -227,6 +229,7 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
       d.tiposSancion.sancion_1 ? textoTipoSancionIca(d.tiposSancion.sancion_1) : "",
       d.tiposSancion.sancion_2 ? textoTipoSancionIca(d.tiposSancion.sancion_2) : "",
       d.baseCalculada ? "Sí: no viene en el formulario; valor ÷ tarifa" : "",
+      d.explicacionSuma ?? "",
       cuentaDeclaracion(d, datos.completitud),
       d.nombreArchivo,
     ]);
@@ -251,6 +254,8 @@ function hojaDeclaraciones(wb: ExcelJS.Workbook, meta: MetaCargueIcaExcel, datos
   }
   for (const c of [colTipoSancion, colTipoSancion + 1]) ws.getColumn(c).width = 20;
   ws.getColumn(colBaseCalculada).width = 30;
+  ws.getColumn(colExplicacion).width = 50;
+  ws.getColumn(colExplicacion).alignment = { wrapText: true, vertical: "top" };
   ws.getColumn(colCuenta).width = 44;
   ws.getColumn(colCuenta + 1).width = 34;
   ws.views = [{ state: "frozen", xSplit: 3, ySplit: encabezado.number }];

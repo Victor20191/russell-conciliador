@@ -81,6 +81,7 @@ const SELECT_DECLARACION_COMPLETITUD = {
   tipoSancion2: true,
   cualSancion2: true,
   baseCalculada: true,
+  explicacionSuma: true,
   nombreArchivo: true,
   confirmadoEn: true,
   creadoEn: true,
@@ -104,6 +105,7 @@ type FilaDeclaracionCompletitud = Record<ColumnaValorIca, DecimalGuardado> & Col
   fechaPago: Date | null;
   /** El cálculo de la base gravable (JSON), si no venía en el formulario. */
   baseCalculada: unknown;
+  explicacionSuma: string | null;
   nombreArchivo: string;
   confirmadoEn: Date | null;
   creadoEn: Date;
@@ -134,6 +136,7 @@ function declaracionCompletitud(d: FilaDeclaracionCompletitud): DeclaracionCompl
     valores,
     tiposSancion: tiposSancionDeColumnasIca(d),
     baseCalculada: valores.base != null && leerBaseCalculadaGuardadaIca(d.baseCalculada) != null,
+    explicacionSuma: d.explicacionSuma,
     nombreArchivo: d.nombreArchivo,
     confirmadoEn: d.confirmadoEn?.toISOString() ?? null,
     creadoEn: d.creadoEn.toISOString(),

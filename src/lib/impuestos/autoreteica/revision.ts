@@ -116,6 +116,8 @@ export type EstadoRevisionIca = {
   baseCalculada: BaseCalculadaIca | null;
   /** Ese cálculo es el que se propone por lo recordado del municipio y del cliente (sin decidir). */
   baseCalculadaPropuesta: boolean;
+  /** Por qué la suma de los campos no da el total a pagar: sin ella, esa diferencia impide confirmar. */
+  explicacionSuma: string | null;
 };
 
 /**
@@ -174,6 +176,7 @@ export function estadoDesdeLecturaIca(d: DeclaracionLeidaIca, periodo: PeriodoIc
     ausentesPropuestos: [],
     baseCalculada: null,
     baseCalculadaPropuesta: false,
+    explicacionSuma: null,
   };
 }
 
@@ -241,6 +244,8 @@ export function estadoDesdeGuardadoIca(args: {
   baseGuardada?: BaseCalculadaGuardadaIca | null;
   /** Lo recordado para proponer ese cálculo en una declaración sin revisar. */
   memoriaBase?: MemoriaBaseCalculadaIca | null;
+  /** La explicación de la diferencia en la suma (de `explicacion_suma`). */
+  explicacionSuma?: string | null;
 }): EstadoRevisionIca {
   const base = estadoDesdeLecturaIca(args.leida, args.periodoLeido);
   const leidos = new Map(base.renglones.map((r) => [r.orden, r]));
@@ -286,7 +291,15 @@ export function estadoDesdeGuardadoIca(args: {
     fechaPago: c.fechaPago,
     tiposSancion: c.tiposSancion,
   };
-  const estado: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [], baseCalculada: null, baseCalculadaPropuesta: false };
+  const estado: EstadoRevisionIca = {
+    cabecera,
+    renglones,
+    ausentes: [],
+    ausentesPropuestos: [],
+    baseCalculada: null,
+    baseCalculadaPropuesta: false,
+    explicacionSuma: limpiarExplicacionSumaIca(args.explicacionSuma),
+  };
   if (args.ausentesGuardados) {
     const guardados = normalizarAusentes(estado, args.ausentesGuardados);
     const recordados = proponerAusentesIca(estado, args.ausentesAnterior ?? []).filter((k) => !guardados.includes(k));
@@ -457,7 +470,25 @@ export function controlesRevisionIca(estado: EstadoRevisionIca, ctx: ContextoRev
       ? { ...k, mensaje: `${k.mensaje} Ya hay ${confirmadas.length === 1 ? "una confirmada" : `${confirmadas.length} confirmadas`}: al confirmar se pregunta.` }
       : k,
   );
-  return { controles: [...controles, ...controlesBaseCalculadaIca(estado)], suma: r.suma };
+  return { controles: [...explicarSumaIca(controles, estado.explicacionSuma), ...controlesBaseCalculadaIca(estado)], suma: r.suma };
+}
+
+/** Lo que se agrega al aviso de la suma mientras falta la explicación. */
+const PIDE_EXPLICACION_SUMA = " Explica la diferencia para confirmar.";
+
+/** La explicación, corta, dentro del mensaje del control (la completa va en su recuadro). */
+const citaExplicacionIca = (texto: string) => (texto.length > 160 ? `${texto.slice(0, 159).trimEnd()}…` : texto);
+
+/**
+ * La diferencia en la suma siempre pide una explicación: sin ella impide confirmar (se resuelve
+ * escribiéndola aquí, en ámbar); con ella, queda resuelta (`suma_explicada`, en verde).
+ */
+export function explicarSumaIca(controles: readonly ControlIca[], explicacion: string | null): ControlIca[] {
+  return controles.map((k) => {
+    if (k.clave !== "suma") return k;
+    if (explicacion) return { clave: "suma_explicada", nivel: "informativa", mensaje: `${k.mensaje} Explicada: «${citaExplicacionIca(explicacion)}».` };
+    return { ...k, nivel: "bloquea", mensaje: `${k.mensaje}${PIDE_EXPLICACION_SUMA}` };
+  });
 }
 
 const listaEntreComillas = (nombres: readonly string[]) => nombres.map((n) => `«${n}»`).join(", ");
@@ -514,13 +545,17 @@ function baseCalculadaEnCeroIca(estado: EstadoRevisionIca): boolean {
  * 9 y 14): el aviso de campos que faltan no se muestra; en la tabla, ese campo dice «No se pedía al
  * confirmar».
  */
-export const controlesDeConfirmadaIca = (controles: readonly ControlIca[]): ControlIca[] => controles.filter((k) => k.clave !== "campos_faltantes");
+export const controlesDeConfirmadaIca = (controles: readonly ControlIca[]): ControlIca[] =>
+  controles
+    .filter((k) => k.clave !== "campos_faltantes")
+    // Confirmada antes de que se pidiera la explicación de la suma: solo avisa.
+    .map((k) => (k.clave === "suma" ? { ...k, nivel: "informativa" as const, mensaje: k.mensaje.replace(PIDE_EXPLICACION_SUMA, " Se confirmó sin explicación.") } : k));
 
 /** ¿Algo impide confirmar? */
 export const impidenConfirmarIca = (controles: readonly ControlIca[]) => controles.filter((k) => k.nivel === "bloquea");
 
 /** Los que impiden confirmar y se resuelven aquí mismo eligiendo: clasificar un renglón, «No viene», el tipo de cada sanción. */
-const SE_RESUELVEN_ELIGIENDO: ReadonlySet<string> = new Set(["campo_2", "campo_8", "campo_8_varios", "campos_faltantes", "sin_clasificar", "sancion_tipo", "base_tarifa", "base_en_cero"]);
+const SE_RESUELVEN_ELIGIENDO: ReadonlySet<string> = new Set(["campo_2", "campo_8", "campo_8_varios", "campos_faltantes", "sin_clasificar", "sancion_tipo", "base_tarifa", "base_en_cero", "suma"]);
 
 /**
  * El color de un control en «Revisar» (docs/alertas-niveles.md): los avisos, azul claro; lo que
@@ -528,6 +563,7 @@ const SE_RESUELVEN_ELIGIENDO: ReadonlySet<string> = new Set(["campo_2", "campo_8
  * período, un valor ilegible), magenta.
  */
 export function nivelAlertaControlIca(c: Pick<ControlIca, "clave" | "nivel">): NivelAlerta {
+  if (c.clave === "suma_explicada") return "resuelta";
   if (c.nivel !== "bloquea") return "informativa";
   return SE_RESUELVEN_ELIGIENDO.has(c.clave) ? "accion" : "bloquea";
 }
@@ -559,6 +595,8 @@ export type CambiosRevisionIca = {
   ausentes: ClaveCampoRevisionIca[];
   /** El cálculo de la base gravable; null = no se calcula. Sin el dato (una pantalla abierta desde antes), no se toca. */
   baseCalculada?: BaseCalculadaIca | null;
+  /** La explicación de la diferencia en la suma, tal como se escribe. Sin el dato, no se toca. */
+  explicacionSuma?: string | null;
 };
 
 /** Los cambios que representa un estado (para mandarlos al servidor). */
@@ -582,7 +620,17 @@ export function cambiosDeEstadoIca(estado: EstadoRevisionIca): CambiosRevisionIc
     digitados: estado.renglones.filter((r) => r.digitado && r.campo != null).map((r) => ({ campo: r.campo as ClaveCampoRevisionIca, valorTexto: r.valorTexto })),
     ausentes: estado.ausentes,
     baseCalculada: estado.baseCalculada,
+    explicacionSuma: estado.explicacionSuma,
   };
+}
+
+/** Lo más largo que se guarda de la explicación de la diferencia en la suma. */
+export const LARGO_EXPLICACION_SUMA_ICA = 1000;
+
+/** La explicación sin espacios de sobra y recortada; null si queda vacía. */
+export function limpiarExplicacionSumaIca(texto: string | null | undefined): string | null {
+  const t = (texto ?? "").trim().slice(0, LARGO_EXPLICACION_SUMA_ICA);
+  return t === "" ? null : t;
 }
 
 /** El valor de un renglón de dinero; null en fechas y textos, o si no es un importe. */
@@ -700,7 +748,15 @@ export function aplicarCambiosRevisionIca(
     fechaPago: k.fechaPago,
     tiposSancion: normalizarTiposSancionIca(k.tiposSancion),
   };
-  const nuevo: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [], baseCalculada: null, baseCalculadaPropuesta: false };
+  const nuevo: EstadoRevisionIca = {
+    cabecera,
+    renglones,
+    ausentes: [],
+    ausentesPropuestos: [],
+    baseCalculada: null,
+    baseCalculadaPropuesta: false,
+    explicacionSuma: cambios.explicacionSuma === undefined ? estado.explicacionSuma : limpiarExplicacionSumaIca(cambios.explicacionSuma),
+  };
   const ausentes = normalizarAusentes(nuevo, cambios.ausentes);
   const propuestos = new Set<string>(estado.ausentesPropuestos);
   // La base se calcula solo mientras esté «No viene»: si ya tiene un renglón o «Sí viene», el cálculo se suelta.

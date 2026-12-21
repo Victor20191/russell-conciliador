@@ -1205,3 +1205,26 @@ renglones que no tocó el usuario.
 - Si el usuario quita un «No viene» propuesto y deja el campo sin valor, al volver se propone de nuevo:
   un campo que falta impide confirmar, así que no es un estado que haya que conservar.
 - Sin migración. Pruebas: `revision.test.ts`.
+
+## Ajuste · Explicación obligatoria de la diferencia en la suma (20/Dic/2026)
+
+Pedido del usuario: cuando la suma de los campos no da el total a pagar, siempre se pide un
+comentario, y sin él no se confirma (decidido el 20/Dic/2026 entre comentario y marca numerada: las
+marcas de AutoReteICA van por cargue y corte, no por declaración).
+
+- Migración `20261220100000_autoreteica_explicacion_suma`: columna `explicacion_suma` (texto, admite
+  nulos) en `declaracion_ica_cargada`. Aditiva; el código desplegado antes no la lee.
+- `EstadoRevisionIca.explicacionSuma` y `CambiosRevisionIca.explicacionSuma` (opcional: sin el dato no se
+  toca). `limpiarExplicacionSumaIca` quita espacios y recorta a 1.000 caracteres.
+- `explicarSumaIca` (en `controlesRevisionIca`): el control `suma` pasa a `bloquea` y se resuelve
+  aquí (ámbar, en `SE_RESUELVEN_ELIGIENDO`) con « Explica la diferencia para confirmar.»; con
+  explicación se vuelve `suma_explicada`, informativo, que `nivelAlertaControlIca` pinta en verde
+  (`resuelta`). En la lectura (`evaluarLecturaIca`) sigue informativo, con `releer`.
+- `controlesDeConfirmadaIca`: una confirmada sin explicación (anterior a la regla) solo avisa, «Se
+  confirmó sin explicación».
+- Se guarda solo mientras la suma no cuadre (`datosRevision`). «Leer de nuevo» y elegir otra
+  declaración del archivo la borran, como lo demás hecho a mano.
+- «Revisar»: recuadro «Diferencia en la suma» debajo de los controles, con el texto (o la explicación,
+  solo lectura, en una confirmada); «Explicar la diferencia» lleva al campo.
+- Excel del cargue, hoja «Declaraciones»: columna «Explicación de la diferencia en la suma».
+- Pruebas: `revision.test.ts` y `export/autoreteica.test.ts`.

@@ -73,6 +73,7 @@ import {
   controlesDeConfirmadaIca,
   controlesRevisionIca,
   impidenConfirmarIca,
+  LARGO_EXPLICACION_SUMA_ICA,
   marcarFaltantesComoAusentesIca,
   nivelAlertaControlIca,
   resumenCamposIca,
@@ -82,6 +83,7 @@ import {
   type EstadoRevisionIca,
   type PropuestaRenglonIca,
 } from "@/lib/impuestos/autoreteica/revision";
+import type { SumaIca } from "@/lib/impuestos/autoreteica/controles";
 
 const BOTON_PRIMARIO = "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-navy-600 disabled:opacity-60";
 const BOTON_SECUNDARIO = "inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-ink-600 hover:bg-ink-50 disabled:opacity-60";
@@ -297,6 +299,7 @@ export default function RevisarDeclaracionIcaClient({
     revision.corregidoAMano != null ||
     estado.ausentes.some((a) => !estado.ausentesPropuestos.includes(a)) ||
     (estado.baseCalculada != null && !estado.baseCalculadaPropuesta) ||
+    estado.explicacionSuma != null ||
     Object.keys(estado.cabecera.tiposSancion).length > 0 ||
     estado.renglones.some((x) => x.origenCampo === "usuario");
   const conVistaPrevia = revision.tieneOriginal && revision.tipoArchivo === "imagen";
@@ -394,6 +397,14 @@ export default function RevisarDeclaracionIcaClient({
 
         <div className="flex min-w-0 flex-col gap-4">
           <Controles controles={controles} sumaTexto={textoSumaIca(suma)} porConfirmar={porConfirmar} revision={revision} />
+          {suma && !suma.cuadra && (porConfirmar || estado.explicacionSuma) && (
+            <ExplicacionSuma
+              suma={suma}
+              valor={editable ? (cambios.explicacionSuma ?? "") : (estado.explicacionSuma ?? "")}
+              editable={editable}
+              onCambiar={(v) => cambiar((c) => ({ ...c, explicacionSuma: v }))}
+            />
+          )}
           {editable && municipioErrado && revision.municipiosParaPasar.length > 0 && (
             <Alerta
               nivel="bloquea"
@@ -518,6 +529,7 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
   anio: { id: "ica-cabecera", texto: "Ir a la cabecera" },
   periodo: { id: "ica-cabecera", texto: "Ir a la cabecera" },
   presentacion_futura: { id: "ica-cabecera", texto: "Ir a la cabecera" },
+  suma: { id: "ica-explicacion-suma", texto: "Explicar la diferencia" },
   campo_2: { id: "ica-campos", texto: "Ir a los campos" },
   campo_8: { id: "ica-campos", texto: "Ir a los campos" },
   campos_faltantes: { id: "ica-campos", texto: "Ir a los campos" },
@@ -532,7 +544,7 @@ const DESTINO_CONTROL: Record<string, { id: string; texto: string }> = {
 /** Lleva a una sección; si es un campo, lo deja en el centro y con el cursor puesto. */
 const irASeccion = (id: string) => {
   const el = document.getElementById(id);
-  if (el instanceof HTMLInputElement) {
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     el.focus({ preventScroll: true });
   } else {
@@ -567,6 +579,37 @@ function EnlaceVencimientos({ revision, texto }: { revision: RevisionIcaVista; t
     >
       <Icon name="calendar" size={11} /> {texto}
     </Link>
+  );
+}
+
+/**
+ * La explicación de la diferencia en la suma: siempre se pide y, sin ella, no se confirma. Se escribe
+ * aquí y se guarda sola con lo demás; confirmada, solo se lee.
+ */
+function ExplicacionSuma({ suma, valor, editable, onCambiar }: { suma: SumaIca; valor: string; editable: boolean; onCambiar: (v: string) => void }) {
+  return (
+    <Card className="p-4">
+      <div className="flex flex-col gap-2 text-[12.5px]">
+        <span className="font-semibold text-ink-800">Diferencia en la suma</span>
+        <span className="text-ink-600">
+          La suma de los campos da $ {formatoPesosIca(suma.esperado)} y el total a pagar es $ {formatoPesosIca(suma.total)}: hay una diferencia de $ {formatoPesosIca(Math.abs(suma.diferencia))}.{editable ? " Explica por qué: sin la explicación no se confirma." : ""}
+        </span>
+        {editable ? (
+          <textarea
+            id="ica-explicacion-suma"
+            value={valor}
+            onChange={(e) => onCambiar(e.target.value)}
+            maxLength={LARGO_EXPLICACION_SUMA_ICA}
+            rows={3}
+            placeholder="Por ejemplo: el pago se hizo con otro formulario y este quedó en 0."
+            aria-label="Explicación de la diferencia en la suma"
+            className="scroll-mt-20 rounded-md border border-ink-200 px-2 py-1.5 text-[12.5px] text-ink-700 outline-none focus:border-blue-400"
+          />
+        ) : (
+          <span className="whitespace-pre-wrap text-ink-800">{valor || "Sin explicación todavía."}</span>
+        )}
+      </div>
+    </Card>
   );
 }
 

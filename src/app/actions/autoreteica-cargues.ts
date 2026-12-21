@@ -726,6 +726,8 @@ function datosRevision(r: RevisionServidorIca, estado: EstadoRevisionIca, contro
     ...columnasTiposSancionIca(tiposSancionVigentesIca(estado.renglones, c.tiposSancion)),
     camposAusentes: estado.ausentes as unknown as Prisma.InputJsonValue,
     baseCalculada: (baseCalculadaParaGuardarIca(estado.renglones, estado.baseCalculada) as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+    // La explicación solo cuenta mientras la suma no cuadre.
+    explicacionSuma: controles.suma && !controles.suma.cuadra ? estado.explicacionSuma : null,
     corregidoAMano: hayCorreccionesIca(correcciones) ? (correcciones as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
     controlesJson: controlesJsonRevisionIca(r.indice, r.periodoLeido, estado, controles) as unknown as Prisma.InputJsonValue,
   };
@@ -1176,6 +1178,7 @@ export async function pasarDeclaracionIcaAMunicipio(_prev: ActionState, formData
                 fechaLimiteLeida: nueva.fechaLimite?.iso ? fechaCalendarioPrisma(nueva.fechaLimite.iso) : null,
                 camposAusentes: Prisma.DbNull,
                 baseCalculada: Prisma.DbNull,
+                explicacionSuma: null,
                 corregidoAMano: Prisma.DbNull,
                 // Otra declaración del archivo: otras sanciones, sin tipo elegido.
                 ...columnasTiposSancionIca({}),
@@ -1290,6 +1293,7 @@ export async function releerDeclaracionIcaConModeloCapaz(_prev: ActionState, for
         modeloLectura: true,
         corregidoAMano: true,
         camposAusentes: true,
+        explicacionSuma: true,
         municipio: { select: { nombre: true, departamento: true, clase: true } },
       },
     });
@@ -1344,7 +1348,7 @@ export async function releerDeclaracionIcaConModeloCapaz(_prev: ActionState, for
     }
     const { evaluacion, mesFinal } = leido;
     const nueva = leido.declaracion;
-    const teniaCambios = d.corregidoAMano != null || d.camposAusentes != null;
+    const teniaCambios = d.corregidoAMano != null || d.camposAusentes != null || d.explicacionSuma != null;
 
     await prisma.$transaction(async (tx) => {
       const { count } = await tx.declaracionIcaCargada.updateMany({
@@ -1358,6 +1362,7 @@ export async function releerDeclaracionIcaConModeloCapaz(_prev: ActionState, for
           controlesJson: controlesParaGuardar(evaluacion) as unknown as Prisma.InputJsonValue,
           camposAusentes: Prisma.DbNull,
           baseCalculada: Prisma.DbNull,
+          explicacionSuma: null,
           corregidoAMano: Prisma.DbNull,
           ...columnasTiposSancionIca({}),
         },

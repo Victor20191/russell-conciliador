@@ -585,6 +585,9 @@ Los detalles de la llamada:
 - **Total en 0 con autorretención mayor que 0:** sigue siendo aviso. Cubre Neiva, Villavicencio y
   Bogotá.
 - **Establecimientos:** solo cuando los dos períodos traen un número mayor que 0.
+- **Suma que no da el total a pagar:** siempre pide una explicación (`explicacion_suma`). Sin ella
+  impide confirmar (ámbar, se resuelve escribiéndola en «Revisar»); con ella queda resuelta (verde).
+  Una confirmada antes de esta regla solo avisa. La explicación va en la hoja «Declaraciones» del Excel.
 - **Fecha que no se puede convertir:** queda vacía, con aviso, para que el usuario la escriba.
 - **Sin fecha de presentación:** aviso para escribirla a mano (del sello, el radicado o el soporte
   de pago). Sigue aunque el campo esté marcado «No viene» y se va al escribirla; «Escribir la fecha»

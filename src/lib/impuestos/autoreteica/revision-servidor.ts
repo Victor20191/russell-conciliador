@@ -83,6 +83,7 @@ const SELECT_DECLARACION = {
   cualSancion2: true,
   camposAusentes: true,
   baseCalculada: true,
+  explicacionSuma: true,
   nombreArchivo: true,
   tipoArchivo: true,
   claveObjeto: true,
@@ -407,6 +408,7 @@ function armarRevisionIca(cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIc
     ausentesGuardados,
     ausentesAnterior,
     anioCorregido: anioCorregidoIca(d.corregidoAMano),
+    explicacionSuma: d.explicacionSuma,
     baseGuardada: leerBaseCalculadaGuardadaIca(d.baseCalculada),
     memoriaBase,
   });

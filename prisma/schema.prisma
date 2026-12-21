@@ -2577,6 +2577,7 @@ model DeclaracionIcaCargada {
   cualSancion2           String?               @map("cual_sancion_2")
   camposAusentes         Json?                 @map("campos_ausentes") // claves declaradas «No viene en el formulario»
   baseCalculada          Json?                 @map("base_calculada") // la base (4) no viene: renglones y tarifa por mil con que se calcula
+  explicacionSuma        String?               @map("explicacion_suma") // por qué la suma de los campos no da el total a pagar (20/Dic)
   nombreArchivo          String                @map("nombre_archivo")
   tipoArchivo            String                @map("tipo_archivo") // pdf | imagen
   claveObjeto            String?               @map("clave_objeto")

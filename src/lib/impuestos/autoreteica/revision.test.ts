@@ -30,6 +30,7 @@ import {
   anioCorregidoIca,
   CAMPOS_AUSENTABLES_ICA,
   controlesDeConfirmadaIca,
+  limpiarExplicacionSumaIca,
   aplicarCambiosRevisionIca,
   aplicarRelacionIca,
   cambiosDeEstadoIca,
@@ -284,22 +285,48 @@ describe("qué impide confirmar y qué solo avisa", () => {
     expect(bloqueos(ilegible, CTX_NEIVA)).toContain("valor_ilegible");
   });
 
-  it("solo avisan: la suma, el total en 0, el doble conteo, la DV, el período posterior, la constancia y el vencimiento", () => {
+  it("solo avisan: el total en 0, el doble conteo, la DV, el período posterior, la constancia y el vencimiento; la suma pide explicación", () => {
     const e = marcarFaltantesComoAusentesIca(estadoDe(NEIVA_ENERO, "Mensual"));
     const c = { ...CTX_NEIVA, mesCorte: 1, vencimientos: { 1: "2026-02-18" } };
     const dvAjena = dvNit(NIT_FICTICIO_ICA) === 9 ? "1" : "9";
     const conAvisos = { ...e, cabecera: { ...e.cabecera, dv: dvAjena, presentada: null, mesFinal: 2 } };
     const r = controlesRevisionIca(conAvisos, c);
     expect(r.controles.map((k) => k.clave)).toEqual(expect.arrayContaining(["suma", "total_cero", "dv", "periodo_posterior", "sin_constancia", "sin_vencimiento"]));
-    expect(impidenConfirmarIca(r.controles)).toEqual([]);
+    // La diferencia en la suma impide confirmar hasta explicarla: se resuelve aquí (ámbar).
+    const suma = impidenConfirmarIca(r.controles);
+    expect(suma.map((k) => k.clave)).toEqual(["suma"]);
+    expect(nivelAlertaControlIca(suma[0]!)).toBe("accion");
+    expect(suma[0]!.mensaje).toMatch(/Explica la diferencia para confirmar\.$/);
+    // Explicada, queda resuelta (verde) y ya nada impide confirmar.
+    const explicada = controlesRevisionIca({ ...conAvisos, explicacionSuma: "El pago se hizo con otro formulario." }, c).controles;
+    expect(impidenConfirmarIca(explicada)).toEqual([]);
+    const resuelta = explicada.find((k) => k.clave === "suma_explicada")!;
+    expect(nivelAlertaControlIca(resuelta)).toBe("resuelta");
+    expect(resuelta.mensaje).toContain("Explicada: «El pago se hizo con otro formulario.».");
+    // Confirmada antes de que se pidiera: solo avisa.
+    expect(controlesDeConfirmadaIca(r.controles).find((k) => k.clave === "suma")).toMatchObject({ nivel: "informativa" });
+    expect(controlesDeConfirmadaIca(r.controles).find((k) => k.clave === "suma")!.mensaje).toMatch(/Se confirmó sin explicación\.$/);
     expect(claves(marcarFaltantesComoAusentesIca(estadoDe(BARRANQUILLA_BM1_DECLARACION, "Bimestral")), ctx("Barranquilla", "Atlántico", "Bimestral"))).not.toContain("doble_conteo_5");
+  });
+
+  it("la explicación de la suma llega limpia y recortada; sin el dato en los cambios, se conserva", () => {
+    const e = marcarFaltantesComoAusentesIca(estadoDe(NEIVA_ENERO, "Mensual"));
+    const con = aplicarCambiosRevisionIca(e, { ...cambiosDeEstadoIca(e), explicacionSuma: "  Pagado con otro formulario.  " });
+    expect(con.ok && con.estado.explicacionSuma).toBe("Pagado con otro formulario.");
+    if (!con.ok) return;
+    const sinDato = { ...cambiosDeEstadoIca(con.estado), explicacionSuma: undefined };
+    const igual = aplicarCambiosRevisionIca(con.estado, sinDato);
+    expect(igual.ok && igual.estado.explicacionSuma).toBe("Pagado con otro formulario.");
+    const vacia = aplicarCambiosRevisionIca(con.estado, { ...cambiosDeEstadoIca(con.estado), explicacionSuma: "   " });
+    expect(vacia.ok && vacia.estado.explicacionSuma).toBeNull();
+    expect(limpiarExplicacionSumaIca("x".repeat(1500))).toHaveLength(1000);
   });
 
   it("un NIT mal leído con la razón social del cliente avisa y no impide confirmar", () => {
     const e = marcarFaltantesComoAusentesIca(estadoDe({ ...NEIVA_ENERO, nit: "900128456", dv: "" }, "Mensual"));
     const r = controlesRevisionIca(e, CTX_NEIVA);
     expect(r.controles.find((k) => k.clave === "nit_distinto")?.mensaje).toContain("la razón social es la del cliente");
-    expect(impidenConfirmarIca(r.controles)).toEqual([]);
+    expect(impidenConfirmarIca(r.controles).map((k) => k.clave)).not.toContain("nit_distinto");
     // Otra declaración del mismo archivo, al pasarla de municipio: sin la razón social, pide ver de quién es.
     const otra = { ...e, cabecera: { ...e.cabecera, razonSocial: "OTRA EMPRESA S.A.S." } };
     expect(controlesRevisionIca(otra, CTX_NEIVA).controles.find((k) => k.clave === "nit_distinto")?.mensaje).toContain("que la declaración sea del cliente");

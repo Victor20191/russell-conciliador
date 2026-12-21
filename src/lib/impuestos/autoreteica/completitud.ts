@@ -73,6 +73,8 @@ export type DeclaracionCompletitudIca = {
   tiposSancion: TiposSancionIca;
   /** La base gravable (4) no venía en el formulario y se calculó con la tarifa. */
   baseCalculada?: boolean;
+  /** Por qué la suma de los campos no da el total a pagar, como la escribió quien revisó. */
+  explicacionSuma?: string | null;
   nombreArchivo: string;
   /** ISO: ordena las correcciones. */
   confirmadoEn: string | null;

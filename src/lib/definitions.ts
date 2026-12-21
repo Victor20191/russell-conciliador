@@ -705,6 +705,8 @@ const CambiosRevisionIcaSchema = z.object({
     })
     .nullable()
     .optional(),
+  // Por qué la suma de los campos no da el total a pagar (el servidor la limpia y la recorta a 1.000).
+  explicacionSuma: z.string().max(2000, { error: "La explicación de la diferencia pasa de 2.000 caracteres." }).nullable().optional(),
 });
 const CambiosRevisionIcaJson = z
   .string()
