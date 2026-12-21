@@ -353,6 +353,11 @@ function CargaVencimientosModal({ anio, plantilla, onClose }: { anio: number; pl
             {state.resumen
               ? `${state.resumen.creados} período(s) nuevo(s), ${state.resumen.actualizados} cambiado(s) y ${state.resumen.sinCambios} sin cambios. ${state.resumen.sinFecha} fila(s) sin días se omitieron.`
               : state.message}
+            {state.municipiosNuevos && state.municipiosNuevos.length > 0 && (
+              <span className="mt-1 block">
+                Se agregaron al catálogo {state.municipiosNuevos.length} municipio(s), con la clase sin definir: {state.municipiosNuevos.join(", ")}.
+              </span>
+            )}
           </Alerta>
         ) : (
           <form id="vencimientos-ica-form" action={formAction} className="flex flex-col gap-3">
@@ -363,7 +368,7 @@ function CargaVencimientosModal({ anio, plantilla, onClose }: { anio: number; pl
             </p>
             <p className="text-[12.5px] leading-relaxed text-ink-600">
               Puedes subir uno o varios municipios, de cualquier año: cada fila crea o reemplaza el calendario de ese período y lo que no viene en el archivo no cambia. Las filas sin días
-              se omiten. Con un solo error no se carga nada.
+              se omiten. Un municipio que no está en el catálogo se agrega con la carga si la fila trae su departamento. Con un solo error no se carga nada.
             </p>
             <a href={plantilla} download className={`${CLASE_BOTON} w-fit self-end`}>
               <Icon name="download" size={13} /> Descargar plantilla

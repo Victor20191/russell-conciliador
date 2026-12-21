@@ -12,6 +12,7 @@ import {
   nombrePlantillaVencimientosIca,
   parseVencimientosIcaWorkbook,
   problemaFechaVencimiento,
+  venceAntesDelCierre,
   type MunicipioCalendarioIca,
 } from "./vencimientos-ica";
 
@@ -95,17 +96,22 @@ describe("fechas de la plantilla", () => {
     expect(diaODeCelda("")).toEqual({ vacia: true });
   });
 
-  it("la fecha va después del cierre del período y a no más de un año", () => {
+  it("la fecha va desde el último mes del período hasta un año después del cierre", () => {
     expect(cierrePeriodoIso(2028, 2)).toBe("2028-02-29");
     expect(problemaFechaVencimiento("2026-09-18", 2026, 8)).toBeNull();
-    expect(problemaFechaVencimiento("2026-08-31", 2026, 8)).toMatch(/no es posterior al cierre del período \(31\/08\/2026\)/);
+    expect(venceAntesDelCierre("2026-09-01", 2026, 8)).toBe(false);
+    // En el último mes del período sirve, pero se avisa.
+    expect(problemaFechaVencimiento("2026-08-01", 2026, 8)).toBeNull();
+    expect(venceAntesDelCierre("2026-08-31", 2026, 8)).toBe(true);
+    expect(problemaFechaVencimiento("2026-07-31", 2026, 8)).toMatch(/es anterior al último mes del período \(cierra el 31\/08\/2026\)/);
     expect(problemaFechaVencimiento("2027-12-01", 2026, 8)).toMatch(/más de un año/);
     expect(fechaIsoATexto("2026-01-05")).toBe("05/01/2026");
   });
 
-  it("sin año de vencimiento: el mismo si el mes va después del período, si no el siguiente", () => {
+  it("sin año de vencimiento: el mismo si el mes es el último del período o posterior, si no el siguiente", () => {
     expect(anioVencimientoPorDefecto(2026, 2, 3)).toBe(2026);
     expect(anioVencimientoPorDefecto(2026, 12, 1)).toBe(2027);
+    expect(anioVencimientoPorDefecto(2026, 12, 12)).toBe(2026);
   });
 });
 
@@ -174,13 +180,14 @@ describe("plantilla de vencimientos", () => {
   it("valida cada fila contra el catálogo y el período", async () => {
     const dias = [10, 11, 12, 13, 16, 17, 18, 19, 20, 24];
     const archivo = await formatoDelUsuario([
-      ["Cali", "Valle", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
+      // No está en el catálogo y se parece a Apartadó: no se agrega.
+      ["Apartada", "Antioquia", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
       ["Rionegro", "Antioquia", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
       ["Armenia", "", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
       ["Cúcuta", "Norte de Santander", "Mensual", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
       ["Cúcuta", "Norte de Santander", "Bimestral", 2026, "Bimestre 02 · Marzo-Abril", 2026, "Mayo", 10, 11, 12, null, 16, 17, 18, 19, null, 24],
       ["Cúcuta", "Norte de Santander", "Mensual", 2026, "Mes 01 · Enero", 2026, "Febrero", 10, 11, 12, 13, 16, 17, 18, 19, 20, 30],
-      ["Cúcuta", "Norte de Santander", "Mensual", 2026, "Mes 03 · Marzo", 2026, "Marzo", 10, 11, 12, 13, 16, 17, 18, 19, 20, 24],
+      ["Cúcuta", "Norte de Santander", "Mensual", 2026, "Mes 03 · Marzo", 2026, "Febrero", 10, 11, 12, 13, 16, 17, 18, 19, 20, 24],
       ["Cúcuta", "Norte de Santander", "Bimestral", 2026, "Bimestre 03 · Mayo-Junio", 2026, "Julio", ...dias],
       ["Cúcuta", "Norte de Santander", "Bimestral", 2026, "Bimestre 03 · Mayo-Junio", 2026, "Julio", ...dias],
       ["Cúcuta", "Norte de Santander", "Bimestral", 2026, "Bimestre 04 · Julio-Agosto", 2026, "Septiembre", ...dias],
@@ -196,7 +203,12 @@ describe("plantilla de vencimientos", () => {
     ]);
     expect(lectura.avisos).toEqual(["La fila 12 repite la fila 11 (Cúcuta · Norte de Santander, bimestral, Bimestre 03 · Mayo-Junio de 2026): se toma una vez."]);
     expect(lectura.errores).toEqual([
-      { hoja: "Vencimientos", fila: 4, mensaje: "«Cali · Valle del Cauca» no está en el catálogo de Municipios ICA: agrégalo en la pestaña Municipios." },
+      {
+        hoja: "Vencimientos",
+        fila: 4,
+        mensaje:
+          "«Apartada · Antioquia» no está en el catálogo de Municipios ICA y se parece a «Apartadó · Antioquia»: si es el mismo, escríbelo como está en el catálogo; si es otro municipio, agrégalo primero en la pestaña Municipios.",
+      },
       { hoja: "Vencimientos", fila: 5, mensaje: "«Rionegro · Antioquia» está inactivo en el catálogo: reactívalo en la pestaña Municipios." },
       { hoja: "Vencimientos", fila: 6, mensaje: "Hay varios municipios llamados «Armenia» en el catálogo: escribe el departamento." },
       { hoja: "Vencimientos", fila: 7, mensaje: "El período «Bimestre 01 · Enero-Febrero» es bimestral, pero la periodicidad dice Mensual." },
@@ -209,9 +221,72 @@ describe("plantilla de vencimientos", () => {
       {
         hoja: "Vencimientos",
         fila: 10,
-        mensaje: "Dígito 1: La fecha 10/03/2026 no es posterior al cierre del período (31/03/2026): el vencimiento va después. Lo mismo pasa con los dígitos 2, 3, 4, 5, 6, 7, 8, 9 y 0.",
+        mensaje: "Dígito 1: La fecha 10/02/2026 es anterior al último mes del período (cierra el 31/03/2026): revisa el mes y el año de vencimiento. Lo mismo pasa con los dígitos 2, 3, 4, 5, 6, 7, 8, 9 y 0.",
       },
       { hoja: "Vencimientos", fila: 14, mensaje: "Cúcuta · Norte de Santander, bimestral, Bimestre 04 · Julio-Agosto de 2026 ya viene en la fila 13 con otras fechas." },
+    ]);
+  });
+
+  it("agrega al catálogo el municipio que no está, si trae el departamento y no se parece a otro", async () => {
+    const dias = [10, 11, 12, 13, 16, 17, 18, 19, 20, 24];
+    const archivo = await formatoDelUsuario([
+      ["Cali", "Valle", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
+      ["CALI", "Valle del Cauca", "Bimestral", 2026, "Bimestre 02 · Marzo-Abril", 2026, "Mayo", ...dias],
+      // Homónimo de dos del catálogo: se agrega y se avisa.
+      ["Armenia", "Caldas", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
+      ["Dosquebradas", "", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
+      ["Dosquebradas", "Risaralda", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", ...dias],
+      // Se parece al nuevo de la fila 8.
+      ["Dosquebrada", "Risaralda", "Bimestral", 2026, "Bimestre 02 · Marzo-Abril", 2026, "Mayo", ...dias],
+      // Nuevo, pero su única fila tiene un error: no queda entre los que se agregan.
+      ["Pereira", "Risaralda", "Bimestral", 2026, "Bimestre 01 · Enero-Febrero", 2026, "Marzo", 10, 11, 12, 13, 16, 17, 18, 19, 20, null],
+    ]);
+    const lectura = await parseVencimientosIcaWorkbook(archivo, CONTEXTO);
+    expect(lectura.filas.map((f) => [f.fila, f.municipioId, f.municipio, f.mesFinal])).toEqual([
+      [4, -1, "Cali · Valle del Cauca", 2],
+      [5, -1, "Cali · Valle del Cauca", 4],
+      [6, -2, "Armenia · Caldas", 2],
+      [8, -3, "Dosquebradas · Risaralda", 2],
+    ]);
+    expect(lectura.municipiosNuevos).toEqual([
+      { idProvisional: -1, nombre: "Cali", departamento: "Valle del Cauca", llave: llaveMunicipio("Cali", "Valle del Cauca"), filas: [4, 5] },
+      { idProvisional: -2, nombre: "Armenia", departamento: "Caldas", llave: llaveMunicipio("Armenia", "Caldas"), filas: [6] },
+      { idProvisional: -3, nombre: "Dosquebradas", departamento: "Risaralda", llave: llaveMunicipio("Dosquebradas", "Risaralda"), filas: [8] },
+    ]);
+    expect(lectura.avisos).toEqual([
+      "«Armenia · Caldas» se agrega al catálogo y también existe «Armenia · Antioquia»: revisa que el departamento sea el correcto (fila 6).",
+      "«Armenia · Caldas» se agrega al catálogo y también existe «Armenia · Quindío»: revisa que el departamento sea el correcto (fila 6).",
+    ]);
+    expect(lectura.errores).toEqual([
+      { hoja: "Vencimientos", fila: 7, mensaje: "«Dosquebradas» no está en el catálogo de Municipios ICA: escribe su departamento para agregarlo con la carga." },
+      {
+        hoja: "Vencimientos",
+        fila: 9,
+        mensaje: "«Dosquebrada · Risaralda» se parece a «Dosquebradas · Risaralda» de la fila 8, y ninguno está en el catálogo de Municipios ICA: si es el mismo, escríbelos igual.",
+      },
+      {
+        hoja: "Vencimientos",
+        fila: 10,
+        mensaje: "Faltan los días del dígito 0: un calendario trae los 10 (si todos vencen el mismo día, escríbelo en las 10 casillas).",
+      },
+    ]);
+  });
+
+  it("un vencimiento en el último mes del período se carga con un aviso", async () => {
+    const archivo = await formatoDelUsuario([
+      ["Cúcuta", "Norte de Santander", "Bimestral", 2026, "Bimestre 06 · Noviembre-Diciembre", 2026, "Diciembre", ...Array(10).fill(18)],
+      // Sin año de vencimiento: diciembre es del mismo año. El 0 vence ya cerrado el período.
+      ["Apartadó", "Antioquia", "Bimestral", 2026, "Bimestre 06 · Noviembre-Diciembre", "", "Diciembre", 14, 14, 14, 15, 15, 15, 16, 16, 16, "15/01/2027"],
+    ]);
+    const lectura = await parseVencimientosIcaWorkbook(archivo, CONTEXTO);
+    expect(lectura.errores).toEqual([]);
+    expect(lectura.filas.map((f) => [f.fila, f.fechas[1], f.fechas[0]])).toEqual([
+      [4, "2026-12-18", "2026-12-18"],
+      [5, "2026-12-14", "2027-01-15"],
+    ]);
+    expect(lectura.avisos).toEqual([
+      "Cúcuta · Norte de Santander, bimestral, Bimestre 06 · Noviembre-Diciembre de 2026: vence el 18/12/2026, antes de que termine el período (31/12/2026). Confirma que es la fecha del municipio (fila 4).",
+      "Apartadó · Antioquia, bimestral, Bimestre 06 · Noviembre-Diciembre de 2026: vencen los dígitos 1, 2, 3, 4, 5, 6, 7, 8 y 9 entre el 14/12/2026 y el 16/12/2026, antes de que termine el período (31/12/2026). Confirma que es la fecha del municipio (fila 5).",
     ]);
   });
 

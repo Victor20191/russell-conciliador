@@ -1228,3 +1228,20 @@ marcas de AutoReteICA van por cargue y corte, no por declaración).
   solo lectura, en una confirmada); «Explicar la diferencia» lleva al campo.
 - Excel del cargue, hoja «Declaraciones»: columna «Explicación de la diferencia en la suma».
 - Pruebas: `revision.test.ts` y `export/autoreteica.test.ts`.
+
+## Ajuste · La carga de vencimientos agrega los municipios que faltan (21/Dic/2026)
+
+- Antes, una fila de un municipio que no estaba en el catálogo era un error: había que agregarlo
+  primero en la pestaña «Municipios».
+- Ahora `parseVencimientosIcaWorkbook` lo devuelve en `municipiosNuevos` con un id provisional
+  negativo, que llevan sus filas; `importarVencimientosIca` lo crea en la misma transacción (clase
+  sin definir, `creado_por` quien carga) y cambia el id provisional por el real.
+- Pide el departamento: sin él no se sabe cuál es (hay homónimos). Si existe en otro
+  departamento, la carga lo avisa.
+- Si el nombre se parece al de otro del catálogo o del mismo archivo (`municipiosParecidos`, tipo
+  «parecido»), es un error: casi siempre es el mismo mal escrito. Uno inactivo sigue siendo error.
+- El resultado y la auditoría («IMPORTÓ VENCIMIENTOS ICA») dicen qué municipios se agregaron.
+- Un vencimiento en el último mes del período, antes de que cierre, ya no es un error: se carga con
+  un aviso (`venceAntesDelCierre`). Hay municipios que cobran el bimestre 06 en diciembre. Antes de
+  ese mes sigue siendo error. Sin año de vencimiento, el último mes del período es del mismo año.
+- Pruebas: `src/lib/import/vencimientos-ica.test.ts`.

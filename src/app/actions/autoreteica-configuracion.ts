@@ -442,7 +442,8 @@ export async function cargarMunicipiosCliente(_prev: CargaMunicipiosClienteState
 /**
  * Carga el calendario de vencimientos desde la plantilla: uno o varios municipios, de cualquier año.
  * Cada fila crea o reemplaza el calendario de su municipio, periodicidad y período (los 10 dígitos);
- * lo que no viene en el archivo se queda como está. Las filas sin días se omiten. Todo o nada.
+ * lo que no viene en el archivo se queda como está. Las filas sin días se omiten. Un municipio que no
+ * está en el catálogo se agrega en la misma transacción (clase sin definir). Todo o nada.
  */
 export async function importarVencimientosIca(_prev: ImportVencimientosIcaState, formData: FormData): Promise<ImportVencimientosIcaState> {
   const authz = await autorizarAutoreteica(PERMISO);
@@ -460,7 +461,8 @@ export async function importarVencimientosIca(_prev: ImportVencimientosIcaState,
 
     const guardados = new Map(
       (
-        await calendarioIcaGuardado({ anios: [...new Set(lectura.filas.map((f) => f.anio))], municipioIds: [...new Set(lectura.filas.map((f) => f.municipioId))] })
+        // Los municipios nuevos (id provisional negativo) no tienen nada guardado.
+        await calendarioIcaGuardado({ anios: [...new Set(lectura.filas.map((f) => f.anio))], municipioIds: [...new Set(lectura.filas.map((f) => f.municipioId).filter((id) => id > 0))] })
       ).map((g) => [llavePeriodoCalendarioIca(g), g]),
     );
     const crear = lectura.filas.filter((f) => !guardados.has(llavePeriodoCalendarioIca(f)));
@@ -473,8 +475,23 @@ export async function importarVencimientosIca(_prev: ImportVencimientosIcaState,
 
     const user = await getCurrentUser();
     const autor = user?.name ?? null;
-    const llaveBd = (f: (typeof lectura.filas)[number]) => ({ municipioId: f.municipioId, periodicidad: f.periodicidad, anio: f.anio, mesFinal: f.mesFinal });
+    const municipiosNuevos = lectura.municipiosNuevos.map((m) => nombreCompletoMunicipio(m));
     await prisma.$transaction(async (tx) => {
+      // Primero los municipios que faltan en el catálogo: sus filas traen un id provisional negativo.
+      const idReal = new Map<number, number>();
+      for (const m of lectura.municipiosNuevos) {
+        const creado = await tx.municipioIca.create({
+          data: { nombre: m.nombre, departamento: m.departamento, llave: m.llave, creadoPor: autor, creadoPorId: user?.id ?? null },
+          select: { id: true },
+        });
+        idReal.set(m.idProvisional, creado.id);
+      }
+      const llaveBd = (f: (typeof lectura.filas)[number]) => ({
+        municipioId: f.municipioId < 0 ? idReal.get(f.municipioId)! : f.municipioId,
+        periodicidad: f.periodicidad,
+        anio: f.anio,
+        mesFinal: f.mesFinal,
+      });
       // Reemplazar un período es borrar sus 10 dígitos y escribirlos de nuevo.
       if (actualizar.length > 0) await tx.vencimientoMunicipioIca.deleteMany({ where: { OR: actualizar.map(llaveBd) } });
       await tx.vencimientoMunicipioIca.createMany({
@@ -499,11 +516,21 @@ export async function importarVencimientosIca(_prev: ImportVencimientosIcaState,
       detail: [
         `${resumen.creados} período(s) nuevo(s), ${resumen.actualizados} cambiado(s), ${resumen.sinCambios} sin cambios`,
         `Municipios: ${municipios.slice(0, 10).join(", ")}${municipios.length > 10 ? ` y ${municipios.length - 10} más` : ""}`,
+        municipiosNuevos.length > 0 ? `Agregó al catálogo ${municipiosNuevos.length} municipio(s), con la clase sin definir: ${municipiosNuevos.join(", ")}` : null,
         ...cambiadas,
-      ].join("; "),
+      ]
+        .filter((t): t is string => t != null)
+        .join("; "),
     });
     revalidatePath(RUTA);
-    return { ok: true, message: `Calendario cargado: ${resumen.creados} período(s) nuevo(s) y ${resumen.actualizados} cambiado(s).`, resumen, avisos };
+    const agregados = municipiosNuevos.length > 0 ? `; se agregaron ${municipiosNuevos.length} municipio(s) al catálogo` : "";
+    return {
+      ok: true,
+      message: `Calendario cargado: ${resumen.creados} período(s) nuevo(s) y ${resumen.actualizados} cambiado(s)${agregados}.`,
+      resumen,
+      municipiosNuevos: municipiosNuevos.length > 0 ? municipiosNuevos : undefined,
+      avisos,
+    };
   } catch (e) {
     if (esCodigoPrisma(e, "P2002")) return { ok: false, message: "Alguien cargó estos vencimientos al mismo tiempo: vuelve a cargar el archivo." };
     return { ok: false, message: mensajeErrorBD("importarVencimientosIca", e) };

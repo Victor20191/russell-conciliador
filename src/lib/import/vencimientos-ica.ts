@@ -5,7 +5,9 @@
 // en otro mes, su casilla lleva la fecha completa (DD/MM/AAAA).
 //
 // La carga es por partes: un archivo trae uno o varios municipios y cada fila crea o reemplaza el
-// calendario de ese período; lo que no viene en el archivo se queda como está.
+// calendario de ese período; lo que no viene en el archivo se queda como está. Un municipio que no
+// está en el catálogo se agrega con la carga si la fila trae su departamento y su nombre no se
+// parece al de otro (entonces es un error: casi siempre es el mismo mal escrito).
 //
 // Puro (sin BD): la Server Action pasa el catálogo de municipios y guarda una fila por dígito.
 
@@ -19,6 +21,7 @@ import {
   llaveMunicipio,
   mesesFinalesEnPalabras,
   mesFinalDesdeTexto,
+  municipiosParecidos,
   nombreCompletoMunicipio,
   normalizarPeriodicidadIca,
   normalizarTextoMunicipio,
@@ -58,7 +61,7 @@ const FILA_ENCABEZADOS = 3;
 const PRIMERA_FILA_DATOS = FILA_ENCABEZADOS + 1;
 const COLUMNA_PRIMER_DIGITO = 8; // H
 const FILAS_EDICION = 600;
-/** Un vencimiento va después del cierre del período y, a lo sumo, un año después. */
+/** Un vencimiento va desde el último mes del período (con aviso, si aún no cierra) hasta un año después del cierre. */
 const DIAS_MAXIMOS_DESPUES_DEL_CIERRE = 366;
 
 export function nombrePlantillaVencimientosIca(anio: number): string {
@@ -144,17 +147,25 @@ function sumarDiasIso(iso: string, dias: number): string {
   return isoDeFecha(new Date(Date.UTC(a!, m! - 1, d! + dias)))!;
 }
 
-/** Problema de una fecha de vencimiento para el período, o null si sirve. */
+/**
+ * Problema de una fecha de vencimiento para el período, o null si sirve. Dentro del último mes del
+ * período sirve: hay municipios que cobran el último bimestre en diciembre (`venceAntesDelCierre` lo avisa).
+ */
 export function problemaFechaVencimiento(fechaIso: string, anio: number, mesFinal: number): string | null {
   const cierre = cierrePeriodoIso(anio, mesFinal);
-  if (fechaIso <= cierre) return `La fecha ${fechaIsoATexto(fechaIso)} no es posterior al cierre del período (${fechaIsoATexto(cierre)}): el vencimiento va después.`;
+  if (fechaIso < `${cierre.slice(0, 8)}01`) return `La fecha ${fechaIsoATexto(fechaIso)} es anterior al último mes del período (cierra el ${fechaIsoATexto(cierre)}): revisa el mes y el año de vencimiento.`;
   if (fechaIso > sumarDiasIso(cierre, DIAS_MAXIMOS_DESPUES_DEL_CIERRE)) return `La fecha ${fechaIsoATexto(fechaIso)} está a más de un año del cierre del período (${fechaIsoATexto(cierre)}): revisa el año.`;
   return null;
 }
 
-/** Sin año de vencimiento: el del período si el mes de vencimiento va después del mes final; si no, el siguiente. */
+/** ¿El vencimiento cae antes de que termine el período? */
+export function venceAntesDelCierre(fechaIso: string, anio: number, mesFinal: number): boolean {
+  return fechaIso <= cierrePeriodoIso(anio, mesFinal);
+}
+
+/** Sin año de vencimiento: el del período si el mes de vencimiento es el mes final o uno posterior; si no, el siguiente. */
 export function anioVencimientoPorDefecto(anio: number, mesFinal: number, mesVencimiento: number): number {
-  return mesVencimiento > mesFinal ? anio : anio + 1;
+  return mesVencimiento >= mesFinal ? anio : anio + 1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -247,12 +258,12 @@ export async function crearPlantillaVencimientosIca(datos: DatosPlantillaVencimi
     ["Uso", "Una fila por municipio, periodicidad y período: el año y el mes en que vence y, en cada columna del 1 al 0, el día de vencimiento para los NIT que terminan en ese dígito (sin el de verificación). Sube el archivo en «Cargar vencimientos»."],
     ["Por partes", "Un archivo puede traer uno o varios municipios, de cualquier año. Cada fila crea o reemplaza el calendario de ese municipio, periodicidad y período; lo que no viene en el archivo se queda como está. Una fila sin días se omite."],
     ["Filas que trae", "Los calendarios ya cargados del año y, en blanco, los períodos que usan los clientes y todavía no tienen calendario."],
-    ["Municipio y departamento", "Como están en el catálogo de Municipios ICA (lista en la hoja Listas): las tildes, las mayúsculas y la puntuación no cuentan. Un municipio que no está en el catálogo se agrega primero en la pestaña Municipios."],
+    ["Municipio y departamento", "Como están en el catálogo de Municipios ICA (lista en la hoja Listas): las tildes, las mayúsculas y la puntuación no cuentan. Un municipio que no está en el catálogo se agrega con la carga, con la clase sin definir, si la fila trae su departamento; si su nombre se parece al de otro (una letra o los espacios), escríbelo como está en el catálogo o, si es otro municipio, agrégalo primero en la pestaña Municipios."],
     ["Periodicidad", "Mensual o Bimestral. Un municipio puede tener las dos tablas: van en filas distintas. Si se deja vacía, se toma del período («Bimestre 04 · …» es bimestral; «Mes 08 · …», mensual)."],
     ["Período", "De la lista: «Bimestre 01 · Enero-Febrero» a «Bimestre 06 · Noviembre-Diciembre» o «Mes 01 · Enero» a «Mes 12 · Diciembre»."],
-    ["Año y mes de vencimiento", "El mes en que vence el período. Si el año queda vacío, se toma el del reporte cuando el mes va después del período y, si no, el siguiente (el bimestre 06 de 2026 vence en enero de 2027)."],
+    ["Año y mes de vencimiento", "El mes en que vence el período. Si el año queda vacío, se toma el del reporte cuando el mes es el último del período o uno posterior y, si no, el siguiente (el bimestre 06 de 2026 que vence en enero es de 2027). Un vencimiento en el último mes del período, antes de que termine, se carga con un aviso para que lo confirmes."],
     ["Días del 1 al 0", "Los 10 son obligatorios en una fila con días: si todos vencen el mismo día, escríbelo en las 10 casillas. Si un dígito vence en otro mes, escribe en su casilla la fecha completa (DD/MM/AAAA)."],
-    ["Validación", "No se carga nada si alguna fila tiene errores: municipio que no está en el catálogo o está inactivo, período que no corresponde a la periodicidad, días que faltan, un día que no existe en el mes o una fecha que no es posterior al cierre del período o que está a más de un año."],
+    ["Validación", "No se carga nada si alguna fila tiene errores: municipio inactivo, nuevo sin departamento o con un nombre parecido al de otro, período que no corresponde a la periodicidad, días que faltan, un día que no existe en el mes o una fecha anterior al último mes del período o a más de un año de su cierre."],
   ]);
 
   // Filas: lo cargado y lo que falta, por municipio, periodicidad y período.
@@ -317,7 +328,18 @@ export async function crearPlantillaVencimientosIca(datos: DatosPlantillaVencimi
 /** Un municipio del catálogo, para ubicar las filas. */
 export type MunicipioCalendarioIca = { id: number; nombre: string; departamento: string; llave: string; activo: boolean };
 
-/** Un período leído del archivo, listo para guardar. */
+/** Un municipio que no está en el catálogo y se agrega con la carga. */
+export type MunicipioNuevoCalendarioIca = {
+  /** Negativo: el `municipioId` que llevan sus filas hasta que se crea. */
+  idProvisional: number;
+  nombre: string;
+  departamento: string;
+  llave: string;
+  /** Filas del archivo que lo nombran. */
+  filas: number[];
+};
+
+/** Un período leído del archivo, listo para guardar. `municipioId` negativo: municipio nuevo. */
 export type FilaCalendarioIca = PeriodoCalendarioIca & {
   fila: number;
   /** «Itagüí · Antioquia». */
@@ -326,6 +348,8 @@ export type FilaCalendarioIca = PeriodoCalendarioIca & {
 
 export type ParseVencimientosIca = {
   filas: FilaCalendarioIca[];
+  /** Los que no están en el catálogo: se crean al cargar. */
+  municipiosNuevos: MunicipioNuevoCalendarioIca[];
   errores: ErrorImport[];
   avisos: string[];
   /** Filas sin días: se omiten. */
@@ -385,12 +409,13 @@ function enumerar(valores: readonly (string | number)[]): string {
 }
 
 /**
- * Lee la plantilla y valida cada fila contra el catálogo: municipio activo, periodicidad, año,
+ * Lee la plantilla y valida cada fila contra el catálogo: municipio activo (o nuevo, con su
+ * departamento y sin parecerse a otro), periodicidad, año,
  * período de esa periodicidad, mes de vencimiento y los 10 días, cada fecha posterior al cierre del
  * período y a no más de un año. Las filas sin días se omiten.
  */
 export async function parseVencimientosIcaWorkbook(data: ArrayBuffer | Buffer, contexto: { catalogo: readonly MunicipioCalendarioIca[] }): Promise<ParseVencimientosIca> {
-  const vacio = (error: ErrorImport): ParseVencimientosIca => ({ filas: [], errores: [error], avisos: [], sinFecha: 0 });
+  const vacio = (error: ErrorImport): ParseVencimientosIca => ({ filas: [], municipiosNuevos: [], errores: [error], avisos: [], sinFecha: 0 });
   const wb = await cargarWorkbook(data);
   if (!wb) return vacio(ARCHIVO_ILEGIBLE);
   const ws = wb.getWorksheet(HOJA_VENCIMIENTOS_ICA);
@@ -415,7 +440,36 @@ export async function parseVencimientosIcaWorkbook(data: ArrayBuffer | Buffer, c
   }
 
   const val = (row: ExcelJS.Row, c?: number) => (c ? celdaTexto(row.getCell(c).value) : "");
-  const salida: ParseVencimientosIca = { filas: [], errores: [], avisos: [], sinFecha: 0 };
+  const salida: ParseVencimientosIca = { filas: [], municipiosNuevos: [], errores: [], avisos: [], sinFecha: 0 };
+  const nuevos = new Map<string, MunicipioNuevoCalendarioIca>();
+  /** El municipio que no está en el catálogo: se agrega, salvo que se parezca a otro (del catálogo o nuevo de este archivo). */
+  const nuevoMunicipio = (nombre: string, departamento: string, fila: number): { municipio: MunicipioCalendarioIca } | { error: string } => {
+    const llave = llaveMunicipio(nombre, departamento);
+    const visto = nuevos.get(llave);
+    if (visto) {
+      visto.filas.push(fila);
+      return { municipio: { id: visto.idProvisional, nombre: visto.nombre, departamento: visto.departamento, llave, activo: true } };
+    }
+    const deEsteArchivo = [...nuevos.values()].map((n) => ({ id: n.idProvisional, nombre: n.nombre, departamento: n.departamento, llave: n.llave, activo: true }));
+    const parecidos = municipiosParecidos({ nombre, departamento }, [...contexto.catalogo, ...deEsteArchivo]);
+    const parecido = parecidos.find((p) => p.tipo === "parecido");
+    const escrito = nombreCompletoMunicipio({ nombre, departamento });
+    if (parecido) {
+      const otro = nombreCompletoMunicipio(parecido.municipio);
+      const nuevoOtro = parecido.municipio.id < 0 ? nuevos.get(parecido.municipio.llave) : undefined;
+      return {
+        error: nuevoOtro
+          ? `«${escrito}» se parece a «${otro}» de la fila ${nuevoOtro.filas[0]}, y ninguno está en el catálogo de Municipios ICA: si es el mismo, escríbelos igual.`
+          : `«${escrito}» no está en el catálogo de Municipios ICA y se parece a «${otro}»: si es el mismo, escríbelo como está en el catálogo; si es otro municipio, agrégalo primero en la pestaña Municipios.`,
+      };
+    }
+    const nuevo: MunicipioNuevoCalendarioIca = { idProvisional: -(nuevos.size + 1), nombre, departamento, llave, filas: [fila] };
+    nuevos.set(llave, nuevo);
+    for (const h of parecidos.filter((p) => p.tipo === "homonimo")) {
+      salida.avisos.push(`«${escrito}» se agrega al catálogo y también existe «${nombreCompletoMunicipio(h.municipio)}»: revisa que el departamento sea el correcto (fila ${fila}).`);
+    }
+    return { municipio: { id: nuevo.idProvisional, nombre, departamento, llave, activo: true } };
+  };
   const vistas = new Map<string, FilaCalendarioIca>();
   for (let r = encabezados.fila + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
@@ -443,13 +497,17 @@ export async function parseVencimientosIcaWorkbook(data: ArrayBuffer | Buffer, c
       if (!depto) errs.push(`«${deptoTexto}» no es un departamento de Colombia.`);
       else {
         municipio = porLlave.get(llaveMunicipio(municipioTexto, depto.nombre));
-        if (!municipio) errs.push(`«${municipioTexto} · ${depto.nombre}» no está en el catálogo de Municipios ICA: agrégalo en la pestaña Municipios.`);
+        if (!municipio) {
+          const nuevo = nuevoMunicipio(municipioTexto, depto.nombre, r);
+          if ("error" in nuevo) errs.push(nuevo.error);
+          else municipio = nuevo.municipio;
+        }
       }
     } else {
       const candidatos = porNombre.get(normalizarTextoMunicipio(municipioTexto)) ?? [];
       if (candidatos.length === 1) municipio = candidatos[0];
       else if (candidatos.length > 1) errs.push(`Hay varios municipios llamados «${municipioTexto}» en el catálogo: escribe el departamento.`);
-      else errs.push(`«${municipioTexto}» no está en el catálogo de Municipios ICA: agrégalo en la pestaña Municipios.`);
+      else errs.push(`«${municipioTexto}» no está en el catálogo de Municipios ICA: escribe su departamento para agregarlo con la carga.`);
     }
     if (municipio && !municipio.activo) {
       errs.push(`«${nombreCompletoMunicipio({ nombre: municipio.nombre, departamento: municipio.departamento })}» está inactivo en el catálogo: reactívalo en la pestaña Municipios.`);
@@ -491,7 +549,7 @@ export async function parseVencimientosIcaWorkbook(data: ArrayBuffer | Buffer, c
     const vacias = casillas.filter((c) => "vacia" in c.valor).map((c) => c.digito);
     if (vacias.length > 0) {
       errs.push(
-        `Faltan los días de ${vacias.length === 1 ? `el dígito ${vacias[0]}` : `los dígitos ${enumerar(vacias)}`}: un calendario trae los 10 (si todos vencen el mismo día, escríbelo en las 10 casillas).`,
+        `Faltan los días ${vacias.length === 1 ? `del dígito ${vacias[0]}` : `de los dígitos ${enumerar(vacias)}`}: un calendario trae los 10 (si todos vencen el mismo día, escríbelo en las 10 casillas).`,
       );
     }
     const problemas: string[] = [];
@@ -531,7 +589,17 @@ export async function parseVencimientosIcaWorkbook(data: ArrayBuffer | Buffer, c
     }
     vistas.set(clave, fila);
     salida.filas.push(fila);
+    const antes = DIGITOS_NIT_ICA.filter((d) => venceAntesDelCierre(fechas[d]!, anio, mesFinal));
+    if (antes.length > 0) {
+      const orden = antes.map((d) => fechas[d]!).sort();
+      const cuando = orden[0] === orden.at(-1) ? `el ${fechaIsoATexto(orden[0]!)}` : `entre el ${fechaIsoATexto(orden[0]!)} y el ${fechaIsoATexto(orden.at(-1)!)}`;
+      const cuales = antes.length === DIGITOS_NIT_ICA.length ? "" : antes.length === 1 ? ` el dígito ${antes[0]}` : ` los dígitos ${enumerar(antes)}`;
+      salida.avisos.push(`${nombre}: vence${antes.length > 1 && cuales ? "n" : ""}${cuales} ${cuando}, antes de que termine el período (${fechaIsoATexto(cierrePeriodoIso(anio, mesFinal))}). Confirma que es la fecha del municipio (fila ${r}).`);
+    }
   }
+  // Solo los que quedaron en alguna fila buena: el de una fila con error no se crea.
+  const usados = new Set(salida.filas.map((f) => f.municipioId));
+  salida.municipiosNuevos = [...nuevos.values()].filter((n) => usados.has(n.idProvisional));
   return salida;
 }
 
@@ -543,4 +611,6 @@ export type ImportVencimientosIcaState = {
   avisos?: string[];
   /** Por período (cada uno con sus 10 dígitos). */
   resumen?: { creados: number; actualizados: number; sinCambios: number; sinFecha: number };
+  /** Los municipios que la carga agregó al catálogo («Dosquebradas · Risaralda»). */
+  municipiosNuevos?: string[];
 };
