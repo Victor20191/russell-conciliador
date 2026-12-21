@@ -19,7 +19,7 @@ import {
 } from "./__fixtures__/declaraciones-ica";
 import { RevisionDeclaracionIcaSchema } from "@/lib/definitions";
 import { dvNit } from "@/lib/nit";
-import type { ClasificacionIca } from "./campos";
+import type { ClasificacionIca, ClaveCampoRevisionIca } from "./campos";
 import { MENSAJE_SUMA_NO_CUADRA } from "./controles";
 import { planHomologacionIca, type HomologacionIca } from "./homologacion";
 import { convertirFechaIca, normalizarDeclaracionIca, normalizarLecturaIca, type DeclaracionCrudaIca } from "./lectura";
@@ -180,8 +180,30 @@ describe("Neiva: el campo 11 pasa al 19 y el mes siguiente llega homologado (§8
     expect(febrero.ausentes).toEqual(enero.ausentes);
     expect(febrero.ausentesPropuestos).toEqual(enero.ausentes);
     expect(resumenCamposIca(febrero, "2026-03-20").find((c) => c.clave === "bomberil")!.estado).toBe("propuesto_no_viene");
-    // Con lo guardado (aunque sea vacío) ya no se propone.
-    expect(estadoDesdeGuardadoIca({ leida, periodoLeido: periodo, cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null, tiposSancion: {} }, renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })), ausentesGuardados: [], ausentesAnterior: enero.ausentes }).ausentes).toEqual([]);
+    // Guardada antes de confirmar enero (aunque sin «No viene»): se propone igual lo que siga faltando.
+    const guardada = (ausentesGuardados: ClaveCampoRevisionIca[], escritos: { campo: string; valor: number }[] = []) =>
+      estadoDesdeGuardadoIca({
+        leida,
+        periodoLeido: periodo,
+        cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: "rete_auto", tipo: "inicial", numero: leida.numero, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null, tiposSancion: {} },
+        renglones: [
+          ...leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })),
+          ...escritos.map((e, i) => ({ orden: 1000 + i, renglon: null, rotulo: "Escrito a mano", columna: null, seccion: null, valorTexto: String(e.valor), valor: e.valor, campo: e.campo, origenCampo: "usuario", llave: `escrito-${i}`, digitado: true, corregido: false })),
+        ],
+        ausentesGuardados,
+        ausentesAnterior: enero.ausentes,
+      });
+    const vacia = guardada([]);
+    expect(vacia.ausentes).toEqual(enero.ausentes);
+    expect(vacia.ausentesPropuestos).toEqual(enero.ausentes);
+    expect(resumenCamposIca(vacia, "2026-03-20").find((c) => c.clave === "bomberil")!.estado).toBe("propuesto_no_viene");
+    // Lo ya marcado sigue como suyo (no propuesto) y lo escrito a mano no se vuelve «No viene».
+    const conBomberil = guardada(["bomberil"], [{ campo: enero.ausentes.find((k) => k !== "bomberil")!, valor: 1000 }]);
+    expect(conBomberil.ausentes).toContain("bomberil");
+    expect(conBomberil.ausentesPropuestos).not.toContain("bomberil");
+    expect(conBomberil.ausentes).not.toContain(enero.ausentes.find((k) => k !== "bomberil"));
+    // Sin confirmada anterior, nada que proponer.
+    expect(estadoDesdeGuardadoIca({ leida, periodoLeido: periodo, cabecera: { mesFinal: 2, periodicidad: "Mensual", clase: null, tipo: "inicial", numero: null, numeroCorregido: null, establecimiento: null, fechaPresentacion: null, fechaPago: null, tiposSancion: {} }, renglones: leida.campos.map((c) => ({ ...c, digitado: false, corregido: false })), ausentesGuardados: [] }).ausentes).toEqual([]);
     expect(leerAusentesGuardados(null)).toBeNull();
     expect(leerAusentesGuardados(["bomberil", "inventado", "fecha_vencimiento"])).toEqual(["bomberil"]);
   });

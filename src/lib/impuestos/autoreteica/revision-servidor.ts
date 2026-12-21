@@ -271,11 +271,11 @@ export async function revisionServidorIca(db: Db, cargue: CargueParaRevisarIca, 
 
 /** Igual que `revisionServidorIca`, con la declaración ya leída. */
 export async function revisionDeDeclaracionIca(db: Db, cargue: CargueParaRevisarIca, d: DeclaracionGuardadaIca): Promise<RevisionServidorIca> {
-  const ausentesGuardados = leerAusentesGuardados(d.camposAusentes);
   const porConfirmar = d.estado === "por_confirmar";
 
   const [ultima, homologaciones, periodicidad, vencimientos, otras] = await Promise.all([
-    porConfirmar && ausentesGuardados == null ? ultimaConfirmadaIca(db, d.municipioId, d.id) : Promise.resolve(null),
+    // Lo recordado de la última confirmada se propone también en una ya guardada (en lo que siga faltando).
+    porConfirmar ? ultimaConfirmadaIca(db, d.municipioId, d.id) : Promise.resolve(null),
     porConfirmar ? homologacionesParaLlavesIca(db, d.municipioId, d.campos.filter((c) => !c.digitado).map((c) => c.llave)) : Promise.resolve([]),
     periodicidadElegida(db, cargue, d.municipioId, d.periodicidad),
     vencimientosDelDigitoIca(db, cargue, [d.municipioId]),
@@ -304,7 +304,6 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
   const municipioIds = [...new Set(declaraciones.map((d) => d.municipioId))];
   const llavesDe = new Map(declaraciones.map((d) => [d.id, new Set(d.campos.filter((c) => !c.digitado).map((c) => c.llave))]));
   const todasLasLlaves = llavesParaBuscarIca([...llavesDe.values()].flatMap((s) => [...s]));
-  const sinAusentesGuardados = [...new Set(declaraciones.filter((d) => leerAusentesGuardados(d.camposAusentes) == null).map((d) => d.municipioId))];
 
   const [homologaciones, ultimasConfirmadas, delCargue, delCliente, vencimientos, otras] = await Promise.all([
     db.homologacionCampoIca.findMany({
@@ -312,14 +311,12 @@ export async function controlesPorConfirmarIca(db: Db, cargue: CargueParaRevisar
       select: { municipioId: true, llave: true, campo: true, usos: true, renglonVisto: true, municipio: { select: { nombre: true } } },
     }),
     // La última confirmada de cada municipio (`distinct` se queda con la primera según el orden).
-    sinAusentesGuardados.length > 0
-      ? db.declaracionIcaCargada.findMany({
-          where: { municipioId: { in: sinAusentesGuardados }, estado: "confirmado" },
-          orderBy: [{ confirmadoEn: "desc" }, { id: "desc" }],
-          distinct: ["municipioId"],
-          select: { municipioId: true, camposAusentes: true, baseCalculada: true },
-        })
-      : Promise.resolve([]),
+    db.declaracionIcaCargada.findMany({
+      where: { municipioId: { in: municipioIds }, estado: "confirmado" },
+      orderBy: [{ confirmadoEn: "desc" }, { id: "desc" }],
+      distinct: ["municipioId"],
+      select: { municipioId: true, camposAusentes: true, baseCalculada: true },
+    }),
     db.cargueIcaMunicipio.findMany({ where: { cargueId: cargue.id, municipioId: { in: municipioIds } }, select: { municipioId: true, periodicidad: true } }),
     db.clienteMunicipioIca.findMany({ where: { clienteId: cargue.clienteId, municipioId: { in: municipioIds } }, select: { municipioId: true, periodicidad: true } }),
     vencimientosDelDigitoIca(db, cargue, municipioIds),

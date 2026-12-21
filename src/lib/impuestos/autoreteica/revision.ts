@@ -223,9 +223,10 @@ export function leerAusentesGuardados(json: unknown): ClaveCampoRevisionIca[] | 
 
 /**
  * El estado de una declaración guardada: la lectura (para lo leído y la propuesta de la IA), los
- * renglones y la cabecera tal como quedaron. `ausentesGuardados` null = nunca se revisó: se proponen
- * los de la última confirmada del municipio que también falten aquí y, si entre ellos está la base
- * gravable, el cálculo recordado (`memoriaBase`).
+ * renglones y la cabecera tal como quedaron. Los «No viene» de la última confirmada del municipio
+ * (`ausentesAnterior`) se proponen en los campos que aquí siguen sin valor y sin «No viene», también
+ * cuando la declaración ya se guardó (`ausentesGuardados` no null: se revisó antes de confirmar esa
+ * otra); si entre ellos está la base gravable, con el cálculo recordado (`memoriaBase`).
  */
 export function estadoDesdeGuardadoIca(args: {
   leida: DeclaracionLeidaIca;
@@ -287,8 +288,17 @@ export function estadoDesdeGuardadoIca(args: {
   };
   const estado: EstadoRevisionIca = { cabecera, renglones, ausentes: [], ausentesPropuestos: [], baseCalculada: null, baseCalculadaPropuesta: false };
   if (args.ausentesGuardados) {
-    const ausentes = normalizarAusentes(estado, args.ausentesGuardados);
-    return { ...estado, ausentes, baseCalculada: ausentes.includes("base") ? baseCalculadaDeGuardadaIca(renglones, args.baseGuardada ?? null) : null };
+    const guardados = normalizarAusentes(estado, args.ausentesGuardados);
+    const recordados = proponerAusentesIca(estado, args.ausentesAnterior ?? []).filter((k) => !guardados.includes(k));
+    const baseGuardada = guardados.includes("base") ? baseCalculadaDeGuardadaIca(renglones, args.baseGuardada ?? null) : null;
+    const basePropuesta = recordados.includes("base") ? proponerBaseCalculadaIca(renglones, args.memoriaBase) : null;
+    return {
+      ...estado,
+      ausentes: ordenarCampos([...guardados, ...recordados]),
+      ausentesPropuestos: recordados,
+      baseCalculada: baseGuardada ?? basePropuesta,
+      baseCalculadaPropuesta: baseGuardada == null && basePropuesta != null,
+    };
   }
   const propuestos = proponerAusentesIca(estado, args.ausentesAnterior ?? []);
   const baseCalculada = propuestos.includes("base") ? proponerBaseCalculadaIca(renglones, args.memoriaBase) : null;

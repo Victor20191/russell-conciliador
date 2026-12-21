@@ -327,7 +327,8 @@ Reglas que no caben en el esquema:
   configuración del cliente. Los demás cargues conservan la suya.
 - **Ausencias recordadas.** «No viene en el formulario» se propone en el siguiente documento del
   mismo municipio. Se toma de la última declaración confirmada del municipio, de cualquier
-  cliente: no hace falta otra tabla.
+  cliente: no hace falta otra tabla. Llega a toda declaración por confirmar, también a una que ya
+  se guardó antes de confirmar aquella, pero solo a los campos que siguen sin valor y sin «No viene».
 - **Base gravable calculada.** Si la base no viene, se calcula de hasta tres renglones leídos con la
   tarifa por mil de cada uno (base = valor ÷ tarifa). Los renglones se recuerdan por municipio y la
   tarifa por cliente y municipio, también desde las confirmadas (detalle en IMPLEMENTACION.md).

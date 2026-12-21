@@ -1013,7 +1013,7 @@ export const FICHA_AUTORETEICA_REVISAR: FichaAyuda = {
             "La autorretención (5), la ReteICA a terceros (7) y el total a pagar (13) nunca se dan por ausentes sin mirarlos: se marcan uno por uno.",
             "Un saldo a favor (14) que no es lo que resta por encima de lo que suma, o que viene con un total a pagar, se avisa en azul claro: no impide confirmar.",
             "La ReteICA a terceros es el valor (no la base) de las retenciones que el cliente practicó: su total si el formulario lo trae solo, o la suma de su detalle (en Apartadó, los renglones 19 a 22). Un total que suma la autorretención y la retención va en «No se usa».",
-            "Lo marcado «No viene» se propone en la siguiente declaración del municipio (de cualquier cliente).",
+            "Lo marcado «No viene» en la última declaración confirmada del municipio (de cualquier cliente) se propone en las que siguen por confirmar, en los campos que aún faltan. Llega también a una que ya se había revisado antes de confirmar aquella; lo que ya tenía valor o «No viene» se queda como estaba.",
             "La base gravable (4) que no viene en el formulario se puede calcular con la tarifa: al marcarla «No viene» se abre «Calcular la base gravable».",
             "Los otros que suman o restan no tienen número: no se piden, no se escriben ni se marcan «No viene»; se cambian clasificando sus renglones en la tabla de abajo. La ReteICA (7) cuando no se pide tampoco se escribe aquí: se alimenta clasificando su renglón.",
           ],

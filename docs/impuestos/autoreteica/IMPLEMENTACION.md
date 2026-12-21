@@ -1187,3 +1187,21 @@ tiempo.
 - «Revisar»: los dos avisos traen «Escribir la fecha», que lleva al campo con el cursor puesto.
 - Con el aviso, la declaración se confirma en «Revisar» y no en bloque desde la lista.
 - Sin migración. Pruebas: `controles.test.ts` y `revision.test.ts`.
+
+## Ajuste · «No viene» recordado también en una declaración ya guardada (20/Dic/2026)
+
+En Cartagena, el bimestre 4 se tocó en «Revisar» antes de confirmar el 2. El guardado automático dejó
+sus `campos_ausentes` en una lista vacía, y una declaración con lista guardada (aunque vacía) ya no
+recibía lo recordado de la última confirmada. Así, al confirmar el 2, el 4 seguía pidiendo los campos
+que allí se marcaron «No viene». La homologación de los renglones sí llegaba: se aplica siempre a los
+renglones que no tocó el usuario.
+
+- `estadoDesdeGuardadoIca`: con `ausentesGuardados`, además de lo guardado se proponen los
+  `ausentesAnterior` que siguen sin valor y sin «No viene» (`ausentesPropuestos`); si entre ellos
+  está la base, también el cálculo recordado. Lo guardado no cambia.
+- `revisionDeDeclaracionIca` y `controlesPorConfirmarIca` buscan la última confirmada del municipio
+  para toda declaración por confirmar, no solo para las que nunca se guardaron: «Revisar» y la lista del
+  cargue muestran lo mismo.
+- Si el usuario quita un «No viene» propuesto y deja el campo sin valor, al volver se propone de nuevo:
+  un campo que falta impide confirmar, así que no es un estado que haya que conservar.
+- Sin migración. Pruebas: `revision.test.ts`.
