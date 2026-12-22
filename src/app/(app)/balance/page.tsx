@@ -40,7 +40,7 @@ export default async function BalancePage() {
   // ni se consulta la bitácora.
   const puedeVerAuditoria = (await authorizePermiso("auditoria:ver")).ok;
   // «Probar variantes (Beta)» en el editor de estructura: función encendida en
-  // Configuración › Parámetros y permiso de la función (administradores).
+  // Parametrización › Parámetros de alertas y permiso de la función (administradores).
   const probarVariantes = canUpload
     && (await funcionBetaActiva("balance_probar_variantes"))
     && (await authorizePermiso(getFuncionBetaDef("balance_probar_variantes").permiso)).ok;

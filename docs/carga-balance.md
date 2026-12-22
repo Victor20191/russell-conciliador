@@ -97,7 +97,7 @@ Cada variante se juzga con las mismas cuatro condiciones del borrador (ecuación
 - Los arreglos por cuenta se hacen en el borrador y quedan memorizados al pulsar «Guardar cambios» (salvo los de un código repetido, que son solo de ese borrador).
 - Una variante que cuadra cargando menos cuentas que la lectura actual trae un aviso, porque omitir cuentas también cuadra. Las que leen menos del 80 % de las cuentas o cuyas cuentas no cumplen la identidad del saldo quedan al final: cuadrar así no es leer bien.
 - La búsqueda dura hasta 20 segundos en la app y cede el servidor entre lectura y lectura; si se corta, la pantalla lo dice.
-- Se apaga en **Configuración › Parámetros › Funciones en beta**. Apagarla solo la oculta.
+- Se apaga en **Parametrización › Parámetros de alertas › Funciones en beta**. Apagarla solo la oculta.
 
 Para el equipo técnico, `npm run balance:probar -- "<archivo>" --spec spec.json` hace la misma prueba desde la consola (con `--tiempo <segundos>`, 90 por defecto), y `--modelos sonnet,opus,fable` pide la estructura a cada modelo tal como lo hace la app (esas llamadas tienen costo). El procedimiento completo está en la skill `.claude/skills/parametrizar-balance`.
 

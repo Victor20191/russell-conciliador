@@ -1,5 +1,5 @@
 // Catálogo de las FUNCIONES EN BETA (puro): qué funciones se pueden encender o
-// apagar en Configuración › Parámetros y su valor de fábrica. La tabla
+// apagar en Parametrización › Parámetros de alertas y su valor de fábrica. La tabla
 // `funciones_beta` solo guarda lo que un administrador cambió; sin fila manda el
 // valor de fábrica de aquí.
 

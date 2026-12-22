@@ -571,7 +571,7 @@ export async function probarVariantesPatron(formData: FormData): Promise<{ ok: t
   if (!permiso.ok) return { ok: false, message: permiso.message };
   try {
     if (!(await funcionBetaActiva("modulos_probar_variantes"))) {
-      throw new ErrorPatron(`«${getFuncionBetaDef("modulos_probar_variantes").nombre}» está apagada en Configuración › Parámetros.`);
+      throw new ErrorPatron(`«${getFuncionBetaDef("modulos_probar_variantes").nombre}» está apagada en Parametrización › Parámetros de alertas.`);
     }
     const descriptor = descriptorDe(formData.get("moduloCodigo"));
     const spec = specDeFormulario(descriptor, formData.get("specJson"));

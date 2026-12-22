@@ -110,7 +110,7 @@ export default function EditorPatronClient({
   clientes?: ClienteMuestra[];
   /** Con `?recepcion=`, el cliente de ese original llega preseleccionado. */
   clienteMuestraInicial?: number | null;
-  /** «Probar variantes (Beta)» encendida en Configuración › Parámetros. */
+  /** «Probar variantes (Beta)» encendida en Parametrización › Parámetros de alertas. */
   probarVariantes?: boolean;
 }) {
   const router = useRouter();

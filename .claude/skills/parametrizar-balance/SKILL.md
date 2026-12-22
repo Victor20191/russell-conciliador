@@ -91,4 +91,4 @@ npm run balance:probar -- "<archivo>" --hoja "<hoja>" --modelos sonnet --correcc
 ## Para apagar esta skill
 
 Renombrar o borrar la carpeta `.claude/skills/parametrizar-balance`. El botón
-de la app se apaga aparte, en Configuración › Parámetros › Funciones en beta.
+de la app se apaga aparte, en Parametrización › Parámetros de alertas › Funciones en beta.

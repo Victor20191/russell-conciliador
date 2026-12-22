@@ -449,7 +449,7 @@ export const ActualizarPromptSchema = z.object({
   contenido: z.string().trim().min(20, { error: "El prompt debe tener al menos 20 caracteres." }),
 });
 
-// Interruptor de una función en beta (Configuración › Parámetros).
+// Interruptor de una función en beta (Parametrización › Parámetros de alertas).
 export const CambiarFuncionBetaSchema = z.object({
   clave: z.enum(CLAVES_FUNCION_BETA, { error: "Función desconocida." }),
   activa: z.enum(["true", "false"], { error: "Estado inválido." }).transform((v) => v === "true"),

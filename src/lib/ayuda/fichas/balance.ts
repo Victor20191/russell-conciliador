@@ -57,7 +57,7 @@ export const FICHA_BALANCE_LISTADO: FichaAyuda = {
             "Junto a «Ajustar estructura del archivo»: vuelve a leer el archivo combinando opciones por rondas (convención del crédito, débitos y créditos, las columnas de montos que cuadran fila a fila, la columna de código, la primera fila, otra hoja (solo si la elegida no se deja leer), cuentas de detalle, terceros, «Imputar solo hojas» y las correcciones guardadas del cliente, todas o una a una) y muestra cuál deja el borrador cuadrado. Si ninguna lo logra, propone los arreglos por cuenta que faltan en el borrador (desacoplar, mover, convertir en agrupadora, incluir de nuevo una fila tachada como repetición u omitir) y dice si la diferencia que queda viene del archivo. «Usar esta variante» reprocesa sin IA con esa estructura.",
           regla: REGLAS.funcionesBeta,
           condiciones: [
-            "Solo aparece si la función está encendida en Configuración › Parámetros › Funciones en beta.",
+            "Solo aparece si la función está encendida en Parametrización › Parámetros de alertas › Funciones en beta.",
             "No usa IA ni guarda nada: la lectura cambia solo al pulsar «Usar esta variante».",
             "Las variantes de «Imputar solo hojas» y de las correcciones guardadas son opciones del cliente: la pantalla indica cómo aplicarlas.",
             "Una variante que cuadra cargando menos cuentas que la lectura actual trae un aviso: omitir cuentas también cuadra. La que lee menos del 80 % de las cuentas, o cuyas cuentas no cumplen saldo inicial + débitos − créditos = saldo final, queda al final de la lista.",

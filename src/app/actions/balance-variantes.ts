@@ -32,7 +32,7 @@ export async function probarVariantesBalance(
 ): Promise<{ ok: true; prueba: PruebaVariantesVista } | { ok: false; message: string }> {
   const def = getFuncionBetaDef(CLAVE);
   if (!(await funcionBetaActiva(CLAVE))) {
-    return { ok: false, message: `«${def.nombre}» está apagada en Configuración › Parámetros.` };
+    return { ok: false, message: `«${def.nombre}» está apagada en Parametrización › Parámetros de alertas.` };
   }
   const authz = await authorizePermiso(PERMISO);
   if (!authz.ok) return { ok: false, message: authz.message };

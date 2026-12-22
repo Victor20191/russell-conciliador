@@ -779,7 +779,7 @@ export function fichaModuloPatrones(d: DescriptorModulo): FichaAyuda {
             queHace: `Cuando la prueba del mapeo no queda lista, vuelve a leer el archivo de otras formas: otra hoja, otra fila de títulos, otra columna del valor, los campos señalados${porTercero(d) ? ", los rangos de vencimiento, el NIT y el tipo de formato" : ""} y las filas de total. Muestra las lecturas que sí coinciden con lo que el archivo trae: qué cambia, cuántas filas y cuánto suman frente al mapeo de ahora. Si hay más de una, se elige la que corresponde. Si ninguna sirve, dice de dónde sale la diferencia: una fila, una columna, varios listados en la misma hoja o el propio archivo del cliente. «Usar esta variante» llena el mapeo y lo vuelve a probar.`,
             regla: REGLAS.funcionesBeta,
             condiciones: [
-              "Solo aparece si la función está encendida en Configuración › Parámetros › Funciones en beta y la prueba tiene algo por corregir o confirmar.",
+              "Solo aparece si la función está encendida en Parametrización › Parámetros de alertas › Funciones en beta y la prueba tiene algo por corregir o confirmar.",
               "No usa IA ni guarda nada: el patrón se guarda como siempre. La búsqueda dura hasta 20 segundos.",
             ],
           },
