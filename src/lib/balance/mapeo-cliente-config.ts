@@ -1,5 +1,5 @@
 // Valores de `cuentas_cliente.origen_mapeo`. La memoria de mapeo tiene DOS
-// granularidades y el origen es lo único que las distingue:
+// granularidades, la cuenta y su grupo, y el origen dice quién lo decidió:
 //   - `manual`        → regla del GRUPO de 6 dígitos (vale para todas sus
 //                       imputables); es lo que escriben /config/mapeo y la
 //                       homologación con alcance «todas las cuentas del grupo».
@@ -13,7 +13,9 @@
 //                       automático. Tiene origen propio para que las filas de 4
 //                       dígitos que ya están en la memoria (cuentas exactas) no
 //                       empiecen a arrastrar a sus subcuentas.
-//   - `automatico`    → lo que dedujo la cascada (exacto/descripción/IA).
+//   - `automatico`    → lo que dedujo la cascada (exacto/descripción/IA). En una
+//                       auxiliar es la homologación con la que quedó en su última
+//                       carga: si difiere de la de su grupo, vale para esa cuenta.
 //   - `pendiente`     → marcador «Pendiente por Asignar»: la cuenta se deja
 //                       deliberadamente SIN estándar (`cuenta_6_russell = null`)
 //                       en vez de forzar una homologación. Sigue contando como
@@ -170,6 +172,10 @@ function comparar(a: FilaMapeoCliente, b: FilaMapeoCliente, cuenta6: string): nu
  * cuentas con excepción propia. Se lee siempre con `resolverMapeoCliente`, que
  * prueba primero la cuenta exacta y luego su grupo.
  *
+ * Una auxiliar `automatico` que quedó distinta de su grupo entra también con su código
+ * exacto: así la carga siguiente la homologa igual que la anterior. No le quita nada a lo
+ * manual: poner una regla de grupo o de nivel reescribe como `manual` todas sus cuentas.
+ *
  * Las excepciones (`manual_cuenta`) quedan FUERA de la elección del grupo: si
  * participaran, arreglar una sola auxiliar movería a todas sus hermanas (una fila
  * `manual` gana la elección) y ese es justo el efecto que la excepción evita.
@@ -226,6 +232,11 @@ export function construirConfigMapeoCliente(
       coincidencia:
         elegida.coincidencia == null ? null : Number(elegida.coincidencia),
     });
+    for (const fila of grupo) {
+      if (fila.code.length <= 6 || esMapeoManual(fila.origenMapeo)) continue;
+      if (fila.cuenta6Russell === elegida.cuenta6Russell) continue;
+      excepciones.set(fila.code, fila);
+    }
   }
   // Después del grupo: si la excepción es de una cuenta de 6 dígitos, la cuenta ES
   // el grupo y debe ganar.

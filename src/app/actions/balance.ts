@@ -140,7 +140,8 @@ import { iaBalanceDisponible, proveedorIABalance, type ProveedorIABalance } from
 import { proveedorIABalanceSesion } from "@/lib/ia/proveedor-balance-sesion";
 import { registrarConsumoIA, type UsoIA } from "@/lib/ia/uso";
 import { aplicarPreferenciasCarga } from "@/lib/balance/preferencias-carga";
-import { construirConfigMapeoCliente, esCodigoCuentaCliente, esPendiente, esPendienteCodigo, esProtegidoDeAutomatico, nivelPorCodigo, ORIGEN_MANUAL_CUENTA, ORIGEN_MANUAL_GRUPO, ORIGEN_MANUAL_NIVEL, ORIGEN_PENDIENTE, resolverMapeoCliente } from "@/lib/balance/mapeo-cliente-config";
+import { filasMemoriaDeCarga, type FilaMemoriaCarga } from "@/lib/balance/memoria-carga";
+import { construirConfigMapeoCliente, esPendiente, esPendienteCodigo, esProtegidoDeAutomatico, nivelPorCodigo, ORIGEN_MANUAL_CUENTA, ORIGEN_MANUAL_GRUPO, ORIGEN_MANUAL_NIVEL, ORIGEN_PENDIENTE, resolverMapeoCliente } from "@/lib/balance/mapeo-cliente-config";
 import { cruzaClaseContable } from "@/lib/balance/clase-contable";
 import {
   contextoAccesoBorradorActual,
@@ -2416,10 +2417,9 @@ async function persistirCargue(p: {
     select: { id: true, code: true, name: true, level: true, nit: true, clientName: true, cuenta6Russell: true, coincidencia: true, origenMapeo: true, actualizadoEn: true },
   });
   const configRows = pucRows.filter((r) => r.cuenta6Russell != null);
-  // El mapeo es por cuenta de 6 díg: derivamos el mapa cuenta_6 → estándar desde
-  // CUALQUIER fila del cliente (grupo o imputable; todas comparten el estándar),
-  // dando prioridad a las filas `manual`. `manualCodes` son los códigos exactos
-  // marcados a mano (no se recalculan).
+  // Cada cuenta se homologa como quedó en la carga anterior; el mapa cuenta_6 →
+  // estándar (con prioridad para las filas `manual`) cubre a las que el cliente abra
+  // después. `manualCodes` son los códigos exactos marcados a mano (no se recalculan).
   const configCliente = construirConfigMapeoCliente(configRows);
   // `manualCodes` sale de TODO `pucRows` (no solo `configRows`, filtrado por
   // `cuenta6Russell != null`): una cuenta «Pendiente por Asignar» tiene el
@@ -2482,62 +2482,28 @@ async function persistirCargue(p: {
   let filasPucAEscribir: FilaPucAutomatica[] = [];
   const actualizadoEnPuc = new Date();
   {
-    const configCalculada = construirConfigMapeoCliente(
-      filasDet.map((f, id) => ({
-        id,
-        code: f.cuenta8,
+    // Cada imputable recuerda la homologación con la que queda en ESTE balance; la del
+    // grupo de 6 es para las cuentas que aparezcan después. Reglas en `memoria-carga.ts`.
+    const rows = filasMemoriaDeCarga(
+      filasDet.map((f) => ({
+        cuenta8: f.cuenta8,
+        cuenta6: f.cuenta6,
+        nombreCuenta: f.nombreCuenta,
         cuenta6Russell: f.cuenta6Russell,
-        coincidencia: f.coincidencia,
-        origenMapeo: "automatico",
+        coincidencia: f.coincidencia != null ? Number(f.coincidencia) : null,
       })),
+      configCliente,
+      (cuenta6) =>
+        p.nombresGrupoCliente?.get(cuenta6) ??
+        pucExistente.get(cuenta6)?.name ??
+        p.importReady.find((cuenta) => cuenta.code === cuenta6)?.name,
     );
-    // Una sola decisión canónica por grupo: la memoria existente gana; en grupos
-    // nuevos se elige de forma determinista entre los resultados del cálculo. Las
-    // excepciones por cuenta de `configCliente` (claves de más de 6 díg) NO entran
-    // aquí: son de una sola cuenta y su fila ya está protegida por `manualCodes`.
-    const mapeoGrupo = new Map(configCalculada);
-    for (const [clave, config] of configCliente) {
-      if (clave.length === 6) mapeoGrupo.set(clave, config);
-    }
-
-    // Una fila por código: imputables con su nombre real y grupos de seis con el
-    // rótulo REAL del PUC si ya existe; nunca el nombre del estándar Russell.
-    const rows = new Map<string, { code: string; level: number; name: string; std: string | null; coincidencia: number | null }>();
-    for (const f of filasDet) {
-      // Un pie de archivo sin código («Total general», «Procesado en: …») no es una
-      // cuenta del PUC: no se memoriza aunque hubiera llegado al detalle.
-      if (!esCodigoCuentaCliente(f.cuenta8)) continue;
-      const grupo = mapeoGrupo.get(f.cuenta6);
-      const std = grupo?.std ?? f.cuenta6Russell;
-      const coincidencia = grupo?.coincidencia ?? (f.coincidencia != null ? Number(f.coincidencia) : null);
-      rows.set(f.cuenta8, {
-        code: f.cuenta8,
-        level: nivelPorCodigo(f.cuenta8),
-        name: f.nombreCuenta || f.cuenta8,
-        std,
-        coincidencia,
-      });
-      if (f.cuenta6 !== f.cuenta8 && !rows.has(f.cuenta6)) {
-        const nombreGrupo =
-          p.nombresGrupoCliente?.get(f.cuenta6) ??
-          pucExistente.get(f.cuenta6)?.name ??
-          p.importReady.find((cuenta) => cuenta.code === f.cuenta6)?.name ??
-          f.cuenta6;
-        rows.set(f.cuenta6, {
-          code: f.cuenta6,
-          level: 6,
-          name: nombreGrupo,
-          std,
-          coincidencia,
-        });
-      }
-    }
     // La memoria no alimenta el resultado de esta misma carga, pero sí es
     // obligatoria para que el próximo período sea reproducible.
     // Solo se escribe lo que CAMBIÓ respecto a lo ya guardado (comparado contra la
     // lectura única de arriba): en un cliente recurrente con catálogo estable el
     // volcado pasa de ~750 filas a ~0 escrituras por cargue.
-    const sinCambios = (r: { code: string; level: number; name: string; std: string | null; coincidencia: number | null }): boolean => {
+    const sinCambios = (r: FilaMemoriaCarga): boolean => {
       const e = pucExistente.get(r.code);
       if (!e) return false;
       const coincE = e.coincidencia != null ? Math.round(Number(e.coincidencia)) : null;
@@ -2552,7 +2518,7 @@ async function persistirCargue(p: {
         e.clientName === p.clienteName
       );
     };
-    filasPucAEscribir = [...rows.values()]
+    filasPucAEscribir = rows
       .filter((r) => !manualCodes.has(r.code) && !sinCambios(r))
       .sort((a, b) => a.code.localeCompare(b.code))
       .map((r) => ({

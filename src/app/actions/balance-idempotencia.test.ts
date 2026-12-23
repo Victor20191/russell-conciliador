@@ -586,7 +586,8 @@ import {
   reemplazarBalanceConciliado,
 } from "./balance";
 import { resumirCuadreBorrador } from "@/lib/balance/cuadre-borrador";
-import { reconstruirBalance, type ResultadoBalance } from "@/lib/balance/calcular";
+import { aFilasDetalle, reconstruirBalance, type ResultadoBalance } from "@/lib/balance/calcular";
+import { construirConfigMapeoCliente } from "@/lib/balance/mapeo-cliente-config";
 
 function filaStaging(filaNum = 1, loteId = LOTE_ID) {
   return {
@@ -997,6 +998,24 @@ describe("idempotencia y atomicidad del ciclo de balances", () => {
       data: { procedenciaMapeo: { fuente: "carga", balance_id: 1, lote_id: LOTE_ID, periodo: expect.any(String), version: "v1" } },
     });
     expect(mocks.state.staging).toHaveLength(0);
+  });
+
+  it("la memoria guarda la homologación de cada cuenta, no la de su grupo", async () => {
+    // Con la elección de grupo real: simulada, esta prueba pasaría aunque se guardara la del grupo.
+    const real = await vi.importActual<typeof import("@/lib/balance/mapeo-cliente-config")>("@/lib/balance/mapeo-cliente-config");
+    vi.mocked(construirConfigMapeoCliente).mockImplementation(real.construirConfigMapeoCliente);
+    const [base] = aFilasDetalle([]);
+    vi.mocked(aFilasDetalle).mockReturnValueOnce([
+      { ...base, cuenta4: "4135", cuenta6: "413538", cuenta8: "41353803", nombreCuenta: "Mercancía excluida", cuenta6Russell: "410530", coincidencia: 80 },
+      { ...base, cuenta4: "4135", cuenta6: "413538", cuenta8: "41353805", nombreCuenta: "Mercancía gravada", cuenta6Russell: "410505", coincidencia: 90 },
+    ]);
+
+    await expect(cargarBorrador({}, formPromocion())).rejects.toThrow("REDIRECT:/balance/1?cargado=1");
+    vi.mocked(construirConfigMapeoCliente).mockImplementation(() => new Map());
+
+    const [sentencia] = mocks.tx.$executeRaw.mock.calls[0] as unknown as [{ values: unknown[] }];
+    const filas = JSON.parse(sentencia.values.find((v) => typeof v === "string" && v.startsWith("[")) as string) as { codigo: string; cuenta_6_russell: string }[];
+    expect(Object.fromEntries(filas.map((f) => [f.codigo, f.cuenta_6_russell]))).toEqual({ "413538": "410505", "41353803": "410530", "41353805": "410505" });
   });
 
   it("exige declarar el tipo de balance y lo copia al encabezado oficial", async () => {

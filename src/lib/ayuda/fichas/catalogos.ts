@@ -212,17 +212,17 @@ export const FICHA_MAPEO_CLIENTE: FichaAyuda = {
     },
   ],
   estados: [
-    { etiqueta: "Manual", significado: "Regla del grupo de 6 dígitos: vale para todas sus cuentas." },
+    { etiqueta: "Manual", significado: "Regla del grupo de 6 dígitos: vale para todas sus cuentas, también las nuevas." },
     {
       etiqueta: "Todas las 74*",
       significado:
         "Regla de nivel de 2 o 4 dígitos, puesta desde el balance con «Todas las cuentas que empiezan por…»: vale para toda cuenta que empiece así, también las nuevas, salvo las que tengan una regla manual más específica. Aquí se consulta y se quita.",
     },
     { etiqueta: "Solo esta cuenta", significado: "Excepción que aplica solo a ese código." },
-    { etiqueta: "Automático", significado: "Homologación que dedujo el sistema." },
+    { etiqueta: "Automático", significado: "Homologación que dedujo el sistema. Cada cuenta conserva en la próxima carga la que tuvo en la última; la del grupo de 6 dígitos es para las cuentas nuevas." },
     { etiqueta: "Sin asignar", significado: "Cuenta sin cuenta estándar." },
     { etiqueta: "Último balance", significado: "Cuenta vista en el último balance que aún no tiene regla guardada." },
-    { etiqueta: "Difiere de su grupo", significado: "La cuenta está homologada distinto de la regla de su grupo." },
+    { etiqueta: "Difiere de su grupo", significado: "La cuenta está homologada distinto de la regla de su grupo y así seguirá en la próxima carga. Revisa cuál es la correcta." },
   ],
   preguntas: [
     {

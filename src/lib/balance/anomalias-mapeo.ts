@@ -17,6 +17,9 @@
 // siguiente carga. Marcarlas sería reportar lo que el sistema ya protege: sobre los datos
 // reales eran 12 de 21, más de la mitad del ruido.
 //
+// Desde el 22/Dic/2026 la carga recuerda la homologación de cada cuenta (`memoria-carga.ts`),
+// así que también salen aquí las hermanas que la cascada mandó a destinos distintos.
+//
 // AVISA, no corrige — mismo principio que el prevalidador. Corregir se hace desde la
 // misma fila («Resolver»): `planAlinearConGrupo` describe qué escribir para volver a la
 // regla del grupo; declararla excepción es la otra salida y la ejecuta la action.

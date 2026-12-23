@@ -102,6 +102,22 @@ describe("construirConfigMapeoCliente", () => {
     expect(resolverMapeoCliente(config, "51051802")?.std).toBe("510595");
   });
 
+  it("una auxiliar automática distinta de su grupo conserva la suya y no mueve a las demás", () => {
+    const filas: FilaMapeoCliente[] = [
+      { id: 1, code: "413538", cuenta6Russell: "410505", coincidencia: 90, origenMapeo: "automatico" },
+      { id: 2, code: "41353803", cuenta6Russell: "410530", coincidencia: 80, origenMapeo: "automatico" },
+      { id: 3, code: "41353805", cuenta6Russell: "410505", coincidencia: 90, origenMapeo: "automatico" },
+    ];
+    for (const orden of [filas, [...filas].reverse()]) {
+      const config = construirConfigMapeoCliente(orden);
+      expect(resolverMapeoCliente(config, "41353803")).toEqual({ std: "410530", coincidencia: 80 });
+      expect(resolverMapeoCliente(config, "41353805")?.std).toBe("410505");
+      expect(resolverMapeoCliente(config, "41353899")?.std).toBe("410505");
+      // Las que siguen a su grupo no ocupan una clave propia.
+      expect([...config.keys()].sort()).toEqual(["413538", "41353803"]);
+    }
+  });
+
   it("resolverMapeoCliente tolera memoria vacía", () => {
     expect(resolverMapeoCliente(undefined, "11050501")).toBeUndefined();
     expect(resolverMapeoCliente(new Map(), "11050501")).toBeUndefined();
@@ -259,6 +275,15 @@ describe("reglas de nivel («Todas las cuentas que empiezan por…»)", () => {
     expect(resolverMapeoCliente(config, "7406")?.std).toBe("740505");
     // Fuera del prefijo, lo automático sigue mandando.
     expect(resolverMapeoCliente(config, "72053005")?.std).toBe("720530");
+  });
+
+  it("también desplaza a la auxiliar automática que difiere de su grupo", () => {
+    const config = construirConfigMapeoCliente([
+      { id: 1, code: "7405", cuenta6Russell: "740505", coincidencia: 100, origenMapeo: ORIGEN_MANUAL_NIVEL },
+      { id: 2, code: "740548", cuenta6Russell: "740548", coincidencia: 90, origenMapeo: "automatico" },
+      { id: 3, code: "74054801", cuenta6Russell: "740595", coincidencia: 80, origenMapeo: "automatico" },
+    ]);
+    expect(resolverMapeoCliente(config, "74054801")?.std).toBe("740505");
   });
 
   it("lo manual más específico le gana: grupo de 6, excepción de cuenta y regla de 4 bajo una de 2", () => {
