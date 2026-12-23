@@ -130,6 +130,7 @@ export async function createUser(
     email: formData.get("email"),
     name: formData.get("name"),
     role: formData.get("role"),
+    cedula: formData.get("cedula"),
     initials: formData.get("initials"),
     password: formData.get("password"),
   });
@@ -153,6 +154,9 @@ export async function createUser(
       where: { email: parsed.data.email },
     });
     if (dup) return { ok: false, message: "Ya existe un usuario con ese correo." };
+    if (parsed.data.cedula && (await prisma.user.findFirst({ where: { cedula: parsed.data.cedula }, select: { id: true } }))) {
+      return { ok: false, message: "Ya existe un usuario con esa cédula." };
+    }
 
     const superiores = parseSuperiores(formData);
     if (!superiores.ok) return { ok: false, message: "Selecciona superiores válidos." };
@@ -171,6 +175,7 @@ export async function createUser(
             email: parsed.data.email,
             name: parsed.data.name,
             role: parsed.data.role,
+            cedula: parsed.data.cedula,
             initials: parsed.data.initials.toUpperCase(),
             password,
             mustChangePassword: true,
@@ -238,6 +243,7 @@ export async function updateUser(
     email: formData.get("email"),
     name: formData.get("name"),
     role: formData.get("role"),
+    cedula: formData.get("cedula"),
     active:
       formData.get("active") === "on" || formData.get("active") === "true",
     // La selección explícita usa la constante del servidor, nunca una clave enviada por el cliente.
@@ -282,6 +288,12 @@ export async function updateUser(
       select: { id: true },
     });
     if (emailDup) return { ok: false, message: "Ya existe un usuario con ese correo." };
+    if (
+      parsed.data.cedula &&
+      (await prisma.user.findFirst({ where: { cedula: parsed.data.cedula, NOT: { id: parsed.data.id } }, select: { id: true } }))
+    ) {
+      return { ok: false, message: "Ya existe un usuario con esa cédula." };
+    }
 
     const cambiaRol = before != null && before.role !== parsed.data.role;
     if (cambiaRol) {
@@ -342,6 +354,7 @@ export async function updateUser(
             email: parsed.data.email,
             name: parsed.data.name,
             role: parsed.data.role,
+            cedula: parsed.data.cedula,
             active: parsed.data.active,
             ...(keyFotoNueva ? { avatarKey: keyFotoNueva } : {}),
             ...resetPassword,

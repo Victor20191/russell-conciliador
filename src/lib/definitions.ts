@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { limpiarCedula, MENSAJE_CEDULA_OBLIGATORIA, rolExigeCedula } from "@/lib/usuarios/cedula";
 import type { EntradaHistorial } from "@/lib/soporte-historial";
 import { tieneDigitosNit } from "@/lib/nit";
 import { DIAS_ALERTA_VENCIMIENTO_MAXIMO, DIAS_ALERTA_VENCIMIENTO_MINIMO } from "@/lib/modulos/cartera/dias-alerta-vencimiento";
@@ -1004,13 +1005,28 @@ export const ChangePasswordSchema = z.object({
 // cualquier rol nuevo que cree el Administrador).
 const RoleField = z.string().trim().min(1, { error: "El rol es obligatorio." });
 
+const CedulaUsuarioField = z.preprocess(
+  limpiarCedula,
+  z.string().max(40, { error: "La cédula es demasiado larga." }).nullable(),
+);
+
+function exigirCedula(
+  datos: { role: string; cedula: string | null; active?: boolean },
+  ctx: z.RefinementCtx,
+) {
+  if (datos.active !== false && !datos.cedula && rolExigeCedula(datos.role)) {
+    ctx.addIssue({ code: "custom", path: ["cedula"], message: MENSAJE_CEDULA_OBLIGATORIA });
+  }
+}
+
 export const UserCreateSchema = z.object({
   email: z.email({ error: "Correo inválido." }).trim().toLowerCase(),
   name: z.string().min(1, { error: "El nombre es obligatorio." }).trim(),
   role: RoleField,
   initials: z.string().min(1).max(3, { error: "Máximo 3 caracteres." }).trim(),
   password: PasswordSchema,
-});
+  cedula: CedulaUsuarioField,
+}).superRefine(exigirCedula);
 
 export const UserUpdateSchema = z.object({
   id: z.coerce.number().int().positive(),
@@ -1020,7 +1036,8 @@ export const UserUpdateSchema = z.object({
   active: z.boolean(),
   // Ausente o vacía → la contraseña no se toca; con valor → política completa.
   password: z.preprocess((v) => (v ? v : undefined), PasswordSchema.optional()),
-});
+  cedula: CedulaUsuarioField,
+}).superRefine(exigirCedula);
 
 export const UserUnlockSchema = z.object({
   id: z.coerce.number().int().positive(),

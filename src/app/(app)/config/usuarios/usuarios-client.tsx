@@ -23,12 +23,15 @@ import { Avatar } from "@/components/avatar";
 import { fmtDateTimeLong } from "@/lib/format";
 import { ImportMaestrosButton } from "./import-maestros-modal";
 import { CargarFotosButton } from "./cargar-fotos-modal";
+import { rolExigeCedula } from "@/lib/usuarios/cedula";
 
 export type UserRow = {
   id: number;
   email: string;
   name: string;
   role: string;
+  /** Solo llega a quien puede editar usuarios. */
+  cedula: string | null;
   initials: string;
   avatarUrl: string | null;
   active: boolean;
@@ -525,6 +528,14 @@ function CreateUserForm({
             ))}
           </select>
         </div>
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[12px] font-medium text-ink-700">Cédula</label>
+          <input
+            name="cedula"
+            required={rolExigeCedula(role)}
+            className="rounded-md border border-ink-200 px-3 py-2 tabular-nums text-[13px]"
+          />
+        </div>
         <SuperioresField key={role} role={role} superiores={superiores} />
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <label className="text-[12px] font-medium text-ink-700">
@@ -669,6 +680,16 @@ function EditUserForm({
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[12px] font-medium text-ink-700">Cédula</label>
+          <input
+            name="cedula"
+            defaultValue={user.cedula ?? ""}
+            required={user.active && rolExigeCedula(role)}
+            className="rounded-md border border-ink-200 px-3 py-2 tabular-nums text-[13px]"
+          />
         </div>
 
         <SuperioresField

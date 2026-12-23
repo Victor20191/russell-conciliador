@@ -681,6 +681,7 @@ function PersonaModal({
           <input
             name="cedula"
             defaultValue={row?.cedula ?? ""}
+            required={row?.active ?? true}
             className="rounded-md border border-ink-200 px-3 py-2 tabular-nums text-[13px]"
           />
         </FormField>

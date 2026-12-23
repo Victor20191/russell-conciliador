@@ -15,6 +15,7 @@ import {
 } from "@/lib/definitions";
 import { parseId } from "@/lib/ids";
 import { mensajeErrorBD } from "@/lib/errores";
+import { limpiarCedula, MENSAJE_CEDULA_OBLIGATORIA } from "@/lib/usuarios/cedula";
 import { ERP_MANUAL_CODE } from "@/lib/erp-procesos";
 
 const PATH = "/config/maestros";
@@ -36,12 +37,6 @@ function iniciales(name: string): string {
   return `${partes[0][0] ?? ""}${partes[partes.length - 1][0] ?? ""}`.toUpperCase();
 }
 
-function normalizarCedula(valor: unknown): string | null {
-  if (typeof valor !== "string") return null;
-  const cedula = valor.replace(/[.\s-]/g, "").trim();
-  return cedula === "" ? null : cedula;
-}
-
 const TextoOpcional = z.preprocess((valor) => {
   if (typeof valor !== "string") return null;
   const texto = valor.trim();
@@ -49,11 +44,18 @@ const TextoOpcional = z.preprocess((valor) => {
 }, z.string().max(160, { error: "El texto es demasiado largo." }).nullable());
 
 const CedulaField = z.preprocess(
-  normalizarCedula,
-  z.string().min(1).max(40, { error: "La cédula es demasiado larga." }).nullable(),
+  limpiarCedula,
+  z.string().max(40, { error: "La cédula es demasiado larga." }).nullable(),
 );
 
-const MaestroPersonaCreateSchema = z.object({
+// Todos los roles maestros la exigen mientras la cuenta esté activa.
+function exigirCedula(datos: { cedula: string | null; active: boolean }, ctx: z.RefinementCtx) {
+  if (datos.active && !datos.cedula) {
+    ctx.addIssue({ code: "custom", path: ["cedula"], message: MENSAJE_CEDULA_OBLIGATORIA });
+  }
+}
+
+const MaestroPersonaSchema = z.object({
   email: z.email({ error: "Correo inválido." }).trim().toLowerCase(),
   name: z.string().min(1, { error: "El nombre es obligatorio." }).trim(),
   cedula: CedulaField,
@@ -63,12 +65,14 @@ const MaestroPersonaCreateSchema = z.object({
   password: PasswordSchema,
 });
 
-const MaestroPersonaUpdateSchema = MaestroPersonaCreateSchema.omit({
+const MaestroPersonaCreateSchema = MaestroPersonaSchema.superRefine(exigirCedula);
+
+const MaestroPersonaUpdateSchema = MaestroPersonaSchema.omit({
   password: true,
 }).extend({
   id: z.coerce.number().int().positive(),
   password: z.preprocess((valor) => (valor ? valor : undefined), PasswordSchema.optional()),
-});
+}).superRefine(exigirCedula);
 
 const CatalogoSchema = z.object({
   tipo: TipoCatalogoSchema,

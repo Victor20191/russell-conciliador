@@ -127,6 +127,7 @@ test("UserUpdateSchema exige un correo válido al editar usuarios", () => {
     email: "usuario@russellbedford.co",
     name: "Usuario Demo",
     role: "Senior",
+    cedula: "1020429217",
     active: true,
   };
 

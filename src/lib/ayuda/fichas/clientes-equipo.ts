@@ -139,13 +139,17 @@ export const FICHA_USUARIOS: FichaAyuda = {
           nombre: "Nuevo usuario",
           queHace: "Crea la cuenta con una contraseña temporal, que se cambia al primer ingreso, y define a quién reporta.",
           regla: REGLAS.crearUsuario,
+          condiciones: ["La cédula es obligatoria para socios, gerentes, seniors y staff."],
           fuente: { archivo: `${ACCIONES}/users.ts`, funcion: "createUser" },
         },
         {
           nombre: "Editar",
-          queHace: "Cambia nombre, correo, rol, a quién reporta, foto y si la cuenta está activa; también restablece la contraseña.",
+          queHace: "Cambia nombre, correo, cédula, rol, a quién reporta, foto y si la cuenta está activa; también restablece la contraseña.",
           regla: REGLAS.editarUsuario,
-          condiciones: ["No se cambia el rol de quien es responsable de clientes hasta reasignarlos."],
+          condiciones: [
+            "No se cambia el rol de quien es responsable de clientes hasta reasignarlos.",
+            "La cédula es obligatoria para socios, gerentes, seniors y staff con la cuenta activa.",
+          ],
           fuente: { archivo: `${ACCIONES}/users.ts`, funcion: "updateUser" },
         },
         {
