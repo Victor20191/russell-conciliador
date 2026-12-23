@@ -555,11 +555,19 @@ export function calcularBalance(
   //    (todo positivo), las cuentas de naturaleza crédito aparecen en positivo:
   //    se detecta y se normalizan invirtiendo su signo.
   //
-  //    Nivel 1 (partida doble): se prueban AMBAS convenciones sobre las clases
+  //    Nivel 1 (partida doble): se prueban las convenciones sobre las clases
   //    de balance (1–7; se excluyen 8/9, igual que el cuadre de `agregarDetalle`)
   //    y se elige la que cuadre mejor (|Σ saldos firmados| menor). Es infalible
   //    cuando el archivo cuadra o casi cuadra: uno YA firmado da Σ≈0 sin flip;
   //    uno en magnitudes da Σ≈0 con flip.
+  //
+  //    El flip se prueba de DOS formas: por la naturaleza de la cuenta estándar y
+  //    por la de la clase de la cuenta del CLIENTE. La primera depende de la
+  //    homologación, que al confirmar todavía puede traer errores: en la
+  //    Corporación del Oriente Antioqueño (balance 424) una cuenta del pasivo
+  //    homologada a una de naturaleza débito descuadró esa prueba, ganó «firmado»
+  //    y el balance quedó en firme con pasivo, patrimonio e ingresos en positivo,
+  //    aunque el archivo cuadraba. La segunda no depende de la homologación.
   //    Nivel 2 (respaldo, solo si el nivel 1 empata o no aporta información):
   //    se decide por MAGNITUD ACUMULADA de las cuentas crédito, NO por conteo
   //    de filas — un conteo deja que muchas cuentas pequeñas en saldo
@@ -567,14 +575,18 @@ export function calcularBalance(
   //    (caso real: balance por tercero con decenas de auxiliares en saldo
   //    contrario menor frente a unas pocas cuentas grandes).
   const creditos = mapeadas.filter((m) => m.nature === "C");
+  const paraCuadreSigno = mapeadas.filter((m) => m.code.charAt(0) !== "8" && m.code.charAt(0) !== "9");
+  const descuadreInvirtiendo = (esCredito: (m: { code: string; nature: string }) => boolean) =>
+    Math.abs(sum(paraCuadreSigno.map((m) => (esCredito(m) ? -m.balance : m.balance))));
+  const sinFlip = descuadreInvirtiendo(() => false);
+  const flipPorCuenta = descuadreInvirtiendo((m) => m.nature === "C");
+  const flipPorClase = descuadreInvirtiendo((m) => claseNatura(m.code) === "C");
+  const EPS = 0.01; // margen de redondeo (centavos)
   let flip = false;
   if (creditos.length > 0) {
-    const paraCuadreSigno = mapeadas.filter((m) => m.code.charAt(0) !== "8" && m.code.charAt(0) !== "9");
-    const sinFlip = sum(paraCuadreSigno.map((m) => m.balance));
-    const conFlip = sum(paraCuadreSigno.map((m) => (m.nature === "C" ? -m.balance : m.balance)));
-    const EPS = 0.01; // margen de redondeo (centavos)
-    if (Math.abs(Math.abs(sinFlip) - Math.abs(conFlip)) > EPS) {
-      flip = Math.abs(conFlip) < Math.abs(sinFlip);
+    const conFlip = Math.min(flipPorCuenta, flipPorClase);
+    if (Math.abs(sinFlip - conFlip) > EPS) {
+      flip = conFlip < sinFlip;
     } else {
       const magPositiva = sum(creditos.filter((m) => m.balance > 0).map((m) => Math.abs(m.balance)));
       const magNegativa = sum(creditos.filter((m) => m.balance < 0).map((m) => Math.abs(m.balance)));
@@ -592,15 +604,15 @@ export function calcularBalance(
   // positivo y el activo quedó inflado en exactamente el doble (481.189.336)
   // frente al total que declara el propio archivo.
   //
-  // Se detecta SOLO con flip (el archivo ya se leyó como magnitud), SOLO sobre las
+  // Se detecta SOLO con flip (el archivo ya se leyó como magnitud) y SOLO sobre las
   // correctoras homologadas (sin plan estándar no existen: `nature = claseNatura`,
-  // así que el borrador nunca entra aquí) y por MAGNITUD, no por conteo —mismo
-  // principio que el nivel 2 del flip—: si las correctoras que llegan restando
-  // (negativas) pesan más que las que llegan sumando, el archivo firma relativo a
-  // la clase y la inversión se decide por la naturaleza de la CLASE, no de la
-  // cuenta. Para toda cuenta cuya naturaleza coincide con su clase ambos criterios
-  // dan lo mismo: solo cambian las correctoras. Sin flip, sin correctoras o con
-  // correctoras positivas (magnitud pura) el resultado es idéntico al de antes.
+  // así que el borrador nunca entra aquí). Decide primero la partida doble, igual
+  // que el flip: gana la forma de invertir que deje el menor descuadre. Solo si las
+  // dos empatan se mira la MAGNITUD (no el conteo): si las correctoras que llegan
+  // restando (negativas) pesan más que las que llegan sumando, el archivo firma
+  // relativo a la clase. En ese caso la inversión se decide por la naturaleza de la
+  // CLASE, no de la cuenta. Para toda cuenta cuya naturaleza coincide con su clase
+  // ambos criterios dan lo mismo: solo cambian las correctoras.
   const esCorrectora = (m: { code: string; nature: string }) => {
     const deClase = claseNatura(m.code);
     return m.nature !== "-" && deClase !== "-" && m.nature !== deClase;
@@ -612,7 +624,7 @@ export function calcularBalance(
     if (correctoras.length > 0) {
       const restan = sum(correctoras.filter((m) => m.balance < 0).map((m) => Math.abs(m.balance)));
       const suman = sum(correctoras.filter((m) => m.balance > 0).map((m) => Math.abs(m.balance)));
-      relativoAClase = restan > suman;
+      relativoAClase = Math.abs(flipPorCuenta - flipPorClase) > EPS ? flipPorClase < flipPorCuenta : restan > suman;
       if (relativoAClase) correctorasConservadas = correctoras.length;
     }
   }

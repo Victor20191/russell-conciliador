@@ -369,19 +369,32 @@ describe("calcularBalance — convención relativa a la clase (World Office)", (
     expect(item(r, "159205")?.balance).toBe(-240_000);
   });
 
-  it("decide por magnitud, no por conteo: dos correctoras negativas pequeñas no le ganan a una positiva grande", () => {
-    const VOTO: CuentaCruda[] = [
-      { code: "110505", name: "Caja", prevBalance: 1_000_000, balance: 1_000_000 },
-      { code: "159205", name: "Depreciación acumulada", prevBalance: 500_000, balance: 500_000 }, // correctora en positivo (magnitud)
-      { code: "139905", name: "Provisión cartera", prevBalance: -1_000, balance: -1_000 }, // correctora negativa, pequeña
-      { code: "169805", name: "Amortización", prevBalance: -2_000, balance: -2_000 }, // correctora negativa, pequeña
-      { code: "220505", name: "Proveedores", prevBalance: 800_000, balance: 800_000 },
-      { code: "310505", name: "Capital", prevBalance: 400_000, balance: 400_000 },
-      { code: "413505", name: "Ventas", prevBalance: 297_000, balance: 297_000 },
-    ];
-    const r = calcularBalance(VOTO, STD_WO);
+  // Correctoras: una grande en positivo y dos pequeñas en negativo. Con proveedores
+  // se decide si el archivo cuadra por clase o si las dos formas de invertir empatan.
+  const conProveedores = (proveedores: number): CuentaCruda[] => [
+    { code: "110505", name: "Caja", prevBalance: 1_000_000, balance: 1_000_000 },
+    { code: "159205", name: "Depreciación acumulada", prevBalance: 500_000, balance: 500_000 }, // correctora en positivo
+    { code: "139905", name: "Provisión cartera", prevBalance: -1_000, balance: -1_000 }, // correctora negativa, pequeña
+    { code: "169805", name: "Amortización", prevBalance: -2_000, balance: -2_000 }, // correctora negativa, pequeña
+    { code: "220505", name: "Proveedores", prevBalance: proveedores, balance: proveedores },
+    { code: "310505", name: "Capital", prevBalance: 400_000, balance: 400_000 },
+    { code: "413505", name: "Ventas", prevBalance: 297_000, balance: 297_000 },
+  ];
+
+  it("si las dos formas de invertir empatan, decide por magnitud y no por conteo: dos correctoras negativas pequeñas no le ganan a una positiva grande", () => {
+    // Por clase: 1.497.000 − 1.000.000 = 497.000. Por cuenta: 503.000 − 1.000.000 = −497.000. Empate.
+    const r = calcularBalance(conProveedores(303_000), STD_WO);
     expect(r.convencionSigno).toBe("magnitud"); // 3.000 restando < 500.000 sumando
-    expect(item(r, "159205")?.balance).toBe(-500_000); // regla anterior: se invierte por naturaleza
+    expect(item(r, "159205")?.balance).toBe(-500_000); // se invierte por la naturaleza de la cuenta
+  });
+
+  it("si el archivo cuadra por clase, manda la partida doble aunque la correctora grande llegue sumando", () => {
+    // Por clase: 1.497.000 − 1.497.000 = 0. Por cuenta quedaría descuadrado en 994.000.
+    const r = calcularBalance(conProveedores(800_000), STD_WO);
+    expect(r.convencionSigno).toBe("relativo_clase");
+    expect(r.diffCuadre).toBe(0);
+    expect(item(r, "159205")?.balance).toBe(500_000); // saldo contrario del archivo: se conserva
+    expect(item(r, "159205")?.saldoOk).toBe(false); // y V2 lo puede señalar
   });
 
   it("un archivo ya firmado nunca entra: mismo resultado con o sin correctoras en el plan", () => {
@@ -392,6 +405,66 @@ describe("calcularBalance — convención relativa a la clase (World Office)", (
     expect(conWo.sums).toEqual(sinWo.sums);
     expect(conWo.breakdown.flatMap((g) => g.items).map((it) => [it.code, it.balance]))
       .toEqual(sinWo.breakdown.flatMap((g) => g.items).map((it) => [it.code, it.balance]));
+  });
+});
+
+// ------------------------------------------------------------------
+// Regresión del balance 424 (Corporación del Oriente Antioqueño): el archivo cuadra
+// y trae pasivo, patrimonio e ingresos sin signo, pero al confirmar una cuenta
+// grande del pasivo quedó homologada a una estándar de naturaleza débito. La prueba
+// «con flip» se hacía solo con esa naturaleza, daba peor que no invertir y el balance
+// quedaba en firme con las tres clases en positivo. El signo del archivo no puede
+// depender de una homologación equivocada.
+// ------------------------------------------------------------------
+describe("calcularBalance — una homologación equivocada no cambia el signo del archivo", () => {
+  const PLAN: CuentaEstandar[] = [
+    ...STD_WO,
+    { code: "281095", nature: "C", critical: false }, // Otros ingresos recibidos para terceros
+    { code: "240810", nature: "D", critical: false }, // IVA descontable: clase 2 y naturaleza débito
+    { code: "361005", nature: "D", critical: false }, // Pérdida del ejercicio: clase 3 y naturaleza débito
+  ];
+  const ARCHIVO: CuentaCruda[] = [
+    { code: "111005", name: "Bancos", prevBalance: 160_000, balance: 160_000 },
+    { code: "159205", name: "Depreciación acumulada", prevBalance: -20_000, balance: -20_000 },
+    { code: "28450105", name: "Ejecución de proyectos", prevBalance: 9_200_000, balance: 9_200_000 },
+    { code: "28451035", name: "Honorarios", prevBalance: -8_650_000, balance: -8_650_000 },
+    { code: "28450110", name: "IVA mayor valor del proyecto", prevBalance: -520_000, balance: -520_000 },
+    { code: "310505", name: "Capital", prevBalance: 530_000, balance: 530_000 },
+    { code: "36100505", name: "Pérdida del ejercicio", prevBalance: -370_000, balance: -370_000 },
+    { code: "413505", name: "Ingresos", prevBalance: 360_000, balance: 360_000 },
+    { code: "510505", name: "Gastos admin", prevBalance: 410_000, balance: 410_000 },
+  ];
+  const homologacion = (ivaDelProyecto: string) =>
+    new Map([
+      ["28450105", { std: "281095", coincidencia: 100 }],
+      ["28451035", { std: "281095", coincidencia: 100 }],
+      ["28450110", { std: ivaDelProyecto, coincidencia: 85 }],
+    ]);
+  const calcular = (cuentas: CuentaCruda[], ivaDelProyecto: string) =>
+    calcularBalance(cuentas, PLAN, undefined, undefined, homologacion(ivaDelProyecto));
+  const saldos = (r: ReturnType<typeof calcularBalance>) =>
+    r.breakdown.flatMap((g) => g.items).map((it) => [it.code, it.balance]);
+
+  it("cuadra igual que el borrador aunque una cuenta del pasivo quede en una estándar de naturaleza débito", () => {
+    const borrador = calcularBalance(ARCHIVO, []);
+    const enFirme = calcular(ARCHIVO, "240810");
+    expect(borrador.diffCuadre).toBe(0);
+    expect(enFirme.convencionSigno).toBe("relativo_clase");
+    expect(enFirme.diffCuadre).toBe(0);
+    expect(saldos(enFirme)).toEqual(saldos(borrador));
+    expect(enFirme.sums).toMatchObject({ activo: 140_000, pasivo: 30_000, patrimonio: 160_000, ingresos: 360_000 });
+  });
+
+  it("da los mismos saldos con la homologación equivocada y con la corregida", () => {
+    expect(saldos(calcular(ARCHIVO, "240810"))).toEqual(saldos(calcular(ARCHIVO, "281095")));
+  });
+
+  it("si el archivo ya venía firmado, la misma homologación equivocada tampoco lo invierte", () => {
+    const FIRMADO_REAL = ARCHIVO.map((c) => /^[234]/.test(c.code) ? { ...c, prevBalance: -c.prevBalance, balance: -c.balance } : c);
+    const r = calcular(FIRMADO_REAL, "240810");
+    expect(r.convencionSigno).toBe("firmado");
+    expect(r.diffCuadre).toBe(0);
+    expect(item(r, "28450105")?.balance).toBe(-9_200_000);
   });
 });
 
